@@ -187,6 +187,13 @@ pub struct Session {
     frames: HashMap<String, CachedFrame>,
     last_render_revision: u64,
     recorder: Option<ude_service::recorder::RecorderService>,
+    design_mode: String,
+    plan_lock: bool,
+    manifest_global: Option<Value>,
+    manifest_regions: HashMap<String, Value>,
+    manifest: Option<Value>,
+    manifest_hash: String,
+    manifest_accepted: bool,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -214,6 +221,13 @@ impl Session {
             frames: HashMap::new(),
             last_render_revision: 0,
             recorder: None,
+            design_mode: "free".to_string(),
+            plan_lock: false,
+            manifest_global: None,
+            manifest_regions: HashMap::new(),
+            manifest: None,
+            manifest_hash: String::new(),
+            manifest_accepted: false,
         }
     }
 
@@ -234,6 +248,13 @@ impl Session {
             frames: HashMap::new(),
             last_render_revision: 0,
             recorder: None,
+            design_mode: "free".to_string(),
+            plan_lock: false,
+            manifest_global: None,
+            manifest_regions: HashMap::new(),
+            manifest: None,
+            manifest_hash: String::new(),
+            manifest_accepted: false,
         }
     }
 
@@ -550,6 +571,8 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "design_qa"
             | "design_summary"
             | "selection_set"
+            | "design_mode"
+            | "design_manifest"
     );
     let content = matches!(
         name,
@@ -1297,6 +1320,25 @@ fn all_tools() -> Value {
                     "scene": { "type": "object", "description": "Scene3d JSON", "additionalProperties": true }
                 }),
                 vec!["scene"]
+            ),
+            tool(
+                "design_mode",
+                "Get or set the hard design orchestration mode and write policy.",
+                json!({
+                    "mode": { "type": "string", "enum": ["rules", "free", "superagent"] },
+                    "planLock": { "type": "boolean" }
+                }),
+                vec![]
+            ),
+            tool(
+                "design_manifest",
+                "Hard rules-mode manifest pipeline: set global/regions, merge, accept, inspect.",
+                json!({
+                    "action": { "type": "string", "enum": ["status", "get", "set_global", "set_region", "merge", "accept", "reset"] },
+                    "global": { "type": "object", "additionalProperties": true },
+                    "region": { "type": "object", "additionalProperties": true }
+                }),
+                vec!["action"]
             ),
             tool(
                 "engine_apply",
@@ -2143,7 +2185,16 @@ fn call_tool(session: &mut Session, params: &Value) -> Value {
     }
 }
 
+fn is_protected_mutation(name: &str) -> bool {
+    is_edit_tool(name) || matches!(name, "undo" | "redo" | "doc_load" | "doc_recover")
+}
+
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
+    if session.plan_lock && !session.manifest_accepted && is_protected_mutation(name) {
+        return Err(UdeError::Unsupported(
+            "hard_workflow: planLock is on; merge and accept design_manifest before mutating".to_string(),
+        ));
+    }
     let result: Result<Value> = match name {
         "capabilities" => Ok(capabilities_result(session)),
         "doc_create" => tool_doc_create(session, &args),
@@ -2158,6 +2209,8 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "shot_compose" => tool_shot_compose(session, &args),
         "design_qa" => tool_design_qa(session),
         "design_summary" => tool_design_summary(session),
+        "design_mode" => tool_design_mode(session, &args),
+        "design_manifest" => tool_design_manifest(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
         "project_index" => tool_project_index(session, &args),
@@ -3016,6 +3069,164 @@ fn tool_design_qa(session: &Session) -> Result<Value> {
         doc,
         session.workspace().ok().as_deref(),
     )))
+}
+
+fn manifest_hash(value: &Value) -> String {
+    let text = serde_json::to_string(value).unwrap_or_default();
+    let mut hash = 1469598103934665603u64;
+    for byte in text.bytes() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
+    }
+    format!("{hash:016x}")
+}
+
+fn validate_manifest_node(node: &Value, seen: &mut HashSet<String>, parent: Option<&str>) -> Result<()> {
+    let object = node.as_object().ok_or_else(|| UdeError::InvalidDocument("manifest node must be an object".to_string()))?;
+    let id = object.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("manifest node needs id".to_string()))?;
+    if id.is_empty() || !seen.insert(id.to_string()) {
+        return Err(UdeError::InvalidDocument(format!("duplicate or empty manifest id \"{id}\"")));
+    }
+    if let Some(declared) = object.get("parent").and_then(Value::as_str) {
+        if let Some(parent) = parent {
+            if declared != parent {
+                return Err(UdeError::InvalidDocument(format!("node \"{id}\" parent mismatch")));
+            }
+        }
+    }
+    if let Some(children) = object.get("children").and_then(Value::as_array) {
+        for child in children {
+            validate_manifest_node(child, seen, Some(id))?;
+        }
+    }
+    Ok(())
+}
+
+fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
+    if let Some(mode) = args.get("mode").and_then(Value::as_str) {
+        if !matches!(mode, "rules" | "free" | "superagent") {
+            return Err(UdeError::InvalidDocument("mode must be rules/free/superagent".to_string()));
+        }
+        if session.design_mode != mode || mode != "free" {
+            session.manifest_accepted = false;
+        }
+        session.design_mode = mode.to_string();
+        if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
+            session.plan_lock = lock;
+        } else {
+            session.plan_lock = mode != "free";
+        }
+    }
+    if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
+        if lock {
+            session.manifest_accepted = false;
+        }
+        session.plan_lock = lock;
+    }
+    Ok(text_result(json!({
+        "ok": true,
+        "designMode": session.design_mode,
+        "planLock": session.plan_lock,
+        "manifestAccepted": session.manifest_accepted,
+        "manifestHash": session.manifest_hash,
+        "revision": session.revision
+    })))
+}
+
+fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
+    match action {
+        "status" | "get" => Ok(text_result(json!({
+            "ok": true,
+            "designMode": session.design_mode,
+            "planLock": session.plan_lock,
+            "hasGlobal": session.manifest_global.is_some(),
+            "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
+            "merged": session.manifest.is_some(),
+            "accepted": session.manifest_accepted,
+            "manifestHash": session.manifest_hash,
+            "global": if action == "get" { session.manifest_global.clone() } else { None },
+            "manifest": if action == "get" { session.manifest.clone() } else { None }
+        }))),
+        "set_global" => {
+            let global = args.get("global").cloned().ok_or_else(|| UdeError::InvalidDocument("set_global needs global".to_string()))?;
+            if !global.is_object() {
+                return Err(UdeError::InvalidDocument("global must be an object".to_string()));
+            }
+            session.manifest_global = Some(global);
+            session.manifest = None;
+            session.manifest_hash.clear();
+            session.manifest_accepted = false;
+            Ok(text_result(json!({ "ok": true, "action": "set_global", "accepted": false })))
+        }
+        "set_region" => {
+            let region = args.get("region").cloned().ok_or_else(|| UdeError::InvalidDocument("set_region needs region".to_string()))?;
+            let id = region.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?.to_string();
+            session.manifest_regions.insert(id.clone(), region);
+            session.manifest = None;
+            session.manifest_hash.clear();
+            session.manifest_accepted = false;
+            Ok(text_result(json!({ "ok": true, "action": "set_region", "region": id, "accepted": false })))
+        }
+        "merge" => {
+            let global = session.manifest_global.clone().ok_or_else(|| UdeError::InvalidDocument("merge needs global".to_string()))?;
+            let declared: Vec<String> = global
+                .get("regions")
+                .and_then(Value::as_array)
+                .map(|regions| regions.iter().filter_map(|region| region.get("id").and_then(Value::as_str).map(str::to_string)).collect())
+                .unwrap_or_default();
+            if declared.is_empty() {
+                return Err(UdeError::InvalidDocument("global architecture needs regions[]".to_string()));
+            }
+            let mut children = Vec::new();
+            for id in &declared {
+                let region = session.manifest_regions.get(id).ok_or_else(|| {
+                    UdeError::InvalidDocument(format!("missing region design \"{id}\""))
+                })?;
+                children.push(region.clone());
+            }
+            let manifest = json!({
+                "id": "root",
+                "kind": "frame",
+                "tokens": global.get("tokens").cloned().unwrap_or(Value::Null),
+                "children": children
+            });
+            let mut seen = HashSet::new();
+            validate_manifest_node(&manifest, &mut seen, Some("root"))?;
+            session.manifest_hash = manifest_hash(&manifest);
+            session.manifest = Some(manifest);
+            session.manifest_accepted = false;
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "merge",
+                "manifestHash": session.manifest_hash,
+                "nodes": seen.len(),
+                "accepted": false
+            })))
+        }
+        "accept" => {
+            let manifest = session.manifest.clone().ok_or_else(|| UdeError::InvalidDocument("accept needs a merged manifest".to_string()))?;
+            let mut seen = HashSet::new();
+            validate_manifest_node(&manifest, &mut seen, Some("root"))?;
+            session.manifest_hash = manifest_hash(&manifest);
+            session.manifest_accepted = true;
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "accept",
+                "manifestHash": session.manifest_hash,
+                "accepted": true,
+                "revision": session.revision
+            })))
+        }
+        "reset" => {
+            session.manifest_global = None;
+            session.manifest_regions.clear();
+            session.manifest = None;
+            session.manifest_hash.clear();
+            session.manifest_accepted = false;
+            Ok(text_result(json!({ "ok": true, "action": "reset", "accepted": false })))
+        }
+        other => Err(UdeError::InvalidDocument(format!("unknown design_manifest action \"{other}\""))),
+    }
 }
 
 fn tool_design_summary(session: &Session) -> Result<Value> {
@@ -7173,6 +7384,10 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "lastRenderRevision": session.last_render_revision,
             "selection": session.selection,
             "recording": recording_status,
+            "designMode": session.design_mode,
+            "planLock": session.plan_lock,
+            "manifestAccepted": session.manifest_accepted,
+            "manifestHash": session.manifest_hash,
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
         "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
@@ -7277,7 +7492,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 97);
+        assert_eq!(tools.len(), 99);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -9322,6 +9537,45 @@ mod tests {
         assert_eq!(applied["changed"], json!(["A", "B"]));
         assert_eq!(applied["dirty"], true);
         assert_eq!(applied["revision"], session.revision);
+    }
+
+    #[test]
+    fn hard_workflow_blocks_mutation_until_manifest_accepted() {
+        let mut session = Session::with_workspace(temp_workspace("hard-workflow"));
+        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
+        let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "rules" }));
+        assert_eq!(mode["planLock"], true);
+
+        let blocked = handle_message(
+            &mut session,
+            request(3, "tools/call", json!({
+                "name": "layer_add",
+                "arguments": { "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }
+            })),
+        )
+        .expect("blocked response");
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
+
+        call_json(&mut session, 4, "design_manifest", json!({
+            "action": "set_global",
+            "global": { "id": "global", "regions": [{ "id": "hero" }, { "id": "body" }] }
+        }));
+        call_json(&mut session, 5, "design_manifest", json!({
+            "action": "set_region",
+            "region": { "id": "hero", "parent": "root", "kind": "region" }
+        }));
+        call_json(&mut session, 6, "design_manifest", json!({
+            "action": "set_region",
+            "region": { "id": "body", "parent": "root", "kind": "region" }
+        }));
+        let merged = call_json(&mut session, 7, "design_manifest", json!({ "action": "merge" }));
+        assert_eq!(merged["accepted"], false);
+        let accepted = call_json(&mut session, 8, "design_manifest", json!({ "action": "accept" }));
+        assert_eq!(accepted["accepted"], true);
+        assert!(!accepted["manifestHash"].as_str().unwrap().is_empty());
+
+        call_json(&mut session, 9, "layer_add", json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }));
+        assert!(session.doc.is_some());
     }
 
 }

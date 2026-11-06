@@ -62,6 +62,29 @@ RegionRevision
 
 Tools/engine enforce the transition table and validation. Agents decide content.
 
+## 2.1 Implemented tool slice
+
+```text
+design_mode                    get/set rules|free|superagent + planLock
+design_manifest status/get     inspect artifacts
+design_manifest set_global     global architecture
+design_manifest set_region     per-region design
+design_manifest merge          root tree + duplicate/parent validation + hash
+design_manifest accept         main-session acceptance
+mutation gate                  planLock blocks layer/edit/undo/load until accepted
+ude://session                  exposes designMode/planLock/manifest
+```
+
+Pending:
+
+```text
+subagent identity/read-only enforcement
+state transition timestamps/history
+RegionRevision merging only a subtree
+capture of accepted manifest revision/hash into document
+panel controls
+```
+
 ## 3. Manifest tree
 
 ```text
