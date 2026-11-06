@@ -61,9 +61,10 @@ Batch still uses the internal `dispatch_tool` with one outer transaction.
 
 `RenderPlan` now lives in `ude-core`; `GpuRenderer` consumes its layer pass order.
 Layer, layer-effect and canvas-filter counts are now read from the plan; the
-renderer no longer counts them itself. Scene3d has its own pass kind but still uses
-the existing 3D layer branch. Video frames go through RenderService, so each frame
-is planned by the same planner. This is still not one merged 2D/3D graph.
+renderer no longer counts them itself. `RenderGraph` is the plan-backed entry point.
+2D layer blends are accumulated and submitted once; Scene3d still submits its own
+GPU work internally. Video frames go through RenderService, so each frame is planned
+by the same planner. This is still not one merged 2D/3D graph.
 Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`

@@ -57,7 +57,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R4 | GPU-resident scene cache | PARTIAL |
 | R5 | service-level benchmark | MISSING |
 | R9 | CPU `RenderPlanner` (parallel, deterministic) | PARTIAL：确定性 pass 列表已有；并行准备/GPU 消费未接 |
-| R10 | one RenderGraph → one GPU submit/readback | MISSING |
+| R10 | one RenderGraph → one GPU submit/readback | PARTIAL：2D layer submit 已合并；3D/filters 未合并 |
 | R11 | tools emit intents, never render | PARTIAL |
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |
 | R8 | CPU effects/filters parallel | MISSING |

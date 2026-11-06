@@ -257,6 +257,27 @@ struct ParticleUniform {
 }
 
 /// A headless wgpu renderer.
+/// Plan-backed 2D/3D pass graph. The renderer consumes this rather than
+/// re-deriving layer order.
+#[derive(Debug, Clone)]
+pub struct RenderGraph {
+    pub plan: ude_core::RenderPlan,
+}
+
+impl RenderGraph {
+    pub fn build(doc: &Document) -> Self {
+        Self { plan: ude_core::RenderPlanner::plan(doc) }
+    }
+
+    pub fn layer_ids(&self) -> Vec<&str> {
+        self.plan.layer_ids()
+    }
+
+    pub fn scene3d_count(&self) -> usize {
+        self.plan.scene3d_count()
+    }
+}
+
 pub struct GpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -1164,7 +1185,8 @@ impl GpuRenderer {
             },
         );
 
-        let render_plan = ude_core::RenderPlanner::plan(doc);
+        let graph = RenderGraph::build(doc);
+        let render_plan = &graph.plan;
         let available = doc.renderable_layers();
         let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
         for layer_id in render_plan.layer_ids() {
@@ -1173,6 +1195,8 @@ impl GpuRenderer {
             }
         }
         let mut visible_layer_count = 0usize;
+        let mut deferred_submits: Vec<wgpu::CommandBuffer> = Vec::new();
+        let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1268,10 +1292,15 @@ impl GpuRenderer {
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            self.queue.submit(Some(encoder.finish()));
+            deferred_submits.push(encoder.finish());
             current = next;
-            drop(layer_texture);
+            layer_textures.push(layer_texture);
         }
+
+        if !deferred_submits.is_empty() {
+            self.queue.submit(deferred_submits);
+        }
+        drop(layer_textures);
 
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
