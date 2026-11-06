@@ -3230,6 +3230,25 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+fn clear_design_manifest_binding(session: &mut Session) {
+    if let Some(doc) = session.doc.as_mut() {
+        doc.extensions.remove("ude.design_manifest");
+    }
+}
+
+fn bind_design_manifest_to_document(session: &mut Session) {
+    let Some(doc) = session.doc.as_mut() else { return; };
+    let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
+    doc.extensions.insert(
+        "ude.design_manifest".to_string(),
+        json!({
+            "manifestHash": session.manifest_hash,
+            "acceptedRevision": session.manifest_accepted_revision,
+            "regions": regions
+        }),
+    );
+}
+
 fn rebuild_manifest(session: &mut Session) -> Result<()> {
     let global = session
         .manifest_global
@@ -3268,6 +3287,7 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     session.manifest = Some(manifest);
     session.manifest_accepted = false;
     session.manifest_accepted_revision = 0;
+    clear_design_manifest_binding(session);
     Ok(())
 }
 
@@ -3287,6 +3307,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "accepted": session.manifest_accepted,
             "manifestHash": session.manifest_hash,
             "acceptedRevision": session.manifest_accepted_revision,
+            "documentBinding": session.doc.as_ref().and_then(|doc| doc.extensions.get("ude.design_manifest").cloned()),
             "global": if action == "get" { session.manifest_global.clone() } else { None },
             "manifest": if action == "get" { session.manifest.clone() } else { None }
         }))),
@@ -3358,6 +3379,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_hash = manifest_hash(&manifest);
             session.manifest_accepted = true;
             session.manifest_accepted_revision = session.revision;
+            bind_design_manifest_to_document(session);
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
                 "ok": true,
@@ -9766,6 +9788,8 @@ mod tests {
         let accepted = call_json(&mut session, 8, "design_manifest", json!({ "action": "accept" }));
         assert_eq!(accepted["accepted"], true);
         assert!(!accepted["manifestHash"].as_str().unwrap().is_empty());
+        let binding = session.doc.as_ref().unwrap().extensions.get("ude.design_manifest").cloned().unwrap();
+        assert_eq!(binding["manifestHash"], accepted["manifestHash"]);
 
         let revised = call_json(&mut session, 9, "design_manifest", json!({
             "action": "revise_region",
@@ -9773,6 +9797,7 @@ mod tests {
         }));
         assert_eq!(revised["accepted"], false);
         assert_ne!(revised["previousHash"], revised["manifestHash"]);
+        assert!(session.doc.as_ref().unwrap().extensions.get("ude.design_manifest").is_none());
         let state = call_json(&mut session, 10, "design_manifest", json!({ "action": "get" }));
         let ids: Vec<&str> = state["manifest"]["children"]
             .as_array()

@@ -72,8 +72,10 @@ design_manifest set_region     per-region design
 design_manifest merge          root tree + duplicate/parent validation + hash
 design_manifest revise_region  replace one region subtree only
 design_manifest accept         main-session acceptance + accepted revision
+document binding               accepted manifest hash/revision in document.extensions["ude.design_manifest"]
 design_manifest load           main reads project artifact handoff
 manifest persistence           projects/<project>/artifacts/design/manifest.json
+manifest→document binding      accept writes hash/revision; invalidation removes it
 UDE_AGENT_ROLE=subagent        live-document read-only; project artifacts writable; cannot accept
 
 mutation gate                  planLock blocks layer/edit/undo/load until accepted
@@ -106,7 +108,6 @@ Pending:
 
 ```text
 state transition timestamps/history
-capture of accepted manifest revision/hash into document
 panel controls
 ```
 

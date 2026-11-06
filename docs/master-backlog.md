@@ -205,7 +205,7 @@ Python style-router prototype, no Rust runtime.
 | C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
 | C14 | hard workflow spec (design modes/manifest/recording/approval) | DONE | [hard-workflows.md](hard-workflows.md) |
 | C15 | logic skill drafts: rules, requirements, recording, assets, AI, curation, performance | DRAFT | 7 packages; validator ok; not indexed/published |
-| C16 | enforce hard workflow in tools/engine | PARTIAL：planLock + RegionRevision + subagent artifact handoff；审批/录制 gate pending |
+| C16 | enforce hard workflow in tools/engine | PARTIAL：planLock + RegionRevision + artifact handoff + document binding；审批 gate pending |
 
 **First cleanup:** dedupe approved vs published, assign owner/status, archive
 rejected drafts, publish only tested recipes.
