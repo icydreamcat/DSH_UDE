@@ -4543,21 +4543,18 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;
 
     let started = std::time::Instant::now();
-    let cpu = ude_scene3d::render_with_stats(&scene, width, height).0;
-
-    let mut document = Document::new(width, height, "#000000")?;
-    let mut spec = LayerSpec::new(LayerKind::Scene3d, 0.0, 0.0, width as f32, height as f32);
-    spec.scene3d = Some(scene.clone());
-    document.add_layer(spec)?;
     if session.renderer.is_none() {
         session.renderer = Some(RenderService::new()?);
     }
-    let native = session
+    let renderer = session
         .renderer
         .as_ref()
-        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?
-        .render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0 }, &workspace)?
-        .rgba;
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+    let compared = ude_service::MaterialService::compare_cpu_wgpu(
+        &scene, width, height, renderer, &workspace,
+    )?;
+    let cpu = compared.cpu;
+    let native = compared.wgpu;
 
     let vulkan = vulkan_render(session, &scene, width, height)?;
 
@@ -4573,7 +4570,12 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
         paths.push(json!({ "backend": name, "path": path.display().to_string(), "bytes": bytes.len() }));
     }
 
-    let cpu_wgpu = image_metrics(&cpu, &native);
+    let cpu_wgpu = json!({
+        "identical": compared.mae == 0.0,
+        "mae": compared.mae,
+        "rmse": compared.rmse,
+        "psnr": compared.psnr
+    });
     let cpu_vulkan = image_metrics(&cpu, &vulkan);
     let wgpu_vulkan = image_metrics(&native, &vulkan);
     let text = serde_json::to_string_pretty(&json!({

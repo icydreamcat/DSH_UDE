@@ -41,7 +41,7 @@ Renderer and material preview ownership moved to the `ude-service` crate:
 ude-service::RenderService
   owns GpuRenderer
   render_document / render_with_cancel / render_layer
-  MaterialService::preview / swatch
+  MaterialService::preview / swatch / compare_cpu_wgpu
   SceneService::preview
   RenderPlanner::plan(document) -> RenderPlan
   no GpuRenderer import in ude-mcp

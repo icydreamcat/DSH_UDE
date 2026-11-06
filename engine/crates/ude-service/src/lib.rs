@@ -186,3 +186,67 @@ mod tests {
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
     }
 }
+
+
+#[derive(Debug, Clone)]
+pub struct CompareCpuWgpu {
+    pub cpu: Vec<u8>,
+    pub wgpu: Vec<u8>,
+    pub mae: f64,
+    pub rmse: f64,
+    pub psnr: f64,
+}
+
+impl MaterialService {
+    pub fn compare_cpu_wgpu(
+        scene: &ude_scene3d::Scene3d,
+        width: u32,
+        height: u32,
+        render: &RenderService,
+        base_dir: &Path,
+    ) -> ude_core::Result<CompareCpuWgpu> {
+        let cpu = SceneService::preview(scene, width, height).0;
+        let mut document = Document::new(width, height, "#000000")?;
+        let mut spec = ude_core::LayerSpec::new(
+            ude_core::LayerKind::Scene3d,
+            0.0,
+            0.0,
+            width as f32,
+            height as f32,
+        );
+        spec.scene3d = Some(scene.clone());
+        document.add_layer(spec)?;
+        let wgpu = render
+            .render_document(
+                &document,
+                &RenderRequest { kind: RenderKind::Preview, scale: 1.0 },
+                base_dir,
+            )?
+            .rgba;
+        let (mae, rmse, psnr) = image_metrics(&cpu, &wgpu);
+        Ok(CompareCpuWgpu { cpu, wgpu, mae, rmse, psnr })
+    }
+}
+
+fn image_metrics(a: &[u8], b: &[u8]) -> (f64, f64, f64) {
+    let length = a.len().min(b.len());
+    if length == 0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let mut sum = 0.0f64;
+    let mut squared = 0.0f64;
+    let mut count = 0u64;
+    for index in 0..length {
+        if index % 4 == 3 {
+            continue;
+        }
+        let delta = a[index] as f64 - b[index] as f64;
+        sum += delta.abs();
+        squared += delta * delta;
+        count += 1;
+    }
+    let mae = sum / count.max(1) as f64;
+    let mse = squared / count.max(1) as f64;
+    let psnr = if mse <= 1e-9 { 99.0 } else { 10.0 * (255.0 * 255.0 / mse).log10() };
+    (mae, mse.sqrt(), psnr)
+}
