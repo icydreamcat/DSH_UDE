@@ -72,6 +72,30 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |
 | R8 | CPU effects/filters parallel | MISSING |
 
+## 0.5 Agent observation channel
+
+MCP tools compress actions; they must not isolate live feedback. Observation is a
+separate resource channel: [agent-observation.md](agent-observation.md).
+
+| id | item | status |
+|---|---|---|
+| O0 | revision/dirty + selection + frame cache + receipt results | NEXT |
+| O1 | `engine_apply` batch/atomic + explicit `engine_render` | TODO |
+| O2 | diff/changed IDs/bbox | TODO |
+| O3 | ROI / multi-resolution frames | TODO |
+| O4 | diagnostics / QA overlay resources | TODO |
+| O5 | DSH panel: live canvas, selection chips, Review→Final | **DEFERRED — wait for user workflow** |
+
+Rules:
+
+```text
+mutation does not auto-render
+same revision/view/stage returns cached frame_id
+tool results carry handles, not full documents
+selection is readable without a tool call
+panel is required, but not before requirements are supplied
+```
+
 ## 0.4 Reference forms (kept, not active)
 
 Reference catalog: [reference-projects.md](reference-projects.md) §8.
@@ -291,6 +315,7 @@ should be explicit in the panel, not implicit.
 ## J. Execution order
 
 ```text
+0. O0/O1                       observation channel: revision, cache, receipts
 1. D1/D2/D3/D5 + F1/F2/F3/F4   DSH shell, mode, settings, assets, fonts
 2. B2/B3/B4/B12                 production mask UI/editor
 3. A7/A8/A9/A11/A12/A17/A19    material PBR completion + HDRI + QA

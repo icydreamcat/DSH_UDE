@@ -5,7 +5,7 @@
 > **使用方式**：先读 §0（文档清点与维护）；上下文溢出后按 §0.5 恢复。
 > **当前状态**：M1/M2/M3/M3.5/M3.6 完成；视频/PSD/音频/jobs 主链可用。Agent preset `ude` 已安装，guard 为 preset-scoped；Skill Factory/Studio 可用。知识库为 1 published（`logic/plan-before-mutate`）；research 侧为 192 个 draft 包；source coverage: 328 imported / 8 empty / 0 pending / 5 blocked（341）（20 logic + 121 technique + 23 style + 28 profile；178 pending + 14 approved，其中 `plan-before-mutate` 与已发布版本重复）；23 个 style 包全部有 `library.yaml` 和 `style_contract`；186 个 style variant；base style 是权重混合的输入，L/M 源条目属于 technique，不新增顶层 style。2026-10-27 视频生产复盘后进入 **Production toolchain P0**；`.udep` 工程容器 v0 已跑通（91 tools / 141 tests），仍缺 FlatBuffers、journal crash replay、压缩/mmap；平面设计能力已在 UDE 内部，生产不调用旧引擎。
 > **最后更新**：2026-11-06
-> **版本**：v0.8.78（frame graph skeleton）
+> **版本**：v0.8.79（observation channel plan）
 > **维护规则**：见 §0.3；改任何架构前，先在 §12.2 决策日志加一行。
 
 ---
@@ -392,6 +392,26 @@ C  product surface      deferred; keep forms, do not build now
 
 Reference tables are kept for later localization. No production workflow from
 another project is forced into UDE.
+
+#### 2.2.11 Agent observation channel
+
+Action and observation are separate:
+
+```text
+Action      MCP tools; compressed, typed, transactional
+Observation MCP resources; live, on demand, stable IDs
+```
+
+Resources: `ude://session`, `ude://selection`, `ude://frame/{id}`,
+`ude://diff/{from}/{to}`, `ude://diagnostics/{revision}`, `ude://operations`.
+Tool receipts carry revision/frame IDs, not full documents. Mutation does not
+auto-render; the frame cache is keyed by revision + stage + view + ROI + size +
+plan hash.
+
+The DSH panel (live canvas, selection chips, Review→Final) is **DEFERRED** until
+the user supplies the complete workflow and requirements. It remains required.
+
+See [agent-observation.md](agent-observation.md).
 
 ### 2.3 明确不做（Non-goals，连接口都不为它造）
 
@@ -2028,6 +2048,7 @@ Python Factory                         Rust Runtime/Compiler
 - **许可**：MIT OR Apache-2.0（见 `LICENSE-MIT` / `LICENSE-APACHE` / ADR-0002）；**可见性**：TBD。
 
 
+| 2026-11-06 | v0.8.79 | 架构/清单同步：Action/Observation 分离、resources、frame cache、receipts；panel DEFERRED |
 | 2026-11-06 | v0.8.78 | FrameGraph/ResourceId/FramePass 骨架；blend+glass+readback 合并，2 层 4 submit |
 | 2026-11-06 | v0.8.77 | RenderStage Review/Final；CPU 先出预览给 AI 校验，确认后同路径跑全真图 |
 | 2026-11-06 | v0.8.76 | 纠正 B04：deferred submit 不是 CPU 规划；需 FrameGraph/pass recorder 重构，CPU effects 是显式断点 |
