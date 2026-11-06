@@ -19,6 +19,8 @@ pub struct RenderPass {
     pub kind: RenderPassKind,
     pub layer_id: Option<String>,
     pub label: String,
+    /// Index into layer.effects or document.filters for effect/filter passes.
+    pub index: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,6 +31,17 @@ pub struct RenderPlan {
 impl RenderPlan {
     pub fn pass_count(&self) -> usize {
         self.passes.len()
+    }
+
+    pub fn effect_indices(&self, layer_id: &str) -> Vec<usize> {
+        self.passes.iter().filter(|pass| {
+            pass.kind == RenderPassKind::LayerEffect && pass.layer_id.as_deref() == Some(layer_id)
+        }).filter_map(|pass| pass.index).collect()
+    }
+
+    pub fn filter_indices(&self) -> Vec<usize> {
+        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::CanvasFilter)
+            .filter_map(|pass| pass.index).collect()
     }
 
     pub fn effect_count(&self, layer_id: &str) -> usize {
@@ -68,12 +81,14 @@ impl RenderPlanner {
                 },
                 layer_id: Some(layer.id.clone()),
                 label: format!("{:?}", layer.kind).to_lowercase(),
+                index: None,
             });
             for (index, _) in layer.effects.iter().enumerate() {
                 passes.push(RenderPass {
                     kind: RenderPassKind::LayerEffect,
                     layer_id: Some(layer.id.clone()),
                     label: format!("effect[{index}]"),
+                    index: Some(index),
                 });
             }
         }
@@ -82,6 +97,7 @@ impl RenderPlanner {
                 kind: RenderPassKind::CanvasFilter,
                 layer_id: None,
                 label: format!("filter[{index}]"),
+                index: Some(index),
             });
         }
         RenderPlan { passes }
