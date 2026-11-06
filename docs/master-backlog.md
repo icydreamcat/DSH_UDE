@@ -72,6 +72,17 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |
 | R8 | CPU effects/filters parallel | MISSING |
 
+## 0.4 Reference forms (kept, not active)
+
+Reference catalog: [reference-projects.md](reference-projects.md) §8.
+
+- **A functional/technical contracts**: HOLD; localize/integrate after engine closure.
+- **B engine old debt**: active; see §0.2/§0.3 and §A–H.
+- **C product surface**: deferred; keep forms, do not build now.
+
+This is a catalog, not a commitment. Production workflows from other projects are
+not forced into UDE.
+
 ## A. Material system
 
 > **Quality gate:** [material-quality.md](material-quality.md). Current render is **not** shippable.
