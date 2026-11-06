@@ -111,7 +111,7 @@ main agent designs and executes directly
 - Preview/QA still required; no silent final.
 - Good for small edits/one-off layouts; not for large multi-region designs.
 
-## 4. SuperAgent mode
+## 4. SuperAgent mode (experimental)
 
 ```text
 dsh-superagent project manager
@@ -121,14 +121,36 @@ dsh-superagent project manager
   └─ design execution agent
 ```
 
+Status: **experimental spike only**. `dsh-superagent` is newly released and not yet
+understood; run it in the isolated experiments area before a production adapter.
+
 - Integration is an **adapter**, not a hard dependency.
 - If `dsh-superagent` is unavailable, the mode is disabled with a clear reason.
+- Do not enable it in production/panel until the experiment reports its API,
+  lifecycle, failure modes, and write/lease behavior.
 - Project manager owns global state/lease; execution agent writes through the same
   `EngineService`; no second document store.
 - Four roles may be separate agents/sessions, but writes remain lease-serialized.
 - The panel shows PM status, four role statuses, current manifest, revision, jobs.
 
-## 5. State machine
+## 5. Manifest acceptance and region revisions
+
+- The **main producing agent** accepts the merged manifest. It owns final design
+  responsibility and is the only writer.
+- A region can be revised independently: produce `RegionRevision` for that node,
+  validate it against its parent/contracts, then merge only the changed subtree.
+- Accepted regions stay accepted unless the global architecture/tokens invalidate
+  them explicitly.
+- Every merge/revision produces a new manifest version + `plan_hash`; the panel
+  shows accepted version and dirty regions.
+- Revision of a child cannot silently change sibling regions or global tokens.
+
+```text
+DesignManifest { version, root, acceptedBy, acceptedAt, planHash }
+RegionRevision { regionId, baseVersion, node, reason }
+```
+
+## 6. State machine
 
 ```text
 draft
@@ -145,7 +167,7 @@ draft
 
 Failure at any stage returns a structured error and keeps the last accepted manifest.
 
-## 6. Acceptance
+## 7. Acceptance
 
 ```text
 rules:
@@ -160,13 +182,14 @@ free:
   preview/QA still applied
 
 superagent:
+  experiment report exists
   adapter reports available/roles/status
   unavailable mode cannot be selected silently
   lease prevents concurrent writes
   manifest/revision visible in panel
 ```
 
-## 7. Non-goals
+## 8. Non-goals
 
 ```text
 no orchestration inside renderer/GPU

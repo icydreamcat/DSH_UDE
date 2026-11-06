@@ -25,7 +25,7 @@
 
 Observation channel：O0/O1/O2 DONE（session/selection/frame/diff/receipts）；O3/O4 PARTIAL。
 
-Panel requirements received：rules/free/superagent、planLock、性能/录制/素材/AI/skill 审批；实现前需确认 RT 强度、录制源、SuperAgent 可用性。
+Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、SuperAgent 先实验、skill 分官方 curator/用户自担。设计见 recording.md、skill-governance.md。
 
 93 tools ≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
 

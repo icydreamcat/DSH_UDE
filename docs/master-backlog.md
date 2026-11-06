@@ -233,12 +233,13 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D11 | skill browser | MISSING | search/read/preview/publish status |
 | D12 | material browser/editor | MISSING | presets, graph preview, bake |
 | D13 | mask editor panel | MISSING | depends B2 |
-| D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/1080p-4K/SPP | MISSING | maps to engine budgets, not fake UI values |
-| D17 | recording settings: resolution/codec/bitrate/output folder | MISSING | start/stop + visible red dot |
+| D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
+| D17 | standalone recorder + AI-callable tools | MISSING | OBS-like, display/window + audio; see recording.md |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
-| D19 | local skill approval station | MISSING | per version+hash consent, risk notice, audit |
-| D20 | SuperAgent adapter | MISSING | optional dsh-superagent; four roles; disabled if absent |
-| D21 | rules-mode manifest pipeline: global → regions → merge | MISSING | hierarchy validation + deterministic merge |
+| D19 | skill governance: curator + local approval | MISSING | official curator vs user-local; see skill-governance.md |
+| D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
+| D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | MISSING | hierarchy validation + deterministic merge |
+| D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |
 | D14 | jobs/logs/diagnostics | MISSING | render/AI/record jobs, backend logs |
 | D15 | command palette/shortcuts | DEFERRED | optional |
 
@@ -279,15 +280,15 @@ Kling? local CLI?). Until then keep adapters generic.
 
 | id | item | status | notes |
 |---|---|---|---|
-| G1 | recording UI | MISSING | DSH panel controls |
-| G2 | source selection | MISSING | canvas / DSH window / screen |
-| G3 | recorder implementation | MISSING | MediaRecorder client + engine encode fallback |
-| G4 | timelapse | MISSING | frame sampling / speed |
-| G5 | audio | MISSING | mic/system audio optional |
-| G6 | output/import | MISSING | file path + asset + video layer |
+| G1 | RecorderService + panel controls | MISSING | standalone process, visible red dot/timer |
+| G2 | display/window source enumeration | MISSING | select a display or a live window |
+| G3 | audio source: mic/system/both | MISSING | WASAPI/dshow; sync + meter |
+| G4 | encode settings | MISSING | h264/h265/vp9/prores; fps/bitrate/folder |
+| G5 | AI-callable recording tools | MISSING | sources/start/status/stop; explicit source |
+| G6 | output → asset registry | MISSING | metadata/license/hash; optional layer import |
+| G7 | permissions/privacy | MISSING | explicit start, visible state, no hidden capture |
 
-**Open decision:** record the DSH UI or the UDE canvas/export stream. Default
-should be explicit in the panel, not implicit.
+Design: [recording.md](recording.md).
 
 ---
 

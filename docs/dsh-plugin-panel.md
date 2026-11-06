@@ -8,13 +8,13 @@
 一个 `UDE` 面板，提供：
 
 ```text
-规划模式 / 自由模式切换
+designMode：rules / free / superagent
+planLock 写入策略
+性能：CPU/GPU/RT intensity/SPP + 1080p/4K canvas 预设
+内置独立录制器（窗口/显示器 + 音频）
+素材：宽类型 registry（icon/material/sfx/user imports）
 AI 生图 / 生视频 provider 配置与任务
-自定义素材路径
-系统注册字体一览
-录制模式控制
-Settings（workspace/output/cache/ffmpeg/Vulkan/GPU）
-Skills 浏览与发布状态
+Skills 浏览、官方 curator、本地审批
 Material / Mask 入口
 Jobs / Logs / Diagnostics
 ```
@@ -75,24 +75,23 @@ SuperAgent 是可选适配器：未安装时置灰并说明原因，不静默降
     { "name": "project", "path": "<UDE_WORKSPACE>/output/assets", "readOnly": false, "enabled": true }
   ],
   "fonts": { "systemOnly": true, "includePreview": true },
+  "canvasPreset": "1080p|4k",
   "performance": {
     "cpuCores": 8,
     "gpu": "auto|discrete|integrated",
     "raytracing": {
       "mode": "off|engine|vulkan",
       "intensity": 0.5,
-      "resolution": "1080p|4k",
       "samplesPerPixel": 16
     }
   },
   "recording": {
-    "source": "canvas|dsh-window|screen",
+    "source": "display|window",
+    "audioSource": "none|mic|system|mic+system",
     "fps": 30,
-    "resolution": "source|1080p|4k",
     "codec": "h264|h265|vp9|prores",
     "bitrateKbps": 12000,
-    "outputDir": "<UDE_WORKSPACE>/output/recordings",
-    "audio": false
+    "outputDir": "<UDE_WORKSPACE>/output/recordings"
   },
   "assets": {
     "icons": [],
@@ -158,74 +157,114 @@ external roots（旧外部资产）
 
 ## 8. 录制
 
+录制是**独立于引擎的 OBS 类工具**，不是面板内嵌 canvas 截屏。
+
 ```text
-source: canvas | dsh-window | screen
-fps / resolution / cursor / audio
-codec: h264 | h265 | vp9 | prores
-bitrateKbps
-output folder
-start / stop / cancel
-output path → asset/video layer
+UDE Recorder
+  sources: display / window
+  audio:   none / mic / system loopback / mic+system
+  encode:  h264 / h265 / vp9 / prores
+  bitrate, fps, output folder
+  start / stop / status / list sources
 ```
 
-- 优先 Client MediaRecorder；失败回退 engine 视频导出。
-- 录制必须显示红点/计时/停止按钮；不静默后台录。
-- 录制源默认 canvas，screen 需明确选择。
+### 8.0 边界
+
+```text
+独立进程/服务，可单独启动
+面板控制同一服务
+AI 可通过 MCP tools 调用同一服务
+录制源自选窗口/显示器 + 音频源
+录制时不静默、不后台偷录；必须有红点/计时
+```
+
+AI tools（计划）：
+
+```text
+recording_sources  列出窗口/显示器/音频设备
+recording_start    显式开始，返回 recording_id/path
+recording_status   状态、时长、丢帧、文件大小
+recording_stop     停止并返回文件
+```
+
+- 录制是 user-visible action；工具调用也必须显示录制状态。
+- 录制文件进入 asset registry，带 source/license/hash。
+- 优先 Windows；跨平台后端后置。
+- 后端优先 FFmpeg（display/window + audio device），OBS WebSocket 只作为可选适配器，不把 OBS 变成硬依赖。
 
 ## 8.1 性能设置
 
 ```text
-CPU cores       1..N（应用到 Rayon/worker 池，需重启渲染器或重建池）
+Canvas preset   1080p (1920×1080) / 4K (3840×2160)
+CPU cores       1..N（应用到 Rayon/worker 池，需重建池）
 GPU             auto / discrete / integrated；检测 adapter type
 Ray tracing     off / engine / vulkan
-Intensity       0..1（语义待确认：混合比例还是质量强度）
-Resolution      1080p / 4k（预览/最终目标需与 canvas 区分）
+Intensity       0..1，光追结果与光栅结果的混合比例
 SPP             单像素光线数
 ```
 
+- 1080p/4K 是 **canvas 预设**，不是 RT 输出，也不是录制目标。
+- Intensity 不是灯光强度，也不是质量档位；它是 blend ratio。
 - 面板显示实际 adapter、后端、是否独显，不只显示下拉值。
 - 不支持的组合禁用并说明；不静默回退。
-- 1080p/4K 必须明确是预览、最终还是录制目标。
 
 ## 8.2 素材配置
 
+素材类型尽量宽，不把面板写死成四类：
+
 ```text
-icon 素材
-材质素材
-音效素材
-用户导入素材
+image       png/jpg/webp/avif/tiff
+vector      svg/pdf/eps
+icon        svg/png（image 的视图，不是独立存储）
+video       mp4/webm/mov/mkv
+audio       wav/mp3/flac/ogg/aac
+font        ttf/otf/woff/woff2
+3d          glb/gltf/obj/fbx/usd
+material    MaterialSpec / MaterialGraph / texture set
+texture     png/exr/hdr/ktx2
+lut         cube/3dl
+template    UDE/skill/project template
+document    pdf/docx/pptx/md
+other       保留类型，索引但不预览
 ```
 
-- 每类有独立 root / 索引 / 许可字段。
-- 导入只建索引，不复制大文件；缺失/重复/不可读可见。
-- 素材必须带 source/license/hash；未知许可标 warning。
+- 面板提供 icon/material/sfx/user imports 快捷筛选，但底层是统一 asset registry。
+- 每项带 type/MIME/license/source/hash/preview。
+- 未知类型可导入但标记 `other`；不静默拒绝。
+- 大文件只索引，不复制。
 
 ## 8.3 Skill 审批台
 
-```text
-local skill approval
-  pending / approved / blocked
-  skill id + version + hash
-  permissions / risk summary
-  approve once / revoke
-  audit log
-```
-
-- 用户明确承担启用后的 skill 风险；UI 必须显示风险声明。
-- 未批准的 skill 不能被 agent 自动执行。
-- 审批绑定版本+hash；skill 更新后重新审批。
-- 与 192 draft / 1 published 的现状一致，不自动信任草稿。
-
-## 8.4 素材分类
+分两层，不能混：
 
 ```text
-icons        SVG/PNG，按主题/风格索引
-materials    MaterialSpec / MaterialGraph / texture set
-sfx          wav/mp3，时长/响度/许可
-user imports 任意文件，进入项目 asset root
+官方策展
+  skill-curator 子 agent：精通 UDE 规范
+  负责整合、校验、去重、版本/许可/recipe 检查
+  产出 official catalog + 审批建议
+
+用户自定义
+  本地导入
+  用户自行承担风险与责任
+  UDE 不提供兼容性/安全保证
+  本地审批 + 明确风险声明
 ```
 
-每类都要显示 missing/duplicate/无许可；导入不复制大文件。
+审批台：
+
+```text
+pending / approved / blocked
+skill id + version + hash
+permissions / risk summary
+approve once / revoke
+audit log
+official vs local 标识
+```
+
+- 未批准 skill 不可被 agent 自动执行。
+- 审批绑定版本+hash；更新后重新审批。
+- 用户自定义 skill 不进入官方 catalog，不随 UDE 发布。
+- `skill-curator` 是官方策展角色，不是用户 skill 的担保人。
 
 ## 9. 面板结构（信息架构）
 
@@ -293,16 +332,24 @@ P2  SuperAgent adapter + diagnostics/command palette
 - 所有 secret 不出现在日志/设置文件。
 
 
-## 13. Open decisions before implementation
+## 13. Resolved decisions
 
 ```text
-1. Ray tracing "intensity" semantics: blend ratio, quality, or light strength?
-2. Recording source: UDE canvas only, or DSH window/screen too?
-3. SuperAgent availability: is dsh-superagent installed? What is its API/contract?
-4. 1080p/4K: preview target, final target, recording target, or canvas preset?
-5. Skill approval trust boundary: per skill, per version+hash, sandbox, network?
-6. Asset categories: exact file types and license metadata?
-7. Rules mode merge: who accepts the manifest, and can regions be revised independently?
+RT intensity           = ray-traced / raster blend ratio (0..1)
+1080p / 4K             = canvas presets, not RT/recording target
+Recording              = standalone OBS-like recorder + AI-callable tools
+SuperAgent             = experimental; isolated spike before production adapter
+Skill approval         = official curator vs user-local, user bears risk
+Assets                 = broad registry; panel categories are views
+Manifest acceptance    = main producing agent
+Region revision        = independent; merge only changed regions
 ```
 
-These must be answered before wiring the panel to engine settings.
+## 14. Remaining before implementation
+
+```text
+1. SuperAgent API/contract after the experiment
+2. Windows recorder backend: FFmpeg first, OBS WebSocket optional?
+3. Exact permission model for AI starting/stopping recording
+4. Skill curator role/skill packaging and official catalog ownership
+```

@@ -5,7 +5,7 @@
 > **使用方式**：先读 §0（文档清点与维护）；上下文溢出后按 §0.5 恢复。
 > **当前状态**：M1/M2/M3/M3.5/M3.6 完成；视频/PSD/音频/jobs 主链可用。Agent preset `ude` 已安装，guard 为 preset-scoped；Skill Factory/Studio 可用。知识库为 1 published（`logic/plan-before-mutate`）；research 侧为 192 个 draft 包；source coverage: 328 imported / 8 empty / 0 pending / 5 blocked（341）（20 logic + 121 technique + 23 style + 28 profile；178 pending + 14 approved，其中 `plan-before-mutate` 与已发布版本重复）；23 个 style 包全部有 `library.yaml` 和 `style_contract`；186 个 style variant；base style 是权重混合的输入，L/M 源条目属于 technique，不新增顶层 style。2026-10-27 视频生产复盘后进入 **Production toolchain P0**；`.udep` 工程容器 v0 已跑通（93 tools / 145 tests），仍缺 FlatBuffers、journal crash replay、压缩/mmap；平面设计能力已在 UDE 内部，生产不调用旧引擎。
 > **最后更新**：2026-11-06
-> **版本**：v0.8.85（panel requirements and modes）
+> **版本**：v0.8.86（panel decisions and recorder design）
 > **维护规则**：见 §0.3；改任何架构前，先在 §12.2 决策日志加一行。
 
 ---
@@ -431,11 +431,14 @@ planLock:   on | off                    write policy
   execution roles; disabled with a reason if unavailable.
 - `planLock` is the old plan/free guard, renamed; rules/superagent keep it on until
   the manifest is accepted.
-- Panel settings cover performance (CPU cores, GPU selection, RT mode/intensity/
-  1080p-4K/SPP), recording (resolution/codec/bitrate/folder), asset categories,
-  AI image/video providers, and a local skill approval station.
+- Panel settings cover performance (CPU cores, GPU selection, RT mode/blend
+  intensity/SPP; 1080p/4K are canvas presets), a standalone OBS-like recorder
+  (display/window + audio, also AI-callable), broad asset categories, AI image/video
+  providers, and skill governance (official curator vs user-local approval).
 - Skill approval is per version+hash, explicit consent, risk notice, revocable;
-  unapproved skills cannot be auto-executed.
+  unapproved skills cannot be auto-executed. Official curation and user-local skills
+  are separate trust domains; the user bears risk for local skills.
+- SuperAgent is an experimental spike, not a production adapter yet.
 
 Design: [dsh-plugin-panel.md](dsh-plugin-panel.md),
 [design-modes.md](design-modes.md).
@@ -2075,6 +2078,7 @@ Python Factory                         Rust Runtime/Compiler
 - **许可**：MIT OR Apache-2.0（见 `LICENSE-MIT` / `LICENSE-APACHE` / ADR-0002）；**可见性**：TBD。
 
 
+| 2026-11-06 | v0.8.86 | 面板决策：RT intensity=blend、1080p/4K=canvas、独立录制器、skill 双域、SuperAgent 实验、区域独立返修 |
 | 2026-11-06 | v0.8.85 | 面板需求收口：rules/free/superagent、planLock、性能/录制/素材/AI/skill 审批、rules manifest 层级 |
 | 2026-11-06 | v0.8.84 | 成果同步：93 tools/145 tests；O0–O2 DONE，O3/O4 PARTIAL，O5 panel 等待需求 |
 | 2026-11-06 | v0.8.83 | engine_apply 统一 batch 入口；单次 commit；93 tools |
