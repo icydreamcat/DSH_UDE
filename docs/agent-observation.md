@@ -172,8 +172,8 @@ engine_apply batch/atomic            PARTIAL (engine_batch is the apply path)
 ```text
 engine_batch receipt                 DONE (revision/dirty/changed/frame)
 ude://diff/{from}/{to}               DONE (bbox + overlay)
-ROI / multi-resolution               TODO
-diagnostics resource                 TODO
+ROI / multi-resolution               DONE (crop + max; no higher-res re-render yet)
+diagnostics resource                 DONE (ude://diagnostics/{revision})
 ```
 
 ### O1 — attention efficiency

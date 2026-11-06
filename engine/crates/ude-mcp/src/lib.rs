@@ -5832,8 +5832,9 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let path = session.resolve_workspace_path(requested, &default_path)?;
     let frame_revision = session.revision;
     let frame_id = format!(
-        "f{}_{}x{}_s{:.2}_{}",
+        "f{}_{}_{}x{}_s{:.2}_{}",
         frame_revision,
+        frame.map_or("live".to_string(), |f| f.to_string()),
         document.canvas().width,
         document.canvas().height,
         scale,
@@ -6806,10 +6807,16 @@ fn resources_list() -> Value {
                 "description": "Difference between two cached frames: changed bbox and overlay"
             },
             {
+                "uri": "ude://diagnostics/{revision}",
+                "name": "diagnostics",
+                "mimeType": "application/json",
+                "description": "Document QA: validation errors, missing assets, warnings"
+            },
+            {
                 "uri": "ude://frame/{frame_id}",
                 "name": "frame",
                 "mimeType": "image/png",
-                "description": "A cached preview frame returned by render_preview"
+                "description": "A cached preview frame; supports ?roi=selection|x,y,w,h&max=N"
             },
             {
                 "uri": "design://doc",
@@ -6843,6 +6850,51 @@ fn resources_list() -> Value {
             }
         ]
     })
+}
+
+fn query_param<'a>(query: &'a str, key: &str) -> Option<&'a str> {
+    query.split('&').find_map(|pair| {
+        let (name, value) = pair.split_once('=')?;
+        (name == key).then_some(value)
+    })
+}
+
+fn crop_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    x: u32,
+    y: u32,
+    crop_w: u32,
+    crop_h: u32,
+    max_side: u32,
+) -> (Vec<u8>, u32, u32) {
+    let x = x.min(width.saturating_sub(1));
+    let y = y.min(height.saturating_sub(1));
+    let crop_w = crop_w.min(width.saturating_sub(x)).max(1);
+    let crop_h = crop_h.min(height.saturating_sub(y)).max(1);
+    let mut out = Vec::with_capacity((crop_w * crop_h * 4) as usize);
+    for row in 0..crop_h {
+        let start = (((y + row) * width + x) * 4) as usize;
+        out.extend_from_slice(&rgba[start..start + (crop_w * 4) as usize]);
+    }
+    let longest = crop_w.max(crop_h);
+    if max_side > 0 && longest > max_side {
+        let scale = max_side as f32 / longest as f32;
+        let target_w = ((crop_w as f32 * scale).round() as u32).max(1);
+        let target_h = ((crop_h as f32 * scale).round() as u32).max(1);
+        let mut resized = Vec::with_capacity((target_w * target_h * 4) as usize);
+        for ty in 0..target_h {
+            let sy = (ty as f32 / target_h as f32 * crop_h as f32) as u32;
+            for tx in 0..target_w {
+                let sx = (tx as f32 / target_w as f32 * crop_w as f32) as u32;
+                let index = ((sy * crop_w + sx) * 4) as usize;
+                resized.extend_from_slice(&out[index..index + 4]);
+            }
+        }
+        return (resized, target_w, target_h);
+    }
+    (out, crop_w, crop_h)
 }
 
 fn read_resource(session: &Session, params: &Value) -> Result<Value> {
@@ -6916,15 +6968,63 @@ fn read_resource(session: &Session, params: &Value) -> Result<Value> {
         }));
     }
     if let Some(frame_id) = uri.strip_prefix("ude://frame/") {
+        let (frame_id, query) = frame_id.split_once('?').unwrap_or((frame_id, ""));
         let cached = session
             .frames
             .get(frame_id)
             .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{frame_id}\"")))?;
+        let mut x = 0u32;
+        let mut y = 0u32;
+        let mut crop_w = cached.width;
+        let mut crop_h = cached.height;
+        if let Some(roi) = query_param(query, "roi") {
+            if roi == "selection" {
+                if let Some(bounds) = session.selection.get("bounds").and_then(Value::as_object) {
+                    x = bounds.get("x").and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u32;
+                    y = bounds.get("y").and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u32;
+                    crop_w = bounds.get("w").and_then(Value::as_f64).unwrap_or(cached.width as f64).max(1.0) as u32;
+                    crop_h = bounds.get("h").and_then(Value::as_f64).unwrap_or(cached.height as f64).max(1.0) as u32;
+                }
+            } else if roi != "full" {
+                let parts: Vec<f64> = roi.split(',').filter_map(|part| part.trim().parse().ok()).collect();
+                if parts.len() == 4 {
+                    x = parts[0].max(0.0) as u32;
+                    y = parts[1].max(0.0) as u32;
+                    crop_w = parts[2].max(1.0) as u32;
+                    crop_h = parts[3].max(1.0) as u32;
+                }
+            }
+        }
+        crop_w = crop_w.min(cached.width.saturating_sub(x)).max(1);
+        crop_h = crop_h.min(cached.height.saturating_sub(y)).max(1);
+        let max_side = query_param(query, "max").and_then(|value| value.parse::<u32>().ok()).unwrap_or(0);
+        let (out, out_w, out_h) = crop_rgba(&cached.rgba, cached.width, cached.height, x, y, crop_w, crop_h, max_side);
+        let bytes = if x == 0 && y == 0 && crop_w == cached.width && crop_h == cached.height && max_side == 0 {
+            cached.bytes.clone()
+        } else {
+            encode_image(ImageFormat::Png, out_w, out_h, &out, None)?
+        };
         return Ok(json!({
             "contents": [{
                 "uri": uri,
-                "mimeType": cached.mime_type,
-                "blob": STANDARD.encode(&cached.bytes)
+                "mimeType": "image/png",
+                "blob": STANDARD.encode(bytes)
+            }]
+        }));
+    }
+    if let Some(revision) = uri.strip_prefix("ude://diagnostics/") {
+        let _ = revision;
+        let document = session.require_doc()?;
+        let qa = collect_doc_qa(&document, session.workspace().ok().as_deref());
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&json!({
+                    "revision": session.revision,
+                    "dirty": session.revision != session.last_render_revision,
+                    "qa": qa
+                }))?
             }]
         }));
     }
@@ -9010,7 +9110,11 @@ mod tests {
         assert_eq!(first["frameId"], second["frameId"]);
         assert!(first["frameId"].as_str().unwrap().starts_with('f'));
 
-        call_json(&mut session, 5, "selection_set", json!({ "kind": "layer", "ids": ["A"] }));
+        call_json(&mut session, 5, "selection_set", json!({
+            "kind": "layer",
+            "ids": ["A"],
+            "bounds": { "x": 20, "y": 20, "w": 80, "h": 50 }
+        }));
         let selection = read_resource_json(&mut session, "ude://selection");
         assert_eq!(selection["kind"], "layer");
         assert_eq!(selection["ids"][0], "A");
@@ -9024,6 +9128,18 @@ mod tests {
         let frame = read_resource_value(&mut session, &frame_uri);
         assert!(frame["contents"][0]["blob"].as_str().unwrap().len() > 100);
         assert_eq!(frame["contents"][0]["mimeType"], "image/png");
+
+        let roi_uri = format!("ude://frame/{}?roi=selection&max=64", first["frameId"].as_str().unwrap());
+        let roi = read_resource_value(&mut session, &roi_uri);
+        assert!(roi["contents"][0]["blob"].as_str().unwrap().len() > 50);
+
+        let diagnostics_revision = session.revision;
+        let diagnostics = read_resource_value(
+            &mut session,
+            &format!("ude://diagnostics/{diagnostics_revision}"),
+        );
+        let qa: Value = serde_json::from_str(diagnostics["contents"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(qa["qa"].is_object(), "{qa}");
 
         call_json(&mut session, 6, "layer_update", json!({ "layer_id": "A", "x": 120 }));
         let third = call_json(&mut session, 7, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-c.png" }));
