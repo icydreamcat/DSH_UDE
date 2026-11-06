@@ -377,6 +377,7 @@ Runtime consumption v0.1:
 designMode / planLock      read at MCP startup from cache/ude-settings.json
 canvasPreset               doc_create default (1080p/4K)
 recording aiAllowed        mirrored to cache/recording-policy.json
+recording defaults         source/audio/codec/bitrate/output consumed by MCP recording_start
 ```
 
 Still pending:

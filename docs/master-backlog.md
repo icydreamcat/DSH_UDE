@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **100 MCP tools / 152 tests**. Engine version source is
+> Current facts: **100 MCP tools / 153 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -238,7 +238,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D12 | material editor | DEFERRED | not a Settings panel; separate editor later |
 | D13 | mask editor | DEFERRED | not a Settings panel; separate editor later |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
-| D17 | standalone recorder + AI-callable tools | PARTIAL：`ude-recorder.exe` + controls；recording defaults 消费待接 |
+| D17 | standalone recorder + AI-callable tools | PARTIAL：`ude-recorder.exe` + controls；recording defaults 已进 MCP |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |

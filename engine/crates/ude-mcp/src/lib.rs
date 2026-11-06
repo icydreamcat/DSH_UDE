@@ -199,6 +199,7 @@ pub struct Session {
     actor_role: String,
     canvas_preset: String,
     settings_source: Option<String>,
+    workspace_settings: Option<Value>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -238,6 +239,7 @@ impl Session {
             actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
             canvas_preset: "1080p".to_string(),
             settings_source: None,
+            workspace_settings: None,
         }; session.load_workspace_settings(); session
     }
 
@@ -270,6 +272,7 @@ impl Session {
             actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
             canvas_preset: "1080p".to_string(),
             settings_source: None,
+            workspace_settings: None,
         }; session.load_workspace_settings(); session
     }
 
@@ -278,6 +281,7 @@ impl Session {
         let path = workspace.join("cache").join("ude-settings.json");
         let Ok(text) = std::fs::read_to_string(&path) else { return; };
         let Ok(value) = serde_json::from_str::<Value>(&text) else { return; };
+        self.workspace_settings = Some(value.clone());
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
             if matches!(mode, "rules" | "free" | "superagent") {
                 self.design_mode = mode.to_string();
@@ -1779,14 +1783,14 @@ fn all_tools() -> Value {
                 "recording_start",
                 "Start the standalone screen/window recorder. User-visible while active.",
                 json!({
-                    "source": { "type": "string", "description": "desktop or window:<exact title>" },
-                    "audio": { "type": "string", "description": "dshow audio device name; omit/none for silent" },
+                    "source": { "type": "string", "description": "desktop or window:<exact title>; omitted uses Settings default" },
+                    "audio": { "type": "string", "description": "dshow audio device name; omitted uses Settings default" },
                     "fps": { "type": "integer", "minimum": 1, "maximum": 120, "default": 30 },
-                    "codec": { "type": "string", "enum": ["h264", "h265", "vp9", "prores"], "default": "h264" },
-                    "bitrateKbps": { "type": "integer", "minimum": 100, "maximum": 100000, "default": 12000 },
-                    "outputDir": { "type": "string", "default": "output/recordings" }
+                    "codec": { "type": "string", "enum": ["h264", "h265", "vp9", "prores"], "description": "omitted uses Settings default" },
+                    "bitrateKbps": { "type": "integer", "minimum": 100, "maximum": 100000, "description": "omitted uses Settings default" },
+                    "outputDir": { "type": "string", "description": "omitted uses Settings default" }
                 }),
-                vec!["source"]
+                vec![]
             ),
             tool(
                 "recording_status",
@@ -3411,6 +3415,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "architectureRequired": session.architecture_required,
             "canvasPreset": session.canvas_preset,
             "settingsSource": session.settings_source,
+            "recordingDefaults": session.workspace_settings.as_ref().and_then(|value| value.get("recording")).cloned(),
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -6462,21 +6467,42 @@ fn tool_recording_sources(session: &mut Session, _args: &Value) -> Result<Value>
 }
 
 fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
-    let source = string_arg(args, "source", "recording_start")?;
-    let audio = args.get("audio").and_then(Value::as_str).map(str::to_string);
+    let settings = session.workspace_settings.clone().unwrap_or(Value::Null);
+    let recording = settings.get("recording").cloned().unwrap_or(Value::Null);
+    let source = args
+        .get("source")
+        .and_then(Value::as_str)
+        .or_else(|| recording.get("source").and_then(Value::as_str))
+        .unwrap_or("desktop")
+        .to_string();
+    let audio = args
+        .get("audio")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| recording.get("audio").and_then(Value::as_str).filter(|value| *value != "none").map(str::to_string));
     let fps = args.get("fps").and_then(Value::as_u64).unwrap_or(30) as u32;
-    let codec = args.get("codec").and_then(Value::as_str).unwrap_or("h264").to_string();
-    let bitrate_kbps = args.get("bitrateKbps").and_then(Value::as_u64).unwrap_or(12000) as u32;
+    let codec = args
+        .get("codec")
+        .and_then(Value::as_str)
+        .or_else(|| recording.get("codec").and_then(Value::as_str))
+        .unwrap_or("h264")
+        .to_string();
+    let bitrate_kbps = args
+        .get("bitrateKbps")
+        .and_then(Value::as_u64)
+        .or_else(|| recording.get("bitrateKbps").and_then(Value::as_u64))
+        .unwrap_or(12000) as u32;
     let workspace = session.workspace()?;
-    let (allowed, source) = recording_ai_allowed(&workspace);
+    let (allowed, policy_source) = recording_ai_allowed(&workspace);
     if !allowed {
         return Err(UdeError::Unsupported(format!(
-            "recording_permission_required: AI recording is disabled (source: {source}); set cache/recording-policy.json aiAllowed=true or UDE_RECORDING_AI_ALLOWED=1"
+            "recording_permission_required: AI recording is disabled (source: {policy_source}); set cache/recording-policy.json aiAllowed=true or UDE_RECORDING_AI_ALLOWED=1"
         )));
     }
     let requested_dir = args
         .get("outputDir")
         .and_then(Value::as_str)
+        .or_else(|| recording.get("output").and_then(Value::as_str))
         .unwrap_or("output/recordings")
         .trim_end_matches(['/', '\\']);
     let probe = format!("{requested_dir}/recording.mp4");
