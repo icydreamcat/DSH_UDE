@@ -83,6 +83,16 @@ the project through save/load. `apply` generates fresh effect ids per target.
 }
 ```
 
+### Unified render entry
+
+```rust
+EngineService::render(&Value) // kind: preview|export
+```
+
+`RenderRequest` normalizes width/height/scale/path; adapters should call this instead
+of renderer functions. MCP `render_preview`/`render_export` still dispatch directly
+in this slice, so R1 is partial.
+
 ### Render coalescing
 
 `engine_batch` accepts an optional `render` object (same arguments as

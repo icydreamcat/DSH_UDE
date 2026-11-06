@@ -1955,6 +1955,50 @@ impl Default for EngineService {
     }
 }
 
+/// One render request is the only public render entry. Adapters must not call
+/// renderer functions directly.
+#[derive(Debug, Clone)]
+pub struct RenderRequest {
+    pub kind: String,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+    pub path: Option<String>,
+}
+
+impl RenderRequest {
+    pub fn from_value(value: &Value) -> Result<Self> {
+        let kind = value.get("kind").and_then(Value::as_str).unwrap_or("preview").to_string();
+        let width = value.get("width").and_then(Value::as_u64).unwrap_or(1280) as u32;
+        let height = value.get("height").and_then(Value::as_u64).unwrap_or(720) as u32;
+        let scale = value.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        let path = value.get("path").and_then(Value::as_str).map(str::to_string);
+        Ok(Self { kind, width, height, scale, path })
+    }
+}
+
+impl EngineService {
+    /// Unified render entry; preview and export share this boundary.
+    pub fn render(&mut self, request: &Value) -> Result<Value> {
+        let request = RenderRequest::from_value(request)?;
+        let mut args = json!({
+            "width": request.width,
+            "height": request.height,
+            "scale": request.scale
+        });
+        if let Some(path) = &request.path {
+            args["path"] = json!(path);
+        }
+        match request.kind.as_str() {
+            "preview" => self.execute("render_preview", &args),
+            "export" => self.execute("render_export", &args),
+            other => Err(UdeError::InvalidDocument(format!(
+                "render kind must be preview/export, got \"{other}\""
+            ))),
+        }
+    }
+}
+
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name);
     let before = if edit { session.snapshot() } else { None };

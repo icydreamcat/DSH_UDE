@@ -66,7 +66,7 @@ Vulkan is a backend choice, not a separate render pipeline
 | id | item | status |
 |---|---|---|
 | R0 | batch single render | DONE |
-| R1 | `EngineService::render(RenderRequest)` | MISSING |
+| R1 | `EngineService::render(RenderRequest)` | PARTIAL：入口存在，尚未被 preview/export adapter 全部替换 |
 | R2 | one RenderGraph for 2D + 3D | MISSING |
 | R3 | remove render calls from non-render tools | PARTIAL |
 | R4 | GPU-resident scene/material/atlas cache | PARTIAL |
