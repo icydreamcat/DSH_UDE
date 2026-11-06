@@ -8,7 +8,13 @@
 > This document replaces ad-hoc gap lists. Historical analyses stay as history,
 > not as current status.
 
-## 0. Priority summary
+## 0. External reference study
+
+Adoption checklist from video-shotcraft, EAC design world, guizang design,
+Code2Video, Multiplane and the local director pack:
+[reference-projects.md](reference-projects.md).
+
+## 0.1 Priority summary
 
 ```text
 P0  Mask production layer + DSH plugin shell + plan/free mode
