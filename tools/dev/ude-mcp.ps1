@@ -36,8 +36,8 @@ if ([string]::IsNullOrWhiteSpace($env:FFMPEG_PATH)) {
 
 if ([string]::IsNullOrWhiteSpace($env:UDE_VULKAN_DLL)) {
     foreach ($candidate in @(
-        (Join-Path $Workspace 'experiments/vulkan-3d/target/release/ude_vulkan_3d.dll'),
-        (Join-Path $repo 'experiments/vulkan-3d/target/release/ude_vulkan_3d.dll')
+        (Join-Path $Workspace 'tools/bin/ude_vulkan_3d.dll'),
+        (Join-Path $repo 'tools/bin/ude_vulkan_3d.dll')
     )) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $env:UDE_VULKAN_DLL = $candidate
