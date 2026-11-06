@@ -1,8 +1,10 @@
 # DSH Plugin Panel — 设计规格
 
-> 状态：**设计，未实现**。面板是 **DSH Settings 里的 UDE 配置页**，不是实时
-> studio：没有画布/viewport/timeline 操作，主要是配置、校验和保存。
-> Host+Client bundle 仍安装在 DSH profile，不是 engine 插件 ABI。
+> 状态：**v0.1 已安装**。位置是 **Settings → UDE**，不是实时 studio：
+> 没有画布/viewport/timeline 操作，只做配置、校验、保存；保存后重启 DSH 生效。
+> Host+Client bundle 安装在 DSH profile，不是 engine 插件 ABI。
+>
+> 源：`agent/plugin/ude-settings/`。
 
 ## 1. 目标
 
@@ -335,6 +337,28 @@ P2  SuperAgent adapter + diagnostics
 - 录制默认值/aiAllowed 保存后生效到 RecorderService。
 - 所有 secret 不出现在日志/设置文件。
 
+
+## 12.1 Implemented v0.1
+
+```text
+Settings section: UDE (order 35)
+Config namespace: ude-settings (volatile fields)
+Sections: General / Design / Performance / Recording / Assets / AI / Checks
+Save: configForms.mutate
+Restart: page states restart required
+Checks: range validation + browser WebGPU adapter probe
+```
+
+Still pending:
+
+```text
+runtime consumes profile defaults (designMode/planLock/CPU/GPU/RT/canvas)
+recorder reads recording defaults / aiAllowed
+AI provider credential storage + real provider test
+asset registry scan
+skill approval UI
+server-side engine checks (vs browser checks)
+```
 
 ## 13. Resolved decisions
 

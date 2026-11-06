@@ -105,11 +105,14 @@ manifest validates. This prevents parallel writes and inconsistent regions.
 ```text
 main agent
   └─ subagent 1: requirements breakdown + skill assignment
-main agent designs and executes directly
+main agent writes the architecture itself, then designs and executes
 ```
 
-- No architecture subagent.
-- `planLock=off` by default.
+- **All modes require an architecture artifact before mutation.** Free mode may be
+  a lightweight architecture authored by the main agent; it cannot skip explaining
+  what it is about to build.
+- No separate architecture subagent.
+- `planLock=off` by default, but the architecture-required gate still applies.
 - Preview/QA still required; no silent final.
 - Good for small edits/one-off layouts; not for large multi-region designs.
 

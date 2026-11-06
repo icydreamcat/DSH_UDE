@@ -84,7 +84,7 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 | O2 | diff/changed IDs/bbox | DONE：ude://diff/{from}/{to} 返回 bbox + overlay |
 | O3 | ROI / multi-resolution frames | PARTIAL：裁剪/缩放 DONE；ROI 重渲高分辨率 TODO |
 | O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}` DONE；overlay TODO |
-| O5 | DSH **Settings** panel: design defaults/performance/recording/assets/AI/skills | **REQUIREMENTS RECEIVED; settings-only, no live canvas; implementation pending** |
+| O5 | DSH **Settings** panel: design defaults/performance/recording/assets/AI/skills | **PARTIAL：Settings→UDE v0.1 已安装；运行时消费/技能审批/服务端测试 TODO** |
 
 Rules:
 
@@ -224,10 +224,10 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | id | item | status | acceptance |
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
-| D2 | Settings section shell | MISSING | opens inside DSH Settings; read-only status |
-| D3 | design mode defaults: rules / free / superagent | PARTIAL：design_mode 工具；Settings 未接 |
+| D2 | Settings section shell | PARTIAL：Settings→UDE 已安装；状态/配置页可用 |
+| D3 | design mode defaults: rules / free / superagent | PARTIAL：Settings 保存 profile 默认；运行时消费 TODO |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | Settings schema/page | MISSING | workspace/output/cache/ffmpeg/Vulkan/GPU defaults; validated |
+| D5 | Settings schema/page | PARTIAL：v0.1 页面/字段/保存/重启提示；引擎消费 TODO |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |
