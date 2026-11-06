@@ -16,3 +16,12 @@ the profile config editor and the page asks for a DSH restart.
 
 Local linked installs need `@deepseek-ai/schemastery` available to the Host half.
 When installed as a normal package, the dependency in `package.json` provides it.
+
+## Live recording sources
+
+The Host half starts a loopback-only read-only JSON bridge at
+`http://127.0.0.1:43117/sources`. The Recording section fetches it on open and
+Refresh to list the desktop, current windows, and audio devices. Selected values
+are persisted as exact source ids; the recorder service still validates them.
+
+The bridge is a settings-time catalog, not a live preview or a recording control.

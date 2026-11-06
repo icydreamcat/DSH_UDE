@@ -41,6 +41,9 @@ window.__ModuleLoader__.load({
       spp: '单像素光线数',
       canvas: 'Canvas 预设',
       recSource: '默认录制源',
+      refreshSources: '刷新源',
+      scanning: '正在扫描窗口/桌面/音频…',
+      sourceFailed: '源目录桥不可用；请确认 DSH 已重启。',
       recAudio: '默认音频源',
       recCodec: '编码',
       recBitrate: '码率 (kbps)',
@@ -87,6 +90,9 @@ window.__ModuleLoader__.load({
       spp: 'Samples per pixel',
       canvas: 'Canvas preset',
       recSource: 'Default recording source',
+      refreshSources: 'Refresh sources',
+      scanning: 'Scanning windows, desktop and audio…',
+      sourceFailed: 'Source bridge unavailable; restart DSH and retry.',
       recAudio: 'Default audio source',
       recCodec: 'Codec',
       recBitrate: 'Bitrate (kbps)',
@@ -162,9 +168,26 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState(value)
       const [status, setStatus] = React.useState('')
       const [checks, setChecks] = React.useState('')
+      const [sources, setSources] = React.useState(null)
+      const [sourceStatus, setSourceStatus] = React.useState('')
       const revision = snapshot?.revision
 
       React.useEffect(() => { setDraft(value) }, [revision])
+
+      const loadSources = React.useCallback(async () => {
+        setSourceStatus(t('scanning'))
+        try {
+          const response = await fetch('http://127.0.0.1:43117/sources', { cache: 'no-store' })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const payload = await response.json()
+          setSources(payload)
+          setSourceStatus('')
+        } catch (error) {
+          console.error('UDE sources bridge failed', error)
+          setSourceStatus(t('sourceFailed'))
+        }
+      }, [t])
+      React.useEffect(() => { loadSources() }, [loadSources])
 
       if (!form) {
         return h('div', { style: { padding: 16, color: 'var(--dsw-alias-state-error-primary)', fontSize: 13 } }, t('unavailable'))
@@ -220,6 +243,21 @@ window.__ModuleLoader__.load({
         type: 'text', value: draft[key] ?? '', placeholder, style: inputStyle,
         onChange: (event) => set(key, event.target.value),
       })
+      const sourceOptions = [
+        ...(sources?.displays || [{ id: 'desktop', name: 'Entire desktop' }]),
+        ...(sources?.windows || []),
+      ]
+      if (draft.recordingSource && !sourceOptions.some((option) => option.id === draft.recordingSource)) {
+        sourceOptions.push({ id: draft.recordingSource, name: draft.recordingSource })
+      }
+      const audioOptions = sources?.audio || [{ id: 'none', name: 'No audio' }]
+      if (draft.recordingAudio && !audioOptions.some((option) => option.id === draft.recordingAudio)) {
+        audioOptions.push({ id: draft.recordingAudio, name: draft.recordingAudio })
+      }
+      const sourceSelect = (key, options) => h('select', {
+        value: draft[key] ?? options[0]?.id ?? '', style: inputStyle,
+        onChange: (event) => set(key, event.target.value),
+      }, options.map((option) => h('option', { key: option.id, value: option.id }, option.name || option.id)))
       const select = (key, options) => h('select', {
         value: draft[key] ?? options[0][0], style: inputStyle,
         onChange: (event) => set(key, event.target.value),
@@ -256,8 +294,12 @@ window.__ModuleLoader__.load({
           h(Row, { label: t('canvas') }, select('canvasPreset', [['1080p', '1080p'], ['4k', '4K']]))),
 
         h(Section, { title: t('recording') },
-          h(Row, { label: t('recSource') }, select('recordingSource', [['window', 'window'], ['display', 'display']])),
-          h(Row, { label: t('recAudio') }, select('recordingAudio', [['none', 'none'], ['mic', 'mic'], ['system', 'system'], ['mic+system', 'mic+system']])),
+          h(Row, { label: t('recSource'), hint: sourceStatus || undefined },
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              sourceSelect('recordingSource', sourceOptions),
+              h('button', { type: 'button', style: buttonStyle, onClick: loadSources }, t('refreshSources')))),
+          h(Row, { label: t('recAudio'), hint: sourceStatus || undefined },
+            sourceSelect('recordingAudio', audioOptions)),
           h(Row, { label: t('recCodec') }, select('recordingCodec', [['h264', 'h264'], ['h265', 'h265'], ['vp9', 'vp9'], ['prores', 'prores']])),
           h(Row, { label: t('recBitrate') }, number('recordingBitrate', 100, 100000, 100)),
           h(Row, { label: t('recOutput') }, text('recordingOutput', 'output/recordings')),

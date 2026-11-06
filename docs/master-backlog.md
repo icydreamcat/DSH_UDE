@@ -238,7 +238,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D12 | material editor | DEFERRED | not a Settings panel; separate editor later |
 | D13 | mask editor | DEFERRED | not a Settings panel; separate editor later |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
-| D17 | standalone recorder + AI-callable tools | PARTIAL：4 tools + AI policy gate；进程拆分/面板未做 |
+| D17 | standalone recorder + AI-callable tools | PARTIAL：4 tools + policy gate + Settings live sources；进程拆分未做 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
@@ -285,8 +285,8 @@ Kling? local CLI?). Until then keep adapters generic.
 | id | item | status | notes |
 |---|---|---|---|
 | G1 | RecorderService + panel controls | PARTIAL：RecorderService 在 MCP 进程内；面板/红点未做 |
-| G2 | display/window source enumeration | PARTIAL：display + PowerShell 窗口列表 |
-| G3 | audio source: mic/system/both | PARTIAL：dshow 设备可传；system loopback 未启用 |
+| G2 | display/window source enumeration | DONE：Settings live bridge + `recording_sources` |
+| G3 | audio source: mic/system/both | PARTIAL：Settings 枚举音频设备；system loopback 未启用 |
 | G4 | encode settings | DONE：h264/h265/vp9/prores + fps/bitrate/folder 实测 |
 | G5 | AI-callable recording tools | DONE：sources/start/status/stop + `ude://recording` |
 | G6 | output → asset registry | MISSING：目前只返回 path |

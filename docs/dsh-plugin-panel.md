@@ -289,6 +289,9 @@ Settings → UDE
 
 没有画布、时间线、图层检查器、素材拖拽、录制按钮。
 
+录制源/音频不是静态字符串：Settings 打开时通过插件 Host 的
+`http://127.0.0.1:43117/sources` 读取当前窗口、桌面和音频设备；Refresh 重新扫描。
+
 ## 10. Host / Client 分工
 
 Host：

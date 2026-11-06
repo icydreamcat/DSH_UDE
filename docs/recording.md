@@ -127,6 +127,23 @@ no hidden capture after stop
   service accepting an allowed request.
 - Recordings may contain sensitive content; panel shows output path and source.
 
+## 6.2 Settings source catalog
+
+Settings → UDE → Recording reads a live snapshot from the settings Host bridge:
+
+```text
+http://127.0.0.1:43117/sources
+  displays: [{ id: "desktop", name: "Entire desktop" }]
+  windows:  [{ id: "window:<title>", name: "<title>" }]
+  audio:    [{ id: "<dshow name>", name: "<device>" }]
+```
+
+- The page refreshes on open and via Refresh.
+- `recordingSource` stores `desktop` or `window:<exact title>`.
+- `recordingAudio` stores an actual device name or `none`.
+- The bridge is loopback-only and read-only.
+- Window titles/audio devices are snapshots; save and restart after selecting.
+
 ## 7.1 Implemented first slice
 
 ```text
