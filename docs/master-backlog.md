@@ -28,7 +28,7 @@ struct alone is not done; a preview alone is not production.
 
 ## 0.1 Engine middle layer
 
-**90 tools are not 90 features.** Current handlers are the integration layer, not a
+**91 tools are not 90 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |

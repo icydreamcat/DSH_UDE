@@ -26,12 +26,26 @@ work and reuse effects.
 ```
 
 - One MCP roundtrip for many tools.
-- `atomic: true` restores the document if a later operation fails.
+- `atomic: true` restores the document, design plan, concept and revision if a later operation fails.
 - Per-operation results returned in order.
 - Limit 64 operations.
 
 Limits: this is still dispatch over existing handlers, not yet one service object.
 Renderer/session state outside the document is not fully rolled back yet.
+
+### `effect_template`
+
+Named, reusable effect stack stored in the document:
+
+```json
+{ "action": "save", "name": "card-shadow", "from_layer": "hero" }
+{ "action": "apply", "name": "card-shadow", "to_layers": ["card-1", "card-2"] }
+{ "action": "list" }
+{ "action": "remove", "name": "card-shadow" }
+```
+
+Templates persist in `Document.extensions["ude.effect_templates"]`, so they follow
+the project through save/load. `apply` generates fresh effect ids per target.
 
 ### `effect_copy`
 

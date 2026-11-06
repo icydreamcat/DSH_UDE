@@ -1298,6 +1298,19 @@ fn all_tools() -> Value {
                 vec!["operations"]
             ),
             tool(
+                "effect_template",
+                "Save, apply, list or remove a named reusable effect stack. Templates are stored in the document and follow the project.",
+                json!({
+                    "action": { "type": "string", "enum": ["save", "apply", "list", "remove"] },
+                    "name": { "type": "string" },
+                    "from_layer": { "type": "string", "description": "save: source layer id" },
+                    "to_layers": { "type": "array", "items": { "type": "string" }, "description": "apply: target layer ids" },
+                    "effect_ids": { "type": "array", "items": { "type": "string" }, "description": "save: optional subset" },
+                    "copy_scope": { "type": "boolean", "default": true }
+                }),
+                vec!["action"]
+            ),
+            tool(
                 "effect_copy",
                 "Copy an effect stack (or selected effects) from one layer to multiple target layers.",
                 json!({
@@ -1724,6 +1737,9 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     }
     let atomic = args.get("atomic").and_then(Value::as_bool).unwrap_or(true);
     let before = session.snapshot();
+    let before_plan = session.design_plan.clone();
+    let before_concept = session.design_concept.clone();
+    let before_revision = session.revision;
     let mut results = Vec::new();
     let mut failed = false;
     for operation in operations {
@@ -1736,6 +1752,9 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     }
     if failed && atomic {
         session.doc = before;
+        session.design_plan = before_plan;
+        session.design_concept = before_concept;
+        session.revision = before_revision;
     }
     Ok(text_result(json!({
         "ok": !failed,
@@ -1743,6 +1762,87 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         "operations": results.len(),
         "results": results
     })))
+}
+
+fn effect_template_map(document: &Document) -> serde_json::Map<String, Value> {
+    document.extensions.get("ude.effect_templates")
+        .and_then(Value::as_object).cloned().unwrap_or_default()
+}
+
+fn tool_effect_template(session: &mut Session, args: &Value) -> Result<Value> {
+    const KEY: &str = "ude.effect_templates";
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("");
+    match action {
+        "list" => {
+            let document = session.require_doc()?;
+            let map = effect_template_map(document);
+            let templates = map.iter().map(|(name, value)| {
+                json!({ "name": name, "effects": value.as_array().map_or(0, Vec::len) })
+            }).collect::<Vec<_>>();
+            Ok(text_result(json!({ "ok": true, "templates": templates })))
+        }
+        "remove" => {
+            let name = string_arg(args, "name", "effect_template")?;
+            let document = session.require_doc_mut()?;
+            let mut map = effect_template_map(document);
+            if map.remove(name.as_str()).is_none() {
+                return Err(UdeError::InvalidDocument(format!("unknown effect template \"{name}\"")));
+            }
+            document.extensions.insert(KEY.to_string(), Value::Object(map));
+            Ok(text_result(json!({ "ok": true, "removed": name })))
+        }
+        "save" => {
+            let name = string_arg(args, "name", "effect_template")?;
+            let from = string_arg(args, "from_layer", "effect_template")?;
+            let selected: Option<Vec<String>> = args.get("effect_ids").and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect());
+            let document = session.require_doc_mut()?;
+            let layer = document.layers().iter().find(|layer| layer.id == from)
+                .ok_or_else(|| UdeError::InvalidDocument(format!("unknown source layer \"{from}\"")))?;
+            let entries = layer.effects.iter().filter(|entry| selected.as_ref().is_none_or(|ids| {
+                entry.id().is_some_and(|id| ids.iter().any(|item| item == id))
+            })).cloned().collect::<Vec<_>>();
+            if entries.is_empty() {
+                return Err(UdeError::InvalidDocument("effect_template: no matching effects".to_string()));
+            }
+            let count = entries.len();
+            let value = serde_json::to_value(entries).map_err(|error| UdeError::InvalidDocument(error.to_string()))?;
+            let mut map = effect_template_map(document);
+            map.insert(name.to_string(), value);
+            document.extensions.insert(KEY.to_string(), Value::Object(map));
+            Ok(text_result(json!({ "ok": true, "name": name, "effects": count })))
+        }
+        "apply" => {
+            let name = string_arg(args, "name", "effect_template")?;
+            let targets = args.get("to_layers").and_then(Value::as_array)
+                .ok_or_else(|| UdeError::InvalidDocument("effect_template apply needs to_layers[]".to_string()))?;
+            let copy_scope = args.get("copy_scope").and_then(Value::as_bool).unwrap_or(true);
+            let document = session.require_doc_mut()?;
+            let templates = effect_template_map(document);
+            let value = templates.get(name.as_str()).ok_or_else(|| {
+                UdeError::InvalidDocument(format!("unknown effect template \"{name}\""))
+            })?.clone();
+            let entries: Vec<ude_core::EffectEntry> = serde_json::from_value(value)
+                .map_err(|error| UdeError::InvalidDocument(format!("invalid effect template: {error}")))?;
+            let mut copied = 0usize;
+            for target in targets.iter().filter_map(Value::as_str) {
+                for entry in &entries {
+                    let fresh = match entry {
+                        ude_core::EffectEntry::Scoped { effect, scope, .. } => ude_core::EffectEntry::Scoped {
+                            id: None,
+                            effect: effect.clone(),
+                            scope: if copy_scope { scope.clone() } else { None },
+                        },
+                        ude_core::EffectEntry::Plain(effect) => ude_core::EffectEntry::Plain(effect.clone()),
+                    };
+                    document.add_effect(target, fresh)?;
+                    copied += 1;
+                }
+            }
+            Ok(text_result(json!({ "ok": true, "name": name, "copied": copied, "targets": targets.len() })))
+        }
+        other => Err(UdeError::InvalidDocument(format!("effect_template unknown action \"{other}\""))),
+    }
 }
 
 fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Value> {
@@ -1895,6 +1995,7 @@ fn call_tool(session: &mut Session, params: &Value) -> Value {
         "material_compare" => tool_material_compare(session, &args),
         "engine_batch" => tool_engine_batch(session, &args),
         "effect_copy" => tool_effect_copy(session, &args),
+        "effect_template" => tool_effect_template(session, &args),
         "effect_add" => tool_effect_add(session, &args),
         "effect_update" => tool_effect_update(session, &args),
         "effect_remove" => tool_effect_remove(session, &args),
@@ -6576,7 +6677,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 90);
+        assert_eq!(tools.len(), 91);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

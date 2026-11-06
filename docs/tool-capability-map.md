@@ -2,7 +2,7 @@
 
 > Generated snapshot; active backlog: [master-backlog.md](master-backlog.md).
 
-Snapshot: 90 MCP tools, engine `0.1.0`, schema version 3.
+Snapshot: 91 MCP tools, engine `0.1.0`, schema version 3.
 
 Raw inventory:
 
@@ -13,7 +13,7 @@ Raw inventory:
 ## 1. Counts
 
 ```text
-90 total MCP tools
+91 total MCP tools
 
 32  session / project management
 48  authoring + production
@@ -194,7 +194,7 @@ Full audit:
 `UDE_TOOLSET` controls which tools `tools/list` exposes:
 
 ```text
-all       90
+all       91
 design    57   content + effects + filters + animation + render + doc basics
 scene3d    1   isolated 3D preview
 session   13   doc / undo / design plan verbs
