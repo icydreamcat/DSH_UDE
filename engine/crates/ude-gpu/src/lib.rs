@@ -1040,6 +1040,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
+        submissions: &mut Vec<wgpu::CommandBuffer>,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Glass {
             blur,
@@ -1137,7 +1138,7 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1304,17 +1305,21 @@ impl GpuRenderer {
         drop(layer_textures);
 
         let mut glass_texture: Option<wgpu::Texture> = None;
+        let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
         for index in render_plan.filter_indices() {
             let Some(entry) = doc.filters().get(index) else { continue; };
             if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_glass_filter(source, entry, width, height)? {
+                if let Some(output) = self.apply_glass_filter(source, entry, width, height, &mut glass_submits)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             cpu_filters.push(entry.clone());
+        }
+        if !glass_submits.is_empty() {
+            self.queue.submit(glass_submits);
         }
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
