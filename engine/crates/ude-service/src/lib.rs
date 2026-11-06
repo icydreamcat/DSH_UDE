@@ -95,3 +95,94 @@ impl MaterialService {
             .map_err(ude_core::UdeError::InvalidDocument)
     }
 }
+
+
+/// CPU scene reference/oracle; production GPU rendering goes through RenderService.
+pub struct SceneService;
+
+impl SceneService {
+    pub fn preview(
+        scene: &ude_scene3d::Scene3d,
+        width: u32,
+        height: u32,
+    ) -> (Vec<u8>, ude_scene3d::RenderStats) {
+        ude_scene3d::render_with_stats(scene, width, height)
+    }
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderPassKind {
+    Layer,
+    LayerEffect,
+    CanvasFilter,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderPass {
+    pub kind: RenderPassKind,
+    pub layer_id: Option<String>,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RenderPlan {
+    pub passes: Vec<RenderPass>,
+}
+
+impl RenderPlan {
+    pub fn pass_count(&self) -> usize {
+        self.passes.len()
+    }
+}
+
+/// Mechanical plan: document order for layers, then effects, then canvas filters.
+/// This is the first CPU-side pass list; the renderer consumes it once the
+/// 2D/3D graph is merged.
+pub struct RenderPlanner;
+
+impl RenderPlanner {
+    pub fn plan(document: &Document) -> RenderPlan {
+        let mut passes = Vec::new();
+        for layer in document.layers() {
+            if !layer.visible { continue; }
+            passes.push(RenderPass {
+                kind: RenderPassKind::Layer,
+                layer_id: Some(layer.id.clone()),
+                label: format!("{:?}", layer.kind).to_lowercase(),
+            });
+            for (index, _) in layer.effects.iter().enumerate() {
+                passes.push(RenderPass {
+                    kind: RenderPassKind::LayerEffect,
+                    layer_id: Some(layer.id.clone()),
+                    label: format!("effect[{index}]"),
+                });
+            }
+        }
+        for (index, _) in document.filters().iter().enumerate() {
+            passes.push(RenderPass {
+                kind: RenderPassKind::CanvasFilter,
+                layer_id: None,
+                label: format!("filter[{index}]"),
+            });
+        }
+        RenderPlan { passes }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn planner_lists_visible_layer_passes_in_document_order() {
+        let mut document = Document::new(100, 100, "#000000").unwrap();
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 50.0, 50.0);
+        spec.fill = Some("#000000".to_string());
+        document.add_layer(spec).unwrap();
+        let plan = RenderPlanner::plan(&document);
+        assert_eq!(plan.pass_count(), 1);
+        assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
+    }
+}

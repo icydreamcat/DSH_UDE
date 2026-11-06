@@ -42,6 +42,8 @@ ude-service::RenderService
   owns GpuRenderer
   render_document / render_with_cancel / render_layer
   MaterialService::preview / swatch
+  SceneService::preview
+  RenderPlanner::plan(document) -> RenderPlan
   no GpuRenderer import in ude-mcp
 ```
 
@@ -55,6 +57,10 @@ EngineService::session_mut()            // adapter escape hatch, being removed
 ```
 
 Batch still uses the internal `dispatch_tool` with one outer transaction.
+
+`RenderPlanner` now produces the first deterministic pass list (layers, layer effects,
+canvas filters). The GPU renderer does not consume it yet; this is the CPU planner
+skeleton, not a merged 2D/3D graph.
 Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`

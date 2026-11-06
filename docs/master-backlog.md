@@ -48,13 +48,13 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | id | item | status |
 |---|---|---|
 | R0 | batch single render | DONE |
-| R1 | `EngineService::render` facade | PARTIAL：`ude-service` 已拥有 renderer；adapter 仍调 render_document |
+| R1 | `EngineService::render` facade | PARTIAL：`ude-service` 渲染/材质/场景服务；adapter 仍在 ude-mcp |
 | R12 | material preview/swatch via service | DONE |
 | R2 | one 2D+3D RenderGraph | MISSING |
 | R3 | no tool-level rendering | PARTIAL |
 | R4 | GPU-resident scene cache | PARTIAL |
 | R5 | service-level benchmark | MISSING |
-| R9 | CPU `RenderPlanner` (parallel, deterministic) | MISSING |
+| R9 | CPU `RenderPlanner` (parallel, deterministic) | PARTIAL：确定性 pass 列表已有；并行准备/GPU 消费未接 |
 | R10 | one RenderGraph → one GPU submit/readback | MISSING |
 | R11 | tools emit intents, never render | PARTIAL |
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |

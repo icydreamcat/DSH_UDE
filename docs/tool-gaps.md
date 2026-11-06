@@ -1,6 +1,6 @@
 # Tool gaps checklist
 
-Snapshot: 2026-11-06, `v0.8.36`, **91 MCP tools / 141 tests**.
+Snapshot: 2026-11-06, `v0.8.36`, **91 MCP tools / 142 tests**.
 This file lists tool-level gaps only. Product backlog: [master-backlog.md](master-backlog.md).
 
 ## Active gaps

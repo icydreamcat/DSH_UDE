@@ -4619,7 +4619,7 @@ fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Value> {
             "scene3d scope=selected needs selected_objects".to_string(),
         ));
     }
-    let (rgba, stats) = ude_scene3d::render_with_stats(&scene, width, height);
+    let (rgba, stats) = ude_service::SceneService::preview(&scene, width, height);
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let id = args
         .get("id")
