@@ -317,86 +317,33 @@ typed design/scene IR
 
 Skills and prompts select and parameterize; they do not own rendering.
 
-## 8. Adoption checklist
+## 8. Decision after review
 
-> Integration rule: **technical contracts now; skill/style/content later.**
-> The active engine list is in [master-backlog.md](master-backlog.md) §0.4.
+These projects are **research references only**. They are not active UDE backlog
+items, and their production workflows must not be forced into this engine.
 
-
-### P0 — foundation
-
-| id | item | source idea | UDE target | status |
-|---|---|---|---|---|
-| X01 | `ShotRecipe` schema: id/category/params/timing/anchors/tests | video-shotcraft, Multiplane | `ude-core` + knowledge | TODO |
-| X02 | deterministic `render(t)` contract for scene/time | Multiplane, Code2Video | RenderPlanner | PARTIAL |
-| X03 | preflight lint: wall clock/random/network/nondeterminism | Multiplane | `design_qa` / render preflight | TODO |
-| X04 | frame hash / re-render verify | Multiplane, video-shotcraft | RenderService QA | TODO |
-| X05 | design tokens: color/type/space/grid/radius/motion | guizang, EAC | `ude-core` theme | TODO |
-| X06 | brand color constraint + contrast check | guizang | color service / QA | TODO |
-| X07 | template/design-system catalog with provenance | EAC, guizang | asset registry | TODO |
-| X08 | output adapters: page/card/PPT/PSD + dimensions | guizang, EAC | RenderPlanner/export profiles | PARTIAL |
-| X09 | job protocol: id/progress/cancel/resume/errors | Multiplane, EAC | EngineService jobs | PARTIAL |
-| X10 | work library index + “make the same” | guizang, EAC | project/asset registry + plugin | TODO |
-
-### P1 — media quality
-
-| id | item | source idea | UDE target | status |
-|---|---|---|---|---|
-| X11 | cut-aware motion blur | Multiplane | RenderGraph motion pass | TODO |
-| X12 | adaptive motion sampling | Multiplane | RenderPlanner quality policy | TODO |
-| X13 | 3D card layer + accumulated DOF | Multiplane | Scene3d/RenderGraph | TODO |
-| X14 | beat analysis + audio ducking | video-shotcraft, EAC | audio service | TODO |
-| X15 | color grading graph: curves/HSL/LUT/masks/scopes | EAC | GPU filter graph | TODO |
-| X16 | editable handoff: JianYing/FCP7/SRT/LUT | video-shotcraft, EAC | ude-encode adapters | TODO |
-| X17 | planner/coder/critic loop with anchors | Code2Video | design_plan + design_qa | TODO |
-| X18 | UDE benchmark: golden frames + metrics | Code2Video, Multiplane | QA harness | TODO |
-| X19 | voice/style profile with evidence | guizang | knowledge profile | TODO |
-| X20 | worker autotune | Multiplane | job scheduler | TODO |
-
-### P2 — studio surface
-
-| id | item | source idea | UDE target | status |
-|---|---|---|---|---|
-| X21 | shot gallery + preview player | video-shotcraft | DSH plugin | TODO |
-| X22 | timeline/workbench editing | video-shotcraft, EAC | DSH plugin | TODO |
-| X23 | director style browser | 洋子 pack | plugin/knowledge | TODO |
-| X24 | stock/media ingestion with license metadata | EAC | asset service | TODO |
-| X25 | tri-agent orchestration UI | Code2Video | agent workflow | TODO |
-
-## 9. Not adopting
+What we keep as research understanding:
 
 ```text
-AGPL plugin code directly into UDE
-Remotion / Manim / Playwright as core renderers
-arbitrary model-written code execution in production
-prompt dumps without schema/tests
-copyrighted stills/knowledge corpus redistributed in repo
-517 templates treated as a quality metric
-Electron desktop app as the engine
+shot recipe as a contract
+deterministic time-driven rendering
+preflight / verify checkers
+design tokens and constrained brand colour
+job/revision protocols
+editable handoff
+plan -> IR -> critic loop
 ```
 
-## 10. Licensing notes
-
-- video-shotcraft: Apache-2.0; ideas/structures reusable, keep notices for code.
-- Multiplane: Apache-2.0; same.
-- Code2Video: MIT; same.
-- EAC design world: AGPL-3.0-or-later; do not copy code into UDE without a
-  deliberate license decision; use ideas/requirements.
-- dsh-guizang-design: AGPL-3.0; same.
-- 洋子工作台OTA: local private pack, no clear redistribution license; do not commit
-  its stills/prompts/knowledge base. Use as research reference and require explicit
-  rights before importing any asset.
-
-## 11. Immediate next steps
+What we explicitly do **not** do now:
 
 ```text
-1. X01 ShotRecipe schema + one executable motion recipe
-2. X03/X04 preflight + frame hash verify
-3. X05/X06 design tokens + brand color constraint
-4. X09 job protocol hardening
-5. X11/X12 cut-aware blur + adaptive sampling
-6. X17 planner/critic anchors
+copy their production workflow into UDE
+adopt Remotion / Manim / Playwright / Electron
+import template/style/voice content
+build Workbench, motion blur, DOF or color grading before the engine core
 ```
 
-The first goal is not more effects; it is making **one shot recipe executable,
-verifiable and reusable** end to end.
+The active work is the engine's own gaps:
+[master-backlog.md](master-backlog.md) §0.2 (EngineService),
+§0.3 (RenderGraph), §A–H. When the user supplies the target workflow, it will be
+evaluated against those engine capabilities, not against these projects.

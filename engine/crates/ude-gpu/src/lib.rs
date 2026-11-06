@@ -80,8 +80,6 @@ pub struct RenderReport {
     pub filter_count: usize,
     pub renderer: String,
     pub elapsed_ms: u128,
-    pub plan_hash: u64,
-    pub frame_hash: u64,
 }
 
 #[repr(C)]
@@ -1379,15 +1377,6 @@ impl GpuRenderer {
             effects::apply_canvas_filters(rgba, width, height, &cpu_filters)?
         };
 
-        let plan_hash = render_plan.passes.iter().fold(1469598103934665603u64, |mut hash, pass| {
-            for byte in pass.label.bytes().chain(pass.layer_id.as_deref().unwrap_or("").bytes()) {
-                hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
-            }
-            hash
-        });
-        let frame_hash = rgba.iter().fold(1469598103934665603u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(1099511628211)
-        });
         let report = RenderReport {
             width,
             height,
@@ -1397,8 +1386,6 @@ impl GpuRenderer {
             filter_count: doc.filters().len(),
             renderer: self.renderer_name(),
             elapsed_ms: started.elapsed().as_millis(),
-            plan_hash,
-            frame_hash,
         };
         Ok(RenderOutput {
             width,
