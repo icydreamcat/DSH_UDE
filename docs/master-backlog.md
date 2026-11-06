@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.69`.
-> Current facts: **91 MCP tools / 142 tests**. Engine version source is
+> Current facts: **92 MCP tools / 142 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -78,8 +78,8 @@ deferred until the engine framework is closed.
 
 | id | item | maps to | status |
 |---|---|---|---|
-| A01 | `plan_hash` + `frame_hash` in RenderReport | render determinism | NEXT |
-| A02 | `render_verify` (render twice, compare hash) | QA | TODO |
+| A01 | `plan_hash` + `frame_hash` in RenderReport | render determinism | DONE |
+| A02 | `render_verify` (render twice, compare hash) | QA | DONE |
 | A03 | preflight lint (assets/fonts/time/external URLs/random params) | design_qa | TODO |
 | A04 | `ShotRecipe` schema + validator | ude-core / knowledge | TODO |
 | A05 | output profiles: preview/still/export/video | RenderService | TODO |

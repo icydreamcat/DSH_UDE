@@ -561,7 +561,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
     );
     let output = matches!(
         name,
-        "render_preview" | "render_export" | "video_export" | "proxy_export"
+        "render_preview" | "render_export" | "render_verify" | "video_export" | "proxy_export"
     ) || name.starts_with("job_");
     let audio = name.starts_with("audio_");
     match toolset {
@@ -1614,6 +1614,16 @@ fn all_tools() -> Value {
                 vec![]
             ),
             tool(
+                "render_verify",
+                "Render the current document twice and compare plan/frame hashes; a deterministic QA probe.",
+                json!({
+                    "width": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                    "height": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                    "scale": { "type": "number", "minimum": 0.05, "maximum": 4.0, "default": 1.0 }
+                }),
+                vec![]
+            ),
+            tool(
                 "render_preview",
                 "Render the current document to PNG/JPEG/WebP under UDE_WORKSPACE and return the image plus report.",
                 json!({
@@ -2104,6 +2114,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "keyframe_remove" => tool_keyframe_remove(session, &args),
         "keyframe_list" => tool_keyframe_list(session, &args),
         "render_preview" => tool_render_preview(session, &args),
+        "render_verify" => tool_render_verify(session, &args),
         "render_export" => tool_render_export(session, &args),
         "video_export" => tool_video_export(session, &args),
         "proxy_export" => tool_proxy_export(session, &args),
@@ -5693,6 +5704,44 @@ fn blend_arg(args: &Value) -> Result<BlendMode> {
     }
 }
 
+fn tool_render_verify(session: &mut Session, args: &Value) -> Result<Value> {
+    let document = session.require_doc()?.clone();
+    let canvas = document.canvas();
+    let width = args.get("width").and_then(Value::as_u64).unwrap_or(canvas.width as u64) as u32;
+    let height = args.get("height").and_then(Value::as_u64).unwrap_or(canvas.height as u64) as u32;
+    let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        return Err(UdeError::InvalidDocument("render_verify size must be in 1..=4096".to_string()));
+    }
+    if session.renderer.is_none() {
+        session.renderer = Some(RenderService::new()?);
+    }
+    let renderer = session
+        .renderer
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+    let request = ServiceRenderRequest { kind: RenderKind::Preview, scale };
+    let workspace = session.workspace()?;
+    let first = renderer.render_document(&document, &request, &workspace)?;
+    let second = renderer.render_document(&document, &request, &workspace)?;
+    let identical = first.report.frame_hash == second.report.frame_hash;
+    let mut diff_bytes = 0usize;
+    for (a, b) in first.rgba.iter().zip(second.rgba.iter()) {
+        if a != b { diff_bytes += 1; }
+    }
+    Ok(text_result(json!({
+        "ok": true,
+        "identical": identical,
+        "planHash": first.report.plan_hash,
+        "firstFrameHash": first.report.frame_hash,
+        "secondFrameHash": second.report.frame_hash,
+        "diffBytes": diff_bytes,
+        "width": first.width,
+        "height": first.height,
+        "elapsedMs": first.report.elapsed_ms + second.report.elapsed_ms
+    })))
+}
+
 fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
@@ -6756,7 +6805,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 91);
+        assert_eq!(tools.len(), 92);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

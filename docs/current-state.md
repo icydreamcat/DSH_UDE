@@ -6,7 +6,7 @@
 ## 已经能跑
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
-- MCP stdio：**91 tools / 4 resources / jobs**；`mcp-ude` active。
+- MCP stdio：**92 tools / 4 resources / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
@@ -23,7 +23,7 @@
 
 ## 完整度
 
-91 tools ≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
+92 tools ≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
 
 ## 还没完成（active）
 
