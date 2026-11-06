@@ -146,6 +146,7 @@ layer `mask_keys`, effect/filter `scope`. This is **not** a production mask UI.
 | B9 | mask copy/paste/duplicate/combine | MISSING | UI/API convenience |
 | B10 | mask keyframe interpolation robustness | PARTIAL | same shape/point-count only |
 | B11 | mask export / matte export | MISSING | no alpha matte output |
+| B15 | review → final two-stage render decision | DONE：RenderStage Review/Final；Review scale cap 0.5 |
 | B12 | mask preview / QA | MISSING | no overlay/onion/quality view |
 | B13 | mask panel in DSH plugin | MISSING | depends D1/D2 |
 

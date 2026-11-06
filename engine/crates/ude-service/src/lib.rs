@@ -17,15 +17,34 @@ pub enum RenderKind {
     Export,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderStage {
+    /// Cheap frame for AI/human inspection; never the final deliverable.
+    Review,
+    /// Full-quality frame after the review gate is accepted.
+    Final,
+}
+
 #[derive(Debug, Clone)]
 pub struct RenderRequest {
     pub kind: RenderKind,
     pub scale: f32,
+    pub stage: RenderStage,
+}
+
+impl RenderRequest {
+    /// Review frames are deliberately cheap; Final is the same graph at full scale.
+    pub fn effective_scale(&self) -> f32 {
+        match self.stage {
+            RenderStage::Review => self.scale.min(0.5),
+            RenderStage::Final => self.scale,
+        }
+    }
 }
 
 impl Default for RenderRequest {
     fn default() -> Self {
-        Self { kind: RenderKind::Preview, scale: 1.0 }
+        Self { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Review }
     }
 }
 
@@ -45,7 +64,7 @@ impl RenderService {
         request: &RenderRequest,
         base_dir: &Path,
     ) -> ude_core::Result<RenderOutput> {
-        self.renderer.render(document, request.scale, base_dir)
+        self.renderer.render(document, request.effective_scale(), base_dir)
     }
 
     pub fn render_with_cancel(
@@ -55,7 +74,7 @@ impl RenderService {
         base_dir: &Path,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> ude_core::Result<RenderOutput> {
-        self.renderer.render_with_cancel(document, request.scale, base_dir, cancel)
+        self.renderer.render_with_cancel(document, request.effective_scale(), base_dir, cancel)
     }
 
     pub fn render_layer(
@@ -164,7 +183,7 @@ impl MaterialService {
         let wgpu = render
             .render_document(
                 &document,
-                &RenderRequest { kind: RenderKind::Preview, scale: 1.0 },
+                &RenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Review },
                 base_dir,
             )?
             .rgba;

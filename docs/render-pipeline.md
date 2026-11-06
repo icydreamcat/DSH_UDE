@@ -170,3 +170,26 @@ unless ported to GPU passes; pretending otherwise would be forced merging.
 5. Put readback copy in the same encoder; submit once.
 6. Port CPU filters/effects to GPU passes; otherwise expose an explicit CPU barrier
    and report 2 submits honestly.
+
+
+## Two-stage CPU decision (review → final)
+
+The service makes the stage explicit:
+
+```rust
+RenderStage::Review  // low budget; for AI/human inspection
+RenderStage::Final   // full resolution/samples; only after acceptance
+```
+
+`RenderRequest::effective_scale()` caps Review at 0.5; Final keeps the requested
+scale. Both stages use the same RenderPlanner/RenderGraph. Review is never a
+deliverable; Final is the same path at full quality.
+
+Current wiring:
+
+```text
+render_preview   Review
+render_export    Final
+video frames     Final
+material_compare Review
+```

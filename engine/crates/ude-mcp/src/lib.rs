@@ -375,7 +375,7 @@ pub fn render_frame_file(
     document.ensure_ids();
     let evaluated = document.evaluate(frame)?;
     let renderer = RenderService::new()?;
-    let output = renderer.render_document(&evaluated, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, base_dir)?;
+    let output = renderer.render_document(&evaluated, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Final }, base_dir)?;
     let bytes = encode_image(
         ImageFormat::Png,
         output.width,
@@ -5756,7 +5756,7 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
         .renderer
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace)?;
+    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Review }, &workspace)?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
 
     if let Some(parent) = path.parent() {
@@ -5893,7 +5893,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
                 "PSD export uses document scale 1.0; pass scale 1".to_string(),
             ));
         }
-        let composite = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0 }, &workspace)?;
+        let composite = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: ude_service::RenderStage::Review }, &workspace)?;
         let mut layers = Vec::new();
         let mut skipped_hidden = 0usize;
         let mut skipped_empty = 0usize;
@@ -5956,7 +5956,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
             "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
         ))
     })?;
-    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace)?;
+    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Final }, &workspace)?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -6208,7 +6208,7 @@ fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
                                         }
                                     };
                                     let output = match renderer
-                                        .render_with_cancel(&doc, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace, &cancelled)
+                                        .render_with_cancel(&doc, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Review }, &workspace, &cancelled)
                                     {
                                         Ok(output) => output,
                                         Err(error) => {
