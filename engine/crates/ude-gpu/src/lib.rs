@@ -310,8 +310,16 @@ pub struct GpuRenderer {
 impl GpuRenderer {
     pub fn new() -> Result<Self> {
         let instance = wgpu::Instance::default();
+        let power_preference = if std::env::var("UDE_GPU_MODE")
+            .map(|mode| mode.eq_ignore_ascii_case("integrated") || mode.eq_ignore_ascii_case("low"))
+            .unwrap_or(false)
+        {
+            wgpu::PowerPreference::LowPower
+        } else {
+            wgpu::PowerPreference::HighPerformance
+        };
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
+            power_preference,
             compatible_surface: None,
             force_fallback_adapter: false,
             apply_limit_buckets: false,

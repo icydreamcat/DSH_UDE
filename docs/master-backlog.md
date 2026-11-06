@@ -228,7 +228,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section；中文优先/英文兜底 |
 | D3 | design mode defaults: rules / free / superagent | DONE：Settings → ude-settings.json → MCP Session 默认 |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | Settings schema/page | PARTIAL：中文优先/帮助/录制控制；design/canvas/aiAllowed 已消费；性能项待接 |
+| D5 | Settings schema/page | PARTIAL：design/canvas/aiAllowed/recording defaults 已消费；CPU/GPU 已进环境；RT/SPP/GPU 实选待接 |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |

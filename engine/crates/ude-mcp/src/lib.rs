@@ -294,6 +294,15 @@ impl Session {
         if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {
             self.canvas_preset = preset.to_string();
         }
+        if let Some(cores) = value.get("cpuCores").and_then(Value::as_u64) {
+            if (1..=256).contains(&cores) {
+                // Set before the first Rayon pool is initialized.
+                unsafe { std::env::set_var("RAYON_NUM_THREADS", cores.to_string()); }
+            }
+        }
+        if let Some(gpu) = value.get("gpuMode").and_then(Value::as_str) {
+            unsafe { std::env::set_var("UDE_GPU_MODE", gpu); }
+        }
         self.settings_source = Some(path.display().to_string());
     }
 
