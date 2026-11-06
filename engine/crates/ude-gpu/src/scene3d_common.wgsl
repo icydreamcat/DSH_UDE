@@ -32,7 +32,9 @@ struct BvhNode {
 @group(0) @binding(1) var<storage, read> objects: array<SceneObject>;
 @group(0) @binding(2) var<storage, read> bvh: array<BvhNode>;
 @group(0) @binding(3) var<storage, read> tile_samples: array<u32>;
-@group(0) @binding(4) var<storage, read> material_atlas: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read> material_albedo: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> material_data: array<vec4<f32>>;
+@group(0) @binding(6) var<storage, read> material_extra: array<vec4<f32>>;
 
 struct Hit {
     found: bool,
@@ -171,18 +173,42 @@ fn atlas_index(x: i32, y: i32) -> u32 {
     return u32(cy) * u32(size) + u32(cx);
 }
 
-fn sample_atlas_array(offset: u32, uv: vec2<f32>) -> vec4<f32> {
+fn sample_albedo(uv: vec2<f32>) -> vec4<f32> {
     let size = f32(uniforms.counts.y);
     let p = uv * size - vec2<f32>(0.5);
     let base = vec2<i32>(floor(p));
     let f = fract(p);
-    let stride = u32(uniforms.counts.y * uniforms.counts.y);
-    let a = material_atlas[offset + atlas_index(base.x, base.y)];
-    let b = material_atlas[offset + atlas_index(base.x + 1, base.y)];
-    let c = material_atlas[offset + atlas_index(base.x, base.y + 1)];
-    let d = material_atlas[offset + atlas_index(base.x + 1, base.y + 1)];
+    let a = material_albedo[atlas_index(base.x, base.y)];
+    let b = material_albedo[atlas_index(base.x + 1, base.y)];
+    let c = material_albedo[atlas_index(base.x, base.y + 1)];
+    let d = material_albedo[atlas_index(base.x + 1, base.y + 1)];
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+
+fn sample_data(uv: vec2<f32>) -> vec4<f32> {
+    let size = f32(uniforms.counts.y);
+    let p = uv * size - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(p));
+    let f = fract(p);
+    let a = material_data[atlas_index(base.x, base.y)];
+    let b = material_data[atlas_index(base.x + 1, base.y)];
+    let c = material_data[atlas_index(base.x, base.y + 1)];
+    let d = material_data[atlas_index(base.x + 1, base.y + 1)];
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+fn sample_extra(uv: vec2<f32>) -> vec4<f32> {
+    let size = f32(uniforms.counts.y);
+    let p = uv * size - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(p));
+    let f = fract(p);
+    let a = material_extra[atlas_index(base.x, base.y)];
+    let b = material_extra[atlas_index(base.x + 1, base.y)];
+    let c = material_extra[atlas_index(base.x, base.y + 1)];
+    let d = material_extra[atlas_index(base.x + 1, base.y + 1)];
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 
 fn shade_hit(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<f32> {
     let light_dir = normalize(uniforms.light.xyz);
@@ -248,11 +274,9 @@ fn trace_hit(surface_hit: Hit, direction: vec3<f32>, sample_index: u32, allow_gi
     var hit = surface_hit;
     if (hit.atlas.w > 0.0) {
         let uv = hit.atlas.xy + hit.uv * hit.atlas.zw;
-        let size = uniforms.counts.y;
-        let stride = size * size;
-        let albedo = sample_atlas_array(0u, uv);
-        let data = sample_atlas_array(stride, uv);
-        let extra = sample_atlas_array(stride * 2u, uv);
+        let albedo = sample_albedo(uv);
+        let data = sample_data(uv);
+        let extra = sample_extra(uv);
         hit.color = albedo.rgb;
         hit.roughness = clamp(data.w, 0.03, 1.0);
         hit.metalness = clamp(data.z, 0.0, 1.0);

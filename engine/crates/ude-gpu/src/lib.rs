@@ -571,6 +571,26 @@ impl GpuRenderer {
                         },
                         count: None,
                     },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 5,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 6,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
                 ],
             });
         let scene3d_ray_shader =
@@ -1827,23 +1847,23 @@ impl GpuRenderer {
         });
         self.queue
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(&tile_samples));
-        let mut atlas_data = Vec::<f32>::new();
-        if let Some(atlas) = material_atlas.as_ref() {
-            atlas_data.extend_from_slice(&atlas.albedo);
-            atlas_data.extend_from_slice(&atlas.data);
-            atlas_data.extend_from_slice(&atlas.extra);
+        let empty = vec![0.0f32];
+        let arrays: [&Vec<f32>; 3] = if let Some(atlas) = material_atlas.as_ref() {
+            [&atlas.albedo, &atlas.data, &atlas.extra]
+        } else {
+            [&empty, &empty, &empty]
+        };
+        let mut atlas_buffers = Vec::with_capacity(3);
+        for (index, data) in arrays.iter().enumerate() {
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(match index { 0 => "ude-scene3d-ray-albedo", 1 => "ude-scene3d-ray-data", _ => "ude-scene3d-ray-extra" }),
+                size: (std::mem::size_of::<f32>() * data.len()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
+            atlas_buffers.push(buffer);
         }
-        if atlas_data.is_empty() {
-            atlas_data.push(0.0);
-        }
-        let atlas_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ude-scene3d-ray-atlas"),
-            size: (std::mem::size_of::<f32>() * atlas_data.len()) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        self.queue
-            .write_buffer(&atlas_buffer, 0, bytemuck::cast_slice(&atlas_data));
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ude-scene3d-ray-bind-group"),
             layout: &self.scene3d_ray_layout,
@@ -1870,7 +1890,15 @@ impl GpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::Buffer(atlas_buffer.as_entire_buffer_binding()),
+                    resource: wgpu::BindingResource::Buffer(atlas_buffers[0].as_entire_buffer_binding()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Buffer(atlas_buffers[1].as_entire_buffer_binding()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Buffer(atlas_buffers[2].as_entire_buffer_binding()),
                 },
             ],
         });

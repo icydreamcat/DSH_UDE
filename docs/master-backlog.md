@@ -28,6 +28,8 @@ struct alone is not done; a preview alone is not production.
 
 ## A. Material system
 
+> **Quality gate:** [material-quality.md](material-quality.md). Current render is **not** shippable.
+>
 > **Dual-path rule:** wgpu native and Vulkan must consume the same material bake.
 > Current matrix: [material-parity.md](material-parity.md). wgpu graph sampling is missing.
 

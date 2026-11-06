@@ -1,6 +1,6 @@
 # 3D renderer actual flow
 
-Snapshot: `v0.8.42`. Isolated renderer + native `LayerKind::Scene3d`.
+Snapshot: `v0.8.43`. Isolated renderer + native `LayerKind::Scene3d`.
 
 ## 1. MCP boundary
 
