@@ -6919,6 +6919,12 @@ fn resources_list() -> Value {
                 "description": "Live engine session: revision, dirty, selection, cached frames"
             },
             {
+                "uri": "ude://recording",
+                "name": "recording",
+                "mimeType": "application/json",
+                "description": "Live recorder status: active, source, elapsed, bytes, path"
+            },
+            {
                 "uri": "ude://selection",
                 "name": "selection",
                 "mimeType": "application/json",
@@ -7021,7 +7027,7 @@ fn crop_rgba(
     (out, crop_w, crop_h)
 }
 
-fn read_resource(session: &Session, params: &Value) -> Result<Value> {
+fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
     let uri = params
         .get("uri")
         .and_then(Value::as_str)
@@ -7152,7 +7158,12 @@ fn read_resource(session: &Session, params: &Value) -> Result<Value> {
             }]
         }));
     }
+    let recording_status = session.recorder.as_mut().map(|recorder| recorder.status());
     let text = match uri {
+        "ude://recording" => serde_json::to_string_pretty(&recording_status.unwrap_or_else(|| json!({
+            "ok": true,
+            "recording": false
+        })))?,
         "ude://session" => serde_json::to_string_pretty(&json!({
             "ok": true,
             "revision": session.revision,
@@ -7161,6 +7172,7 @@ fn read_resource(session: &Session, params: &Value) -> Result<Value> {
             "rendererReady": session.renderer.is_some(),
             "lastRenderRevision": session.last_render_revision,
             "selection": session.selection,
+            "recording": recording_status,
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
         "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
@@ -9257,6 +9269,8 @@ mod tests {
         let roi = read_resource_value(&mut session, &roi_uri);
         assert!(roi["contents"][0]["blob"].as_str().unwrap().len() > 50);
 
+        let recording = read_resource_json(&mut session, "ude://recording");
+        assert_eq!(recording["recording"], false, "{recording}");
         let diagnostics_revision = session.revision;
         let diagnostics = read_resource_value(
             &mut session,

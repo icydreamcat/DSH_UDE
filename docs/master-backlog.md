@@ -284,7 +284,7 @@ Kling? local CLI?). Until then keep adapters generic.
 | G2 | display/window source enumeration | PARTIAL：display + PowerShell 窗口列表 |
 | G3 | audio source: mic/system/both | PARTIAL：dshow 设备可传；system loopback 未启用 |
 | G4 | encode settings | DONE：h264/h265/vp9/prores + fps/bitrate/folder 实测 |
-| G5 | AI-callable recording tools | DONE：sources/start/status/stop |
+| G5 | AI-callable recording tools | DONE：sources/start/status/stop + `ude://recording` |
 | G6 | output → asset registry | MISSING：目前只返回 path |
 | G7 | permissions/privacy | PARTIAL：显式 source；无面板红点/AI 权限 |
 

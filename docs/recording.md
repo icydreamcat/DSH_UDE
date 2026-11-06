@@ -119,6 +119,7 @@ RecorderService                       DONE (in-process)
 recording_sources                     DONE
 recording_start                       DONE (desktop; window:<title>)
 recording_status                      DONE
+ude://recording resource              DONE
 recording_stop                        DONE
 h264/h265/vp9/prores                  DONE (FFmpeg mapping)
 fps/bitrate/outputDir                 DONE
