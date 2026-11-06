@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
       'help.cache': '临时缓存目录，可安全清理。',
       'help.ffmpeg': 'FFmpeg 可执行文件。留空时自动查找 tools/bin 或 PATH。',
       'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
-      'help.designMode': '默认编排模式：rules 走完整架构流程，free 由主代理写架构，superagent 走外部项目管理。',
+      'help.designMode': '默认编排模式：规则模式走完整架构流程；自由模式由主代理自己写架构；SuperAgent 模式走 DeepSeek SuperAgent 项目管理。SuperAgent 当前只支持 DeepSeek，配置尚未接入。',
       'help.planLock': '开启后，未接受 manifest 前禁止修改 live document；所有模式都要求先写架构。',
       'help.cpu': '引擎用于 CPU 规划/效果的 worker 数。保存后下次启动生效。',
       'help.gpu': '自动选择，或强制独显/集显。不可用时任务应报错而不是静默换后端。',
@@ -73,6 +73,21 @@ window.__ModuleLoader__.load({
       'help.aiAllowed': '允许 AI 通过 MCP 启动录制。默认关闭；录制仍应可见。',
       'help.assetRoots': '额外素材根目录，每行一个；用于索引，不复制大文件。',
       'help.provider': '生图/生视频 provider id 或本地 CLI 名称；凭证由 DSH 管理。',
+      'mode.rules': '规则模式',
+      'mode.free': '自由模式',
+      'mode.superagent': 'SuperAgent 模式（DeepSeek）',
+      'mode.on': '开启',
+      'mode.off': '关闭',
+      'mode.auto': '自动',
+      'mode.discrete': '独立显卡',
+      'mode.integrated': '集成显卡',
+      'mode.rt.off': '关闭',
+      'mode.rt.engine': '引擎光追',
+      'mode.rt.vulkan': 'Vulkan 光追',
+      'mode.desktop': '整个桌面',
+      'mode.audioNone': '无音频',
+      'hint.blend': '0 = 全光栅，1 = 全光追',
+      'superagentNote': 'SuperAgent 当前只支持 DeepSeek；provider/凭据/角色配置待接入。',
       freeNote: '自由模式仍要求先写架构；区别是强制程度。',
     }
     const en = {
@@ -127,7 +142,7 @@ window.__ModuleLoader__.load({
       'help.cache': 'Temporary cache directory; safe to clear.',
       'help.ffmpeg': 'FFmpeg executable. Blank searches tools/bin and PATH.',
       'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
-      'help.designMode': 'Default orchestration: rules uses the full architecture pipeline, free lets the main agent write the architecture, superagent uses the external project manager.',
+      'help.designMode': 'Default orchestration: Rules uses the full architecture pipeline; Free lets the main agent write the architecture; SuperAgent uses DeepSeek SuperAgent project management. SuperAgent currently supports DeepSeek only; configuration is not wired yet.',
       'help.planLock': 'When on, live-document writes are rejected until a manifest is accepted. Every mode still requires an architecture first.',
       'help.cpu': 'Worker count for CPU planning/effects. Applied on the next start.',
       'help.gpu': 'Automatic, discrete or integrated GPU. An unavailable choice should fail visibly, never silently switch.',
@@ -143,6 +158,21 @@ window.__ModuleLoader__.load({
       'help.aiAllowed': 'Allow AI to start recording through MCP. Off by default; recording should still be visible.',
       'help.assetRoots': 'Extra asset roots, one per line; indexed rather than copied.',
       'help.provider': 'Image/video provider id or local CLI name; credentials are managed by DSH.',
+      'mode.rules': 'Rules',
+      'mode.free': 'Free',
+      'mode.superagent': 'SuperAgent (DeepSeek)',
+      'mode.on': 'On',
+      'mode.off': 'Off',
+      'mode.auto': 'Auto',
+      'mode.discrete': 'Discrete GPU',
+      'mode.integrated': 'Integrated GPU',
+      'mode.rt.off': 'Off',
+      'mode.rt.engine': 'Engine ray tracing',
+      'mode.rt.vulkan': 'Vulkan ray tracing',
+      'mode.desktop': 'Entire desktop',
+      'mode.audioNone': 'No audio',
+      'hint.blend': '0 = raster, 1 = full ray tracing',
+      'superagentNote': 'SuperAgent currently supports DeepSeek only; provider/credentials/roles are not wired yet.',
       freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
     }
 
@@ -322,10 +352,15 @@ window.__ModuleLoader__.load({
       if (draft.recordingAudio && !audioOptions.some((option) => option.id === draft.recordingAudio)) {
         audioOptions.push({ id: draft.recordingAudio, name: draft.recordingAudio })
       }
+      const sourceLabel = (option) => {
+        if (option.id === 'desktop') return t('mode.desktop')
+        if (option.id === 'none') return t('mode.audioNone')
+        return option.name || option.id
+      }
       const sourceSelect = (key, options) => h('select', {
         value: draft[key] ?? options[0]?.id ?? '', style: inputStyle,
         onChange: (event) => set(key, event.target.value),
-      }, options.map((option) => h('option', { key: option.id, value: option.id }, option.name || option.id)))
+      }, options.map((option) => h('option', { key: option.id, value: option.id }, sourceLabel(option))))
       const select = (key, options) => h('select', {
         value: draft[key] ?? options[0][0], style: inputStyle,
         onChange: (event) => set(key, event.target.value),
@@ -344,17 +379,17 @@ window.__ModuleLoader__.load({
 
         h(Section, { title: t('design') },
           h(Row, { label: t('designMode'), help: t('help.designMode'), hint: t('designHint') },
-            select('designMode', [['rules', 'rules'], ['free', 'free'], ['superagent', 'superagent']])),
+            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')], ['superagent', t('mode.superagent')]])),
           h(Row, { label: t('planLock'), help: t('help.planLock'), hint: t('freeNote') },
             h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
               h('input', { type: 'checkbox', checked: Boolean(draft.planLock), onChange: (event) => set('planLock', event.target.checked) }),
-              draft.planLock ? 'on' : 'off'))),
+              draft.planLock ? t('mode.on') : t('mode.off')))),
 
         h(Section, { title: t('performance') },
           h(Row, { label: t('cpu'), help: t('help.cpu') }, number('cpuCores', 1, 64, 1)),
-          h(Row, { label: t('gpu'), help: t('help.gpu') }, select('gpuMode', [['auto', 'auto'], ['discrete', 'discrete'], ['integrated', 'integrated']])),
-          h(Row, { label: t('rtMode'), help: t('help.rtMode') }, select('rtMode', [['off', 'off'], ['engine', 'engine'], ['vulkan', 'vulkan']])),
-          h(Row, { label: t('rtIntensity'), help: t('help.rtIntensity'), hint: '0..1 blend' }, h('input', {
+          h(Row, { label: t('gpu'), help: t('help.gpu') }, select('gpuMode', [['auto', t('mode.auto')], ['discrete', t('mode.discrete')], ['integrated', t('mode.integrated')]])),
+          h(Row, { label: t('rtMode'), help: t('help.rtMode') }, select('rtMode', [['off', t('mode.rt.off')], ['engine', t('mode.rt.engine')], ['vulkan', t('mode.rt.vulkan')]])),
+          h(Row, { label: t('rtIntensity'), help: t('help.rtIntensity'), hint: t('hint.blend') }, h('input', {
             type: 'range', min: 0, max: 1, step: 0.05, value: draft.rtIntensity ?? 0.5,
             onChange: (event) => set('rtIntensity', Number(event.target.value)),
           }), h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, String(draft.rtIntensity ?? 0.5))),

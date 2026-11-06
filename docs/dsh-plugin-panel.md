@@ -11,7 +11,7 @@
 一个 `UDE` 面板，提供：
 
 ```text
-designMode：rules / free / superagent
+designMode：规则模式 / 自由模式 / SuperAgent 模式（当前仅 DeepSeek）
 planLock 写入策略
 性能：CPU/GPU/RT intensity/SPP + 1080p/4K canvas 预设
 内置独立录制器（窗口/显示器 + 音频）
@@ -59,7 +59,7 @@ defaultPlanLock: on | off
 ```
 
 当前项目的 mode/manifest 状态是只读摘要；不在这里切换正在运行的项目。
-SuperAgent 是可选适配器：未安装时置灰并说明原因，不静默降级。
+SuperAgent 是可选适配器：当前只支持 DeepSeek；未安装或配置未完成时置灰并说明原因，不静默降级。SuperAgent 配置（provider/model/route/credential/roles）仍在清单 D23。
 
 ## 4. 设置
 

@@ -126,8 +126,10 @@ dsh-superagent project manager
   └─ design execution agent
 ```
 
-Status: **experimental spike only**. `dsh-superagent` is newly released and not yet
-understood; run it in the isolated experiments area before a production adapter.
+Status: **experimental spike only**. `dsh-superagent` is a new DeepSeek technology;
+currently **DeepSeek-only**. Run it in the isolated experiments area before a
+production adapter. Configuration (provider/model/route/credentials/roles and
+availability) is tracked as D23 and is not wired yet.
 
 - Integration is an **adapter**, not a hard dependency.
 - If `dsh-superagent` is unavailable, the mode is disabled with a clear reason.
