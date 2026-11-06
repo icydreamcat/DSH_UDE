@@ -6,9 +6,9 @@
 >
 > 本文讲**原理和实现逻辑**，不贴源码。具体字段、工具参数、限制以
 > [document.schema.md](document.schema.md)、[mcp-tools.md](mcp-tools.md)、
-> [render-graph.md](render-graph.md)、[formats.md](formats.md) 为准。
+> [render-graph.md](render-graph.md)、[render-pipeline.md](render-pipeline.md)、[formats.md](formats.md) 为准。
 >
-> 快照：2026-10-27。本文会区分 **已实现**、**当前实现方式的限制**、**目标方案**，不把计划写成现状。
+> 快照：2026-11-06。本文会区分 **已实现**、**当前实现方式的限制**、**目标方案**，不把计划写成现状。
 
 ---
 
@@ -91,6 +91,17 @@ Document / Layer / Keyframe / Effect / Mask / Asset / Frame
 └───────────────────┬──────────────────────────┘
                     │ design verbs / MCP
 ┌───────────────────▼──────────────────────────┐
+│ MCP / CLI / DSH panel adapters               │
+│ 只做 JSON/命令翻译，不渲染                     │
+└───────────────────┬──────────────────────────┘
+                    │ EngineService
+┌───────────────────▼──────────────────────────┐
+│ EngineService 中台                            │
+│ batch / transaction / effect templates       │
+│ concept hook / render request / jobs         │
+└───────────────────┬──────────────────────────┘
+                    │ plan / compile
+┌───────────────────▼──────────────────────────┐
 │ Skill 层                                     │
 │ profile / style / technique / logic          │
 │ 选择、约束、镜头语法、验收规则                │
@@ -113,6 +124,40 @@ Document / Layer / Keyframe / Effect / Mask / Asset / Frame
 - **Skill 不进 Engine**，它编译成 plan / 参数 / 检查。
 - **Agent 是决策者**，不是渲染器。
 - **人保留最终判断**，尤其是“要不要这个方向”。
+
+### 2.1 中台就是 AI 的客户端
+
+MCP 工具不是引擎本身。工具是 adapter，真正稳定的是 `EngineService`：
+
+```text
+AI / DSH panel / CLI
+  → EngineService
+      一次事务
+      批量调度
+      效果模板复用
+      concept 输入
+      render request
+  → Document / Scene / Material / Jobs
+```
+
+这样 AI 不需要“每一步都调一个工具、渲一次图”。它提交一个批次，中台在内部
+执行并只在事务结束时渲染一次。
+
+效果复用也是中台资源，不是每层重做：
+
+```text
+effect_copy       从一层复制到多层
+effect_template   save / apply：文档级命名效果栈
+```
+
+设计概念接口：
+
+```text
+design_apply({ concept, shots })
+```
+
+引擎先把它保存为输入，后续设计层再把 concept 编译成 plan；不是把“先想什么”
+埋在 prompt 里。
 
 ---
 
@@ -421,20 +466,26 @@ UDE 是 headless 的：
 当前：
 
 ```text
-静态合成：GPU
+静态合成：GPU（wgpu 原生）
 effects/filters：CPU 参考路径，逐层 readback → 处理 → upload
+CPU ray/path reference：Rayon 按行并行（640² 16spp 45s→7.8s / 8 threads）
+batch：一次事务，mutation 后只允许一次收尾 render
 视频：逐帧 PNG + ffmpeg
 ```
 
 目标：
 
 ```text
-static stage 也 GPU-first
+CPU 只做统一规划：校验、effect/filter graph、atlas、culling/tiling、pass 排序
+多核并行准备，确定性 merge
+一个 2D+3D RenderGraph → 一次 GPU submit / readback
 effects/filters 在 GPU pass 完成
-基础素材批量合成到 texture/atlas
-motion stage 复用同一批纹理
+Vulkan 是可选项 backend，不是独立工具路径
 CPU 只保留参考/对账
 ```
+
+注意：GPU 不是“CPU 单核的替代品”。GPU shader 本来就在 GPU 上并行；需要优化的是
+CPU 参考路径和 CPU effects，以及避免每个工具各自初始化/读回。
 
 这就是“GPU static batch”的意义：不是把平面设计外包，而是把 UDE 内部静态阶段也放到它该在的硬件上。
 
@@ -454,6 +505,37 @@ CPU 只保留参考/对账
 批量、重复、每帧都要做的 → GPU
 一次性、控制流、文本布局 → CPU
 ```
+
+---
+
+### 6.5 CPU 规划、GPU 执行
+
+统一渲染不是“把所有东西塞进一个巨大 shader”，而是两层职责：
+
+```text
+CPU RenderPlanner
+  validate
+  build effect/filter graph
+  prepare material atlas / textures
+  cull / tile / order passes
+  parallel prep + deterministic merge
+
+GPU RenderGraph
+  2D layers / effects / filters / masks
+  3D raster / ray / path
+  one submit, one readback
+```
+
+规则：
+
+```text
+工具只发 intent/mutation，不直接渲染
+一个事务 → 一个 RenderGraph → 一次 GPU 提交
+CPU 多核用于规划和可并行准备，不用于每帧重新上传
+```
+
+当前是过渡态：batch 已能收尾单次渲染，EngineService 已有事务；但 2D/3D 尚未合成
+一个 RenderGraph，部分工具仍直接渲染。
 
 ---
 
@@ -1038,6 +1120,9 @@ UDE 不做：
 | Frame evaluation | 按帧求值文档，得到该帧的 Document |
 | Readback | GPU 纹理回读到 CPU |
 | Static batch | 在 GPU 上批量合成基础素材，供视频复用 |
+| EngineService | AI/CLI/panel 的稳定入口；事务、batch、效果模板、render request |
+| RenderPlanner | CPU 侧并行准备，产出确定性 RenderGraph |
+| RenderGraph | 2D+3D 合成 pass 图，一次 GPU submit/readback |
 
 ---
 
