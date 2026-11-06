@@ -40,6 +40,20 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 | E4 | durable job queue + budgets | PARTIAL |
 | E5 | project-level benchmark, not shader-only | MISSING |
 
+## 0.2 Unified render pipeline
+
+See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-level
+`render(RenderRequest)` and one RenderGraph are missing.
+
+| id | item | status |
+|---|---|---|
+| R0 | batch single render | DONE |
+| R1 | `EngineService::render` facade | MISSING |
+| R2 | one 2D+3D RenderGraph | MISSING |
+| R3 | no tool-level rendering | PARTIAL |
+| R4 | GPU-resident scene cache | PARTIAL |
+| R5 | service-level benchmark | MISSING |
+
 ## A. Material system
 
 > **Quality gate:** [material-quality.md](material-quality.md). Current render is **not** shippable.

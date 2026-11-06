@@ -83,6 +83,12 @@ the project through save/load. `apply` generates fresh effect ids per target.
 }
 ```
 
+### Render coalescing
+
+`engine_batch` accepts an optional `render` object (same arguments as
+`render_preview`). All mutations run first, then exactly one render. See
+[render-pipeline.md](render-pipeline.md).
+
 This is deliberately untyped for now. The future design layer can compile a concept
 into a plan, but the engine does not pretend to understand it yet.
 

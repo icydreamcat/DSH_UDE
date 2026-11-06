@@ -39,6 +39,10 @@
 - **Engine residual**：GPU denoise、mipmap、native per-frame Vulkan layer、adjustment layer、audio automation、`.udep` hardening、schema/CI。
 - **Docs**：历史 gap 文档多份重复；以 master-backlog 为准。
 
+## 渲染
+
+batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见 [render-pipeline.md](render-pipeline.md)。
+
 ## 大小口径
 
 见 [size-budget.md](size-budget.md)。当前 repo 4.20MB、engine runtime ~21MB、ffmpeg 78MB 外部可选。

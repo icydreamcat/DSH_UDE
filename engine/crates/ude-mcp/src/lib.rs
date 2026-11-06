@@ -1281,6 +1281,11 @@ fn all_tools() -> Value {
                 "Run multiple UDE tool calls in one request. The middle-layer entry point for AI-driven multi-step work.",
                 json!({
                     "atomic": { "type": "boolean", "default": true },
+                    "render": {
+                        "type": "object",
+                        "description": "Optional single render after all operations; same arguments as render_preview.",
+                        "additionalProperties": true
+                    },
                     "operations": {
                         "type": "array",
                         "minItems": 1,
@@ -1759,6 +1764,17 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         session.design_plan = before_plan;
         session.design_concept = before_concept;
         session.revision = before_revision;
+    }
+    if !failed {
+        if let Some(render) = args.get("render") {
+            match dispatch_tool(session, "render_preview", render) {
+                Ok(value) => results.push(json!({ "name": "render_preview(auto)", "ok": true, "result": value })),
+                Err(error) => {
+                    results.push(json!({ "name": "render_preview(auto)", "ok": false, "error": error.to_string() }));
+                    failed = true;
+                }
+            }
+        }
     }
     Ok(text_result(json!({
         "ok": !failed,

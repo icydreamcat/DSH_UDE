@@ -1,0 +1,83 @@
+# Unified render pipeline
+
+> Status: **not unified yet**. `engine_batch` now supports one optional render after
+> all mutations. The next step is `EngineService::render(RenderRequest)` and a single
+> RenderGraph; tools must stop rendering on their own.
+
+## Current paths
+
+| entry | backend |
+|---|---|
+| `render_preview` / `render_export` | wgpu 2D compositor (native) |
+| `scene3d_layer_add` | wgpu 3D raster/ray pass |
+| `scene3d_add` | CPU scene render → image layer |
+| `scene3d_vulkan_add` | Vulkan offline snapshot |
+| `material_compare` | CPU + wgpu + Vulkan, three images |
+
+This is why a batch can still produce several renders: each render tool has its own
+path, and the agent calls them between mutations.
+
+## Batch render (done)
+
+```json
+{
+  "operations": [ "..." ],
+  "render": { "width": 640, "height": 360, "path": "output/renders/shot.png" }
+}
+```
+
+- Mutations run first.
+- At most one `render_preview` runs after them.
+- One transaction, one output sink.
+- `render` failure marks the batch failed.
+
+This is a coalescing primitive, not the final render graph.
+
+## Target
+
+```text
+EngineService
+  apply(operations) -> dirty state
+  render(RenderRequest) -> RenderResult
+        |
+        v
+  RenderGraph
+    2D layers + 3D scene passes
+    wgpu native (primary)
+    Vulkan offline (optional hero backend)
+    CPU oracle (tests only)
+        |
+        v
+  output sink (UDE_WORKSPACE)
+```
+
+Rules:
+
+```text
+tools never call a renderer directly
+render is explicit at the service boundary
+one dirty scene -> one render pass
+wgu builds stay GPU-resident; no per-call init/readback
+Vulkan is a backend choice, not a separate render pipeline
+```
+
+## P0
+
+| id | item | status |
+|---|---|---|
+| R0 | batch single render | DONE |
+| R1 | `EngineService::render(RenderRequest)` | MISSING |
+| R2 | one RenderGraph for 2D + 3D | MISSING |
+| R3 | remove render calls from non-render tools | PARTIAL |
+| R4 | GPU-resident scene/material/atlas cache | PARTIAL |
+| R5 | service-level render benchmark | MISSING |
+| R6 | Vulkan as backend, not separate tool path | PARTIAL |
+
+## Acceptance
+
+```text
+- one batch: N mutations + 1 render, regardless of N
+- render_preview, export, scene3d and material share one request type
+- no tool handler constructs a renderer or calls render functions directly
+- 1080p render latency measured at service level, not only shader time
+```
