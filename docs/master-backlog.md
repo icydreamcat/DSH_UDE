@@ -205,7 +205,7 @@ Python style-router prototype, no Rust runtime.
 | C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
 | C14 | hard workflow spec (design modes/manifest/recording/approval) | DONE | [hard-workflows.md](hard-workflows.md) |
 | C15 | logic skill drafts: rules, requirements, recording, assets, AI, curation, performance | DRAFT | 7 packages; validator ok; not indexed/published |
-| C16 | enforce hard workflow in tools/engine | PARTIAL：design_mode/design_manifest + planLock mutation gate；subagent identity/region revision pending |
+| C16 | enforce hard workflow in tools/engine | PARTIAL：design_mode/design_manifest + planLock gate + RegionRevision；subagent identity pending |
 
 **First cleanup:** dedupe approved vs published, assign owner/status, archive
 rejected drafts, publish only tested recipes.
@@ -241,7 +241,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | MISSING | official curator vs user-local; see skill-governance.md |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
-| D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：set_global/set_region/merge/accept + hash；RegionRevision 未做 |
+| D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：set_global/set_region/revise_region/merge/accept；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |
 | D14 | jobs/logs/diagnostics | MISSING | render/AI/record jobs, backend logs |
 | D15 | command palette/shortcuts | DEFERRED | optional |

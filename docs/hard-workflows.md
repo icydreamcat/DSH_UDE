@@ -70,9 +70,19 @@ design_manifest status/get     inspect artifacts
 design_manifest set_global     global architecture
 design_manifest set_region     per-region design
 design_manifest merge          root tree + duplicate/parent validation + hash
-design_manifest accept         main-session acceptance
+design_manifest revise_region  replace one region subtree only
+design_manifest accept         main-session acceptance + accepted revision
 mutation gate                  planLock blocks layer/edit/undo/load until accepted
 ude://session                  exposes designMode/planLock/manifest
+```
+
+Implemented:
+
+```text
+RegionRevision replaces only the named region subtree
+other regions keep their content
+manifest hash changes; acceptance reopens
+acceptedRevision recorded
 ```
 
 Pending:
@@ -80,7 +90,6 @@ Pending:
 ```text
 subagent identity/read-only enforcement
 state transition timestamps/history
-RegionRevision merging only a subtree
 capture of accepted manifest revision/hash into document
 panel controls
 ```

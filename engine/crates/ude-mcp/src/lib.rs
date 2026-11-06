@@ -194,6 +194,7 @@ pub struct Session {
     manifest: Option<Value>,
     manifest_hash: String,
     manifest_accepted: bool,
+    manifest_accepted_revision: u64,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -228,6 +229,7 @@ impl Session {
             manifest: None,
             manifest_hash: String::new(),
             manifest_accepted: false,
+            manifest_accepted_revision: 0,
         }
     }
 
@@ -255,6 +257,7 @@ impl Session {
             manifest: None,
             manifest_hash: String::new(),
             manifest_accepted: false,
+            manifest_accepted_revision: 0,
         }
     }
 
@@ -1334,7 +1337,7 @@ fn all_tools() -> Value {
                 "design_manifest",
                 "Hard rules-mode manifest pipeline: set global/regions, merge, accept, inspect.",
                 json!({
-                    "action": { "type": "string", "enum": ["status", "get", "set_global", "set_region", "merge", "accept", "reset"] },
+                    "action": { "type": "string", "enum": ["status", "get", "set_global", "set_region", "revise_region", "merge", "accept", "reset"] },
                     "global": { "type": "object", "additionalProperties": true },
                     "region": { "type": "object", "additionalProperties": true }
                 }),
@@ -3108,6 +3111,7 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
         }
         if session.design_mode != mode || mode != "free" {
             session.manifest_accepted = false;
+            session.manifest_accepted_revision = 0;
         }
         session.design_mode = mode.to_string();
         if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
@@ -3119,6 +3123,7 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
         if lock {
             session.manifest_accepted = false;
+            session.manifest_accepted_revision = 0;
         }
         session.plan_lock = lock;
     }
@@ -3130,6 +3135,47 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
         "manifestHash": session.manifest_hash,
         "revision": session.revision
     })))
+}
+
+fn rebuild_manifest(session: &mut Session) -> Result<()> {
+    let global = session
+        .manifest_global
+        .clone()
+        .ok_or_else(|| UdeError::InvalidDocument("merge needs global".to_string()))?;
+    let declared: Vec<String> = global
+        .get("regions")
+        .and_then(Value::as_array)
+        .map(|regions| {
+            regions
+                .iter()
+                .filter_map(|region| region.get("id").and_then(Value::as_str).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if declared.is_empty() {
+        return Err(UdeError::InvalidDocument("global architecture needs regions[]".to_string()));
+    }
+    let mut children = Vec::new();
+    for id in &declared {
+        let region = session
+            .manifest_regions
+            .get(id)
+            .ok_or_else(|| UdeError::InvalidDocument(format!("missing region design \"{id}\"")))?;
+        children.push(region.clone());
+    }
+    let manifest = json!({
+        "id": "root",
+        "kind": "frame",
+        "tokens": global.get("tokens").cloned().unwrap_or(Value::Null),
+        "children": children
+    });
+    let mut seen = HashSet::new();
+    validate_manifest_node(&manifest, &mut seen, Some("root"))?;
+    session.manifest_hash = manifest_hash(&manifest);
+    session.manifest = Some(manifest);
+    session.manifest_accepted = false;
+    session.manifest_accepted_revision = 0;
+    Ok(())
 }
 
 fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
@@ -3144,6 +3190,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "merged": session.manifest.is_some(),
             "accepted": session.manifest_accepted,
             "manifestHash": session.manifest_hash,
+            "acceptedRevision": session.manifest_accepted_revision,
             "global": if action == "get" { session.manifest_global.clone() } else { None },
             "manifest": if action == "get" { session.manifest.clone() } else { None }
         }))),
@@ -3156,6 +3203,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest = None;
             session.manifest_hash.clear();
             session.manifest_accepted = false;
+            session.manifest_accepted_revision = 0;
             Ok(text_result(json!({ "ok": true, "action": "set_global", "accepted": false })))
         }
         "set_region" => {
@@ -3165,41 +3213,40 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest = None;
             session.manifest_hash.clear();
             session.manifest_accepted = false;
+            session.manifest_accepted_revision = 0;
             Ok(text_result(json!({ "ok": true, "action": "set_region", "region": id, "accepted": false })))
         }
         "merge" => {
-            let global = session.manifest_global.clone().ok_or_else(|| UdeError::InvalidDocument("merge needs global".to_string()))?;
-            let declared: Vec<String> = global
-                .get("regions")
-                .and_then(Value::as_array)
-                .map(|regions| regions.iter().filter_map(|region| region.get("id").and_then(Value::as_str).map(str::to_string)).collect())
-                .unwrap_or_default();
-            if declared.is_empty() {
-                return Err(UdeError::InvalidDocument("global architecture needs regions[]".to_string()));
-            }
-            let mut children = Vec::new();
-            for id in &declared {
-                let region = session.manifest_regions.get(id).ok_or_else(|| {
-                    UdeError::InvalidDocument(format!("missing region design \"{id}\""))
-                })?;
-                children.push(region.clone());
-            }
-            let manifest = json!({
-                "id": "root",
-                "kind": "frame",
-                "tokens": global.get("tokens").cloned().unwrap_or(Value::Null),
-                "children": children
-            });
-            let mut seen = HashSet::new();
-            validate_manifest_node(&manifest, &mut seen, Some("root"))?;
-            session.manifest_hash = manifest_hash(&manifest);
-            session.manifest = Some(manifest);
-            session.manifest_accepted = false;
+            rebuild_manifest(session)?;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "merge",
                 "manifestHash": session.manifest_hash,
-                "nodes": seen.len(),
+                "accepted": false
+            })))
+        }
+        "revise_region" => {
+            if session.manifest.is_none() {
+                return Err(UdeError::InvalidDocument("revise_region needs a merged manifest".to_string()));
+            }
+            let region = args.get("region").cloned().ok_or_else(|| UdeError::InvalidDocument("revise_region needs region".to_string()))?;
+            let id = region
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?
+                .to_string();
+            if !session.manifest_regions.contains_key(&id) {
+                return Err(UdeError::InvalidDocument(format!("region \"{id}\" is not part of the global architecture")));
+            }
+            let before = session.manifest_hash.clone();
+            session.manifest_regions.insert(id.clone(), region);
+            rebuild_manifest(session)?;
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "revise_region",
+                "region": id,
+                "previousHash": before,
+                "manifestHash": session.manifest_hash,
                 "accepted": false
             })))
         }
@@ -3209,11 +3256,13 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             validate_manifest_node(&manifest, &mut seen, Some("root"))?;
             session.manifest_hash = manifest_hash(&manifest);
             session.manifest_accepted = true;
+            session.manifest_accepted_revision = session.revision;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "accept",
                 "manifestHash": session.manifest_hash,
                 "accepted": true,
+                "acceptedRevision": session.manifest_accepted_revision,
                 "revision": session.revision
             })))
         }
@@ -3223,6 +3272,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest = None;
             session.manifest_hash.clear();
             session.manifest_accepted = false;
+            session.manifest_accepted_revision = 0;
             Ok(text_result(json!({ "ok": true, "action": "reset", "accepted": false })))
         }
         other => Err(UdeError::InvalidDocument(format!("unknown design_manifest action \"{other}\""))),
@@ -7387,6 +7437,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "designMode": session.design_mode,
             "planLock": session.plan_lock,
             "manifestAccepted": session.manifest_accepted,
+            "manifestAcceptedRevision": session.manifest_accepted_revision,
             "manifestHash": session.manifest_hash,
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
@@ -9574,7 +9625,24 @@ mod tests {
         assert_eq!(accepted["accepted"], true);
         assert!(!accepted["manifestHash"].as_str().unwrap().is_empty());
 
-        call_json(&mut session, 9, "layer_add", json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }));
+        let revised = call_json(&mut session, 9, "design_manifest", json!({
+            "action": "revise_region",
+            "region": { "id": "hero", "parent": "root", "kind": "region", "tokens": { "accent": "#F00" } }
+        }));
+        assert_eq!(revised["accepted"], false);
+        assert_ne!(revised["previousHash"], revised["manifestHash"]);
+        let state = call_json(&mut session, 10, "design_manifest", json!({ "action": "get" }));
+        let ids: Vec<&str> = state["manifest"]["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|child| child["id"].as_str())
+            .collect();
+        assert_eq!(ids, vec!["hero", "body"]);
+
+        let accepted_again = call_json(&mut session, 11, "design_manifest", json!({ "action": "accept" }));
+        assert_eq!(accepted_again["accepted"], true);
+        call_json(&mut session, 12, "layer_add", json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }));
         assert!(session.doc.is_some());
     }
 
