@@ -173,3 +173,31 @@ FFMPEG_PATH=<workspace>/tools/bin/ffmpeg.exe
 - 本文件管：目录、工作区、输出边界、命名、Git。
 - 冲突时：architecture §1 锁定决策 > 本文件 > 其他。
 - 改布局：先改本文件，再在 `docs/architecture.md` §12.2 记一笔，最后动目录。
+
+## 新克隆的路径解析
+
+仓库不保存任何用户的绝对路径。新机器 clone 后运行：
+
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev/bootstrap.ps1
+```
+
+然后在 DSH 中注册 MCP：
+
+```text
+command: <clone>/tools/dev/ude-mcp.cmd
+args:    (none)
+```
+
+`ude-mcp.cmd` 自动解析：
+
+```text
+workspace   = $env:UDE_WORKSPACE
+              否则 clone 父目录存在 output/ 时用父目录
+              否则用 clone 根目录
+ffmpeg      = workspace/tools/bin/ffmpeg.exe -> repo/tools/bin -> 父目录/tools/bin
+Vulkan DLL  = workspace/experiments/... -> repo/experiments/...
+UDE binary  = repo/engine/target/{release,debug}/ude.exe -> workspace/tools/bin/ude.exe
+```
+
+因此不同用户的 clone 路径不需要改仓库文件；只需设置自己的 workspace/assets。

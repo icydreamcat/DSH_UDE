@@ -88,6 +88,14 @@ Document ──► Timeline ──► frame cache ──► MP4 / WebM / GIF
 - MCP stdio server；88 tools（含 `scene3d_add` 快照与 `scene3d_layer_add` native 3D layer）；toolsets（design/session/project/audio/output/scene3d）
 - agent 只通过工具调用引擎能力
 
+## 新克隆
+
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev/bootstrap.ps1
+```
+
+MCP 注册使用 `tools/dev/ude-mcp.cmd`；路径从 clone 位置自动解析。
+
 ## 快速开始
 
 ```bash

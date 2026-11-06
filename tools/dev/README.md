@@ -1,15 +1,27 @@
-# dev scripts
+# Development tools
 
-本地/CI 辅助脚本，不属于引擎能力。
+## Portable MCP launch
 
-## check-repo-hygiene.ps1
+A fresh clone must not rely on the original user's absolute paths.
 
-检查 tracked 文件里的本机路径、凭据、生成数据、过大文件和禁止扩展名；退出码非零即失败。
-
-```powershell
-pwsh tools/dev/check-repo-hygiene.ps1
-# Windows PowerShell 5.1 fallback:
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev/check-repo-hygiene.ps1
+```text
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev/bootstrap.ps1
 ```
 
-规则来源：[docs/git-workflow.md](../../docs/git-workflow.md)。
+Then register the MCP server with:
+
+```text
+command: <clone>/tools/dev/ude-mcp.cmd
+args:    (none)
+```
+
+The launcher resolves:
+
+```text
+workspace  = $env:UDE_WORKSPACE, else clone parent when it has output/, else clone root
+ffmpeg     = workspace/tools/bin/ffmpeg.exe, repo/tools/bin, clone parent/tools/bin
+Vulkan DLL = workspace/experiments/..., repo/experiments/...
+UDE binary = repo/engine/target/{release,debug}/ude.exe, workspace/tools/bin/ude.exe
+```
+
+No absolute Windows path is stored in the repository.
