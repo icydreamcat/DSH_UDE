@@ -156,16 +156,21 @@ async function sourceSnapshot(config) {
 }
 
 
-function udeExecutable(config) {
-  const explicit = process.env.UDE_EXE
-  if (explicit && existsSync(explicit)) return explicit
+function recorderCommand(config) {
+  const explicit = process.env.UDE_RECORDER_EXE
   const root = workspacePath(config)
   const candidates = [
+    explicit,
+    root ? `${root}\\output\\build\\engine\\release\\ude-recorder.exe` : '',
+    root ? `${root}\\tools\\bin\\ude-recorder.exe` : '',
     root ? `${root}\\output\\build\\engine\\release\\ude.exe` : '',
     root ? `${root}\\tools\\bin\\ude.exe` : '',
-    process.cwd() ? `${process.cwd()}\\tools\\bin\\ude.exe` : '',
   ].filter(Boolean)
-  return candidates.find((candidate) => existsSync(candidate))
+  const exe = candidates.find((candidate) => existsSync(candidate))
+  if (!exe) return undefined
+  return exe.toLowerCase().endsWith('ude-recorder.exe')
+    ? { exe, args: ['--port', String(RECORDER_PORT), '--workspace', workspacePath(config)] }
+    : { exe, args: ['recorder', 'serve', '--port', String(RECORDER_PORT), '--workspace', workspacePath(config)] }
 }
 
 async function recorderReady() {
@@ -180,11 +185,13 @@ async function recorderReady() {
 async function ensureRecorderDaemon(config) {
   if (await recorderReady()) return true
   if (recorderDaemon !== undefined) return false
-  const exe = udeExecutable(config)
-  if (!exe) return false
-  recorderDaemon = spawn(exe, [
-    'recorder', 'serve', '--port', String(RECORDER_PORT), '--workspace', workspacePath(config),
-  ], { detached: true, stdio: 'ignore', windowsHide: true })
+  const command = recorderCommand(config)
+  if (!command) return false
+  recorderDaemon = spawn(command.exe, command.args, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  })
   recorderDaemon.unref()
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 150))

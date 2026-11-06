@@ -151,6 +151,8 @@ RecorderService                       DONE (in-process)
 recording_sources                     DONE
 recording_start                       DONE (desktop; window:<title>)
 recording_status                      DONE
+Settings start/stop/timer             DONE
+ude-recorder.exe (no console)         DONE
 ude://recording resource              DONE
 ude://recording-policy resource       DONE
 AI permission gate                    DONE (policy file/env, default deny)

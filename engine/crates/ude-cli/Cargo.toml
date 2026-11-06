@@ -9,6 +9,10 @@ rust-version.workspace = true
 name = "ude"
 path = "src/main.rs"
 
+[[bin]]
+name = "ude-recorder"
+path = "src/bin/ude-recorder.rs"
+
 [dependencies]
 ude-mcp = { path = "../ude-mcp" }
 ude-service = { path = "../ude-service" }

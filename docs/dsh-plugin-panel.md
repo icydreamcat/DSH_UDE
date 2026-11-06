@@ -169,8 +169,8 @@ source/audio/codec/bitrate/folder 配置
 红点 + elapsed timer + current path
 ```
 
-底层调用独立 `ude recorder serve`（Rust RecorderService），不是浏览器
-MediaRecorder。AI 仍通过 MCP tools 调用同一服务。
+底层调用独立 `ude-recorder.exe`（Rust RecorderService，Windows GUI
+subsystem，不弹控制台），不是浏览器 MediaRecorder。AI 仍通过 MCP tools 调用同一服务。
 
 ```text
 Settings:

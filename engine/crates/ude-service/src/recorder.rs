@@ -177,6 +177,11 @@ impl RecorderService {
         let output = output_dir.join(format!("{id}.{extension}"));
 
         let mut command = Command::new(&ffmpeg);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
         command.args(["-hide_banner", "-loglevel", "warning", "-y"]);
         if cfg!(windows) {
             command.args(["-f", "gdigrab", "-framerate", &config.fps.to_string()]);
