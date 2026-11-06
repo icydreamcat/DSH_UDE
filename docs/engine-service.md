@@ -35,15 +35,16 @@ The batch now calls the internal `dispatch_tool` directly instead of recursively
 calling the public MCP `call_tool`. There is one outer transaction/commit, not one
 commit per operation.
 
-Current service:
+Current service owns the session:
 
 ```rust
-pub struct EngineService<'a> { session: &'a mut Session }
+pub struct EngineService { session: Session }
+EngineService::new() / with_workspace(path)
 EngineService::execute(name, args)      // snapshot + commit
-EngineService::execute_raw(name, args)  // no per-op commit, for batch
+EngineService::session_mut()            // adapter escape hatch, being removed
 ```
 
-Limits: it still borrows `Session` rather than owning document/design/job state.
+Batch still uses the internal `dispatch_tool` with one outer transaction.
 Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`

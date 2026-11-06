@@ -394,7 +394,7 @@ pub fn render_frame_file(
 /// Run the stdio MCP server until EOF.
 pub fn serve_stdio() -> Result<()> {
     let stdin = io::stdin();
-    let mut session = Session::new();
+    let mut service = EngineService::new();
     let mut stdout = io::stdout().lock();
 
     for line in stdin.lock().lines() {
@@ -409,7 +409,7 @@ pub fn serve_stdio() -> Result<()> {
                 continue;
             }
         };
-        if let Some(response) = handle_message(&mut session, message) {
+        if let Some(response) = handle_message(service.session_mut(), message) {
             serde_json::to_writer(&mut stdout, &response)?;
             stdout.write_all(b"\n")?;
             stdout.flush()?;
@@ -1742,11 +1742,10 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     let before_revision = session.revision;
     let mut results = Vec::new();
     let mut failed = false;
-    let mut service = EngineService::new(session);
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
         let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        match service.execute_raw(name, &op_args) {
+        match dispatch_tool(session, name, &op_args) {
             Ok(value) => results.push(json!({ "name": name, "ok": true, "result": value })),
             Err(error) => {
                 results.push(json!({ "name": name, "ok": false, "error": error.to_string() }));
@@ -1756,10 +1755,10 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         }
     }
     if failed && atomic {
-        service.session.doc = before;
-        service.session.design_plan = before_plan;
-        service.session.design_concept = before_concept;
-        service.session.revision = before_revision;
+        session.doc = before;
+        session.design_plan = before_plan;
+        session.design_concept = before_concept;
+        session.revision = before_revision;
     }
     Ok(text_result(json!({
         "ok": !failed,
@@ -1906,41 +1905,54 @@ fn is_edit_tool(name: &str) -> bool {
 }
 
 /// Stable facade between adapters (MCP / CLI / future DSH panel) and the engine.
-/// It owns the transaction boundary; adapters only translate JSON.
-pub struct EngineService<'a> {
-    session: &'a mut Session,
+/// It owns the session state; adapters only translate JSON.
+pub struct EngineService {
+    session: Session,
 }
 
-impl<'a> EngineService<'a> {
-    pub fn new(session: &'a mut Session) -> Self {
-        Self { session }
+impl EngineService {
+    pub fn new() -> Self {
+        Self { session: Session::new() }
+    }
+
+    pub fn with_workspace(path: impl Into<PathBuf>) -> Self {
+        Self { session: Session::with_workspace(path) }
     }
 
     pub fn session(&self) -> &Session {
-        self.session
+        &self.session
+    }
+
+    pub fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
     }
 
     /// Execute one operation with the standard edit/commit boundary.
     pub fn execute(&mut self, name: &str, args: &Value) -> Result<Value> {
-        let edit = is_edit_tool(name);
-        let before = if edit { self.session.snapshot() } else { None };
-        let result = dispatch_tool(self.session, name, args);
-        if edit && result.is_ok() {
-            self.session.commit(name, before);
-        }
-        result
+        execute_on_session(&mut self.session, name, args)
     }
+}
 
-    /// Execute without an individual commit; used by batch transactions.
-    pub fn execute_raw(&mut self, name: &str, args: &Value) -> Result<Value> {
-        dispatch_tool(self.session, name, args)
+impl Default for EngineService {
+    fn default() -> Self {
+        Self::new()
     }
+}
+
+fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
+    let edit = is_edit_tool(name);
+    let before = if edit { session.snapshot() } else { None };
+    let result = dispatch_tool(session, name, args);
+    if edit && result.is_ok() {
+        session.commit(name, before);
+    }
+    result
 }
 
 fn call_tool(session: &mut Session, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    let result = EngineService::new(session).execute(name, &args);
+    let result = execute_on_session(session, name, &args);
     match result {
         Ok(value) => value,
         Err(error) => tool_error(&error),
