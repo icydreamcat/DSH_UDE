@@ -1,6 +1,6 @@
 # Lighting strategy: ray tracing, path tracing, and UDE's hybrid
 
-Snapshot: `v0.8.45`, `ude-scene3d` prototype.
+Snapshot: `v0.8.46`, `ude-scene3d` prototype.
 
 ## Definitions
 

@@ -68,3 +68,5 @@ No new material presets are accepted until Q1–Q5 pass.
 - CPU metal is still approximate, so it is not the quality oracle yet.
 
 - Roughness-aware environment blur added to wgpu/Vulkan; this is still procedural, not prefiltered HDRI.
+
+- CPU output now uses ACES; metal reference is less clipped, but still not a valid PBR oracle.

@@ -1301,6 +1301,11 @@ fn render_selective(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, g
     rgba
 }
 
+fn aces_tonemap(value: f32) -> f32 {
+    let x = value.max(0.0);
+    (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
+}
+
 fn render_ray(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: bool, baked: &[Option<BakedMaterial>]) -> Vec<u8> {
     let ss = 2u32;
     let w = width * ss;
@@ -1343,7 +1348,7 @@ fn render_ray(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: boo
             }
             let o = ((y * width + x) * 4) as usize;
             for c in 0..3 {
-                out[o + c] = ((sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
+                out[o + c] = (aces_tonemap(sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
             }
             out[o + 3] = 255;
         }
