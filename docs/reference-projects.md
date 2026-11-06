@@ -317,33 +317,79 @@ typed design/scene IR
 
 Skills and prompts select and parameterize; they do not own rendering.
 
-## 8. Decision after review
+## 8. Reference catalog (kept, not all active)
 
-These projects are **research references only**. They are not active UDE backlog
-items, and their production workflows must not be forced into this engine.
+These tables are **reference forms**, not current commitments. Production workflows,
+forms and content libraries stay here for later localization. Current engine work is
+still §0.2/§0.3 and §A–H in the master backlog.
 
-What we keep as research understanding:
+### A. Functional/technical contracts — **HOLD**
+
+| id | item | source idea | maps to | status |
+|---|---|---|---|---|
+| A01 | `plan_hash` + `frame_hash` | deterministic render | RenderReport | HOLD |
+| A02 | `render_verify` | Multiplane verify | QA | HOLD |
+| A03 | preflight lint | Multiplane lint | design_qa | HOLD |
+| A04 | `ShotRecipe` schema | video-shotcraft | ude-core / knowledge | HOLD |
+| A05 | output profiles | guizang/EAC | RenderService | HOLD |
+| A06 | job protocol | Multiplane/EAC | jobs | HOLD |
+| A07 | asset provenance | EAC | asset registry | HOLD |
+| A08 | design tokens + OKLCH/contrast | guizang | ude-core theme | HOLD |
+| A09 | service benchmark | engineering | ude-service | HOLD |
+| A10 | template/catalog schema | EAC/guizang | asset registry | HOLD |
+
+Reason: these are functional techniques, but UDE's own render/service core is not
+closed. Localize and integrate after B01–B05.
+
+### B. Engine old debt — do first
+
+| id | item | status |
+|---|---|---|
+| B01 | EngineService owns/adapters | PARTIAL |
+| B02 | one 2D+3D RenderGraph | PARTIAL |
+| B03 | filters/effects consume pass list | PARTIAL |
+| B04 | one GPU submit/readback | PARTIAL |
+| B05 | material PBR/HDRI | FAIL |
+| B06 | mask editor | MISSING |
+| B07 | DSH plugin panel | MISSING |
+| B08 | skill runtime/compiler | MISSING |
+| B09 | GPU effects/filters | PARTIAL |
+| B10 | asset registry + job queue | PARTIAL |
+| B11 | scene3d_layer_add via service | PARTIAL |
+| B12 | material_compare fully in service | PARTIAL |
+
+### C. Deferred product surface — keep for later
+
+| id | item | source | dependency |
+|---|---|---|---|
+| C01 | cut-aware motion blur | Multiplane | RenderGraph |
+| C02 | adaptive motion sampling | Multiplane | motion estimate |
+| C03 | 3D card layer + DOF | Multiplane | 3D graph |
+| C04 | color grading graph | EAC | GPU filter graph |
+| C05 | editable handoff | EAC/video-shotcraft | ude-encode |
+| C06 | Workbench timeline | video-shotcraft/EAC | plugin + clip model |
+| C07 | template/design-system library | EAC/guizang | A10 + license |
+| C08 | director style packs | 洋子 | skill/style layer |
+| C09 | voice profile | guizang | skill/profile |
+| C10 | Planner/Coder/Critic | Code2Video | skill runtime + QA |
+| C11 | shot gallery | video-shotcraft | plugin |
+| C12 | stock/media ingestion | EAC | asset service + license |
+
+Policy:
 
 ```text
-shot recipe as a contract
-deterministic time-driven rendering
-preflight / verify checkers
-design tokens and constrained brand colour
-job/revision protocols
-editable handoff
-plan -> IR -> critic loop
+B first (engine closure)
+A later (functional contracts; localize)
+C last (product surface; localize content/workflows)
 ```
 
-What we explicitly do **not** do now:
+## 9. What not to import
 
 ```text
-copy their production workflow into UDE
-adopt Remotion / Manim / Playwright / Electron
-import template/style/voice content
-build Workbench, motion blur, DOF or color grading before the engine core
+AGPL plugin code directly into UDE
+Remotion / Manim / Playwright / Electron as core
+arbitrary model-written code in production
+prompt dumps without schema/tests
+unlicensed stills/knowledge/template content
+template count as a quality metric
 ```
-
-The active work is the engine's own gaps:
-[master-backlog.md](master-backlog.md) §0.2 (EngineService),
-§0.3 (RenderGraph), §A–H. When the user supplies the target workflow, it will be
-evaluated against those engine capabilities, not against these projects.
