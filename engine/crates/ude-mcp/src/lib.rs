@@ -310,7 +310,21 @@ impl Session {
         }
         match std::env::var("UDE_WORKSPACE") {
             Ok(value) if !value.trim().is_empty() => Ok(PathBuf::from(value)),
-            _ => Err(UdeError::WorkspaceNotSet),
+            _ => {
+                // Portable fallback: walk up to the repository root, then
+                // place output beside it. This keeps generated files outside
+                // engine/ and never writes into the checkout.
+                let cwd = std::env::current_dir().map_err(|_| UdeError::WorkspaceNotSet)?;
+                for ancestor in cwd.ancestors() {
+                    if ancestor.join("engine").join("Cargo.toml").is_file() {
+                        let workspace = ancestor.parent().unwrap_or(ancestor);
+                        let output = workspace.join("output");
+                        let _ = std::fs::create_dir_all(output.join("cache"));
+                        return Ok(output);
+                    }
+                }
+                Err(UdeError::WorkspaceNotSet)
+            }
         }
     }
 

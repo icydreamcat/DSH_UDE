@@ -137,6 +137,11 @@ Rust 用 `schemars`，Python 用 `pydantic`；先改 schema 再改实现。
 5. 项目提升到共享库时“移动”，不复制；一份文件一个家。
 6. 项目真相源是工程文件（目标 `design.udep`，当前 `design.json`）；`assets/` 是工程素材库，不从工程文件内嵌；`renders/*.report.json` 是记录，不是输入。
 
+## 3.1 无环境变量时的自动出口
+
+MCP 启动时若没有 `UDE_WORKSPACE`，会从当前目录向上寻找含 `engine/Cargo.toml` 的仓库根，
+然后在仓库的**同级**创建 `output/` 和 `output/cache/`。不会写进 `repo/`。
+
 ## 4. 环境变量
 
 | 变量 | 默认 | 作用 |
