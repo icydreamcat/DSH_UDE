@@ -25,7 +25,7 @@
 
 Observation channel：O0/O1/O2 DONE（session/selection/frame/diff/receipts）；O3/O4 PARTIAL。
 
-Recorder：FFmpeg display/window + h264 实测；AI tools 已接；独立进程/面板/系统 loopback 未做。
+Recorder：FFmpeg display/window + h264 实测；AI tools 已接；AI 录制默认拒绝（policy/env）；独立进程/面板/系统 loopback 未做。
 
 Manifest：子代理写 `projects/<id>/artifacts/design/manifest.json`，主代理 load/accept。
 

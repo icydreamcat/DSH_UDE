@@ -6240,6 +6240,22 @@ fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+fn recording_ai_allowed(workspace: &Path) -> (bool, String) {
+    if let Ok(value) = std::env::var("UDE_RECORDING_AI_ALLOWED") {
+        return (value == "1" || value.eq_ignore_ascii_case("true"), "env".to_string());
+    }
+    let path = workspace.join("cache").join("recording-policy.json");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Ok(value) = serde_json::from_str::<Value>(&text) {
+            return (
+                value.get("aiAllowed").and_then(Value::as_bool).unwrap_or(false),
+                path.display().to_string(),
+            );
+        }
+    }
+    (false, "default".to_string())
+}
+
 fn ensure_recorder(session: &mut Session) -> &mut ude_service::recorder::RecorderService {
     if session.recorder.is_none() {
         session.recorder = Some(ude_service::recorder::RecorderService::new());
@@ -6260,6 +6276,12 @@ fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
     let codec = args.get("codec").and_then(Value::as_str).unwrap_or("h264").to_string();
     let bitrate_kbps = args.get("bitrateKbps").and_then(Value::as_u64).unwrap_or(12000) as u32;
     let workspace = session.workspace()?;
+    let (allowed, source) = recording_ai_allowed(&workspace);
+    if !allowed {
+        return Err(UdeError::Unsupported(format!(
+            "recording_permission_required: AI recording is disabled (source: {source}); set cache/recording-policy.json aiAllowed=true or UDE_RECORDING_AI_ALLOWED=1"
+        )));
+    }
     let requested_dir = args
         .get("outputDir")
         .and_then(Value::as_str)
@@ -7284,6 +7306,12 @@ fn resources_list() -> Value {
                 "description": "Live engine session: revision, dirty, selection, cached frames"
             },
             {
+                "uri": "ude://recording-policy",
+                "name": "recording-policy",
+                "mimeType": "application/json",
+                "description": "Whether AI recording is allowed and which policy source controls it"
+            },
+            {
                 "uri": "ude://recording",
                 "name": "recording",
                 "mimeType": "application/json",
@@ -7524,7 +7552,17 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         }));
     }
     let recording_status = session.recorder.as_mut().map(|recorder| recorder.status());
+    let recording_permission = session
+        .workspace()
+        .ok()
+        .map(|workspace| recording_ai_allowed(&workspace));
     let text = match uri {
+        "ude://recording-policy" => serde_json::to_string_pretty(&json!({
+            "ok": true,
+            "aiAllowed": recording_permission.as_ref().map(|(allowed, _)| *allowed).unwrap_or(false),
+            "source": recording_permission.map(|(_, source)| source).unwrap_or_else(|| "workspace unavailable".to_string()),
+            "hint": "set cache/recording-policy.json {\"aiAllowed\":true} or UDE_RECORDING_AI_ALLOWED=1"
+        }))?,
         "ude://recording" => serde_json::to_string_pretty(&recording_status.unwrap_or_else(|| json!({
             "ok": true,
             "recording": false
@@ -9819,6 +9857,32 @@ mod tests {
             "project": "demo"
         }));
         assert_eq!(accepted["accepted"], true);
+    }
+
+    #[test]
+    fn ai_recording_requires_local_permission() {
+        let workspace = temp_workspace("recording-policy");
+        let mut session = Session::with_workspace(workspace.clone());
+        let blocked = handle_message(
+            &mut session,
+            request(1, "tools/call", json!({
+                "name": "recording_start",
+                "arguments": { "source": "desktop" }
+            })),
+        )
+        .expect("blocked");
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
+        let message = blocked["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(message.contains("recording_permission_required"), "{message}");
+
+        std::fs::create_dir_all(workspace.join("cache")).unwrap();
+        std::fs::write(
+            workspace.join("cache/recording-policy.json"),
+            r#"{"aiAllowed":true}"#,
+        )
+        .unwrap();
+        let policy = read_resource_json(&mut session, "ude://recording-policy");
+        assert_eq!(policy["aiAllowed"], true, "{policy}");
     }
 
 }

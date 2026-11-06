@@ -97,6 +97,21 @@ Rules:
 - Optional: import as video layer; never auto-insert without an operation.
 - Partial/corrupt recordings are reported, not silently indexed.
 
+## 6.1 AI permission gate
+
+AI recording is disabled by default. `recording_start` returns
+`recording_permission_required` unless one of these is set:
+
+```text
+<workspace>/cache/recording-policy.json  { "aiAllowed": true }
+UDE_RECORDING_AI_ALLOWED=1
+```
+
+The policy is observable at `ude://recording-policy`.
+
+The panel will write this policy; until then it is a local admin/file setting. This
+is a hard gate, not a skill instruction.
+
 ## 6. Permissions / privacy
 
 ```text
@@ -120,6 +135,8 @@ recording_sources                     DONE
 recording_start                       DONE (desktop; window:<title>)
 recording_status                      DONE
 ude://recording resource              DONE
+ude://recording-policy resource       DONE
+AI permission gate                    DONE (policy file/env, default deny)
 recording_stop                        DONE
 h264/h265/vp9/prores                  DONE (FFmpeg mapping)
 fps/bitrate/outputDir                 DONE

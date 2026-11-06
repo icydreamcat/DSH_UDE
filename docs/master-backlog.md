@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **99 MCP tools / 148 tests**. Engine version source is
+> Current facts: **99 MCP tools / 149 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -237,7 +237,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D12 | material browser/editor | MISSING | presets, graph preview, bake |
 | D13 | mask editor panel | MISSING | depends B2 |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
-| D17 | standalone recorder + AI-callable tools | PARTIAL：display/window + 4 MCP tools 实测；进程拆分/面板/AI 权限未做 |
+| D17 | standalone recorder + AI-callable tools | PARTIAL：4 tools + AI policy gate；进程拆分/面板未做 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | MISSING | official curator vs user-local; see skill-governance.md |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
@@ -289,7 +289,7 @@ Kling? local CLI?). Until then keep adapters generic.
 | G4 | encode settings | DONE：h264/h265/vp9/prores + fps/bitrate/folder 实测 |
 | G5 | AI-callable recording tools | DONE：sources/start/status/stop + `ude://recording` |
 | G6 | output → asset registry | MISSING：目前只返回 path |
-| G7 | permissions/privacy | PARTIAL：显式 source；无面板红点/AI 权限 |
+| G7 | permissions/privacy | PARTIAL：AI 录制 policy gate DONE；面板红点/计时未做 |
 
 Design: [recording.md](recording.md).
 
