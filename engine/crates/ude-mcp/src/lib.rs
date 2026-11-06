@@ -27,7 +27,7 @@ use ude_core::{
 };
 use ude_encode::psd::{PsdLayerInput, write_psd};
 use ude_encode::{ImageFormat, encode_image};
-use ude_gpu::GpuRenderer;
+use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService};
 use ude_project::{
     PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
     missing_assets, relink_asset, replace_shot_src, scan_assets, upgrade_asset_hashes,
@@ -163,7 +163,7 @@ impl JobQueue {
 /// One engine session: one document, a lazy GPU renderer, and a workspace root.
 pub struct Session {
     doc: Option<Document>,
-    renderer: Option<GpuRenderer>,
+    renderer: Option<RenderService>,
     workspace: Option<PathBuf>,
     revision: u64,
     undo: Vec<CommandRecord>,
@@ -375,8 +375,8 @@ pub fn render_frame_file(
     let mut document: Document = serde_json::from_str(&text)?;
     document.ensure_ids();
     let evaluated = document.evaluate(frame)?;
-    let renderer = GpuRenderer::new()?;
-    let output = renderer.render(&evaluated, scale, base_dir)?;
+    let renderer = RenderService::new()?;
+    let output = renderer.render_document(&evaluated, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, base_dir)?;
     let bytes = encode_image(
         ImageFormat::Png,
         output.width,
@@ -1958,7 +1958,7 @@ impl Default for EngineService {
 /// One render request is the only public render entry. Adapters must not call
 /// renderer functions directly.
 #[derive(Debug, Clone)]
-pub struct RenderRequest {
+pub struct RenderToolRequest {
     pub kind: String,
     pub width: u32,
     pub height: u32,
@@ -1966,7 +1966,7 @@ pub struct RenderRequest {
     pub path: Option<String>,
 }
 
-impl RenderRequest {
+impl RenderToolRequest {
     pub fn from_value(value: &Value) -> Result<Self> {
         let kind = value.get("kind").and_then(Value::as_str).unwrap_or("preview").to_string();
         let width = value.get("width").and_then(Value::as_u64).unwrap_or(1280) as u32;
@@ -1980,7 +1980,7 @@ impl RenderRequest {
 impl EngineService {
     /// Unified render entry; preview and export share this boundary.
     pub fn render(&mut self, request: &Value) -> Result<Value> {
-        let request = RenderRequest::from_value(request)?;
+        let request = RenderToolRequest::from_value(request)?;
         let mut args = json!({
             "width": request.width,
             "height": request.height,
@@ -4552,13 +4552,13 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
     spec.scene3d = Some(scene.clone());
     document.add_layer(spec)?;
     if session.renderer.is_none() {
-        session.renderer = Some(GpuRenderer::new()?);
+        session.renderer = Some(RenderService::new()?);
     }
     let native = session
         .renderer
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?
-        .render(&document, 1.0, &workspace)?
+        .render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0 }, &workspace)?
         .rgba;
 
     let vulkan = vulkan_render(session, &scene, width, height)?;
@@ -5718,13 +5718,13 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let path = session.resolve_workspace_path(requested, &default_path)?;
 
     if session.renderer.is_none() {
-        session.renderer = Some(GpuRenderer::new()?);
+        session.renderer = Some(RenderService::new()?);
     }
     let renderer = session
         .renderer
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let output = renderer.render(&document, scale, &workspace)?;
+    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace)?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
 
     if let Some(parent) = path.parent() {
@@ -5802,7 +5802,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
             let result = (|| -> Result<Value> {
                 let mut worker = Session::with_workspace(workspace);
                 worker.doc = Some(document);
-                worker.renderer = Some(GpuRenderer::new()?);
+                worker.renderer = Some(RenderService::new()?);
                 tool_render_export(&mut worker, &worker_args)
             })();
             match result {
@@ -5848,7 +5848,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
     let path = session.resolve_workspace_path(requested, &default_path)?;
 
     if session.renderer.is_none() {
-        session.renderer = Some(GpuRenderer::new()?);
+        session.renderer = Some(RenderService::new()?);
     }
     let renderer = session
         .renderer
@@ -5861,7 +5861,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
                 "PSD export uses document scale 1.0; pass scale 1".to_string(),
             ));
         }
-        let composite = renderer.render(&document, 1.0, &workspace)?;
+        let composite = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0 }, &workspace)?;
         let mut layers = Vec::new();
         let mut skipped_hidden = 0usize;
         let mut skipped_empty = 0usize;
@@ -5924,7 +5924,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
             "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
         ))
     })?;
-    let output = renderer.render(&document, scale, &workspace)?;
+    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace)?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -6146,7 +6146,7 @@ fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
                 std::thread::scope(|scope| {
                     for _ in 0..workers {
                         scope.spawn(|| {
-                            let renderer = match GpuRenderer::new() {
+                            let renderer = match RenderService::new() {
                                 Ok(renderer) => renderer,
                                 Err(error) => {
                                     *failure.lock().expect("failure lock") =
@@ -6176,7 +6176,7 @@ fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
                                         }
                                     };
                                     let output = match renderer
-                                        .render_with_cancel(&doc, scale, &workspace, &cancelled)
+                                        .render_with_cancel(&doc, &ServiceRenderRequest { kind: RenderKind::Preview, scale }, &workspace, &cancelled)
                                     {
                                         Ok(output) => output,
                                         Err(error) => {

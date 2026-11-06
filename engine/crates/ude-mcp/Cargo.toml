@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 ude-core = { path = "../ude-core" }
 ude-gpu = { path = "../ude-gpu" }
+ude-service = { path = "../ude-service" }
 ude-encode = { path = "../ude-encode" }
 ude-project = { path = "../ude-project" }
 ude-scene3d = { path = "../ude-scene3d" }

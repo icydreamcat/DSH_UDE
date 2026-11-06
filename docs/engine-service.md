@@ -35,7 +35,16 @@ The batch now calls the internal `dispatch_tool` directly instead of recursively
 calling the public MCP `call_tool`. There is one outer transaction/commit, not one
 commit per operation.
 
-Current service owns the session:
+Renderer ownership moved to the `ude-service` crate:
+
+```text
+ude-service::RenderService
+  owns GpuRenderer
+  render_document / render_with_cancel / render_layer
+  no GpuRenderer import in ude-mcp
+```
+
+Current session service owns the session:
 
 ```rust
 pub struct EngineService { session: Session }

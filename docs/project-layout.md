@@ -12,7 +12,7 @@
 | 本地仓库 | `<repo>`（clone 到任何位置都可以） |
 | 远端仓库 | `https://github.com/icydreamcat/DSH_UDE` |
 | CLI | `ude` |
-| Rust crates | `ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` |
+| Rust crates | `ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-service` / `ude-mcp` / `ude-cli` |
 | MCP serverName | `ude`（工具 `mcp__ude__*`） |
 | License | MIT OR Apache-2.0（见 `LICENSE-MIT` / `LICENSE-APACHE`） |
 

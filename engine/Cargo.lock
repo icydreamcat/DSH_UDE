@@ -1519,6 +1519,7 @@ dependencies = [
  "ude-gpu",
  "ude-project",
  "ude-scene3d",
+ "ude-service",
 ]
 
 [[package]]
@@ -1541,6 +1542,17 @@ dependencies = [
  "image",
  "rayon",
  "serde",
+]
+
+[[package]]
+name = "ude-service"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ude-core",
+ "ude-encode",
+ "ude-gpu",
 ]
 
 [[package]]

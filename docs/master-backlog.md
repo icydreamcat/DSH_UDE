@@ -48,7 +48,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | id | item | status |
 |---|---|---|
 | R0 | batch single render | DONE |
-| R1 | `EngineService::render` facade | PARTIAL：入口已有，adapter 未全替换 |
+| R1 | `EngineService::render` facade | PARTIAL：`ude-service` 已拥有 renderer；adapter 仍调 render_document |
 | R2 | one 2D+3D RenderGraph | MISSING |
 | R3 | no tool-level rendering | PARTIAL |
 | R4 | GPU-resident scene cache | PARTIAL |
