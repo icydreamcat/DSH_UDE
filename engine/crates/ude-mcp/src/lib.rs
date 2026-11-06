@@ -1745,10 +1745,14 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
         let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        let result = call_tool(session, &json!({ "name": name, "arguments": op_args }));
-        let is_error = result.get("isError").and_then(Value::as_bool).unwrap_or(false);
-        results.push(json!({ "name": name, "ok": !is_error, "result": result }));
-        if is_error { failed = true; break; }
+        match dispatch_tool(session, name, &op_args) {
+            Ok(value) => results.push(json!({ "name": name, "ok": true, "result": value })),
+            Err(error) => {
+                results.push(json!({ "name": name, "ok": false, "error": error.to_string() }));
+                failed = true;
+                break;
+            }
+        }
     }
     if failed && atomic {
         session.doc = before;
@@ -1883,56 +1887,39 @@ fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Value> {
     Ok(text_result(json!({ "ok": true, "copied": copied, "targets": targets.len() })))
 }
 
+fn is_edit_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "layer_add" | "layer_update" | "layer_delete" | "layer_reorder" | "layer_duplicate"
+            | "group_add" | "group_ungroup" | "precomp_add" | "precomp_ungroup"
+            | "ellipse_add" | "particle_add" | "path_add" | "image_add" | "video_add"
+            | "text_add" | "text_split" | "text_reflow"
+            | "effect_add" | "effect_update" | "effect_remove" | "effect_reorder"
+            | "effect_copy" | "effect_template"
+            | "filter_add" | "filter_update" | "filter_remove" | "filter_reorder"
+            | "mask_set" | "transform_set" | "layer_timing_set"
+            | "audio_set" | "audio_clear" | "audio_add" | "audio_update" | "audio_remove"
+            | "timeline_set_duration" | "keyframe_set" | "keyframe_remove"
+            | "design_apply" | "shot_compose" | "project_checkout" | "engine_batch"
+    )
+}
+
 fn call_tool(session: &mut Session, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-    let args = params
-        .get("arguments")
-        .cloned()
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    let is_edit = matches!(
-        name,
-        "layer_add"
-            | "layer_update"
-            | "layer_delete"
-            | "layer_reorder"
-            | "layer_duplicate"
-            | "group_add"
-            | "group_ungroup"
-            | "precomp_add"
-            | "precomp_ungroup"
-            | "ellipse_add"
-            | "particle_add"
-            | "path_add"
-            | "image_add"
-            | "video_add"
-            | "text_add"
-            | "text_split"
-            | "text_reflow"
-            | "effect_add"
-            | "effect_update"
-            | "effect_remove"
-            | "effect_reorder"
-            | "filter_add"
-            | "filter_update"
-            | "filter_remove"
-            | "filter_reorder"
-            | "mask_set"
-            | "transform_set"
-            | "layer_timing_set"
-            | "audio_set"
-            | "audio_clear"
-            | "audio_add"
-            | "audio_update"
-            | "audio_remove"
-            | "timeline_set_duration"
-            | "keyframe_set"
-            | "keyframe_remove"
-            | "design_apply"
-            | "shot_compose"
-            | "project_checkout"
-    );
-    let before = if is_edit { session.snapshot() } else { None };
+    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    let edit = is_edit_tool(name);
+    let before = if edit { session.snapshot() } else { None };
+    let result = dispatch_tool(session, name, &args);
+    if edit && result.is_ok() {
+        session.commit(name, before);
+    }
+    match result {
+        Ok(value) => value,
+        Err(error) => tool_error(&error),
+    }
+}
 
+fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let result: Result<Value> = match name {
         "capabilities" => Ok(capabilities_result(session)),
         "doc_create" => tool_doc_create(session, &args),
@@ -2028,14 +2015,7 @@ fn call_tool(session: &mut Session, params: &Value) -> Value {
         other => Err(UdeError::Unsupported(format!("unknown tool \"{other}\""))),
     };
 
-    if is_edit && result.is_ok() {
-        session.commit(name, before);
-    }
-
-    match result {
-        Ok(value) => value,
-        Err(error) => tool_error(&error),
-    }
+    result
 }
 
 fn text_result(value: Value) -> Value {

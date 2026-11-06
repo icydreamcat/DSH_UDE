@@ -30,8 +30,12 @@ work and reuse effects.
 - Per-operation results returned in order.
 - Limit 64 operations.
 
-Limits: this is still dispatch over existing handlers, not yet one service object.
-Renderer/session state outside the document is not fully rolled back yet.
+The batch now calls the internal `dispatch_tool` directly instead of recursively
+calling the public MCP `call_tool`. There is one outer transaction/commit, not one
+commit per operation.
+
+Limits: `dispatch_tool` is the service boundary in embryo, not yet an `EngineService`
+struct. Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`
 
@@ -104,7 +108,7 @@ concept is input to design compilation, not a prompt buried in the agent
 
 ## Next
 
-1. Extract `EngineService` from `Session`; MCP handlers become adapters.
+1. Turn `dispatch_tool` into `EngineService::execute`; MCP/CLI/panel become adapters.
 2. True transaction boundary (document + design state + jobs).
 3. Named effect presets/templates; copy by template id.
 4. Concept → plan compiler interface.
