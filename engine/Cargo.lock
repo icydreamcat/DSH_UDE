@@ -1553,6 +1553,7 @@ dependencies = [
  "ude-core",
  "ude-encode",
  "ude-gpu",
+ "ude-scene3d",
 ]
 
 [[package]]

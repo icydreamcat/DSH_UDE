@@ -8,5 +8,6 @@ license.workspace = true
 ude-core = { path = "../ude-core" }
 ude-gpu = { path = "../ude-gpu" }
 ude-encode = { path = "../ude-encode" }
+ude-scene3d = { path = "../ude-scene3d" }
 serde.workspace = true
 serde_json.workspace = true

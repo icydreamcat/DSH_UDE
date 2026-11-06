@@ -4399,8 +4399,7 @@ fn tool_material_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let graph: MaterialGraph = serde_json::from_value(graph_value.clone())
         .map_err(|error| UdeError::InvalidDocument(format!("invalid material graph: {error}")))?;
     let workspace = session.workspace()?;
-    let rgba = ude_scene3d::material_graph::render_material_preview(&graph, width, height, &workspace)
-        .map_err(UdeError::InvalidDocument)?;
+    let rgba = ude_service::MaterialService::preview(&graph, width, height, &workspace)?;
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let path = session.resolve_workspace_path(
         args.get("path").and_then(Value::as_str),
@@ -4460,13 +4459,12 @@ fn tool_material_layer_add(session: &mut Session, args: &Value) -> Result<Value>
     let requested = args.get("path").and_then(Value::as_str);
     let relative = requested.unwrap_or(&default_path).to_string();
     let path = session.resolve_workspace_path(Some(&relative), &default_path)?;
-    let rgba = ude_scene3d::material_graph::render_material_swatch(
+    let rgba = ude_service::MaterialService::swatch(
         &graph,
         width,
         height,
         &session.workspace()?,
-    )
-    .map_err(UdeError::InvalidDocument)?;
+    )?;
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

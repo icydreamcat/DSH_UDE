@@ -69,3 +69,29 @@ impl RenderService {
     }
 }
 
+
+
+/// Material rendering is part of the same service boundary as scene rendering.
+pub struct MaterialService;
+
+impl MaterialService {
+    pub fn preview(
+        graph: &ude_scene3d::MaterialGraph,
+        width: u32,
+        height: u32,
+        base_dir: &Path,
+    ) -> ude_core::Result<Vec<u8>> {
+        ude_scene3d::material_graph::render_material_preview(graph, width, height, base_dir)
+            .map_err(ude_core::UdeError::InvalidDocument)
+    }
+
+    pub fn swatch(
+        graph: &ude_scene3d::MaterialGraph,
+        width: u32,
+        height: u32,
+        base_dir: &Path,
+    ) -> ude_core::Result<Vec<u8>> {
+        ude_scene3d::material_graph::render_material_swatch(graph, width, height, base_dir)
+            .map_err(ude_core::UdeError::InvalidDocument)
+    }
+}
