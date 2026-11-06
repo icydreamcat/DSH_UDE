@@ -89,22 +89,17 @@ Document / Layer / Keyframe / Effect / Mask / Asset / Frame
 │ 人 / Agent                                   │
 │ brief、判断、审片、签字                       │
 └───────────────────┬──────────────────────────┘
-                    │ design verbs / MCP
-┌───────────────────▼──────────────────────────┐
-│ MCP / CLI / DSH panel adapters               │
-│ 只做 JSON/命令翻译，不渲染                     │
-└───────────────────┬──────────────────────────┘
-                    │ EngineService
-┌───────────────────▼──────────────────────────┐
-│ EngineService 中台                            │
-│ batch / transaction / effect templates       │
-│ concept hook / render request / jobs         │
-└───────────────────┬──────────────────────────┘
-                    │ plan / compile
+                    │ skill / design verbs
 ┌───────────────────▼──────────────────────────┐
 │ Skill 层                                     │
 │ profile / style / technique / logic          │
 │ 选择、约束、镜头语法、验收规则                │
+└───────────────────┬──────────────────────────┘
+                    │ plan / MCP / CLI / panel
+┌───────────────────▼──────────────────────────┐
+│ EngineService 中台（adapter 只翻译）          │
+│ batch / transaction / effect templates       │
+│ concept hook / render request / jobs         │
 └───────────────────┬──────────────────────────┘
                     │ plan / compile
 ┌───────────────────▼──────────────────────────┐
