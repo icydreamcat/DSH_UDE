@@ -8,7 +8,7 @@
 | scope | size | notes |
 |---|---:|---|
 | Git checkout (source + `.git`) | **3.99 MB** | 193 tracked files |
-| tracked source only | **2.29 MB** | docs/engine/tools/schemas |
+| tracked source only | **2.04 MB** | docs/engine/tools/schemas |
 | engine source | 0.97 MB | Rust crates only |
 | `ude.exe` release | **16 MB** | runtime binary |
 | `ude_vulkan_3d.dll` | **4.6 MB** | optional Vulkan backend |
