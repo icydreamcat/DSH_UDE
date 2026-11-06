@@ -371,6 +371,10 @@ Restart: page states restart required
 Checks: range validation + browser WebGPU adapter probe
 ```
 
+Workspace note: dsh may launch MCP with `UDE_WORKSPACE=<root>/output`, while the
+Settings snapshot lives at `<root>/cache`. The engine checks both the workspace's
+and its parent's `cache/ude-settings.json` / `recording-policy.json`.
+
 Runtime consumption v0.1:
 
 ```text

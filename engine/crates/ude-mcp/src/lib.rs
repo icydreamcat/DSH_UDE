@@ -278,7 +278,11 @@ impl Session {
 
     fn load_workspace_settings(&mut self) {
         let Ok(workspace) = self.workspace() else { return; };
-        let path = workspace.join("cache").join("ude-settings.json");
+        let mut candidates = vec![workspace.join("cache").join("ude-settings.json")];
+        if let Some(parent) = workspace.parent() {
+            candidates.push(parent.join("cache").join("ude-settings.json"));
+        }
+        let Some(path) = candidates.into_iter().find(|path| path.is_file()) else { return; };
         let Ok(text) = std::fs::read_to_string(&path) else { return; };
         let Ok(value) = serde_json::from_str::<Value>(&text) else { return; };
         self.workspace_settings = Some(value.clone());
@@ -6450,13 +6454,18 @@ fn recording_ai_allowed(workspace: &Path) -> (bool, String) {
     if let Ok(value) = std::env::var("UDE_RECORDING_AI_ALLOWED") {
         return (value == "1" || value.eq_ignore_ascii_case("true"), "env".to_string());
     }
-    let path = workspace.join("cache").join("recording-policy.json");
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        if let Ok(value) = serde_json::from_str::<Value>(&text) {
-            return (
-                value.get("aiAllowed").and_then(Value::as_bool).unwrap_or(false),
-                path.display().to_string(),
-            );
+    let mut candidates = vec![workspace.join("cache").join("recording-policy.json")];
+    if let Some(parent) = workspace.parent() {
+        candidates.push(parent.join("cache").join("recording-policy.json"));
+    }
+    for path in candidates {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                return (
+                    value.get("aiAllowed").and_then(Value::as_bool).unwrap_or(false),
+                    path.display().to_string(),
+                );
+            }
         }
     }
     (false, "default".to_string())
