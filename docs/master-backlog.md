@@ -62,8 +62,8 @@ Current: `MaterialSpec` P0, `MaterialGraph` CPU evaluator, `material_preview`,
 | A19 | material QA / image diff | MISSING | no golden/SSIM for material |
 | A20 | 2D live material (non-baked) | MISSING | 2D graph only baked snapshot |
 | A21 | shared `MaterialAtlasBake` | DONE | ude-scene3d owns bake; Vulkan consumes it |
-| A22 | wgpu atlas sampling | PARTIAL | ray 3D samples albedo/normal/roughness/metalness; raster + extra channels missing; framing mismatch |
-| A23 | `material_compare` + image diff | DONE (basic) | tool renders CPU/wgpu/Vulkan + MAE/RMSE/PSNR; no SSIM; wgpu framing mismatch found |
+| A22 | wgpu atlas sampling | PARTIAL | ray 3D samples albedo/normal/roughness/metalness/specular/ior; raster missing; transmission sampled but unused |
+| A23 | `material_compare` + image diff | DONE (basic) | tool renders CPU/wgpu/Vulkan + MAE/RMSE/PSNR; no SSIM; differences now shading/tonemap, not camera |
 
 **Gate before formal library:** A7, A8, A9, A11, A12, A17, A19.
 

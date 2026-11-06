@@ -24,7 +24,7 @@
 ## 还没完成（active）
 
 - **Mask 生产层**：无 mask editor UI、add/subtract/intersect、alpha/luma/track matte、adjustment layer、mask tracking、matte export。后端有基础 mask，不等于用户可见的蒙版做完。
-- **Material 双路径**：wgpu ray 路径已采样 MaterialGraph albedo/normal/roughness/metalness；raster 和 extra 通道未接；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
+- **Material 双路径**：wgpu ray 已采样 MaterialGraph albedo/normal/roughness/metalness/specular/ior；raster 未接，transmission 未使用；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
 - **Material 生产层**：`specular/ior/transmission` 已进 extra atlas；alpha/双面玻璃/吸收未完成；无 HDRI/prefiltered env；无 transmission/refraction；无 mipmap/anisotropy；无 GPU material codegen；无 node editor；无正式材质库。
 - **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；192 drafts 未 triage。
 - **DSH plugin panel**：未实现；见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。

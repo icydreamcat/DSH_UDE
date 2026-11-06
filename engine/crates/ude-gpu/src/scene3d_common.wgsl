@@ -44,6 +44,11 @@ struct Hit {
     emissive: f32,
     uv: vec2<f32>,
     atlas: vec4<f32>,
+    roughness: f32,
+    metalness: f32,
+    specular: f32,
+    ior: f32,
+    transmission: f32,
 };
 
 fn rotate3(v: vec3<f32>, degrees: vec3<f32>) -> vec3<f32> {
@@ -65,7 +70,7 @@ fn inv_rotate3(v: vec3<f32>, degrees: vec3<f32>) -> vec3<f32> {
 }
 
 fn miss() -> Hit {
-    return Hit(false, 0.0, vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 1.0, vec2<f32>(0.0), vec4<f32>(0.0));
+    return Hit(false, 0.0, vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 1.0, vec2<f32>(0.0), vec4<f32>(0.0), 0.5, 0.0, 0.5, 1.5, 0.0);
 }
 
 fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
@@ -83,7 +88,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
         if (abs(p.x) > sizes.x * 0.5 || abs(p.z) > sizes.z * 0.5) { return miss(); }
         var normal = normalize(rotate3(vec3<f32>(0.0, 1.0, 0.0), object.rotation.xyz));
         if (dot(normal, direction) > 0.0) { normal = -normal; }
-        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, vec2<f32>(p.x / sizes.x + 0.5, p.z / sizes.z + 0.5), object.atlas);
+        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, vec2<f32>(p.x / sizes.x + 0.5, p.z / sizes.z + 0.5), object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
     }
     if (kind == 2u) {
         let radius = min(sizes.x, min(sizes.y, sizes.z)) * 0.5;
@@ -98,7 +103,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
         var normal = normalize(rotate3(normalize(local_p), object.rotation.xyz));
         if (dot(normal, direction) > 0.0) { normal = -normal; }
         let sphere_uv = vec2<f32>(atan2(local_p.z, local_p.x) / 6.2831853 + 0.5, asin(clamp(local_p.y / radius, -1.0, 1.0)) / 3.1415926 + 0.5);
-        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, sphere_uv, object.atlas);
+        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, sphere_uv, object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
     }
 
     var tmin = -1e30;
@@ -130,7 +135,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
     var box_uv = vec2<f32>(local_p.x / sizes.x + 0.5, local_p.y / sizes.y + 0.5);
     if (axis == 0u) { box_uv = vec2<f32>(local_p.z / sizes.z + 0.5, local_p.y / sizes.y + 0.5); }
     else if (axis == 1u) { box_uv = vec2<f32>(local_p.x / sizes.x + 0.5, local_p.z / sizes.z + 0.5); }
-    return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, box_uv, object.atlas);
+    return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, box_uv, object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
 }
 
 fn ray_box(origin: vec3<f32>, direction: vec3<f32>, bounds_min: vec3<f32>, bounds_max: vec3<f32>) -> bool {
@@ -181,7 +186,6 @@ fn sample_atlas_array(offset: u32, uv: vec2<f32>) -> vec4<f32> {
 
 fn shade_hit(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<f32> {
     let light_dir = normalize(uniforms.light.xyz);
-    let shadow_origin = hit.point + hit.normal * 0.002;
     let radius = uniforms.light_params.x;
     let sample_count = max(shadow_samples, 1u);
     let helper = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(light_dir.y) < 0.9);
@@ -193,14 +197,32 @@ fn shade_hit(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<f32> {
         let radial = sqrt((f32(i) + 0.5) / f32(sample_count));
         let offset = tangent * (cos(angle) * radial * radius)
             + bitangent * (sin(angle) * radial * radius);
-        if (!hit_scene(shadow_origin, normalize(light_dir + offset)).found) {
+        if (!hit_scene(hit.point + hit.normal * 0.002, normalize(light_dir + offset)).found) {
             visible = visible + 1.0;
         }
     }
-    let direct = max(dot(hit.normal, light_dir), 0.0)
-        * uniforms.light.w
-        * (visible / f32(sample_count));
-    let color = hit.color * (uniforms.light_color.a + direct) + hit.color * hit.emissive;
+    let ndotl = max(dot(hit.normal, light_dir), 0.0);
+    let ndotv = max(dot(hit.normal, -direction), 0.001);
+    let direct = ndotl * uniforms.light.w * (visible / f32(sample_count));
+    let diffuse = hit.color * (uniforms.light_color.a + direct) * (1.0 - hit.metalness * 0.92);
+
+    // One direct GGX lobe keeps wgpu's metal response in the same parameter
+    // space as Vulkan's MaterialGraph path.
+    let half_dir = normalize(light_dir + (-direction));
+    let ndoth = max(dot(hit.normal, half_dir), 0.0);
+    let vdoth = max(dot(-direction, half_dir), 0.0);
+    let alpha = max(hit.roughness * hit.roughness, 0.002);
+    let alpha2 = alpha * alpha;
+    let denom = ndoth * ndoth * (alpha2 - 1.0) + 1.0;
+    let distribution = alpha2 / (3.1415926 * denom * denom);
+    let k = (hit.roughness + 1.0) * (hit.roughness + 1.0) / 8.0;
+    let geometry = (ndotl / (ndotl * (1.0 - k) + k)) * (ndotv / (ndotv * (1.0 - k) + k));
+    let ior_f0 = pow((hit.ior - 1.0) / (hit.ior + 1.0), 2.0) * hit.specular * 2.0;
+    let f0 = mix(vec3<f32>(ior_f0), hit.color, hit.metalness);
+    let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vdoth, 5.0);
+    let specular = fresnel * distribution * geometry / max(4.0 * ndotl * ndotv, 0.001);
+    let color = diffuse + specular * ndotl * uniforms.light.w * (visible / f32(sample_count))
+        + hit.color * hit.emissive;
     return clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
@@ -230,8 +252,14 @@ fn trace_hit(surface_hit: Hit, direction: vec3<f32>, sample_index: u32, allow_gi
         let stride = size * size;
         let albedo = sample_atlas_array(0u, uv);
         let data = sample_atlas_array(stride, uv);
+        let extra = sample_atlas_array(stride * 2u, uv);
         hit.color = albedo.rgb;
-        hit.reflectivity = data.z;
+        hit.roughness = clamp(data.w, 0.03, 1.0);
+        hit.metalness = clamp(data.z, 0.0, 1.0);
+        hit.reflectivity = hit.metalness;
+        hit.specular = clamp(extra.x, 0.0, 1.0);
+        hit.transmission = clamp(extra.y, 0.0, 1.0);
+        hit.ior = max(extra.z * 4.0, 1.0);
         let nx = data.x * 2.0 - 1.0;
         let ny = data.y * 2.0 - 1.0;
         let nz = sqrt(max(0.0, 1.0 - nx * nx - ny * ny));

@@ -23,7 +23,7 @@ oracle:        CPU    （参考求值 / image diff）
 | specular / ior / transmission | yes (sample) | no | partial (F0/refraction) |
 | MaterialGraph albedo texture | yes | **yes (ray only)** | yes |
 | normal map | yes | **yes (ray only)** | yes |
-| extra channels | yes | **no** | yes |
+| extra channels | yes | **yes (ray, spec/ior)** | yes |
 | 2D material | bake | fill only | n/a |
 | HDRI env | no | no | procedural only |
 | dual image diff | n/a | **`material_compare`** | **`material_compare`** |
@@ -70,5 +70,6 @@ tile:   256 (preview) / 512 (hero)
 
 ## 已知差异
 
-首次 `material_compare` 发现 wgpu 画面 framing 与 CPU/Vulkan 不一致（物体更大），
-说明 native 层相机/合成还有参数偏移；在修复前不能按像素比较材质。
+`material_compare` 的 CPU/wgpu/Vulkan framing 已核对一致；剩余差异主要是
+wgpu 的简化 shading/反射与 Vulkan path trace/tonemap，不是相机偏移。
+wgpu 已采样 extra 的 specular/ior；transmission 仍未使用。

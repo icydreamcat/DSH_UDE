@@ -16,7 +16,7 @@ This file lists tool-level gaps only. Product backlog: [master-backlog.md](maste
 | P0 | system font list | summary only | full list tool/resource + UI |
 | P0 | recording | missing | capture/encode + panel |
 | P0 | material `specular/ior/transmission` | extra atlas + F0/refraction; alpha/absorption missing | finish transmission/alpha |
-| P0 | wgpu MaterialGraph sampling | ray path done; raster/extra missing | finish raster + extra channels |
+| P0 | wgpu MaterialGraph sampling | ray path done incl. spec/ior; raster missing | finish raster + transmission |
 | P0 | material dual-path compare | missing | CPU/wgpu/Vulkan image diff |
 | P0 | HDRI / prefiltered env | procedural only | HDRI loader + prefilter |
 | P1 | skill runtime | Python prototype only | `skill.search/read/compile/categories` + selector/compiler |
