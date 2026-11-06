@@ -38,7 +38,7 @@ struct alone is not done; a preview alone is not production.
 
 ## 0.2 Engine middle layer
 
-**91 tools are not 91 features.** Current handlers are the integration layer, not a
+**93 tools are not 93 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |
@@ -84,7 +84,7 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 | O2 | diff/changed IDs/bbox | DONE：ude://diff/{from}/{to} 返回 bbox + overlay |
 | O3 | ROI / multi-resolution frames | PARTIAL：裁剪/缩放 DONE；ROI 重渲高分辨率 TODO |
 | O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}` DONE；overlay TODO |
-| O5 | DSH panel: live canvas, selection chips, Review→Final | **DEFERRED — wait for user workflow** |
+| O5 | DSH panel: live canvas, selection chips, Review→Final | **DEFERRED — wait for user workflow/requirements; required** |
 
 Rules:
 
@@ -95,6 +95,10 @@ tool results carry handles, not full documents
 selection is readable without a tool call
 panel is required, but not before requirements are supplied
 ```
+
+**Panel requirement intake is open.** Capture entry/layout, live state, selection
+semantics, Review→Final flow, jobs/lease/errors, i18n/theme, performance, and
+mutation permissions before coding. See [agent-observation.md](agent-observation.md) §10.1.
 
 ## 0.4 Reference forms (kept, not active)
 
@@ -304,7 +308,7 @@ should be explicit in the panel, not implicit.
 | id | action | status |
 |---|---|---|
 | I1 | single active backlog | DONE (this file) |
-| I2 | counts → 91 tools / 141 tests | DONE |
+| I2 | counts → 93 tools / 145 tests | DONE |
 | I3 | mark historical docs | `adobe-feature-audit.md`, `gap-audit.md`, generated inventories |
 | I4 | remove completed items from active gaps | tool-gaps/feature-inventory |
 | I5 | mask/material/skill/plugin docs cross-linked | in progress |

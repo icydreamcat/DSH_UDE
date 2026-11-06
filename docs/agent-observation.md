@@ -156,7 +156,7 @@ job receipt: job_id, revision, plan_hash, phase, progress
 
 ## 10. Phases
 
-### O0 — observation contract (DONE for first slice)
+### O0 — observation contract (DONE)
 
 ```text
 revision/dirty state                 DONE (ude://session)
@@ -164,47 +164,74 @@ frame cache + frame_id               DONE (render_preview cache)
 selection state                      DONE (selection_set + ude://selection)
 receipt-shaped tool results          DONE (engine_batch + render_preview)
 engine_render explicit               DONE (render_preview)
-engine_apply batch/atomic            DONE (engine_apply alias, one commit per batch)
+engine_apply batch/atomic            DONE (one commit per batch)
 ```
 
-### O1 — diff and receipts
+### O1 — unified apply (DONE)
 
 ```text
-engine_batch receipt                 DONE (revision/dirty/changed/frame)
 engine_apply                          DONE (atomic alias, single revision)
-ude://diff/{from}/{to}               DONE (bbox + overlay)
-ROI / multi-resolution               DONE (crop + max; no higher-res re-render yet)
-diagnostics resource                 DONE (ude://diagnostics/{revision})
+engine_batch receipt                  DONE (revision/dirty/changed/frame)
 ```
 
-### O1 — attention efficiency
+### O2 — diff (DONE)
 
 ```text
-diff + changed IDs
-ROI / multi-resolution
-diagnostics
-QA overlay
+ude://diff/{from}/{to}                DONE (bbox + overlay)
 ```
 
-### O2 — panel (DEFERRED)
+### O3 — ROI / multi-resolution (PARTIAL)
+
+```text
+crop + max                            DONE
+higher-resolution ROI re-render       TODO (same camera/plan, only selection)
+```
+
+### O4 — diagnostics (PARTIAL)
+
+```text
+ude://diagnostics/{revision}          DONE
+QA overlay                            TODO
+```
+
+### O5 — panel (DEFERRED)
 
 ```text
 live canvas / viewport
 selection → context chip
 @layer / @material / @camera
 Review → Final
+jobs / lease / errors
 ```
 
-**Do not implement the panel until the user provides the full workflow and
-requirements.** It remains a required deliverable.
+**Do not implement until the user supplies the complete workflow and requirements.**
+It remains required.
 
-### O3 — video/jobs
+### O6 — video/jobs (TODO)
 
 ```text
 per-frame cache
 job receipts
 final gate
 ```
+
+## 10.1 Panel requirement intake (waiting)
+
+When the requirements arrive, capture at minimum:
+
+```text
+entry/page placement and navigation
+layout: canvas/viewport, timeline, inspector, library
+which state is live and which is snapshot
+selection semantics and context chips
+Review → Final workflow and acceptance gate
+job/lease/error presentation
+i18n / theme / responsive rules
+performance and cache expectations
+what the panel is allowed to mutate
+```
+
+No panel code is written before this intake is complete.
 
 ## 11. Acceptance
 
