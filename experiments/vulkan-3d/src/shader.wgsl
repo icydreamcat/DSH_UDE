@@ -186,13 +186,23 @@ fn sample_extra(uv: vec2<f32>) -> vec4<f32> {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+const ENV_SKY: vec3<f32> = __ENV_SKY__;
+const ENV_HORIZON: vec3<f32> = __ENV_HORIZON__;
+const ENV_GROUND: vec3<f32> = __ENV_GROUND__;
+const ENV_INTENSITY: f32 = __ENV_INTENSITY__;
+
 fn environment(direction: vec3<f32>) -> vec3<f32> {
     let up = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
-    var color = mix(vec3<f32>(0.025, 0.03, 0.04), vec3<f32>(0.5, 0.55, 0.62), up);
+    var color: vec3<f32>;
+    if (up >= 0.5) {
+        color = mix(ENV_HORIZON, ENV_SKY, (up - 0.5) * 2.0);
+    } else {
+        color = mix(ENV_GROUND, ENV_HORIZON, up * 2.0);
+    }
     let key = normalize(vec3<f32>(-0.45, 0.85, 0.35));
     let softbox = pow(max(dot(direction, key), 0.0), 48.0) * 8.0;
     let fill = pow(max(dot(direction, normalize(vec3<f32>(0.6, 0.2, -0.7))), 0.0), 24.0) * 1.5;
-    color = color + vec3<f32>(1.0, 0.96, 0.88) * softbox + vec3<f32>(0.55, 0.7, 1.0) * fill;
+    color = (color + vec3<f32>(1.0, 0.96, 0.88) * softbox + vec3<f32>(0.55, 0.7, 1.0) * fill) * ENV_INTENSITY;
     return color;
 }
 

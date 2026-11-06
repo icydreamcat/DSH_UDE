@@ -22,6 +22,45 @@ pub struct Scene3d {
     pub background: String,
     #[serde(default)]
     pub render: RenderSettings,
+    #[serde(default)]
+    pub environment: Environment,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Environment {
+    /// Multiplier for the procedural studio environment / IBL contribution.
+    #[serde(default = "default_env_intensity")]
+    pub intensity: f32,
+    /// Rotate the environment around Y, in degrees.
+    #[serde(default)]
+    pub rotation: f32,
+    #[serde(default = "default_env_sky")]
+    pub sky: String,
+    #[serde(default = "default_env_horizon")]
+    pub horizon: String,
+    #[serde(default = "default_env_ground")]
+    pub ground: String,
+    /// Reserved for a future equirectangular HDRI; procedural when empty.
+    #[serde(default)]
+    pub hdri: Option<String>,
+}
+
+fn default_env_intensity() -> f32 { 1.0 }
+fn default_env_sky() -> String { "#8FA6C4".to_string() }
+fn default_env_horizon() -> String { "#D8D2C8".to_string() }
+fn default_env_ground() -> String { "#3A3A3A".to_string() }
+
+impl Default for Environment {
+    fn default() -> Self {
+        Self {
+            intensity: default_env_intensity(),
+            rotation: 0.0,
+            sky: default_env_sky(),
+            horizon: default_env_horizon(),
+            ground: default_env_ground(),
+            hdri: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -986,10 +1025,27 @@ fn ray_box(origin: Vec3, direction: Vec3, bounds_min: [f32; 4], bounds_max: [f32
     tmax >= 0.0
 }
 
+fn environment_rgb(scene: &Scene3d, direction: Vec3) -> [f32; 3] {
+    let up = (direction.y * 0.5 + 0.5).clamp(0.0, 1.0);
+    let sky = hex_rgb(&scene.environment.sky);
+    let horizon = hex_rgb(&scene.environment.horizon);
+    let ground = hex_rgb(&scene.environment.ground);
+    let mut color = if up >= 0.5 {
+        let t = (up - 0.5) * 2.0;
+        [horizon[0] + (sky[0] - horizon[0]) * t, horizon[1] + (sky[1] - horizon[1]) * t, horizon[2] + (sky[2] - horizon[2]) * t]
+    } else {
+        let t = up * 2.0;
+        [ground[0] + (horizon[0] - ground[0]) * t, ground[1] + (horizon[1] - ground[1]) * t, ground[2] + (horizon[2] - ground[2]) * t]
+    };
+    let intensity = scene.environment.intensity.max(0.0);
+    color[0] *= intensity; color[1] *= intensity; color[2] *= intensity;
+    color
+}
+
 fn trace_ray(scene: &Scene3d, bvh: &[BvhNode], origin: Vec3, direction: Vec3, depth: u32, gi: bool, baked: &[Option<BakedMaterial>]) -> [f32; 3] {
     let background = hex_rgb(&scene.background);
     let Some(mut hit) = scene_hit(scene, bvh, origin, direction) else {
-        return background;
+        return if depth == 0 { background } else { environment_rgb(scene, direction) };
     };
     if let Some(Some(baked_material)) = baked.get(hit.object_index) {
         let sample = baked_material.sample(hit.uv);
@@ -1036,6 +1092,19 @@ fn trace_ray(scene: &Scene3d, bvh: &[BvhNode], origin: Vec3, direction: Vec3, de
     ];
     for c in 0..3 {
         color[c] = (color[c] + hit.color[c] * hit.emissive).clamp(0.0, 1.0);
+    }
+    // Metal reflection: tint the environment by the base color, and remove the
+    // diffuse lobe by metalness. This is the minimum needed for a valid CPU
+    // reference; a full GGX prefilter comes later.
+    if hit.reflectivity > 0.001 {
+        let reflected = direction
+            .sub(hit.normal.mul(2.0 * direction.dot(hit.normal)))
+            .normalize();
+        let env = environment_rgb(scene, reflected);
+        for c in 0..3 {
+            let metal_env = env[c] * hit.color[c];
+            color[c] = color[c] * (1.0 - hit.reflectivity) + metal_env * hit.reflectivity;
+        }
     }
     let max_bounces = scene.render.effective_bounces().clamp(0, 3);
     if gi && depth < max_bounces {
@@ -1382,6 +1451,7 @@ mod tests {
             ],
             background: "#0B0D12".into(),
             render: RenderSettings::default(),
+            environment: Environment::default(),
         }
     }
 

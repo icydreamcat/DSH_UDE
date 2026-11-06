@@ -10,6 +10,9 @@ struct RayUniform {
     light_params: vec4<f32>, // radius, samples
     tile: vec4<u32>,         // tile size, tiles x, tiles y
     counts: vec4<u32>,       // object count
+    env_sky: vec4<f32>,      // rgb, intensity
+    env_horizon: vec4<f32>,
+    env_ground: vec4<f32>,
 };
 
 struct SceneObject {
@@ -210,6 +213,17 @@ fn sample_extra(uv: vec2<f32>) -> vec4<f32> {
 }
 
 
+fn environment(direction: vec3<f32>) -> vec3<f32> {
+    let up = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
+    var color: vec3<f32>;
+    if (up >= 0.5) {
+        color = mix(uniforms.env_horizon.rgb, uniforms.env_sky.rgb, (up - 0.5) * 2.0);
+    } else {
+        color = mix(uniforms.env_ground.rgb, uniforms.env_horizon.rgb, up * 2.0);
+    }
+    return color * uniforms.env_sky.a;
+}
+
 fn shade_hit(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<f32> {
     let light_dir = normalize(uniforms.light.xyz);
     let radius = uniforms.light_params.x;
@@ -261,9 +275,14 @@ fn reflected_color(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<
         let reflected = normalize(ray_dir - 2.0 * dot(ray_dir, current.normal) * current.normal);
         let origin = current.point + current.normal * 0.002;
         let next = hit_scene(origin, reflected);
-        if (!next.found) { break; }
+        if (!next.found) {
+            let env = environment(reflected) * mix(vec3<f32>(1.0), current.color, current.reflectivity);
+            color = mix(color, env, clamp(current.reflectivity, 0.0, 1.0));
+            break;
+        }
         let next_color = shade_hit(next, reflected, min(shadow_samples, 2u));
-        color = mix(color, next_color, clamp(current.reflectivity, 0.0, 1.0));
+        let tint = mix(vec3<f32>(1.0), current.color, current.reflectivity);
+        color = mix(color, next_color * tint, clamp(current.reflectivity, 0.0, 1.0));
         current = next;
         ray_dir = reflected;
     }

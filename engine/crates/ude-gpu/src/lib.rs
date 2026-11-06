@@ -143,6 +143,9 @@ struct Scene3dRayUniform {
     light_params: [f32; 4],
     tile: [u32; 4],
     counts: [u32; 4],
+    env_sky: [f32; 4],
+    env_horizon: [f32; 4],
+    env_ground: [f32; 4],
 }
 
 #[repr(C)]
@@ -3704,6 +3707,9 @@ fn scene3d_ray_uniform(
     .normalize();
     let light_color = scene3d_color(&scene.light.color);
     let background = scene3d_color(&scene.background);
+    let sky = scene3d_color(&scene.environment.sky);
+    let horizon = scene3d_color(&scene.environment.horizon);
+    let ground = scene3d_color(&scene.environment.ground);
     Scene3dRayUniform {
         camera_position: [position.x, position.y, position.z, 0.0],
         camera_right: [right.x, right.y, right.z, 0.0],
@@ -3749,6 +3755,9 @@ fn scene3d_ray_uniform(
             },
             0,
         ],
+        env_sky: [srgb_to_linear(sky.r as f32), srgb_to_linear(sky.g as f32), srgb_to_linear(sky.b as f32), scene.environment.intensity],
+        env_horizon: [srgb_to_linear(horizon.r as f32), srgb_to_linear(horizon.g as f32), srgb_to_linear(horizon.b as f32), 0.0],
+        env_ground: [srgb_to_linear(ground.r as f32), srgb_to_linear(ground.g as f32), srgb_to_linear(ground.b as f32), 0.0],
     }
 }
 

@@ -39,6 +39,7 @@ fn build_scene() -> Scene3d {
             far: 100.0,
             keyframes: Vec::new(),
         },
+        environment: Default::default(),
         light: Light {
             direction: [-0.35, -1.0, -0.4],
             color: "#FFFFFF".into(),

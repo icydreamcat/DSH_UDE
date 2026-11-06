@@ -20,6 +20,7 @@ fn build_scene() -> Scene3d {
             far: 100.0,
             keyframes: Vec::new(),
         },
+        environment: Default::default(),
         light: Light {
             direction: [-0.35, -1.0, -0.4],
             color: "#FFFFFF".into(),
@@ -225,6 +226,10 @@ fn build_shader(scene: &Scene3d, atlas: &MaterialAtlasBake) -> String {
         .replace("__CAMERA_LOOK__", &v3(target))
         .replace("__TAN_HALF__", &format!("{:.6}", (scene.camera.fov.to_radians() * 0.5).tan()))
         .replace("__BACKGROUND__", &v3(background))
+        .replace("__ENV_SKY__", &v3(linear(&scene.environment.sky)))
+        .replace("__ENV_HORIZON__", &v3(linear(&scene.environment.horizon)))
+        .replace("__ENV_GROUND__", &v3(linear(&scene.environment.ground)))
+        .replace("__ENV_INTENSITY__", &format!("{:.4}", scene.environment.intensity))
         .replace("__BACKGROUND_ALPHA__", &format!("{:.4}", background_alpha(&scene.background)))
         .replace("__ATLAS_SIZE__", &format!("{:.1}", atlas.size as f32))
         .replace("__ATLAS_SIZE_U__", &format!("{}u", atlas.size))

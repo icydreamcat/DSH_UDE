@@ -21,12 +21,12 @@ background #20242A
 |---|---|
 | CPU | metal sphere mostly white, floor clipped; no metal BRDF/IBL |
 | Vulkan | texture washed out; reflections weak; no HDRI |
-| wgpu | lower half of sphere blown white; noisy shadow; no IBL/energy conservation |
+| wgpu | lower half of sphere was blown white; fixed by tinting reflected geometry; shadow still noisy |
 
 ## Root causes
 
 ```text
-1. no shared HDRI / prefiltered environment
+1. shared procedural environment now exists in `Scene3d.environment`; real HDRI/prefilter still missing
 2. CPU reference has no metal/GGX/IBL path; it is not a valid oracle
 3. lighting/exposure is not normalized across backends
 4. wgpu shading is a simplified analytic model, not the Vulkan path tracer
@@ -49,7 +49,7 @@ background #20242A
 ## Order
 
 ```text
-Q1  shared environment/IBL contract + HDRI asset
+Q1  shared environment contract (done) + real HDRI/prefilter (next)
 Q2  CPU reference PBR (GGX/Fresnel/metal) or replace oracle with Vulkan
 Q3  wgpu energy-conserving shading + environment
 Q4  color management + exposure
@@ -58,3 +58,11 @@ Q6  visual golden/SSIM
 ```
 
 No new material presets are accepted until Q1–Q5 pass.
+
+
+## 2026-11-06 update
+
+- `Scene3d.environment` added (sky/horizon/ground/intensity/rotation); CPU, wgpu and Vulkan all consume it.
+- wgpu metal reflections now tint the reflected geometry by base color; the white lower half is gone.
+- wgpu hero atlas split into three buffers, removing the 192 MB binding crash.
+- CPU metal is still approximate, so it is not the quality oracle yet.
