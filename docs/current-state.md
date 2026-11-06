@@ -31,7 +31,7 @@ Manifest：子代理写 `projects/<id>/artifacts/design/manifest.json`，主代�
 
 Skills：7 个 logic 草稿（rules/manifest、requirements、recording、assets、AI、curation、performance）通过 validator；未发布。硬流程见 hard-workflows.md。
 
-Panel：`Settings → UDE` v0.1 已安装（General/Design/Performance/Recording/Assets/AI/Checks）；Recording 源/音频来自 Host 枚举桥；保存后重启。
+Panel：`Settings → UDE` v0.1 已安装（中文优先/英文兜底、参数 `?` 帮助、General/Design/Performance/Recording/Assets/AI/Checks）；Recording 源/音频来自 Host 枚举桥；保存后重启。
 
 Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画布/时间线/Review 控件。
 

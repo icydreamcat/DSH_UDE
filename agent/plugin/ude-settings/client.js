@@ -52,6 +52,27 @@ window.__ModuleLoader__.load({
       assetRoots: '额外素材根目录（每行一个）',
       imageProvider: '生图 provider',
       videoProvider: '生视频 provider',
+      'help.workspace': 'UDE 工作区根目录。留空时使用 UDE_WORKSPACE 环境变量。',
+      'help.output': '渲染、导出和录制的输出根目录。相对路径按工作区解析。',
+      'help.cache': '临时缓存目录，可安全清理。',
+      'help.ffmpeg': 'FFmpeg 可执行文件。留空时自动查找 tools/bin 或 PATH。',
+      'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
+      'help.designMode': '默认编排模式：rules 走完整架构流程，free 由主代理写架构，superagent 走外部项目管理。',
+      'help.planLock': '开启后，未接受 manifest 前禁止修改 live document；所有模式都要求先写架构。',
+      'help.cpu': '引擎用于 CPU 规划/效果的 worker 数。保存后下次启动生效。',
+      'help.gpu': '自动选择，或强制独显/集显。不可用时任务应报错而不是静默换后端。',
+      'help.rtMode': '关闭光追、用引擎光追、或用 Vulkan 光追。',
+      'help.rtIntensity': '光追结果与光栅结果的混合比例，0 为全光栅，1 为全光追。不是灯光强度。',
+      'help.spp': '每像素光线采样数。越高越干净，成本越高。',
+      'help.canvas': '新建项目的画布尺寸预设；不是录制分辨率。',
+      'help.recSource': '从当前桌面和打开窗口中选择；录制源是精确的窗口标题或 desktop。',
+      'help.recAudio': '选择实际音频设备，或 none。系统 loopback 仍需后端支持。',
+      'help.recCodec': '录制编码。h264 兼容性最好，prores 文件更大。',
+      'help.recBitrate': '视频码率，单位 kbps；越高画质越好、文件越大。',
+      'help.recOutput': '录制文件保存目录；相对路径按工作区解析。',
+      'help.aiAllowed': '允许 AI 通过 MCP 启动录制。默认关闭；录制仍应可见。',
+      'help.assetRoots': '额外素材根目录，每行一个；用于索引，不复制大文件。',
+      'help.provider': '生图/生视频 provider id 或本地 CLI 名称；凭证由 DSH 管理。',
       freeNote: '自由模式仍要求先写架构；区别是强制程度。',
     }
     const en = {
@@ -101,6 +122,27 @@ window.__ModuleLoader__.load({
       assetRoots: 'Extra asset roots (one per line)',
       imageProvider: 'Image provider',
       videoProvider: 'Video provider',
+      'help.workspace': 'UDE workspace root. Blank uses the UDE_WORKSPACE environment variable.',
+      'help.output': 'Root for renders, exports and recordings; relative paths resolve against the workspace.',
+      'help.cache': 'Temporary cache directory; safe to clear.',
+      'help.ffmpeg': 'FFmpeg executable. Blank searches tools/bin and PATH.',
+      'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
+      'help.designMode': 'Default orchestration: rules uses the full architecture pipeline, free lets the main agent write the architecture, superagent uses the external project manager.',
+      'help.planLock': 'When on, live-document writes are rejected until a manifest is accepted. Every mode still requires an architecture first.',
+      'help.cpu': 'Worker count for CPU planning/effects. Applied on the next start.',
+      'help.gpu': 'Automatic, discrete or integrated GPU. An unavailable choice should fail visibly, never silently switch.',
+      'help.rtMode': 'Ray tracing off, engine ray tracing, or Vulkan ray tracing.',
+      'help.rtIntensity': 'Blend ratio between ray-traced and raster results: 0 raster, 1 full ray tracing. Not light strength.',
+      'help.spp': 'Samples per pixel. Higher is cleaner and slower.',
+      'help.canvas': 'Canvas size preset for new projects; not a recording resolution.',
+      'help.recSource': 'Choose the desktop or an open window; the stored source is desktop or an exact window title.',
+      'help.recAudio': 'Choose a real audio device or none. System loopback still depends on the backend.',
+      'help.recCodec': 'Recording codec. h264 is the most compatible; ProRes creates larger files.',
+      'help.recBitrate': 'Video bitrate in kbps. Higher means better quality and larger files.',
+      'help.recOutput': 'Recording folder; relative paths resolve against the workspace.',
+      'help.aiAllowed': 'Allow AI to start recording through MCP. Off by default; recording should still be visible.',
+      'help.assetRoots': 'Extra asset roots, one per line; indexed rather than copied.',
+      'help.provider': 'Image/video provider id or local CLI name; credentials are managed by DSH.',
       freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
     }
 
@@ -115,7 +157,32 @@ window.__ModuleLoader__.load({
       return [form, snapshot]
     }
 
-    function Row({ label, hint, children }) {
+    function Help({ text }) {
+      if (!text) return null
+      return h('span', {
+        title: text,
+        'aria-label': text,
+        role: 'img',
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 14,
+          height: 14,
+          marginLeft: 5,
+          borderRadius: 7,
+          border: '1px solid var(--dsw-alias-label-tertiary)',
+          color: 'var(--dsw-alias-label-tertiary)',
+          fontSize: 10,
+          lineHeight: 1,
+          cursor: 'help',
+          userSelect: 'none',
+          verticalAlign: 'middle',
+        },
+      }, '?')
+    }
+
+    function Row({ label, help, hint, children }) {
       return h('div', {
         style: {
           display: 'grid',
@@ -126,7 +193,8 @@ window.__ModuleLoader__.load({
           borderBottom: '1px solid var(--dsw-alias-border-secondary)',
         },
       }, h('div', null,
-        h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)' } }, label),
+        h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)' } },
+          h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, label, h(Help, { text: help }))),
         hint ? h('div', { style: { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)', marginTop: 2 } }, hint) : null,
       ), h('div', { style: { minWidth: 0 } }, children))
     }
@@ -268,56 +336,56 @@ window.__ModuleLoader__.load({
         h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 16 } }, t('intro')),
 
         h(Section, { title: t('general') },
-          h(Row, { label: t('workspace') }, text('workspace', 'workspace path')),
-          h(Row, { label: t('output') }, text('output', 'output')),
-          h(Row, { label: t('cache') }, text('cache', 'output/cache')),
-          h(Row, { label: t('ffmpeg') }, text('ffmpeg', 'tools/bin/ffmpeg.exe')),
-          h(Row, { label: t('vulkan') }, text('vulkanDll', 'tools/bin/ude_vulkan_3d.dll'))),
+          h(Row, { label: t('workspace'), help: t('help.workspace') }, text('workspace', 'workspace path')),
+          h(Row, { label: t('output'), help: t('help.output') }, text('output', 'output')),
+          h(Row, { label: t('cache'), help: t('help.cache') }, text('cache', 'output/cache')),
+          h(Row, { label: t('ffmpeg'), help: t('help.ffmpeg') }, text('ffmpeg', 'tools/bin/ffmpeg.exe')),
+          h(Row, { label: t('vulkan'), help: t('help.vulkan') }, text('vulkanDll', 'tools/bin/ude_vulkan_3d.dll'))),
 
         h(Section, { title: t('design') },
-          h(Row, { label: t('designMode'), hint: t('designHint') },
+          h(Row, { label: t('designMode'), help: t('help.designMode'), hint: t('designHint') },
             select('designMode', [['rules', 'rules'], ['free', 'free'], ['superagent', 'superagent']])),
-          h(Row, { label: t('planLock'), hint: t('freeNote') },
+          h(Row, { label: t('planLock'), help: t('help.planLock'), hint: t('freeNote') },
             h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
               h('input', { type: 'checkbox', checked: Boolean(draft.planLock), onChange: (event) => set('planLock', event.target.checked) }),
               draft.planLock ? 'on' : 'off'))),
 
         h(Section, { title: t('performance') },
-          h(Row, { label: t('cpu') }, number('cpuCores', 1, 64, 1)),
-          h(Row, { label: t('gpu') }, select('gpuMode', [['auto', 'auto'], ['discrete', 'discrete'], ['integrated', 'integrated']])),
-          h(Row, { label: t('rtMode') }, select('rtMode', [['off', 'off'], ['engine', 'engine'], ['vulkan', 'vulkan']])),
-          h(Row, { label: t('rtIntensity'), hint: '0..1 blend' }, h('input', {
+          h(Row, { label: t('cpu'), help: t('help.cpu') }, number('cpuCores', 1, 64, 1)),
+          h(Row, { label: t('gpu'), help: t('help.gpu') }, select('gpuMode', [['auto', 'auto'], ['discrete', 'discrete'], ['integrated', 'integrated']])),
+          h(Row, { label: t('rtMode'), help: t('help.rtMode') }, select('rtMode', [['off', 'off'], ['engine', 'engine'], ['vulkan', 'vulkan']])),
+          h(Row, { label: t('rtIntensity'), help: t('help.rtIntensity'), hint: '0..1 blend' }, h('input', {
             type: 'range', min: 0, max: 1, step: 0.05, value: draft.rtIntensity ?? 0.5,
             onChange: (event) => set('rtIntensity', Number(event.target.value)),
           }), h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, String(draft.rtIntensity ?? 0.5))),
-          h(Row, { label: t('spp') }, number('spp', 1, 4096, 1)),
-          h(Row, { label: t('canvas') }, select('canvasPreset', [['1080p', '1080p'], ['4k', '4K']]))),
+          h(Row, { label: t('spp'), help: t('help.spp') }, number('spp', 1, 4096, 1)),
+          h(Row, { label: t('canvas'), help: t('help.canvas') }, select('canvasPreset', [['1080p', '1080p'], ['4k', '4K']]))),
 
         h(Section, { title: t('recording') },
-          h(Row, { label: t('recSource'), hint: sourceStatus || undefined },
+          h(Row, { label: t('recSource'), help: t('help.recSource'), hint: sourceStatus || undefined },
             h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
               sourceSelect('recordingSource', sourceOptions),
               h('button', { type: 'button', style: buttonStyle, onClick: loadSources }, t('refreshSources')))),
-          h(Row, { label: t('recAudio'), hint: sourceStatus || undefined },
+          h(Row, { label: t('recAudio'), help: t('help.recAudio'), hint: sourceStatus || undefined },
             sourceSelect('recordingAudio', audioOptions)),
-          h(Row, { label: t('recCodec') }, select('recordingCodec', [['h264', 'h264'], ['h265', 'h265'], ['vp9', 'vp9'], ['prores', 'prores']])),
-          h(Row, { label: t('recBitrate') }, number('recordingBitrate', 100, 100000, 100)),
-          h(Row, { label: t('recOutput') }, text('recordingOutput', 'output/recordings')),
-          h(Row, { label: t('aiAllowed') }, h('input', {
+          h(Row, { label: t('recCodec'), help: t('help.recCodec') }, select('recordingCodec', [['h264', 'h264'], ['h265', 'h265'], ['vp9', 'vp9'], ['prores', 'prores']])),
+          h(Row, { label: t('recBitrate'), help: t('help.recBitrate') }, number('recordingBitrate', 100, 100000, 100)),
+          h(Row, { label: t('recOutput'), help: t('help.recOutput') }, text('recordingOutput', 'output/recordings')),
+          h(Row, { label: t('aiAllowed'), help: t('help.aiAllowed') }, h('input', {
             type: 'checkbox', checked: Boolean(draft.aiAllowed),
             onChange: (event) => set('aiAllowed', event.target.checked),
           }))),
 
         h(Section, { title: t('assets') },
-          h(Row, { label: t('assetRoots') }, h('textarea', {
+          h(Row, { label: t('assetRoots'), help: t('help.assetRoots') }, h('textarea', {
             value: Array.isArray(draft.assetRoots) ? draft.assetRoots.join('\\n') : '',
             rows: 3, style: { ...inputStyle, height: 'auto', padding: 8, resize: 'vertical' },
             onChange: (event) => set('assetRoots', event.target.value.split('\\n').map((line) => line.trim()).filter(Boolean)),
           }))),
 
         h(Section, { title: t('ai') },
-          h(Row, { label: t('imageProvider') }, text('imageProvider', 'cli or provider id')),
-          h(Row, { label: t('videoProvider') }, text('videoProvider', 'cli or provider id'))),
+          h(Row, { label: t('imageProvider'), help: t('help.provider') }, text('imageProvider', 'cli or provider id')),
+          h(Row, { label: t('videoProvider'), help: t('help.provider') }, text('videoProvider', 'cli or provider id'))),
 
         h(Section, { title: t('tests') },
           h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
@@ -334,7 +402,11 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       const t = ctx.locale.bind(NS)
-      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ude-settings: dictionaries')
+      ctx.effect(() => ctx.locale.register(NS, {
+        zh, 'zh-CN': zh, 'zh-Hant': zh,
+        en, 'en-US': en, 'en-GB': en,
+        ja: en, es: en, fr: en, de: en, ru: en, pt: en,
+      }), 'ude-settings: dictionaries')
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section',
         id: 'ude',

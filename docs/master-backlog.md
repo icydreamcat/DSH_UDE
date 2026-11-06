@@ -225,10 +225,10 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | id | item | status | acceptance |
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
-| D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section |
+| D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section；中文优先/英文兜底 |
 | D3 | design mode defaults: rules / free / superagent | PARTIAL：Settings 保存 profile 默认；运行时消费 TODO |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | Settings schema/page | PARTIAL：General/Design/Performance/Recording/Assets/AI/Checks v0.1；引擎消费 TODO |
+| D5 | Settings schema/page | PARTIAL：中文优先、参数 `?` 帮助、General/Design/Performance/Recording/Assets/AI/Checks；引擎消费 TODO |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |

@@ -341,6 +341,16 @@ P2  SuperAgent adapter + diagnostics
 - 所有 secret 不出现在日志/设置文件。
 
 
+## 12.0 Language and help
+
+- Chinese is the default copy. `zh`/`zh-CN`/`zh-Hant` use the Chinese dictionary.
+- Any other DSH locale falls back to English (`ja/es/fr/de/ru/pt` explicitly map to
+  English until translated).
+- Every configuration field has a small gray `?`; hovering shows the parameter
+  meaning and constraints. The same text should be used by future server-side
+  validation messages.
+- Keep labels short; put detail in the tooltip, not in a permanent paragraph.
+
 ## 12.1 Implemented v0.1
 
 ```text

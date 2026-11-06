@@ -25,3 +25,9 @@ Refresh to list the desktop, current windows, and audio devices. Selected values
 are persisted as exact source ids; the recorder service still validates them.
 
 The bridge is a settings-time catalog, not a live preview or a recording control.
+
+## Language
+
+Chinese (`zh`, `zh-CN`, `zh-Hant`) is the default. Other DSH locales fall back to
+English until translated; every configuration label has a gray `?` whose tooltip
+states the meaning and constraints.
