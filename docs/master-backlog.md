@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **100 MCP tools / 150 tests**. Engine version source is
+> Current facts: **100 MCP tools / 151 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -174,6 +174,7 @@ layer `mask_keys`, effect/filter `scope`. This is **not** a production mask UI.
 | B9 | mask copy/paste/duplicate/combine | MISSING | UI/API convenience |
 | B10 | mask keyframe interpolation robustness | PARTIAL | same shape/point-count only |
 | B11 | mask export / matte export | MISSING | no alpha matte output |
+| B16 | free mode architecture gate | DONE：designMode 后所有模式先写 global architecture |
 | B15 | review → final two-stage render decision | DONE：RenderStage Review/Final；Review scale cap 0.5 |
 | B12 | mask preview / QA | MISSING | no overlay/onion/quality view |
 | B13 | mask panel in DSH plugin | MISSING | depends D1/D2 |
@@ -224,10 +225,10 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | id | item | status | acceptance |
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
-| D2 | Settings section shell | PARTIAL：Settings→UDE 已安装；状态/配置页可用 |
+| D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section |
 | D3 | design mode defaults: rules / free / superagent | PARTIAL：Settings 保存 profile 默认；运行时消费 TODO |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | Settings schema/page | PARTIAL：v0.1 页面/字段/保存/重启提示；引擎消费 TODO |
+| D5 | Settings schema/page | PARTIAL：General/Design/Performance/Recording/Assets/AI/Checks v0.1；引擎消费 TODO |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |

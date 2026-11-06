@@ -42,6 +42,8 @@ Hard rules:
 - `planLock=on` until `manifest_accepted`; document mutations are rejected before it.
 - Free mode keeps `planLock=off` but still requires the architecture gate; its
   architecture may be authored by the main agent instead of an architecture subagent.
+  Implemented: `design_mode` sets `architecture_required`; `set_global` opens the
+  gate; no `accept` is required in free mode.
 - The main producing agent is the only writer and the only accepter.
 - Subagents return validated artifacts; they cannot mutate the document.
 - Every transition is recorded with revision, actor, timestamp and artifact hash.

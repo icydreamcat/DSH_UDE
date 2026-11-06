@@ -189,6 +189,7 @@ pub struct Session {
     recorder: Option<ude_service::recorder::RecorderService>,
     design_mode: String,
     plan_lock: bool,
+    architecture_required: bool,
     manifest_global: Option<Value>,
     manifest_regions: HashMap<String, Value>,
     manifest: Option<Value>,
@@ -225,6 +226,7 @@ impl Session {
             recorder: None,
             design_mode: "free".to_string(),
             plan_lock: false,
+            architecture_required: false,
             manifest_global: None,
             manifest_regions: HashMap::new(),
             manifest: None,
@@ -254,6 +256,7 @@ impl Session {
             recorder: None,
             design_mode: "free".to_string(),
             plan_lock: false,
+            architecture_required: false,
             manifest_global: None,
             manifest_regions: HashMap::new(),
             manifest: None,
@@ -2273,6 +2276,14 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
             "hard_workflow: only the main producing agent can accept a manifest".to_string(),
         ));
     }
+    if session.architecture_required
+        && session.manifest_global.is_none()
+        && is_protected_mutation(name)
+    {
+        return Err(UdeError::Unsupported(
+            "hard_workflow: architecture is required; set design_manifest global before mutating".to_string(),
+        ));
+    }
     if session.plan_lock && !session.manifest_accepted && is_protected_mutation(name) {
         return Err(UdeError::Unsupported(
             "hard_workflow: planLock is on; merge and accept design_manifest before mutating".to_string(),
@@ -3266,6 +3277,7 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted_revision = 0;
         }
         session.design_mode = mode.to_string();
+        session.architecture_required = true;
         if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
             session.plan_lock = lock;
         } else {
@@ -3283,6 +3295,7 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
         "ok": true,
         "designMode": session.design_mode,
         "planLock": session.plan_lock,
+        "architectureRequired": session.architecture_required,
         "manifestAccepted": session.manifest_accepted,
         "manifestHash": session.manifest_hash,
         "revision": session.revision
@@ -3360,6 +3373,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "actorRole": session.actor_role,
             "designMode": session.design_mode,
             "planLock": session.plan_lock,
+            "architectureRequired": session.architecture_required,
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -10078,6 +10092,28 @@ mod tests {
         )
         .expect("blocked again");
         assert_eq!(blocked_again["result"]["isError"], true, "{blocked_again}");
+    }
+
+    #[test]
+    fn free_mode_still_requires_architecture() {
+        let mut session = Session::with_workspace(temp_workspace("free-architecture"));
+        call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
+        call_json(&mut session, 2, "design_mode", json!({ "mode": "free" }));
+        let blocked = handle_message(
+            &mut session,
+            request(3, "tools/call", json!({
+                "name": "layer_add",
+                "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }
+            })),
+        )
+        .expect("blocked");
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
+
+        call_json(&mut session, 4, "design_manifest", json!({
+            "action": "set_global",
+            "global": { "id": "global", "regions": [{ "id": "hero" }] }
+        }));
+        call_json(&mut session, 5, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
     }
 
 }
