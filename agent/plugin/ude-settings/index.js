@@ -46,8 +46,25 @@ function readConfig(config, key) {
   return value && typeof value.get === 'function' ? value.get() : value
 }
 
+function hasUdeWorkspace(root) {
+  if (!root) return false
+  return [
+    `${root}\\tools\\bin\\ude.exe`,
+    `${root}\\output\\build\\engine\\release\\ude.exe`,
+    `${root}\\tools\\bin\\ffmpeg.exe`,
+  ].some((candidate) => existsSync(candidate))
+}
+
 function workspacePath(config) {
-  return readConfig(config, 'workspace') || process.env.UDE_WORKSPACE || process.cwd()
+  const configured = readConfig(config, 'workspace')
+  const candidates = [
+    configured,
+    process.env.PWD,
+    process.env.INIT_CWD,
+    process.cwd(),
+    process.env.UDE_WORKSPACE,
+  ].filter(Boolean)
+  return candidates.find((candidate) => hasUdeWorkspace(candidate)) || configured || process.env.UDE_WORKSPACE || process.cwd()
 }
 
 function ffmpegPath(config) {

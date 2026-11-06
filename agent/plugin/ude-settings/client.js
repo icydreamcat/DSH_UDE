@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
       stopRec: '停止录制',
       recIdle: '未录制',
       recActive: '录制中',
-      recError: '录制服务不可用或启动失败。',
+      recError: '录制服务不可用：请先在 General → UDE workspace 填写包含 tools/bin/ude.exe 的工作区，保存并重启 DSH。',
       recHelp: '使用上方源/音频/编码设置开始录制；录制中有红点和计时。',
       'superagentNote': 'SuperAgent 当前只支持 DeepSeek；provider/凭据/角色配置待接入。',
       freeNote: '自由模式仍要求先写架构；区别是强制程度。',
@@ -184,7 +184,7 @@ window.__ModuleLoader__.load({
       stopRec: 'Stop recording',
       recIdle: 'Not recording',
       recActive: 'Recording',
-      recError: 'Recorder service unavailable or start failed.',
+      recError: 'Recorder unavailable: set General → UDE workspace to a folder containing tools/bin/ude.exe, save and restart DSH.',
       recHelp: 'Starts with the source/audio/codec above; a red dot and timer appear while recording.',
       'superagentNote': 'SuperAgent currently supports DeepSeek only; provider/credentials/roles are not wired yet.',
       freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
@@ -346,7 +346,7 @@ window.__ModuleLoader__.load({
           await refreshRecording()
         } catch (error) {
           console.error('UDE recording start failed', error)
-          setRecordingError(t('recError'))
+          setRecordingError(`${t('recError')} ${error?.message || ''}`.trim())
         }
       }
       const stopRecording = async () => {
