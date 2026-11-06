@@ -28,6 +28,9 @@ __pycache__/
 *.mov
 *.mkv
 
+# Local plugin dependencies (installed by the package manager)
+agent/plugin/*/node_modules/
+
 # Environment / secrets
 .env
 .env.*

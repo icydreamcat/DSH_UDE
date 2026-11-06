@@ -230,7 +230,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 16 } }, t('intro')),
 
         h(Section, { title: t('general') },
-          h(Row, { label: t('workspace') }, text('workspace', 'D:\\DSH_UDE')),
+          h(Row, { label: t('workspace') }, text('workspace', 'workspace path')),
           h(Row, { label: t('output') }, text('output', 'output')),
           h(Row, { label: t('cache') }, text('cache', 'output/cache')),
           h(Row, { label: t('ffmpeg') }, text('ffmpeg', 'tools/bin/ffmpeg.exe')),
