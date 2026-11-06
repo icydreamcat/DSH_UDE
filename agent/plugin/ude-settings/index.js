@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import z from '@deepseek-ai/schemastery'
 
@@ -213,6 +213,47 @@ async function proxyRecorder(config, path, method, body) {
   return await response.json()
 }
 
+
+function writeSettingsSnapshot(config) {
+  const root = workspacePath(config)
+  if (!root) return
+  const cache = `${root}\\cache`
+  try {
+    mkdirSync(cache, { recursive: true })
+    const snapshot = {
+      schemaVersion: 1,
+      source: 'profile',
+      designMode: readConfig(config, 'designMode') || 'rules',
+      planLock: readConfig(config, 'planLock') !== false,
+      canvasPreset: readConfig(config, 'canvasPreset') || '1080p',
+      cpuCores: readConfig(config, 'cpuCores') ?? 8,
+      gpuMode: readConfig(config, 'gpuMode') || 'auto',
+      rtMode: readConfig(config, 'rtMode') || 'off',
+      rtIntensity: readConfig(config, 'rtIntensity') ?? 0.5,
+      spp: readConfig(config, 'spp') ?? 16,
+      recording: {
+        source: readConfig(config, 'recordingSource') || 'desktop',
+        audio: readConfig(config, 'recordingAudio') || 'none',
+        codec: readConfig(config, 'recordingCodec') || 'h264',
+        bitrateKbps: readConfig(config, 'recordingBitrate') ?? 12000,
+        output: readConfig(config, 'recordingOutput') || 'output/recordings',
+        aiAllowed: readConfig(config, 'aiAllowed') === true,
+      },
+      imageProvider: readConfig(config, 'imageProvider') || '',
+      videoProvider: readConfig(config, 'videoProvider') || '',
+      updatedAt: Date.now(),
+    }
+    writeFileSync(`${cache}\\ude-settings.json`, JSON.stringify(snapshot, null, 2), 'utf8')
+    writeFileSync(
+      `${cache}\\recording-policy.json`,
+      JSON.stringify({ aiAllowed: snapshot.recording.aiAllowed }, null, 2),
+      'utf8',
+    )
+  } catch (error) {
+    console.error('UDE settings snapshot failed', error?.message || error)
+  }
+}
+
 function startSourceBridge(config) {
   const server = http.createServer(async (request, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*')
@@ -253,6 +294,7 @@ function startSourceBridge(config) {
 }
 
 export function apply(ctx, config) {
+  writeSettingsSnapshot(config)
   ctx.effect(() => startSourceBridge(config), 'ude-settings: source bridge')
   ctx.inject(['settings'], (child) => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
