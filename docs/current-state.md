@@ -37,7 +37,7 @@
 
 ## 大小口径
 
-见 [size-budget.md](size-budget.md)。当前 repo 3.99MB、engine runtime ~21MB、ffmpeg 78MB 外部可选。
+见 [size-budget.md](size-budget.md)。当前 repo 4.20MB、engine runtime ~21MB、ffmpeg 78MB 外部可选。
 
 ## 关键事实
 

@@ -147,7 +147,7 @@ MCP 启动时若没有 `UDE_WORKSPACE`，会从当前目录向上寻找含 `engi
 源码、运行时、外部工具、实验、产物分开计量，详见 [size-budget.md](size-budget.md)。
 
 ```text
-repo checkout       3.99 MB
+repo checkout       4.20 MB
 engine runtime      ~21 MB（ude.exe + Vulkan DLL）
 ffmpeg              78 MB（外部可选）
 old binaries        0（已删）
