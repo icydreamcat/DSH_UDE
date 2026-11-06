@@ -81,3 +81,55 @@ Vulkan is a backend choice, not a separate render pipeline
 - no tool handler constructs a renderer or calls render functions directly
 - 1080p render latency measured at service level, not only shader time
 ```
+
+## CPU planner + GPU executor (target contract)
+
+```text
+MCP tools / panel / CLI
+        |
+        v
+RenderIntent (mutations + desired output)
+        |
+        v
+CPU RenderPlanner
+  - validate scene/document
+  - build effect/filter graph
+  - prepare material atlas / textures
+  - cull + tile + sort layers/passes
+  - parallel prep on worker threads
+  - deterministic merge
+        |
+        v
+RenderGraph (one frame graph)
+  2D layers / effects / filters / masks
+  3D raster / ray / path passes
+  wgpu primary; Vulkan optional backend
+        |
+        v
+one GPU submit -> one readback -> one output sink
+```
+
+Rules:
+
+```text
+tools never render
+CPU plans in parallel; GPU executes in parallel
+one transaction -> one RenderGraph -> one submit
+no per-tool renderer init, bake, readback or encode
+CPU reference is fallback/oracle, not the production frame path
+```
+
+The planner must be deterministic: parallel preparation may reorder work, but pass
+order, blending and output must not depend on thread scheduling.
+
+## Current gap
+
+```text
+batch render coalescing        DONE
+EngineService facade           PARTIAL
+CPU ray reference parallel     DONE
+one 2D+3D RenderGraph          MISSING
+CPU planner / pass compiler    MISSING
+GPU effect/filter passes       MISSING
+handlers that still render     render_preview/export, scene3d_add, material_compare
+```
