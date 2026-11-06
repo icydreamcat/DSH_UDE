@@ -1,0 +1,97 @@
+# Engine Service / middle layer
+
+> Status: **first slice**. `engine_batch` and `effect_copy` exist; the full
+> `EngineService` facade is still pending. This is the AI-facing client contract.
+
+## Why
+
+The agent currently composes many MCP calls. That works, but each call repeats JSON,
+validation, workspace lookup and sometimes a render/bake. Effects are rebuilt per
+component instead of reused. The middle layer gives the agent one place to schedule
+work and reuse effects.
+
+## Current surface
+
+### `engine_batch`
+
+```json
+{
+  "atomic": true,
+  "operations": [
+    { "name": "layer_add", "arguments": { "x": 0, "y": 0, "w": 100, "h": 40, "fill": "#fff" } },
+    { "name": "effect_copy", "arguments": { "from_layer": "hero", "to_layers": ["card-1", "card-2"] } },
+    { "name": "transform_set", "arguments": { "layer_id": "card-1", "rotation": 8 } }
+  ]
+}
+```
+
+- One MCP roundtrip for many tools.
+- `atomic: true` restores the document if a later operation fails.
+- Per-operation results returned in order.
+- Limit 64 operations.
+
+Limits: this is still dispatch over existing handlers, not yet one service object.
+Renderer/session state outside the document is not fully rolled back yet.
+
+### `effect_copy`
+
+```json
+{ "from_layer": "hero", "to_layers": ["card-1", "card-2"], "effect_ids": ["fx-1"], "copy_scope": true }
+```
+
+- Copies the effect stack (or selected effects) to multiple layers.
+- New effect ids are generated; source is untouched.
+- Scope is copied by default.
+
+### Concept hook
+
+`design_apply` accepts a `concept` object in the plan; it is stored and exposed by
+`design_summary`:
+
+```json
+{
+  "concept": { "thesis": "...", "constraints": [], "references": [] },
+  "shots": []
+}
+```
+
+This is deliberately untyped for now. The future design layer can compile a concept
+into a plan, but the engine does not pretend to understand it yet.
+
+## Target service
+
+```text
+EngineService
+  open_project / scene / assets
+  apply(batch)              transaction boundary
+  effects.define / effects.apply_to(layers)
+  material.get / material.set
+  render.preview / render.export
+  design.concept / design.plan / design.compile
+  jobs
+```
+
+Adapters:
+
+```text
+MCP tools  → thin JSON adapter
+CLI        → thin command adapter
+DSH panel  → thin Host+Client adapter
+```
+
+## Rules
+
+```text
+one capability → one service method → thin adapters
+batch is the default AI entry, not a tool-call pile
+effect definitions are reusable resources, not per-layer recreation
+concept is input to design compilation, not a prompt buried in the agent
+```
+
+## Next
+
+1. Extract `EngineService` from `Session`; MCP handlers become adapters.
+2. True transaction boundary (document + design state + jobs).
+3. Named effect presets/templates; copy by template id.
+4. Concept → plan compiler interface.
+5. Plugin panel calls the same service, not separate tool logic.

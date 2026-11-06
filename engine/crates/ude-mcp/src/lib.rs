@@ -172,6 +172,7 @@ pub struct Session {
     /// Last successfully applied design plan; used by shot_compose for
     /// plan-level incremental edits without transferring the full document.
     design_plan: Option<Value>,
+    design_concept: Option<Value>,
     vulkan: Option<vulkan_bridge::VulkanBridge>,
 }
 
@@ -194,6 +195,7 @@ impl Session {
             redo: Vec::new(),
             jobs: JobQueue::default(),
             design_plan: None,
+            design_concept: None,
             vulkan: None,
         }
     }
@@ -209,6 +211,7 @@ impl Session {
             redo: Vec::new(),
             jobs: JobQueue::default(),
             design_plan: None,
+            design_concept: None,
             vulkan: None,
         }
     }
@@ -1274,6 +1277,38 @@ fn all_tools() -> Value {
                 vec!["scene"]
             ),
             tool(
+                "engine_batch",
+                "Run multiple UDE tool calls in one request. The middle-layer entry point for AI-driven multi-step work.",
+                json!({
+                    "atomic": { "type": "boolean", "default": true },
+                    "operations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string" },
+                                "arguments": { "type": "object", "additionalProperties": true }
+                            },
+                            "required": ["name"]
+                        }
+                    }
+                }),
+                vec!["operations"]
+            ),
+            tool(
+                "effect_copy",
+                "Copy an effect stack (or selected effects) from one layer to multiple target layers.",
+                json!({
+                    "from_layer": { "type": "string" },
+                    "to_layers": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                    "effect_ids": { "type": "array", "items": { "type": "string" } },
+                    "copy_scope": { "type": "boolean", "default": true }
+                }),
+                vec!["from_layer", "to_layers"]
+            ),
+            tool(
                 "scene3d_add",
                 "Render a static 3D scene into an image layer in the current document. This is a precomp-style snapshot, not a native 3D layer.",
                 json!({
@@ -1679,6 +1714,75 @@ fn tool(name: &str, description: &str, properties: Value, required: Vec<&str>) -
     })
 }
 
+fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
+    let operations = args
+        .get("operations")
+        .and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("engine_batch needs operations[]".to_string()))?;
+    if operations.is_empty() || operations.len() > 64 {
+        return Err(UdeError::InvalidDocument("engine_batch needs 1..=64 operations".to_string()));
+    }
+    let atomic = args.get("atomic").and_then(Value::as_bool).unwrap_or(true);
+    let before = session.snapshot();
+    let mut results = Vec::new();
+    let mut failed = false;
+    for operation in operations {
+        let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
+        let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        let result = call_tool(session, &json!({ "name": name, "arguments": op_args }));
+        let is_error = result.get("isError").and_then(Value::as_bool).unwrap_or(false);
+        results.push(json!({ "name": name, "ok": !is_error, "result": result }));
+        if is_error { failed = true; break; }
+    }
+    if failed && atomic {
+        session.doc = before;
+    }
+    Ok(text_result(json!({
+        "ok": !failed,
+        "atomic": atomic,
+        "operations": results.len(),
+        "results": results
+    })))
+}
+
+fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Value> {
+    let from = string_arg(args, "from_layer", "effect_copy")?;
+    let targets = args.get("to_layers").and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("effect_copy needs to_layers[]".to_string()))?;
+    let selected: Option<Vec<String>> = args.get("effect_ids").and_then(Value::as_array).map(|items| {
+        items.iter().filter_map(Value::as_str).map(str::to_string).collect()
+    });
+    let copy_scope = args.get("copy_scope").and_then(Value::as_bool).unwrap_or(true);
+    let effects = {
+        let document = session.require_doc()?;
+        let layer = document.layers().iter().find(|layer| layer.id == from)
+            .ok_or_else(|| UdeError::InvalidDocument(format!("unknown source layer \"{from}\"")))?;
+        layer.effects.iter().filter(|entry| selected.as_ref().is_none_or(|ids| {
+            entry.id().is_some_and(|id| ids.iter().any(|item| item == id))
+        })).cloned().collect::<Vec<_>>()
+    };
+    if effects.is_empty() {
+        return Err(UdeError::InvalidDocument("effect_copy: source has no matching effects".to_string()));
+    }
+    let mut copied = 0usize;
+    let document = session.require_doc_mut()?;
+    for target in targets.iter().filter_map(Value::as_str) {
+        for entry in &effects {
+            let fresh = match entry {
+                ude_core::EffectEntry::Scoped { effect, scope, .. } => ude_core::EffectEntry::Scoped {
+                    id: None,
+                    effect: effect.clone(),
+                    scope: if copy_scope { scope.clone() } else { None },
+                },
+                ude_core::EffectEntry::Plain(effect) => ude_core::EffectEntry::Plain(effect.clone()),
+            };
+            document.add_effect(target, fresh)?;
+            copied += 1;
+        }
+    }
+    Ok(text_result(json!({ "ok": true, "copied": copied, "targets": targets.len() })))
+}
+
 fn call_tool(session: &mut Session, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params
@@ -1789,6 +1893,8 @@ fn call_tool(session: &mut Session, params: &Value) -> Value {
         "material_preview" => tool_material_preview(session, &args),
         "material_layer_add" => tool_material_layer_add(session, &args),
         "material_compare" => tool_material_compare(session, &args),
+        "engine_batch" => tool_engine_batch(session, &args),
+        "effect_copy" => tool_effect_copy(session, &args),
         "effect_add" => tool_effect_add(session, &args),
         "effect_update" => tool_effect_update(session, &args),
         "effect_remove" => tool_effect_remove(session, &args),
@@ -2472,6 +2578,7 @@ fn tool_design_apply(session: &mut Session, args: &Value) -> Result<Value> {
         session.autosave();
     }
     session.design_plan = Some(plan.clone());
+    if let Some(concept) = plan.get("concept") { session.design_concept = Some(concept.clone()); }
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,
@@ -2606,6 +2713,7 @@ fn tool_design_summary(session: &Session) -> Result<Value> {
     Ok(text_result(json!({
         "ok": true,
         "summary": summarize_doc(doc),
+        "concept": session.design_concept,
         "revision": session.revision
     })))
 }
@@ -6468,7 +6576,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 88);
+        assert_eq!(tools.len(), 90);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

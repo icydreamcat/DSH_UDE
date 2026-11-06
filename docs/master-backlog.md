@@ -28,12 +28,12 @@ struct alone is not done; a preview alone is not production.
 
 ## 0.1 Engine middle layer
 
-**88 tools are not 88 features.** Current handlers are the integration layer, not a
+**90 tools are not 90 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |
 |---|---|---|
-| E0 | `EngineService` facade shared by MCP/CLI/panel | MISSING |
+| E0 | `EngineService` facade shared by MCP/CLI/panel | PARTIAL（engine_batch/effect_copy） |
 | E1 | persistent scene/material/asset session | MISSING |
 | E2 | GPU effect/filter graph (CPU oracle only) | MISSING |
 | E3 | unified wgpu/Vulkan scene path | PARTIAL |
