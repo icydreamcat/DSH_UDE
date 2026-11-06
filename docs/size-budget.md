@@ -35,7 +35,7 @@ project output     = UDE_WORKSPACE
 
 | item | budget | enforcement |
 |---|---:|---|
-| repo checkout | ≤ 10 MB | hygiene total-size check |
+| repo checkout | no total cap | will grow with engine/plugin |
 | tracked single file | ≤ 1 MiB | hygiene |
 | engine runtime pair | ≤ 30 MB | release packaging check |
 | repo `target/` | 0 | hygiene rejects nested target |

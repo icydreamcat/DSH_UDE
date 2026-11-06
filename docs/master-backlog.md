@@ -26,6 +26,20 @@ struct alone is not done; a preview alone is not production.
 
 ---
 
+## 0.1 Engine middle layer
+
+**88 tools are not 88 features.** Current handlers are the integration layer, not a
+shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
+
+| id | item | status |
+|---|---|---|
+| E0 | `EngineService` facade shared by MCP/CLI/panel | MISSING |
+| E1 | persistent scene/material/asset session | MISSING |
+| E2 | GPU effect/filter graph (CPU oracle only) | MISSING |
+| E3 | unified wgpu/Vulkan scene path | PARTIAL |
+| E4 | durable job queue + budgets | PARTIAL |
+| E5 | project-level benchmark, not shader-only | MISSING |
+
 ## A. Material system
 
 > **Quality gate:** [material-quality.md](material-quality.md). Current render is **not** shippable.

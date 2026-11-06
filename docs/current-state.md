@@ -21,6 +21,10 @@
 - 视频：1080p MP4/WebM/GIF、音频 mux、jobs；30 秒 motion proof。
 - Skill Factory + Review Studio；192 draft；1 published。
 
+## 完整度
+
+88 tools ≠ 完整引擎。当前缺 `EngineService` 中台，MCP handlers 承担集成层，CPU/GPU 路径各自为战。见 [completeness-audit.md](completeness-audit.md)。
+
 ## 还没完成（active）
 
 - **Mask 生产层**：无 mask editor UI、add/subtract/intersect、alpha/luma/track matte、adjustment layer、mask tracking、matte export。后端有基础 mask，不等于用户可见的蒙版做完。
