@@ -15,7 +15,8 @@
 #>
 [CmdletBinding()]
 param(
-    [int]$MaxFileMiB = 1
+    [int]$MaxFileMiB = 1,
+    [int]$MaxRepoMiB = 10
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,12 +50,15 @@ $forbiddenDirs = @(
 $violations = [System.Collections.Generic.List[string]]::new()
 $files = @(git ls-files)
 $maxBytes = [int64]$MaxFileMiB * 1MB
+$maxRepoBytes = [int64]$MaxRepoMiB * 1MB
+$trackedBytes = [int64]0
 
 foreach ($rel in $files) {
     $full = Join-Path $root $rel
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
 
     $item = Get-Item -LiteralPath $full
+    $trackedBytes += $item.Length
     if ($item.Length -gt $maxBytes) {
         $violations.Add("${rel}: file is $([math]::Round($item.Length / 1MB, 2)) MiB (> ${MaxFileMiB} MiB)")
     }
@@ -106,7 +110,10 @@ foreach ($rel in $files) {
     }
 }
 
-Write-Host "repo hygiene: $($files.Count) tracked file(s), max $MaxFileMiB MiB"
+if ($trackedBytes -gt $maxRepoBytes) {
+    $violations.Add("repo: tracked size $([math]::Round($trackedBytes / 1MB, 2)) MiB (> $MaxRepoMiB MiB); move artifacts to workspace/output")
+}
+Write-Host "repo hygiene: $($files.Count) tracked file(s), $([math]::Round($trackedBytes / 1MB, 2)) MiB, max $MaxFileMiB MiB/file"
 if ($violations.Count -eq 0) {
     Write-Host 'OK: no local paths, credentials, generated data, or oversized files found.' -ForegroundColor Green
     exit 0

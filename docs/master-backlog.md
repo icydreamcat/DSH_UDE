@@ -125,6 +125,10 @@ rejected drafts, publish only tested recipes.
 
 ## D. DSH plugin panel
 
+> Size scope: a DSH plugin does not exist yet. When it does, measure it separately;
+> never include ffmpeg or experiment outputs. See [size-budget.md](size-budget.md).
+
+
 Design: [dsh-plugin-panel.md](dsh-plugin-panel.md). Engine stays MCP-native;
 the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 

@@ -35,6 +35,10 @@
 - **Engine residual**：GPU denoise、mipmap、native per-frame Vulkan layer、adjustment layer、audio automation、`.udep` hardening、schema/CI。
 - **Docs**：历史 gap 文档多份重复；以 master-backlog 为准。
 
+## 大小口径
+
+见 [size-budget.md](size-budget.md)。当前 repo 3.99MB、engine runtime ~21MB、ffmpeg 78MB 外部可选。
+
 ## 关键事实
 
 ```text
