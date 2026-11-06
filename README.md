@@ -85,7 +85,7 @@ Document ──► Timeline ──► frame cache ──► MP4 / WebM / GIF
 
 - 单机 wgpu 逐层合成
 - Document 校验、稳定 id、undo/redo、autosave/recovery
-- MCP stdio server；99 tools（含 `scene3d_add` 快照与 `scene3d_layer_add` native 3D layer）；toolsets（design/session/project/audio/output/scene3d）
+- MCP stdio server；100 tools（含 `scene3d_add` 快照与 `scene3d_layer_add` native 3D layer）；toolsets（design/session/project/audio/output/scene3d）
 - agent 只通过工具调用引擎能力
 
 ## 新克隆

@@ -2,6 +2,18 @@
 
 > Status: design. Official curation and user-local skills are separate trust domains.
 
+## 0. First slice
+
+```text
+skill_approval approve/revoke/check
+engine_apply.skill gate
+cache/skill-approvals.json
+ude://skill-approvals
+```
+
+Approval is bound to id + version + hash; changing the hash re-opens the gate.
+The panel UI is still pending; the file/API is authoritative for now.
+
 ## 1. Two domains
 
 ```text

@@ -142,6 +142,20 @@ deterministic merge hash
 
 ## 5. Skill approval (hard)
 
+First slice:
+
+```text
+skill_approval list/approve/revoke/check
+engine_apply.skill { id, version, hash }
+approval store: cache/skill-approvals.json
+resource: ude://skill-approvals
+no matching id+version+hash → skill_not_approved (batch rejected)
+```
+
+The panel approval station will write the same store; until then this is a local
+file/API gate, not a claim of user authentication.
+
+
 ```text
 skill id + version + hash
   → official curator report OR user-local approval

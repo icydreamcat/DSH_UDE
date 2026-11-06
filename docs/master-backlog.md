@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **99 MCP tools / 149 tests**. Engine version source is
+> Current facts: **100 MCP tools / 150 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -205,7 +205,7 @@ Python style-router prototype, no Rust runtime.
 | C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
 | C14 | hard workflow spec (design modes/manifest/recording/approval) | DONE | [hard-workflows.md](hard-workflows.md) |
 | C15 | logic skill drafts: rules, requirements, recording, assets, AI, curation, performance | DRAFT | 7 packages; validator ok; not indexed/published |
-| C16 | enforce hard workflow in tools/engine | PARTIAL：planLock + RegionRevision + artifact handoff + document binding；审批 gate pending |
+| C16 | enforce hard workflow in tools/engine | PARTIAL：planLock + RegionRevision + artifact handoff + document binding + skill approval gate |
 
 **First cleanup:** dedupe approved vs published, assign owner/status, archive
 rejected drafts, publish only tested recipes.
@@ -239,7 +239,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
 | D17 | standalone recorder + AI-callable tools | PARTIAL：4 tools + AI policy gate；进程拆分/面板未做 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
-| D19 | skill governance: curator + local approval | MISSING | official curator vs user-local; see skill-governance.md |
+| D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |

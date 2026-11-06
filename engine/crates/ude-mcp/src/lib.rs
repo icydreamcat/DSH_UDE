@@ -579,6 +579,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "selection_set"
             | "design_mode"
             | "design_manifest"
+            | "skill_approval"
     );
     let content = matches!(
         name,
@@ -1328,6 +1329,19 @@ fn all_tools() -> Value {
                 vec!["scene"]
             ),
             tool(
+                "skill_approval",
+                "List, approve, revoke or check local skill approvals bound to id + version + hash.",
+                json!({
+                    "action": { "type": "string", "enum": ["list", "approve", "revoke", "check"], "default": "list" },
+                    "id": { "type": "string" },
+                    "version": { "type": "string" },
+                    "hash": { "type": "string" },
+                    "approvedBy": { "type": "string" },
+                    "scope": { "type": "string", "enum": ["local", "official"], "default": "local" }
+                }),
+                vec!["action"]
+            ),
+            tool(
                 "design_mode",
                 "Get or set the hard design orchestration mode and write policy.",
                 json!({
@@ -1352,6 +1366,7 @@ fn all_tools() -> Value {
                 "Apply a batch of engine operations atomically and return a compact receipt.",
                 json!({
                     "atomic": { "type": "boolean", "default": true },
+                    "skill": { "type": "object", "description": "Optional approved skill identity", "additionalProperties": true },
                     "render": { "type": "object", "additionalProperties": true },
                     "operations": {
                         "type": "array",
@@ -1374,6 +1389,7 @@ fn all_tools() -> Value {
                 "Run multiple UDE tool calls in one request. The middle-layer entry point for AI-driven multi-step work.",
                 json!({
                     "atomic": { "type": "boolean", "default": true },
+                    "skill": { "type": "object", "description": "Optional approved skill identity", "additionalProperties": true },
                     "render": {
                         "type": "object",
                         "description": "Optional single render after all operations; same arguments as render_preview.",
@@ -1876,7 +1892,49 @@ fn result_receipt(value: &Value) -> Option<Value> {
     }))
 }
 
+fn skill_approval_path(session: &Session) -> Result<PathBuf> {
+    Ok(session.workspace()?.join("cache").join("skill-approvals.json"))
+}
+
+fn load_skill_approvals(session: &Session) -> Result<Vec<Value>> {
+    let path = skill_approval_path(session)?;
+    let Ok(text) = std::fs::read_to_string(path) else { return Ok(Vec::new()); };
+    let value: Value = serde_json::from_str(&text)?;
+    Ok(value
+        .get("approvals")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default())
+}
+
+fn save_skill_approvals(session: &Session, approvals: &[Value]) -> Result<()> {
+    let path = skill_approval_path(session)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, serde_json::to_string_pretty(&json!({ "approvals": approvals }))?)?;
+    Ok(())
+}
+
+fn skill_is_approved(session: &Session, id: &str, version: &str, hash: &str) -> Result<bool> {
+    Ok(load_skill_approvals(session)?.iter().any(|entry| {
+        entry.get("id").and_then(Value::as_str) == Some(id)
+            && entry.get("version").and_then(Value::as_str) == Some(version)
+            && entry.get("hash").and_then(Value::as_str) == Some(hash)
+    }))
+}
+
 fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
+    if let Some(skill) = args.get("skill") {
+        let id = skill.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.id required".to_string()))?;
+        let version = skill.get("version").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.version required".to_string()))?;
+        let hash = skill.get("hash").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.hash required".to_string()))?;
+        if !skill_is_approved(session, id, version, hash)? {
+            return Err(UdeError::Unsupported(format!(
+                "skill_not_approved: {id}@{version} hash {hash}"
+            )));
+        }
+    }
     let operations = args
         .get("operations")
         .and_then(Value::as_array)
@@ -2234,6 +2292,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "shot_compose" => tool_shot_compose(session, &args),
         "design_qa" => tool_design_qa(session),
         "design_summary" => tool_design_summary(session),
+        "skill_approval" => tool_skill_approval(session, &args),
         "design_mode" => tool_design_mode(session, &args),
         "design_manifest" => tool_design_manifest(session, &args),
         "project_create" => tool_project_create(session, &args),
@@ -6243,6 +6302,66 @@ fn blend_arg(args: &Value) -> Result<BlendMode> {
     }
 }
 
+fn tool_skill_approval(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("list");
+    match action {
+        "list" | "check" => {
+            let approvals = load_skill_approvals(session)?;
+            let approved = if action == "check" {
+                let id = args.get("id").and_then(Value::as_str).unwrap_or("");
+                let version = args.get("version").and_then(Value::as_str).unwrap_or("");
+                let hash = args.get("hash").and_then(Value::as_str).unwrap_or("");
+                Some(skill_is_approved(session, id, version, hash)?)
+            } else {
+                None
+            };
+            Ok(text_result(json!({
+                "ok": true,
+                "approvals": approvals,
+                "approved": approved
+            })))
+        }
+        "approve" => {
+            let id = args.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs id".to_string()))?;
+            let version = args.get("version").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs version".to_string()))?;
+            let hash = args.get("hash").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs hash".to_string()))?;
+            if id.is_empty() || version.is_empty() || hash.is_empty() {
+                return Err(UdeError::InvalidDocument("id/version/hash must be non-empty".to_string()));
+            }
+            let mut approvals = load_skill_approvals(session)?;
+            approvals.retain(|entry| {
+                !(entry.get("id").and_then(Value::as_str) == Some(id)
+                    && entry.get("version").and_then(Value::as_str) == Some(version))
+            });
+            approvals.push(json!({
+                "id": id,
+                "version": version,
+                "hash": hash,
+                "scope": args.get("scope").and_then(Value::as_str).unwrap_or("local"),
+                "approvedBy": args.get("approvedBy").and_then(Value::as_str).unwrap_or("local-user"),
+                "approvedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+            }));
+            save_skill_approvals(session, &approvals)?;
+            Ok(text_result(json!({ "ok": true, "approved": true, "id": id, "version": version, "hash": hash })))
+        }
+        "revoke" => {
+            let id = args.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("revoke needs id".to_string()))?;
+            let version = args.get("version").and_then(Value::as_str);
+            let mut approvals = load_skill_approvals(session)?;
+            let before = approvals.len();
+            approvals.retain(|entry| {
+                let same_id = entry.get("id").and_then(Value::as_str) == Some(id);
+                let same_version = version.is_none()
+                    || entry.get("version").and_then(Value::as_str) == version;
+                !(same_id && same_version)
+            });
+            save_skill_approvals(session, &approvals)?;
+            Ok(text_result(json!({ "ok": true, "revoked": before - approvals.len() })))
+        }
+        other => Err(UdeError::InvalidDocument(format!("unknown skill_approval action \"{other}\""))),
+    }
+}
+
 fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
     let kind = args.get("kind").and_then(Value::as_str).unwrap_or("none");
     let ids = args.get("ids").cloned().unwrap_or_else(|| json!([]));
@@ -7328,6 +7447,12 @@ fn resources_list() -> Value {
                 "description": "Live engine session: revision, dirty, selection, cached frames"
             },
             {
+                "uri": "ude://skill-approvals",
+                "name": "skill-approvals",
+                "mimeType": "application/json",
+                "description": "Local skill approvals bound to id + version + hash"
+            },
+            {
                 "uri": "ude://recording-policy",
                 "name": "recording-policy",
                 "mimeType": "application/json",
@@ -7579,6 +7704,10 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         .ok()
         .map(|workspace| recording_ai_allowed(&workspace));
     let text = match uri {
+        "ude://skill-approvals" => serde_json::to_string_pretty(&json!({
+            "ok": true,
+            "approvals": load_skill_approvals(session)?
+        }))?,
         "ude://recording-policy" => serde_json::to_string_pretty(&json!({
             "ok": true,
             "aiAllowed": recording_permission.as_ref().map(|(allowed, _)| *allowed).unwrap_or(false),
@@ -7707,7 +7836,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 99);
+        assert_eq!(tools.len(), 100);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -9908,6 +10037,47 @@ mod tests {
         .unwrap();
         let policy = read_resource_json(&mut session, "ude://recording-policy");
         assert_eq!(policy["aiAllowed"], true, "{policy}");
+    }
+
+    #[test]
+    fn skill_execution_requires_matching_approval() {
+        let mut session = Session::with_workspace(temp_workspace("skill-approval"));
+        call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
+        let args = json!({
+            "skill": { "id": "rules-mode-pipeline", "version": "0.1.0", "hash": "abc123" },
+            "operations": [{ "name": "layer_add", "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" } }]
+        });
+        let blocked = handle_message(
+            &mut session,
+            request(2, "tools/call", json!({ "name": "engine_apply", "arguments": args })),
+        )
+        .expect("blocked");
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
+
+        call_json(&mut session, 3, "skill_approval", json!({
+            "action": "approve",
+            "id": "rules-mode-pipeline",
+            "version": "0.1.0",
+            "hash": "abc123",
+            "approvedBy": "user"
+        }));
+        let applied = call_json(&mut session, 4, "engine_apply", json!({
+            "skill": { "id": "rules-mode-pipeline", "version": "0.1.0", "hash": "abc123" },
+            "operations": [{ "name": "layer_add", "arguments": { "x": 2, "y": 2, "w": 10, "h": 10, "fill": "#0F0" } }]
+        }));
+        assert_eq!(applied["ok"], true, "{applied}");
+
+        call_json(&mut session, 5, "skill_approval", json!({
+            "action": "revoke",
+            "id": "rules-mode-pipeline",
+            "version": "0.1.0"
+        }));
+        let blocked_again = handle_message(
+            &mut session,
+            request(6, "tools/call", json!({ "name": "engine_apply", "arguments": args })),
+        )
+        .expect("blocked again");
+        assert_eq!(blocked_again["result"]["isError"], true, "{blocked_again}");
     }
 
 }
