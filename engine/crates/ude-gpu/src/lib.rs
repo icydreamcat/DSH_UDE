@@ -1164,8 +1164,16 @@ impl GpuRenderer {
             },
         );
 
+        let render_plan = ude_core::RenderPlanner::plan(doc);
+        let available = doc.renderable_layers();
+        let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
+        for layer_id in render_plan.layer_ids() {
+            if let Some(layer) = available.iter().find(|layer| layer.id == layer_id) {
+                ordered_layers.push(*layer);
+            }
+        }
         let mut visible_layer_count = 0usize;
-        for layer in doc.renderable_layers() {
+        for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
             }

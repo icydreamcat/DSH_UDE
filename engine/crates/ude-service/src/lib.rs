@@ -113,65 +113,7 @@ impl SceneService {
 }
 
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RenderPassKind {
-    Layer,
-    LayerEffect,
-    CanvasFilter,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderPass {
-    pub kind: RenderPassKind,
-    pub layer_id: Option<String>,
-    pub label: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RenderPlan {
-    pub passes: Vec<RenderPass>,
-}
-
-impl RenderPlan {
-    pub fn pass_count(&self) -> usize {
-        self.passes.len()
-    }
-}
-
-/// Mechanical plan: document order for layers, then effects, then canvas filters.
-/// This is the first CPU-side pass list; the renderer consumes it once the
-/// 2D/3D graph is merged.
-pub struct RenderPlanner;
-
-impl RenderPlanner {
-    pub fn plan(document: &Document) -> RenderPlan {
-        let mut passes = Vec::new();
-        for layer in document.layers() {
-            if !layer.visible { continue; }
-            passes.push(RenderPass {
-                kind: RenderPassKind::Layer,
-                layer_id: Some(layer.id.clone()),
-                label: format!("{:?}", layer.kind).to_lowercase(),
-            });
-            for (index, _) in layer.effects.iter().enumerate() {
-                passes.push(RenderPass {
-                    kind: RenderPassKind::LayerEffect,
-                    layer_id: Some(layer.id.clone()),
-                    label: format!("effect[{index}]"),
-                });
-            }
-        }
-        for (index, _) in document.filters().iter().enumerate() {
-            passes.push(RenderPass {
-                kind: RenderPassKind::CanvasFilter,
-                layer_id: None,
-                label: format!("filter[{index}]"),
-            });
-        }
-        RenderPlan { passes }
-    }
-}
-
+pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
 #[cfg(test)]
 mod tests {

@@ -3,6 +3,7 @@
 pub mod blend;
 pub mod color;
 pub mod document;
+pub mod render_plan;
 pub mod effect;
 pub mod error;
 pub mod filter;
@@ -20,3 +21,4 @@ pub use effect::{BevelStyle, EffectEntry, GradientSpec, LayerEffect, PatternKind
 pub use error::{Result, UdeError};
 pub use filter::{CanvasFilter, FilterEntry};
 pub use mask::MaskSpec;
+pub use render_plan::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
