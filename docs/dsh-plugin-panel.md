@@ -110,7 +110,7 @@ Settings 需 schema version + migration；保存前校验路径；缺失路径�
 ```text
 shared roots (read-only 可配)
 project roots (read-write)
-external roots (旧 DSH_GDT assets)
+external roots（旧外部资产）
 ```
 
 - 顺序决定优先级；同文件只保留一个 canonical。
