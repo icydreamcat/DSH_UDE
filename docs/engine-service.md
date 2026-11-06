@@ -41,7 +41,7 @@ Renderer and material preview ownership moved to the `ude-service` crate:
 ude-service::RenderService
   owns GpuRenderer
   render_document / render_with_cancel / render_layer
-  MaterialService::preview / swatch / compare_cpu_wgpu
+  MaterialService::preview / swatch / compare_cpu_wgpu / compare_all
   SceneService::preview
   VulkanBridge（lazy DLL；优先 workspace/tools/bin）
   RenderPlanner::plan(document) -> RenderPlan

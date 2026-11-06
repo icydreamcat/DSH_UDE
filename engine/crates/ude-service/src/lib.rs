@@ -8,6 +8,7 @@ use std::path::Path;
 pub mod vulkan_bridge;
 
 use ude_core::Document;
+use crate::vulkan_bridge::VulkanBridge;
 use ude_gpu::{GpuRenderer, RenderOutput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,4 +194,37 @@ fn image_metrics(a: &[u8], b: &[u8]) -> (f64, f64, f64) {
     let mse = squared / count.max(1) as f64;
     let psnr = if mse <= 1e-9 { 99.0 } else { 10.0 * (255.0 * 255.0 / mse).log10() };
     (mae, mse.sqrt(), psnr)
+}
+
+
+#[derive(Debug, Clone)]
+pub struct CompareAll {
+    pub cpu: Vec<u8>,
+    pub wgpu: Vec<u8>,
+    pub vulkan: Vec<u8>,
+    pub cpu_wgpu: (f64, f64, f64),
+    pub cpu_vulkan: (f64, f64, f64),
+    pub wgpu_vulkan: (f64, f64, f64),
+}
+
+impl MaterialService {
+    pub fn compare_all(
+        scene: &ude_scene3d::Scene3d,
+        width: u32,
+        height: u32,
+        render: &RenderService,
+        vulkan: &VulkanBridge,
+        base_dir: &Path,
+    ) -> ude_core::Result<CompareAll> {
+        let pair = Self::compare_cpu_wgpu(scene, width, height, render, base_dir)?;
+        let vulkan_rgba = vulkan.render(scene)?;
+        Ok(CompareAll {
+            cpu_wgpu: (pair.mae, pair.rmse, pair.psnr),
+            cpu_vulkan: image_metrics(&pair.cpu, &vulkan_rgba),
+            wgpu_vulkan: image_metrics(&pair.wgpu, &vulkan_rgba),
+            cpu: pair.cpu,
+            wgpu: pair.wgpu,
+            vulkan: vulkan_rgba,
+        })
+    }
 }

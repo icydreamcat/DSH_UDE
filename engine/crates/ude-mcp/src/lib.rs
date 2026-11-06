@@ -4549,13 +4549,22 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
         .renderer
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let compared = ude_service::MaterialService::compare_cpu_wgpu(
-        &scene, width, height, renderer, &workspace,
+    drop(renderer);
+    ensure_vulkan(session, width, height)?;
+    let vulkan_bridge = session
+        .vulkan
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?;
+    let renderer = session
+        .renderer
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+    let compared = ude_service::MaterialService::compare_all(
+        &scene, width, height, renderer, vulkan_bridge, &workspace,
     )?;
     let cpu = compared.cpu;
     let native = compared.wgpu;
-
-    let vulkan = vulkan_render(session, &scene, width, height)?;
+    let vulkan = compared.vulkan;
 
     let mut paths = Vec::new();
     for (name, rgba) in [("cpu", &cpu), ("wgpu", &native), ("vulkan", &vulkan)] {
@@ -4570,13 +4579,23 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
     }
 
     let cpu_wgpu = json!({
-        "identical": compared.mae == 0.0,
-        "mae": compared.mae,
-        "rmse": compared.rmse,
-        "psnr": compared.psnr
+        "identical": compared.cpu_wgpu.0 == 0.0,
+        "mae": compared.cpu_wgpu.0,
+        "rmse": compared.cpu_wgpu.1,
+        "psnr": compared.cpu_wgpu.2
     });
-    let cpu_vulkan = image_metrics(&cpu, &vulkan);
-    let wgpu_vulkan = image_metrics(&native, &vulkan);
+    let cpu_vulkan = json!({
+        "identical": compared.cpu_vulkan.0 == 0.0,
+        "mae": compared.cpu_vulkan.0,
+        "rmse": compared.cpu_vulkan.1,
+        "psnr": compared.cpu_vulkan.2
+    });
+    let wgpu_vulkan = json!({
+        "identical": compared.wgpu_vulkan.0 == 0.0,
+        "mae": compared.wgpu_vulkan.0,
+        "rmse": compared.wgpu_vulkan.1,
+        "psnr": compared.wgpu_vulkan.2
+    });
     let text = serde_json::to_string_pretty(&json!({
         "ok": true,
         "width": width,
@@ -4758,6 +4777,20 @@ fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Result<Value> {
         ],
         "isError": false
     }))
+}
+
+fn ensure_vulkan(session: &mut Session, width: u32, height: u32) -> Result<()> {
+    let workspace = session.workspace()?;
+    let resize = session
+        .vulkan
+        .as_ref()
+        .map(|backend| backend.width != width || backend.height != height)
+        .unwrap_or(true);
+    if resize {
+        session.vulkan = None;
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+    }
+    Ok(())
 }
 
 fn vulkan_render(
