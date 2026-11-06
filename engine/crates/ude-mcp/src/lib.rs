@@ -165,6 +165,9 @@ struct CachedFrame {
     bytes: Vec<u8>,
     mime_type: String,
     report: Value,
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
 }
 
 pub struct Session {
@@ -1758,6 +1761,16 @@ fn tool(name: &str, description: &str, properties: Value, required: Vec<&str>) -
     })
 }
 
+fn result_receipt(value: &Value) -> Option<Value> {
+    let text = value.get("content")?.as_array()?.first()?.get("text")?.as_str()?;
+    let parsed: Value = serde_json::from_str(text).ok()?;
+    Some(json!({
+        "frameId": parsed.get("frameId").cloned().unwrap_or(Value::Null),
+        "cached": parsed.get("cached").cloned().unwrap_or(Value::Bool(false)),
+        "bytes": parsed.get("bytes").cloned().unwrap_or(Value::Null)
+    }))
+}
+
 fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     let operations = args
         .get("operations")
@@ -1772,10 +1785,21 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     let before_concept = session.design_concept.clone();
     let before_revision = session.revision;
     let mut results = Vec::new();
+    let mut changed: Vec<String> = Vec::new();
+    let mut render_receipt: Option<Value> = None;
     let mut failed = false;
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
         let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        if let Some(id) = op_args
+            .get("id")
+            .or_else(|| op_args.get("layer_id"))
+            .and_then(Value::as_str)
+        {
+            if !changed.iter().any(|existing| existing == id) {
+                changed.push(id.to_string());
+            }
+        }
         match dispatch_tool(session, name, &op_args) {
             Ok(value) => results.push(json!({ "name": name, "ok": true, "result": value })),
             Err(error) => {
@@ -1794,7 +1818,14 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     if !failed {
         if let Some(render) = args.get("render") {
             match dispatch_tool(session, "render_preview", render) {
-                Ok(value) => results.push(json!({ "name": "render_preview(auto)", "ok": true, "result": value })),
+                Ok(value) => {
+                    render_receipt = result_receipt(&value);
+                    results.push(json!({
+                        "name": "render_preview(auto)",
+                        "ok": true,
+                        "receipt": render_receipt
+                    }));
+                }
                 Err(error) => {
                     results.push(json!({ "name": "render_preview(auto)", "ok": false, "error": error.to_string() }));
                     failed = true;
@@ -1806,6 +1837,10 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         "ok": !failed,
         "atomic": atomic,
         "operations": results.len(),
+        "revision": session.revision,
+        "dirty": session.revision != session.last_render_revision,
+        "changed": changed,
+        "frame": render_receipt,
         "results": results
     })))
 }
@@ -5855,6 +5890,9 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
             bytes: bytes.clone(),
             mime_type: format.mime().to_string(),
             report: report.clone(),
+            rgba: output.rgba.clone(),
+            width: output.width,
+            height: output.height,
         },
     );
     session.last_render_revision = frame_revision;
@@ -6762,6 +6800,12 @@ fn resources_list() -> Value {
                 "description": "Current native selection (layer/object/material/camera/mask)"
             },
             {
+                "uri": "ude://diff/{from}/{to}",
+                "name": "frame-diff",
+                "mimeType": "image/png",
+                "description": "Difference between two cached frames: changed bbox and overlay"
+            },
+            {
                 "uri": "ude://frame/{frame_id}",
                 "name": "frame",
                 "mimeType": "image/png",
@@ -6806,6 +6850,71 @@ fn read_resource(session: &Session, params: &Value) -> Result<Value> {
         .get("uri")
         .and_then(Value::as_str)
         .ok_or_else(|| UdeError::Unsupported("resources/read needs a uri".to_string()))?;
+    if let Some(pair) = uri.strip_prefix("ude://diff/") {
+        let (from, to) = pair
+            .split_once('/')
+            .ok_or_else(|| UdeError::Unsupported("diff needs ude://diff/{from}/{to}".to_string()))?;
+        let a = session.frames.get(from).ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{from}\"")))?;
+        let b = session.frames.get(to).ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{to}\"")))?;
+        if a.width != b.width || a.height != b.height {
+            return Err(UdeError::Unsupported("diff frames have different sizes".to_string()));
+        }
+        let mut min_x = b.width;
+        let mut min_y = b.height;
+        let mut max_x = 0u32;
+        let mut max_y = 0u32;
+        let mut changed = 0u64;
+        let mut max_delta = 0u8;
+        let mut overlay = vec![0u8; b.rgba.len()];
+        for y in 0..b.height {
+            for x in 0..b.width {
+                let index = ((y * b.width + x) * 4) as usize;
+                let mut delta = 0u8;
+                for channel in 0..4 {
+                    let diff = a.rgba[index + channel].abs_diff(b.rgba[index + channel]);
+                    delta = delta.max(diff);
+                }
+                if delta > 2 {
+                    changed += 1;
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+                max_delta = max_delta.max(delta);
+                if delta > 2 {
+                    overlay[index] = 255;
+                    overlay[index + 1] = 40;
+                    overlay[index + 2] = 40;
+                    overlay[index + 3] = 220;
+                } else {
+                    let luma = ((b.rgba[index] as u16 + b.rgba[index + 1] as u16 + b.rgba[index + 2] as u16) / 3) as u8;
+                    overlay[index] = luma;
+                    overlay[index + 1] = luma;
+                    overlay[index + 2] = luma;
+                    overlay[index + 3] = 255;
+                }
+            }
+        }
+        let bbox = if changed == 0 {
+            Value::Null
+        } else {
+            json!({ "x": min_x, "y": min_y, "w": max_x - min_x + 1, "h": max_y - min_y + 1 })
+        };
+        let bytes = encode_image(ImageFormat::Png, b.width, b.height, &overlay, None)?;
+        return Ok(json!({
+            "contents": [
+                { "uri": uri, "mimeType": "application/json", "text": serde_json::to_string_pretty(&json!({
+                    "from": from,
+                    "to": to,
+                    "changedPixels": changed,
+                    "maxDelta": max_delta,
+                    "bbox": bbox
+                }))? },
+                { "uri": uri, "mimeType": "image/png", "blob": STANDARD.encode(bytes) }
+            ]
+        }));
+    }
     if let Some(frame_id) = uri.strip_prefix("ude://frame/") {
         let cached = session
             .frames
@@ -8915,6 +9024,19 @@ mod tests {
         let frame = read_resource_value(&mut session, &frame_uri);
         assert!(frame["contents"][0]["blob"].as_str().unwrap().len() > 100);
         assert_eq!(frame["contents"][0]["mimeType"], "image/png");
+
+        call_json(&mut session, 6, "layer_update", json!({ "layer_id": "A", "x": 120 }));
+        let third = call_json(&mut session, 7, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-c.png" }));
+        let diff_uri = format!(
+            "ude://diff/{}/{}",
+            first["frameId"].as_str().unwrap(),
+            third["frameId"].as_str().unwrap()
+        );
+        let diff = read_resource_value(&mut session, &diff_uri);
+        let diff_json: Value = serde_json::from_str(diff["contents"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(diff_json["changedPixels"].as_u64().unwrap() > 0, "{diff_json}");
+        assert!(diff_json["bbox"].is_object(), "{diff_json}");
+        assert!(diff["contents"][1]["blob"].as_str().unwrap().len() > 100);
     }
 
     fn read_resource_value(session: &mut Session, uri: &str) -> Value {

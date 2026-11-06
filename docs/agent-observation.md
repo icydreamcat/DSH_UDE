@@ -156,15 +156,24 @@ job receipt: job_id, revision, plan_hash, phase, progress
 
 ## 10. Phases
 
-### O0 — observation contract (FIRST SLICE)
+### O0 — observation contract (DONE for first slice)
 
 ```text
 revision/dirty state                 DONE (ude://session)
 frame cache + frame_id               DONE (render_preview cache)
 selection state                      DONE (selection_set + ude://selection)
-receipt-shaped tool results          PARTIAL (render_preview frameId/cached)
-engine_render explicit               PARTIAL (render_preview)
-engine_apply batch/atomic            EXISTING (engine_batch; receipt not unified)
+receipt-shaped tool results          DONE (engine_batch + render_preview)
+engine_render explicit               DONE (render_preview)
+engine_apply batch/atomic            PARTIAL (engine_batch is the apply path)
+```
+
+### O1 — diff and receipts
+
+```text
+engine_batch receipt                 DONE (revision/dirty/changed/frame)
+ude://diff/{from}/{to}               DONE (bbox + overlay)
+ROI / multi-resolution               TODO
+diagnostics resource                 TODO
 ```
 
 ### O1 — attention efficiency
