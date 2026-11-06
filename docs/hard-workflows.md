@@ -72,6 +72,8 @@ design_manifest set_region     per-region design
 design_manifest merge          root tree + duplicate/parent validation + hash
 design_manifest revise_region  replace one region subtree only
 design_manifest accept         main-session acceptance + accepted revision
+UDE_AGENT_ROLE=subagent        read-only for document mutations; cannot accept
+
 mutation gate                  planLock blocks layer/edit/undo/load until accepted
 ude://session                  exposes designMode/planLock/manifest
 ```
@@ -85,10 +87,18 @@ manifest hash changes; acceptance reopens
 acceptedRevision recorded
 ```
 
+Implemented subagent boundary:
+
+```text
+UDE_AGENT_ROLE != main
+  → doc_create/layer/edit/undo/load rejected
+  → design_manifest set_global/set_region/merge allowed
+  → design_manifest accept rejected
+```
+
 Pending:
 
 ```text
-subagent identity/read-only enforcement
 state transition timestamps/history
 capture of accepted manifest revision/hash into document
 panel controls

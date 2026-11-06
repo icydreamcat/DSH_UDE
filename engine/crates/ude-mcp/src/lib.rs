@@ -195,6 +195,7 @@ pub struct Session {
     manifest_hash: String,
     manifest_accepted: bool,
     manifest_accepted_revision: u64,
+    actor_role: String,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -230,6 +231,7 @@ impl Session {
             manifest_hash: String::new(),
             manifest_accepted: false,
             manifest_accepted_revision: 0,
+            actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
         }
     }
 
@@ -258,6 +260,7 @@ impl Session {
             manifest_hash: String::new(),
             manifest_accepted: false,
             manifest_accepted_revision: 0,
+            actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
         }
     }
 
@@ -2192,7 +2195,25 @@ fn is_protected_mutation(name: &str) -> bool {
     is_edit_tool(name) || matches!(name, "undo" | "redo" | "doc_load" | "doc_recover")
 }
 
+fn is_actor_mutation(name: &str) -> bool {
+    is_protected_mutation(name) || name == "doc_create"
+}
+
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
+    if session.actor_role != "main" && is_actor_mutation(name) {
+        return Err(UdeError::Unsupported(format!(
+            "hard_workflow: actor role \"{}\" is read-only for document mutations",
+            session.actor_role
+        )));
+    }
+    if session.actor_role != "main"
+        && name == "design_manifest"
+        && args.get("action").and_then(Value::as_str) == Some("accept")
+    {
+        return Err(UdeError::Unsupported(
+            "hard_workflow: only the main producing agent can accept a manifest".to_string(),
+        ));
+    }
     if session.plan_lock && !session.manifest_accepted && is_protected_mutation(name) {
         return Err(UdeError::Unsupported(
             "hard_workflow: planLock is on; merge and accept design_manifest before mutating".to_string(),
@@ -3183,6 +3204,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
     match action {
         "status" | "get" => Ok(text_result(json!({
             "ok": true,
+            "actorRole": session.actor_role,
             "designMode": session.design_mode,
             "planLock": session.plan_lock,
             "hasGlobal": session.manifest_global.is_some(),
@@ -9644,6 +9666,40 @@ mod tests {
         assert_eq!(accepted_again["accepted"], true);
         call_json(&mut session, 12, "layer_add", json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }));
         assert!(session.doc.is_some());
+    }
+
+    #[test]
+    fn subagent_role_is_read_only_but_can_build_manifest() {
+        let mut session = Session::with_workspace(temp_workspace("subagent-role"));
+        session.actor_role = "architecture".to_string();
+        let blocked = handle_message(
+            &mut session,
+            request(1, "tools/call", json!({
+                "name": "doc_create",
+                "arguments": { "width": 100, "height": 100, "background": "#111" }
+            })),
+        )
+        .expect("blocked");
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
+
+        call_json(&mut session, 2, "design_manifest", json!({
+            "action": "set_global",
+            "global": { "id": "global", "regions": [{ "id": "hero" }] }
+        }));
+        call_json(&mut session, 3, "design_manifest", json!({
+            "action": "set_region",
+            "region": { "id": "hero", "parent": "root", "kind": "region" }
+        }));
+        call_json(&mut session, 4, "design_manifest", json!({ "action": "merge" }));
+        let accepted = handle_message(
+            &mut session,
+            request(5, "tools/call", json!({
+                "name": "design_manifest",
+                "arguments": { "action": "accept" }
+            })),
+        )
+        .expect("accept");
+        assert_eq!(accepted["result"]["isError"], true, "{accepted}");
     }
 
 }

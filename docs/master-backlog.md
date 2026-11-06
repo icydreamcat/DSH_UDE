@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **99 MCP tools / 146 tests**. Engine version source is
+> Current facts: **99 MCP tools / 147 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -205,7 +205,7 @@ Python style-router prototype, no Rust runtime.
 | C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
 | C14 | hard workflow spec (design modes/manifest/recording/approval) | DONE | [hard-workflows.md](hard-workflows.md) |
 | C15 | logic skill drafts: rules, requirements, recording, assets, AI, curation, performance | DRAFT | 7 packages; validator ok; not indexed/published |
-| C16 | enforce hard workflow in tools/engine | PARTIAL：design_mode/design_manifest + planLock gate + RegionRevision；subagent identity pending |
+| C16 | enforce hard workflow in tools/engine | PARTIAL：planLock gate + RegionRevision + `UDE_AGENT_ROLE` read-only；审批/录制 gate pending |
 
 **First cleanup:** dedupe approved vs published, assign owner/status, archive
 rejected drafts, publish only tested recipes.
