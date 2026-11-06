@@ -1,4 +1,4 @@
-# UDE · 通用设计引擎 — 架构与清单（v0.8.58）
+# UDE · 通用设计引擎 — 架构与清单（v0.8.71）
 
 > **文档目的**：这是整个项目的架构基线 + 施工清单 + 技术风险登记册。
 > **读者**：agent / 维护者优先。AI 恢复上下文先读 [current-state.md](current-state.md)，再读本文 §0/§3/§10/§15；[technical-explainer.md](technical-explainer.md) 是给人理解 why/trade-off 的叙事文档，不作为状态源。
@@ -379,6 +379,19 @@
 - Fonts：OS font DB 全量列表/预览；目前只有 capabilities 摘要。
 - Recording：canvas/DSH window/screen + MediaRecorder/engine fallback；未实现。
 - 统一清单：[master-backlog.md](master-backlog.md) §D–G。
+
+#### 2.2.10 Reference project policy
+
+Research notes: [reference-projects.md](reference-projects.md) §8.
+
+```text
+B  engine old debt      active; do first
+A  functional contracts HOLD; localize after engine closure
+C  product surface      deferred; keep forms, do not build now
+```
+
+Reference tables are kept for later localization. No production workflow from
+another project is forced into UDE.
 
 ### 2.3 明确不做（Non-goals，连接口都不为它造）
 
