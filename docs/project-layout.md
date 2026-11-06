@@ -117,6 +117,8 @@ Rust 用 `schemars`，Python 用 `pydantic`；先改 schema 再改实现。
 │   └── build/               # 构建产物
 ├── tools/                   # 配套工具（本机二进制，不提交）
 │   └── bin/                 # ude.exe / ffmpeg / ffprobe
+├── experiments/             # 独立实验室；不进 repo、不被引擎直接依赖
+│   └── <name>/              # 自己的 crate/依赖/运行方式
 ├── dev/                     # 开发内容（本机配置/笔记/trace）
 └── README.md
 ```
@@ -126,6 +128,11 @@ Rust 用 `schemars`，Python 用 `pydantic`；先改 schema 再改实现。
 1. **引擎实际产物只能写工作区**，不得写进仓库。
 2. 测试用系统临时目录；测试 fixture 如需落盘，用 `tempfile`，不写仓库。
 3. **构建产物不进 repo**：用 `--target-dir <workspace>/output/build/...`；不要在 repo 留 `engine/target`。
+   repo 的 `engine/.cargo/config.toml` 已把 `engine/target` 指向 `output/build/engine`。
+7. **实验与引擎隔离**：实验放 `<workspace>/experiments/<name>`，有自己的 Cargo/依赖/运行入口；
+   实验完成、结论稳定后，才把最终代码/接口接回 `engine/`。`repo/experiments/` 会被 hygiene 检查拒绝。
+8. **产物出口唯一**：引擎生成物只能写 `UDE_WORKSPACE`；构建物只能写 `<workspace>/output/build`；
+   实验产物只能写 `<workspace>/experiments/<name>`。不允许 AI 靠“记得搬”来维持边界。
 4. `knowledge/references/` 只存 URL/元数据/测量/短引用；不存图片。
 5. 项目提升到共享库时“移动”，不复制；一份文件一个家。
 6. 项目真相源是工程文件（目标 `design.udep`，当前 `design.json`）；`assets/` 是工程素材库，不从工程文件内嵌；`renders/*.report.json` 是记录，不是输入。

@@ -1,3 +1,0 @@
-[build]
-# Keep build artifacts in the workspace, never in the Git checkout.
-target-dir = "../../../output/build/vulkan-3d"

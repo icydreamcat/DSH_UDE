@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -18,6 +18,8 @@ enum Command {
         #[arg(long)]
         stdio: bool,
     },
+    /// Print the concrete workspace/output/build/experiment roots.
+    Paths,
     /// Render one frame from a document snapshot (isolated worker).
     RenderFrame {
         #[arg(long)]
@@ -36,6 +38,28 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
+        Command::Paths => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let output = std::env::var("UDE_WORKSPACE")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| cwd.join("output"));
+            let root = if output.file_name().is_some_and(|name| name == "output") {
+                output.parent().map(Path::to_path_buf).unwrap_or_else(|| output.clone())
+            } else {
+                output.clone()
+            };
+            let paths = serde_json::json!({
+                "workspace": root,
+                "output": output,
+                "build": output.join("build"),
+                "experiments": root.join("experiments"),
+                "tools": root.join("tools").join("bin"),
+            });
+            println!("{}", serde_json::to_string_pretty(&paths).unwrap_or_default());
+            ExitCode::SUCCESS
+        }
         Command::Mcp { stdio } => {
             if !stdio {
                 eprintln!("ude mcp: only --stdio is supported in M1");

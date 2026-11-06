@@ -43,7 +43,7 @@ $forbiddenExt = @(
 
 $forbiddenDirs = @(
     'target/', '.venv/', 'node_modules/', '.cache/',
-    'projects/', 'research/', 'renders/', 'out/'
+    'projects/', 'research/', 'renders/', 'out/', 'experiments/'
 )
 
 $violations = [System.Collections.Generic.List[string]]::new()
@@ -64,6 +64,9 @@ foreach ($rel in $files) {
         if ($normalized.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase)) {
             $violations.Add("${rel}: forbidden directory (generated output/dependency)")
         }
+    }
+    if ($normalized -match '(^|/)(target|node_modules|\.venv)/') {
+        $violations.Add("${rel}: build/dependency directory must live in workspace/output/build")
     }
     if ($normalized -eq 'tools/bin/.gitkeep') {
         # allowed placeholder
