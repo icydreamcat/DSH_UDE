@@ -133,3 +133,40 @@ CPU planner / pass compiler    MISSING
 GPU effect/filter passes       MISSING
 handlers that still render     render_preview/export, scene3d_add, material_compare
 ```
+
+
+## Why the current batching is not enough
+
+Deferring command buffers after each layer function returns does not create a CPU
+planner. The layer functions still own their encoders and submits; resources are not
+allocated by a graph, and Scene3d/readback still submit independently.
+
+A real CPU-planned GPU frame needs:
+
+```text
+CPU RenderPlanner
+  allocate/reuse transient textures
+  declare pass inputs/outputs
+  build dependencies/barriers
+  choose pass order and batching
+  decide CPU breakpoints (if any)
+
+GPU RenderExecutor
+  one command encoder
+  record every pass into it
+  no queue.submit inside layer/effect/scene3d functions
+  one submit, one readback copy
+```
+
+CPU effects/filters are a hard breakpoint. They cannot be inside a single GPU submit
+unless ported to GPU passes; pretending otherwise would be forced merging.
+
+### Refactor order
+
+1. Introduce `FrameGraph` resource handles and `RenderPass` records.
+2. Convert layer functions to `record_*` APIs writing into a shared encoder.
+3. Convert blend/glass to recorded passes.
+4. Record Scene3d passes without internal submit.
+5. Put readback copy in the same encoder; submit once.
+6. Port CPU filters/effects to GPU passes; otherwise expose an explicit CPU barrier
+   and report 2 submits honestly.
