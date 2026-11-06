@@ -66,3 +66,5 @@ No new material presets are accepted until Q1–Q5 pass.
 - wgpu metal reflections now tint the reflected geometry by base color; the white lower half is gone.
 - wgpu hero atlas split into three buffers, removing the 192 MB binding crash.
 - CPU metal is still approximate, so it is not the quality oracle yet.
+
+- Roughness-aware environment blur added to wgpu/Vulkan; this is still procedural, not prefiltered HDRI.

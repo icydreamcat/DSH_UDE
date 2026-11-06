@@ -191,7 +191,7 @@ const ENV_HORIZON: vec3<f32> = __ENV_HORIZON__;
 const ENV_GROUND: vec3<f32> = __ENV_GROUND__;
 const ENV_INTENSITY: f32 = __ENV_INTENSITY__;
 
-fn environment(direction: vec3<f32>) -> vec3<f32> {
+fn environment_single(direction: vec3<f32>) -> vec3<f32> {
     let up = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
     var color: vec3<f32>;
     if (up >= 0.5) {
@@ -204,6 +204,21 @@ fn environment(direction: vec3<f32>) -> vec3<f32> {
     let fill = pow(max(dot(direction, normalize(vec3<f32>(0.6, 0.2, -0.7))), 0.0), 24.0) * 1.5;
     color = (color + vec3<f32>(1.0, 0.96, 0.88) * softbox + vec3<f32>(0.55, 0.7, 1.0) * fill) * ENV_INTENSITY;
     return color;
+}
+
+fn environment(direction: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let r = clamp(roughness, 0.0, 1.0);
+    if (r < 0.05) { return environment_single(direction); }
+    let helper = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(direction.y) < 0.9);
+    let tangent = normalize(cross(direction, helper));
+    let bitangent = normalize(cross(direction, tangent));
+    let spread = r * 0.45;
+    var sum = environment_single(direction);
+    sum = sum + environment_single(normalize(direction + tangent * spread));
+    sum = sum + environment_single(normalize(direction - tangent * spread));
+    sum = sum + environment_single(normalize(direction + bitangent * spread));
+    sum = sum + environment_single(normalize(direction - bitangent * spread));
+    return sum * 0.2;
 }
 
 fn trace(origin: vec3<f32>, direction: vec3<f32>, sample_index: u32) -> vec3<f32> {
@@ -219,7 +234,7 @@ fn trace(origin: vec3<f32>, direction: vec3<f32>, sample_index: u32) -> vec3<f32
             if (bounce == 0u) {
                 radiance = radiance + throughput * __BACKGROUND__;
             } else {
-                radiance = radiance + throughput * environment(ray_dir);
+                radiance = radiance + throughput * environment(ray_dir, surface_roughness);
             }
             break;
         }
@@ -280,7 +295,7 @@ fn trace(origin: vec3<f32>, direction: vec3<f32>, sample_index: u32) -> vec3<f32
         }
         if (bounce == 0u) {
             let reflected = normalize(ray_dir - 2.0 * dot(ray_dir, hit.normal) * hit.normal);
-            let env = environment(reflected);
+            let env = environment(reflected, surface_roughness);
             let ndotv = max(dot(hit.normal, -ray_dir), 0.001);
             let ior_f0 = pow((hit.ior - 1.0) / (hit.ior + 1.0), 2.0) * hit.specular * 2.0;
             let f0 = mix(vec3<f32>(ior_f0), hit.color, hit.reflectivity);

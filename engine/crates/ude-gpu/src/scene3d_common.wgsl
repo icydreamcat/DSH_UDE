@@ -213,7 +213,7 @@ fn sample_extra(uv: vec2<f32>) -> vec4<f32> {
 }
 
 
-fn environment(direction: vec3<f32>) -> vec3<f32> {
+fn environment_single(direction: vec3<f32>) -> vec3<f32> {
     let up = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
     var color: vec3<f32>;
     if (up >= 0.5) {
@@ -222,6 +222,21 @@ fn environment(direction: vec3<f32>) -> vec3<f32> {
         color = mix(uniforms.env_ground.rgb, uniforms.env_horizon.rgb, up * 2.0);
     }
     return color * uniforms.env_sky.a;
+}
+
+fn environment(direction: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let r = clamp(roughness, 0.0, 1.0);
+    if (r < 0.05) { return environment_single(direction); }
+    let helper = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(direction.y) < 0.9);
+    let tangent = normalize(cross(direction, helper));
+    let bitangent = normalize(cross(direction, tangent));
+    let spread = r * 0.45;
+    var sum = environment_single(direction);
+    sum = sum + environment_single(normalize(direction + tangent * spread));
+    sum = sum + environment_single(normalize(direction - tangent * spread));
+    sum = sum + environment_single(normalize(direction + bitangent * spread));
+    sum = sum + environment_single(normalize(direction - bitangent * spread));
+    return sum * 0.2;
 }
 
 fn shade_hit(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<f32> {
@@ -276,7 +291,7 @@ fn reflected_color(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<
         let origin = current.point + current.normal * 0.002;
         let next = hit_scene(origin, reflected);
         if (!next.found) {
-            let env = environment(reflected) * mix(vec3<f32>(1.0), current.color, current.reflectivity);
+            let env = environment(reflected, current.roughness) * mix(vec3<f32>(1.0), current.color, current.reflectivity);
             color = mix(color, env, clamp(current.reflectivity, 0.0, 1.0));
             break;
         }

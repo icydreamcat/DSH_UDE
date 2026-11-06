@@ -56,7 +56,7 @@ All 80 approximated entries now carry a feature/fidelity reference. The old gene
 
 These are tracked separately from F01–F18. They do **not** justify adding an engine feature; they justify better references or a blocked status.
 
-## Current status (2026-11-06, v0.8.44)
+## Current status (2026-11-06, v0.8.45)
 
 ```text
 F02 3D/camera          native Scene3d + compiler + GPU raster/raytrace/pathtrace + Vulkan snapshot
