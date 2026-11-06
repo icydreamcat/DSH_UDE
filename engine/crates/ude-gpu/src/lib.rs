@@ -8,7 +8,7 @@ pub use fonts::{
     FontFace, FontFamily, FontSummary, has_font_family, system_font_families, system_font_summary,
 };
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -80,6 +80,7 @@ pub struct RenderReport {
     pub filter_count: usize,
     pub renderer: String,
     pub elapsed_ms: u128,
+    pub submit_count: u32,
 }
 
 #[repr(C)]
@@ -302,6 +303,7 @@ pub struct GpuRenderer {
     sampler: wgpu::Sampler,
     text_engine: RefCell<Option<TextEngine>>,
     scene3d_history: RefCell<std::collections::HashMap<String, Scene3dHistory>>,
+    submit_count: Cell<u32>,
 }
 
 impl GpuRenderer {
@@ -1011,6 +1013,7 @@ impl GpuRenderer {
             sampler,
             text_engine: RefCell::new(None),
             scene3d_history: RefCell::new(std::collections::HashMap::new()),
+            submit_count: Cell::new(0),
         })
     }
 
@@ -1142,6 +1145,17 @@ impl GpuRenderer {
         Ok(Some(output))
     }
 
+    fn submit(&self, buffer: wgpu::CommandBuffer) {
+        self.submit_count.set(self.submit_count.get() + 1);
+        self.queue.submit(Some(buffer));
+    }
+
+    fn submit_many(&self, buffers: Vec<wgpu::CommandBuffer>) {
+        if buffers.is_empty() { return; }
+        self.submit_count.set(self.submit_count.get() + 1);
+        self.queue.submit(buffers);
+    }
+
     fn render_inner(
         &self,
         doc: &Document,
@@ -1150,6 +1164,7 @@ impl GpuRenderer {
         cancel: Option<&AtomicBool>,
     ) -> Result<RenderOutput> {
         doc.validate()?;
+        self.submit_count.set(0);
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
         }
@@ -1300,7 +1315,7 @@ impl GpuRenderer {
         }
 
         if !deferred_submits.is_empty() {
-            self.queue.submit(deferred_submits);
+            self.submit_many(deferred_submits);
         }
         drop(layer_textures);
 
@@ -1319,7 +1334,7 @@ impl GpuRenderer {
             cpu_filters.push(entry.clone());
         }
         if !glass_submits.is_empty() {
-            self.queue.submit(glass_submits);
+            self.submit_many(glass_submits);
         }
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
@@ -1353,7 +1368,7 @@ impl GpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1393,6 +1408,7 @@ impl GpuRenderer {
             filter_count: doc.filters().len(),
             renderer: self.renderer_name(),
             elapsed_ms: started.elapsed().as_millis(),
+            submit_count: self.submit_count.get(),
         };
         Ok(RenderOutput {
             width,
@@ -1533,7 +1549,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(image_texture);
         Ok((texture, view))
     }
@@ -1575,7 +1591,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         Ok((texture, view))
     }
 
@@ -1617,7 +1633,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         Ok((texture, view))
     }
 
@@ -1698,7 +1714,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         Ok((texture, view))
     }
 
@@ -1752,7 +1768,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(image_texture);
         Ok((texture, view))
     }
@@ -1816,7 +1832,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(image_texture);
         Ok((texture, view))
     }
@@ -2026,7 +2042,7 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
 
         let mut denoise_texture: Option<wgpu::Texture> = None;
         let mut denoise_view: Option<wgpu::TextureView> = None;
@@ -2070,7 +2086,7 @@ impl GpuRenderer {
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            self.queue.submit(Some(encoder.finish()));
+            self.submit(encoder.finish());
             denoise_texture = Some(texture);
             denoise_view = Some(view);
         }
@@ -2166,7 +2182,7 @@ impl GpuRenderer {
                     pass.set_bind_group(0, &bind_group, &[]);
                     pass.draw(0..3, 0..1);
                 }
-                self.queue.submit(Some(encoder.finish()));
+                self.submit(encoder.finish());
                 temporal_texture = Some(texture);
                 temporal_view = Some(view);
             }
@@ -2203,7 +2219,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, composite_buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(source_bind_group);
         if pathtrace {
             if let (Some(t), Some(v)) = (temporal_texture.take(), temporal_view.take()) {
@@ -2361,7 +2377,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             pass.draw(0..gpu_vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(msaa_texture);
 
         let vertices = textured_vertices(doc, layer);
@@ -2392,7 +2408,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, composite_buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(scene_texture);
         Ok((texture, view))
     }
@@ -2509,7 +2525,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(image_texture);
         Ok((texture, view))
     }
@@ -2564,7 +2580,7 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
         drop(image_texture);
         Ok((texture, view))
     }
@@ -2647,7 +2663,7 @@ impl GpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -2834,7 +2850,7 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
         }
-        self.queue.submit(Some(encoder.finish()));
+        self.submit(encoder.finish());
     }
 }
 
