@@ -194,7 +194,7 @@ ude://diagnostics/{revision}          DONE
 QA overlay                            TODO
 ```
 
-### O5 — panel (DEFERRED)
+### O5 — panel (REQUIREMENTS RECEIVED, not implemented)
 
 ```text
 live canvas / viewport
@@ -202,10 +202,13 @@ selection → context chip
 @layer / @material / @camera
 Review → Final
 jobs / lease / errors
+rules/free/superagent modes
+performance/recording/assets/AI/skill approval
 ```
 
-**Do not implement until the user supplies the complete workflow and requirements.**
-It remains required.
+Panel requirements are captured in [dsh-plugin-panel.md](dsh-plugin-panel.md) and
+[design-modes.md](design-modes.md). Implementation waits for the extra requirements
+and the open decisions in §13 of the panel doc.
 
 ### O6 — video/jobs (TODO)
 
@@ -231,7 +234,9 @@ performance and cache expectations
 what the panel is allowed to mutate
 ```
 
-No panel code is written before this intake is complete.
+Panel intake is captured; remaining decisions are listed in
+[dsh-plugin-panel.md](dsh-plugin-panel.md) §13. No panel code is written until the
+extra requirements and those decisions are resolved.
 
 ## 11. Acceptance
 

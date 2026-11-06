@@ -84,7 +84,7 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 | O2 | diff/changed IDs/bbox | DONE：ude://diff/{from}/{to} 返回 bbox + overlay |
 | O3 | ROI / multi-resolution frames | PARTIAL：裁剪/缩放 DONE；ROI 重渲高分辨率 TODO |
 | O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}` DONE；overlay TODO |
-| O5 | DSH panel: live canvas, selection chips, Review→Final | **DEFERRED — wait for user workflow/requirements; required** |
+| O5 | DSH panel: live canvas, selection chips, Review→Final | **REQUIREMENTS RECEIVED; pending extra requirements + open decisions** |
 
 Rules:
 
@@ -96,7 +96,7 @@ selection is readable without a tool call
 panel is required, but not before requirements are supplied
 ```
 
-**Panel requirement intake is open.** Capture entry/layout, live state, selection
+**Panel requirements received; extra requirements/open decisions pending.** Capture entry/layout, live state, selection
 semantics, Review→Final flow, jobs/lease/errors, i18n/theme, performance, and
 mutation permissions before coding. See [agent-observation.md](agent-observation.md) §10.1.
 
@@ -222,8 +222,8 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
 | D2 | panel shell / slots / status | MISSING | opens in DSH; shows UDE version/tools/tests/backend |
-| D3 | planning/free mode toggle | MISSING | plan mode guard requires plan; free mode permits mutations with warning |
-| D4 | mode persistence + guard integration | MISSING | `$DSH_PROFILE_DIR/ude-mode.json` or Host service; guard reads it |
+| D3 | design mode: rules / free / superagent | MISSING | mode chosen in panel; rules/superagent planLock on until manifest accepted |
+| D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
 | D5 | settings page | MISSING | workspace, output, cache, ffmpeg, Vulkan DLL, GPU/quality defaults |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
@@ -233,6 +233,12 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D11 | skill browser | MISSING | search/read/preview/publish status |
 | D12 | material browser/editor | MISSING | presets, graph preview, bake |
 | D13 | mask editor panel | MISSING | depends B2 |
+| D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/1080p-4K/SPP | MISSING | maps to engine budgets, not fake UI values |
+| D17 | recording settings: resolution/codec/bitrate/output folder | MISSING | start/stop + visible red dot |
+| D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
+| D19 | local skill approval station | MISSING | per version+hash consent, risk notice, audit |
+| D20 | SuperAgent adapter | MISSING | optional dsh-superagent; four roles; disabled if absent |
+| D21 | rules-mode manifest pipeline: global → regions → merge | MISSING | hierarchy validation + deterministic merge |
 | D14 | jobs/logs/diagnostics | MISSING | render/AI/record jobs, backend logs |
 | D15 | command palette/shortcuts | DEFERRED | optional |
 
