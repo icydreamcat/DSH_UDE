@@ -163,7 +163,7 @@ desktop 3s smoke                      DONE (file finalized)
 Pending:
 
 ```text
-separate recorder process
+separate recorder process` `ude recorder serve`
 panel red dot/timer
 AI permission gate
 system loopback audio

@@ -1468,6 +1468,7 @@ dependencies = [
  "clap",
  "serde_json",
  "ude-mcp",
+ "ude-service",
 ]
 
 [[package]]

@@ -1,11 +1,13 @@
 import http from 'node:http'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
 import z from '@deepseek-ai/schemastery'
 
 const execFileAsync = promisify(execFile)
 const BRIDGE_PORT = 43117
+const RECORDER_PORT = 43118
+let recorderDaemon = undefined
 const BRIDGE_HOST = '127.0.0.1'
 
 /**
@@ -136,18 +138,84 @@ async function sourceSnapshot(config) {
   }
 }
 
+
+function udeExecutable(config) {
+  const explicit = process.env.UDE_EXE
+  if (explicit && existsSync(explicit)) return explicit
+  const root = workspacePath(config)
+  const candidates = [
+    root ? `${root}\\output\\build\\engine\\release\\ude.exe` : '',
+    root ? `${root}\\tools\\bin\\ude.exe` : '',
+    process.cwd() ? `${process.cwd()}\\tools\\bin\\ude.exe` : '',
+  ].filter(Boolean)
+  return candidates.find((candidate) => existsSync(candidate))
+}
+
+async function recorderReady() {
+  try {
+    const response = await fetch(`http://127.0.0.1:${RECORDER_PORT}/status`)
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+async function ensureRecorderDaemon(config) {
+  if (await recorderReady()) return true
+  if (recorderDaemon !== undefined) return false
+  const exe = udeExecutable(config)
+  if (!exe) return false
+  recorderDaemon = spawn(exe, [
+    'recorder', 'serve', '--port', String(RECORDER_PORT), '--workspace', workspacePath(config),
+  ], { detached: true, stdio: 'ignore', windowsHide: true })
+  recorderDaemon.unref()
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    if (await recorderReady()) return true
+  }
+  return false
+}
+
+async function proxyRecorder(config, path, method, body) {
+  if (!(await ensureRecorderDaemon(config))) {
+    return { ok: false, error: 'recorder service unavailable; set a workspace containing tools/bin/ude.exe' }
+  }
+  const target = `http://127.0.0.1:${RECORDER_PORT}${path.replace(/^\/recording/, '')}`
+  const response = await fetch(target, {
+    method,
+    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+    body: method === 'POST' ? body : undefined,
+  })
+  return await response.json()
+}
+
 function startSourceBridge(config) {
   const server = http.createServer(async (request, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*')
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('Content-Type', 'application/json; charset=utf-8')
-    if (request.method !== 'GET' || request.url !== '/sources') {
-      response.statusCode = 404
-      response.end(JSON.stringify({ ok: false, error: 'not found' }))
+    if (request.method === 'OPTIONS') {
+      response.statusCode = 204
+      response.end()
       return
     }
     try {
-      response.end(JSON.stringify(await sourceSnapshot(config)))
+      if (request.method === 'GET' && request.url === '/sources') {
+        response.end(JSON.stringify(await sourceSnapshot(config)))
+        return
+      }
+      if (request.url?.startsWith('/recording/')) {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        const body = Buffer.concat(chunks).toString('utf8')
+        const result = await proxyRecorder(config, request.url, request.method, body)
+        response.end(JSON.stringify(result))
+        return
+      }
+      response.statusCode = 404
+      response.end(JSON.stringify({ ok: false, error: 'not found' }))
     } catch (error) {
       response.statusCode = 500
       response.end(JSON.stringify({ ok: false, error: String(error?.message || error) }))

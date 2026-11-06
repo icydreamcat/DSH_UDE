@@ -161,8 +161,16 @@ external roots（旧外部资产）
 
 ## 8. 录制
 
-Settings 只配置默认值和 AI 许可；开始/停止由独立 RecorderService / MCP 工具
-负责，不放在 Settings 页面。
+Settings 的 Recording 区域既是默认值配置，也是**录制控制台**：
+
+```text
+source/audio/codec/bitrate/folder 配置
+开始录制 / 停止录制
+红点 + elapsed timer + current path
+```
+
+底层调用独立 `ude recorder serve`（Rust RecorderService），不是浏览器
+MediaRecorder。AI 仍通过 MCP tools 调用同一服务。
 
 ```text
 Settings:
@@ -280,14 +288,15 @@ Settings → UDE
   General       workspace/output/cache/ffmpeg/Vulkan
   Design        defaultMode / defaultPlanLock / SuperAgent 可用性
   Performance   CPU cores / GPU / RT mode+intensity / SPP / canvas preset
-  Recording     default source/audio/codec/bitrate/folder / aiAllowed
+  Recording     live source/audio, codec/bitrate/folder, aiAllowed, start/stop/timer
   Assets        roots / broad types / missing report
   AI            image/video provider / credential status / test
   Skills        official/local / approvals / curator status
   Diagnostics   version/tools/tests/backend paths (read-only)
 ```
 
-没有画布、时间线、图层检查器、素材拖拽、录制按钮。
+没有画布、时间线、图层检查器、素材拖拽。录制控制只在 Recording 区域：
+开始 / 停止 / 红点 / 计时 / 当前文件。
 
 录制源/音频不是静态字符串：Settings 打开时通过插件 Host 的
 `http://127.0.0.1:43117/sources` 读取当前窗口、桌面和音频设备；Refresh 重新扫描。

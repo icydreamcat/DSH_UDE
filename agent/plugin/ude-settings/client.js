@@ -87,6 +87,13 @@ window.__ModuleLoader__.load({
       'mode.desktop': '整个桌面',
       'mode.audioNone': '无音频',
       'hint.blend': '0 = 全光栅，1 = 全光追',
+      recControl: '录制控制',
+      startRec: '开始录制',
+      stopRec: '停止录制',
+      recIdle: '未录制',
+      recActive: '录制中',
+      recError: '录制服务不可用或启动失败。',
+      recHelp: '使用上方源/音频/编码设置开始录制；录制中有红点和计时。',
       'superagentNote': 'SuperAgent 当前只支持 DeepSeek；provider/凭据/角色配置待接入。',
       freeNote: '自由模式仍要求先写架构；区别是强制程度。',
     }
@@ -172,6 +179,13 @@ window.__ModuleLoader__.load({
       'mode.desktop': 'Entire desktop',
       'mode.audioNone': 'No audio',
       'hint.blend': '0 = raster, 1 = full ray tracing',
+      recControl: 'Recording control',
+      startRec: 'Start recording',
+      stopRec: 'Stop recording',
+      recIdle: 'Not recording',
+      recActive: 'Recording',
+      recError: 'Recorder service unavailable or start failed.',
+      recHelp: 'Starts with the source/audio/codec above; a red dot and timer appear while recording.',
       'superagentNote': 'SuperAgent currently supports DeepSeek only; provider/credentials/roles are not wired yet.',
       freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
     }
@@ -268,6 +282,8 @@ window.__ModuleLoader__.load({
       const [checks, setChecks] = React.useState('')
       const [sources, setSources] = React.useState(null)
       const [sourceStatus, setSourceStatus] = React.useState('')
+      const [recording, setRecording] = React.useState(null)
+      const [recordingError, setRecordingError] = React.useState('')
       const revision = snapshot?.revision
 
       React.useEffect(() => { setDraft(value) }, [revision])
@@ -286,6 +302,72 @@ window.__ModuleLoader__.load({
         }
       }, [t])
       React.useEffect(() => { loadSources() }, [loadSources])
+
+      const refreshRecording = React.useCallback(async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:43117/recording/status', { cache: 'no-store' })
+          const payload = await response.json()
+          setRecording(payload.recording ? payload : null)
+          if (payload.recording) setRecordingError('')
+          return payload
+        } catch {
+          setRecording((current) => current)
+          return null
+        }
+      }, [])
+      React.useEffect(() => {
+        let disposed = false
+        const tick = async () => {
+          if (disposed) return
+          await refreshRecording()
+        }
+        tick()
+        const timer = setInterval(tick, 1000)
+        return () => { disposed = true; clearInterval(timer) }
+      }, [refreshRecording])
+
+      const startRecording = async () => {
+        setRecordingError('')
+        try {
+          const response = await fetch('http://127.0.0.1:43117/recording/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: draft.recordingSource,
+              audio: draft.recordingAudio === 'none' ? undefined : draft.recordingAudio,
+              fps: 30,
+              codec: draft.recordingCodec,
+              bitrateKbps: draft.recordingBitrate,
+              outputDir: draft.recordingOutput,
+            }),
+          })
+          const payload = await response.json()
+          if (!payload.ok) throw new Error(payload.error || 'start failed')
+          await refreshRecording()
+        } catch (error) {
+          console.error('UDE recording start failed', error)
+          setRecordingError(t('recError'))
+        }
+      }
+      const stopRecording = async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:43117/recording/stop', { method: 'POST' })
+          const payload = await response.json()
+          if (!payload.ok) throw new Error(payload.error || 'stop failed')
+          setRecording(null)
+          await refreshRecording()
+        } catch (error) {
+          console.error('UDE recording stop failed', error)
+          setRecordingError(t('recError'))
+        }
+      }
+      const formatElapsed = (ms) => {
+        const total = Math.max(0, Math.floor((ms || 0) / 1000))
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor((total % 3600) / 60)
+        const seconds = total % 60
+        return `${hours > 0 ? `${hours}:` : ''}${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+      }
 
       if (!form) {
         return h('div', { style: { padding: 16, color: 'var(--dsw-alias-state-error-primary)', fontSize: 13 } }, t('unavailable'))
@@ -409,7 +491,23 @@ window.__ModuleLoader__.load({
           h(Row, { label: t('aiAllowed'), help: t('help.aiAllowed') }, h('input', {
             type: 'checkbox', checked: Boolean(draft.aiAllowed),
             onChange: (event) => set('aiAllowed', event.target.checked),
-          }))),
+          })),
+          h(Row, { label: t('recControl'), help: t('recHelp'), hint: recordingError || undefined },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+              recording
+                ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 } },
+                    h('span', { style: { width: 8, height: 8, borderRadius: 4, background: '#EF4444', display: 'inline-block' } }),
+                    `${t('recActive')} ${formatElapsed(recording.elapsedMs)}`)
+                : h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t('recIdle')),
+              h('button', {
+                type: 'button', style: primaryStyle, disabled: Boolean(recording),
+                onClick: startRecording,
+              }, t('startRec')),
+              h('button', {
+                type: 'button', style: buttonStyle, disabled: !recording,
+                onClick: stopRecording,
+              }, t('stopRec')),
+              recording?.path ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, recording.path) : null))),
 
         h(Section, { title: t('assets') },
           h(Row, { label: t('assetRoots'), help: t('help.assetRoots') }, h('textarea', {

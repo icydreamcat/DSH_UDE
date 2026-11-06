@@ -99,7 +99,7 @@ impl RecorderService {
                 .args([
                     "-NoProfile",
                     "-Command",
-                    "Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object -First 40 Id,MainWindowTitle | ConvertTo-Json -Compress",
+                    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object -First 40 Id,MainWindowTitle | ConvertTo-Json -Compress",
                 ])
                 .output()
                 .ok()
