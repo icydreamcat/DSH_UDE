@@ -197,6 +197,8 @@ pub struct Session {
     manifest_accepted: bool,
     manifest_accepted_revision: u64,
     actor_role: String,
+    canvas_preset: String,
+    settings_source: Option<String>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -209,7 +211,7 @@ impl Default for Session {
 
 impl Session {
     pub fn new() -> Self {
-        Self {
+        let mut session = Self {
             doc: None,
             renderer: None,
             workspace: None,
@@ -234,12 +236,14 @@ impl Session {
             manifest_accepted: false,
             manifest_accepted_revision: 0,
             actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
-        }
+            canvas_preset: "1080p".to_string(),
+            settings_source: None,
+        }; session.load_workspace_settings(); session
     }
 
     /// Test/embedding hook: use an explicit workspace instead of the env var.
     pub fn with_workspace(path: impl Into<PathBuf>) -> Self {
-        Self {
+        let mut session = Self {
             doc: None,
             renderer: None,
             workspace: Some(path.into()),
@@ -264,6 +268,35 @@ impl Session {
             manifest_accepted: false,
             manifest_accepted_revision: 0,
             actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
+            canvas_preset: "1080p".to_string(),
+            settings_source: None,
+        }; session.load_workspace_settings(); session
+    }
+
+    fn load_workspace_settings(&mut self) {
+        let Ok(workspace) = self.workspace() else { return; };
+        let path = workspace.join("cache").join("ude-settings.json");
+        let Ok(text) = std::fs::read_to_string(&path) else { return; };
+        let Ok(value) = serde_json::from_str::<Value>(&text) else { return; };
+        if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
+            if matches!(mode, "rules" | "free" | "superagent") {
+                self.design_mode = mode.to_string();
+                self.architecture_required = true;
+            }
+        }
+        if let Some(lock) = value.get("planLock").and_then(Value::as_bool) {
+            self.plan_lock = lock;
+        }
+        if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {
+            self.canvas_preset = preset.to_string();
+        }
+        self.settings_source = Some(path.display().to_string());
+    }
+
+    fn canvas_dimensions(&self) -> (u32, u32) {
+        match self.canvas_preset.as_str() {
+            "4k" | "4K" => (3840, 2160),
+            _ => (1920, 1080),
         }
     }
 
@@ -658,11 +691,11 @@ fn all_tools() -> Value {
                 "doc_create",
                 "Create an empty RGB document in memory.",
                 json!({
-                    "width": { "type": "integer", "minimum": 1, "maximum": MAX_CANVAS },
-                    "height": { "type": "integer", "minimum": 1, "maximum": MAX_CANVAS },
+                    "width": { "type": "integer", "minimum": 1, "maximum": MAX_CANVAS, "description": "Omit to use the Settings canvas preset" },
+                    "height": { "type": "integer", "minimum": 1, "maximum": MAX_CANVAS, "description": "Omit to use the Settings canvas preset" },
                     "background": { "type": "string", "description": "#RRGGBB or #RRGGBBAA", "default": "#FFFFFF" }
                 }),
-                vec!["width", "height"]
+                vec![]
             ),
             tool(
                 "doc_get",
@@ -2441,14 +2474,16 @@ fn capabilities_result(session: &Session) -> Value {
 }
 
 fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Value> {
-    let width = args
-        .get("width")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| UdeError::InvalidDocument("doc_create needs integer width".to_string()))?;
-    let height = args
-        .get("height")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| UdeError::InvalidDocument("doc_create needs integer height".to_string()))?;
+    let requested_width = args.get("width").and_then(Value::as_u64);
+    let requested_height = args.get("height").and_then(Value::as_u64);
+    let (width, height) = match (requested_width, requested_height) {
+        (Some(width), Some(height)) => (width, height),
+        (None, None) => {
+            let (width, height) = session.canvas_dimensions();
+            (u64::from(width), u64::from(height))
+        }
+        _ => return Err(UdeError::InvalidDocument("doc_create needs both width and height, or neither".to_string())),
+    };
     let background = args
         .get("background")
         .and_then(Value::as_str)
@@ -3374,6 +3409,8 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "designMode": session.design_mode,
             "planLock": session.plan_lock,
             "architectureRequired": session.architecture_required,
+            "canvasPreset": session.canvas_preset,
+            "settingsSource": session.settings_source,
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -10114,6 +10151,25 @@ mod tests {
             "global": { "id": "global", "regions": [{ "id": "hero" }] }
         }));
         call_json(&mut session, 5, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
+    }
+
+    #[test]
+    fn workspace_settings_seed_design_and_canvas_defaults() {
+        let workspace = temp_workspace("settings-defaults");
+        std::fs::create_dir_all(workspace.join("cache")).unwrap();
+        std::fs::write(workspace.join("cache/ude-settings.json"), r#"{
+            "schemaVersion": 1,
+            "designMode": "free",
+            "planLock": false,
+            "canvasPreset": "4k"
+        }"#).unwrap();
+        let mut session = Session::with_workspace(workspace);
+        assert_eq!(session.design_mode, "free");
+        assert_eq!(session.plan_lock, false);
+        assert_eq!(session.architecture_required, true);
+        let created = call_json(&mut session, 1, "doc_create", json!({ "background": "#111" }));
+        assert_eq!(created["canvas"]["width"], 3840);
+        assert_eq!(created["canvas"]["height"], 2160);
     }
 
 }

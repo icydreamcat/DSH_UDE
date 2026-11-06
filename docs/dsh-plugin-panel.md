@@ -371,11 +371,19 @@ Restart: page states restart required
 Checks: range validation + browser WebGPU adapter probe
 ```
 
+Runtime consumption v0.1:
+
+```text
+designMode / planLock      read at MCP startup from cache/ude-settings.json
+canvasPreset               doc_create default (1080p/4K)
+recording aiAllowed        mirrored to cache/recording-policy.json
+```
+
 Still pending:
 
 ```text
-runtime consumes profile defaults (designMode/planLock/CPU/GPU/RT/canvas)
-recorder reads recording defaults / aiAllowed
+CPU cores / GPU / RT mode/intensity/SPP consumption
+recorder source/audio/codec defaults consumption
 AI provider credential storage + real provider test
 asset registry scan
 skill approval UI

@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **100 MCP tools / 151 tests**. Engine version source is
+> Current facts: **100 MCP tools / 152 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -226,9 +226,9 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
 | D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section；中文优先/英文兜底 |
-| D3 | design mode defaults: rules / free / superagent | PARTIAL：Settings 保存 profile 默认；运行时消费 TODO |
+| D3 | design mode defaults: rules / free / superagent | DONE：Settings → ude-settings.json → MCP Session 默认 |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | Settings schema/page | PARTIAL：中文优先、参数 `?` 帮助、General/Design/Performance/Recording/Assets/AI/Checks；引擎消费 TODO |
+| D5 | Settings schema/page | PARTIAL：中文优先/帮助/录制控制；design/canvas/aiAllowed 已消费；性能项待接 |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |
@@ -238,7 +238,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D12 | material editor | DEFERRED | not a Settings panel; separate editor later |
 | D13 | mask editor | DEFERRED | not a Settings panel; separate editor later |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
-| D17 | standalone recorder + AI-callable tools | PARTIAL：`ude-recorder.exe` + Settings controls + 4 MCP tools；源桥/系统音频后续 |
+| D17 | standalone recorder + AI-callable tools | PARTIAL：`ude-recorder.exe` + controls；recording defaults 消费待接 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
