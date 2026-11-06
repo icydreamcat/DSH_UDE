@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UDE 技能评审台</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --panel: #fffdf8;
+      --ink: #1d2628;
+      --muted: #6f7775;
+      --line: #ddd8cc;
+      --accent: #b94f34;
+      --accent-soft: #f3ded6;
+      --ok: #2f6b4f;
+      --ok-soft: #dcebe2;
+      --warn: #8a641f;
+      --warn-soft: #f3e8c9;
+      --bad: #8d3333;
+      --bad-soft: #f2dada;
+      --shadow: 0 12px 34px rgba(29, 38, 40, .08);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .topbar {
+      display: flex; align-items: center; gap: 18px; padding: 18px 26px;
+      border-bottom: 1px solid var(--line); background: rgba(255,253,248,.86);
+      position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+    .brand span { color: var(--muted); font-size: 12px; }
+    .stats { display: flex; gap: 8px; margin-left: auto; }
+    .stat {
+      border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px;
+      color: var(--muted); font-size: 12px; background: var(--panel);
+    }
+    .stat b { color: var(--ink); }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 10px;
+      padding: 8px 13px; transition: .15s ease;
+    }
+    .btn:hover { border-color: #b9b2a4; transform: translateY(-1px); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.ghost { background: transparent; }
+    .btn.danger { color: var(--bad); border-color: #d8b7b7; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: calc(100vh - 67px); }
+    .sidebar { border-right: 1px solid var(--line); padding: 18px; position: sticky; top: 67px; height: calc(100vh - 67px); overflow: auto; }
+    .search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+    .tabs { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; margin: 12px 0; padding-bottom: 2px; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { border: 1px solid transparent; background: transparent; padding: 5px 9px; border-radius: 999px; color: var(--muted); white-space: nowrap; }
+    .tab.active { background: var(--accent-soft); color: var(--accent); border-color: #e6c6ba; }
+    .filter-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .filter-row select { flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .card {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px;
+      cursor: pointer; transition: .15s ease;
+    }
+    .card:hover { border-color: #b9b2a4; box-shadow: 0 4px 16px rgba(29,38,40,.05); }
+    .card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .card h3 { margin: 0 0 4px; font-size: 14px; }
+    .card p { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 11px; }
+    .pill { border-radius: 999px; padding: 2px 8px; background: #eeeae0; color: #555e5b; font-size: 11px; }
+    .pill.pending { background: var(--warn-soft); color: var(--warn); }
+    .pill.approved { background: var(--ok-soft); color: var(--ok); }
+    .pill.rejected { background: var(--bad-soft); color: var(--bad); }
+    .pill.published { background: #e4e1f2; color: #4f4780; }
+    .pill.hold { background: #e8e6e0; color: #555; }
+    .score { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+    .detail { padding: 26px 34px 60px; max-width: 1120px; }
+    .empty { color: var(--muted); text-align: center; padding: 90px 20px; }
+    .detail-head { display: flex; gap: 16px; align-items: flex-start; }
+    .detail-head h2 { margin: 0 0 6px; font-size: 28px; letter-spacing: -.03em; }
+    .detail-head p { margin: 0; color: var(--muted); max-width: 760px; }
+    .detail-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .lang-toggle { display: flex; gap: 4px; align-items: center; margin-left: 18px; }
+    .lang-toggle button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+    .lang-toggle button.active { background: var(--accent-soft); color: var(--accent); border-color: #e6c6ba; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, .85fr); gap: 18px; margin-top: 22px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
+    .panel h4 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+    .ai-box { border-left: 3px solid var(--accent); background: #fffaf3; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+    .ai-box p { margin: 0 0 8px; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag { background: #ede9df; border-radius: 999px; padding: 3px 9px; font-size: 12px; }
+    .tag button { border: 0; background: transparent; color: var(--muted); padding: 0 0 0 4px; }
+    .field { margin: 12px 0; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field textarea, .field select {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff;
+    }
+    .field textarea { min-height: 74px; resize: vertical; }
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+    .evidence { display: flex; flex-direction: column; gap: 8px; }
+    .evidence a { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+    .evidence a:hover { text-decoration: underline; }
+    .claim { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; font-size: 13px; }
+    .claim small { color: var(--muted); display: block; margin-top: 4px; overflow-wrap: anywhere; }
+    .notice { border-radius: 9px; padding: 10px 12px; font-size: 12px; margin: 10px 0; }
+    .notice.warn { background: var(--warn-soft); color: var(--warn); }
+    .notice.bad { background: var(--bad-soft); color: var(--bad); }
+    .notice.ok { background: var(--ok-soft); color: var(--ok); }
+    .excerpt { white-space: pre-wrap; max-height: 220px; overflow: auto; background: #f7f4ec; border-radius: 9px; padding: 12px; font-size: 12px; color: #4f5754; }
+    .modal {
+      position: fixed; inset: 0; background: rgba(29,38,40,.45); display: none;
+      align-items: center; justify-content: center; padding: 24px; z-index: 30;
+    }
+    .modal.open { display: flex; }
+    .modal-card { background: var(--panel); border-radius: 16px; width: min(620px, 100%); padding: 22px; box-shadow: 0 24px 70px rgba(0,0,0,.25); }
+    .modal-card h3 { margin: 0 0 6px; }
+    .modal-card .hint { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+    .toast {
+      position: fixed; right: 24px; bottom: 24px; background: var(--ink); color: #fff;
+      border-radius: 10px; padding: 10px 14px; opacity: 0; transform: translateY(8px);
+      transition: .2s ease; pointer-events: none; z-index: 50; max-width: 420px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.bad { background: var(--bad); }
+    @media (max-width: 940px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+      .grid { grid-template-columns: 1fr; }
+      .detail { padding: 20px; }
+      .stats { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><h1>UDE 技能评审台</h1><span>AI 初筛 · 人工终审</span></div>
+    <div class="stats" id="stats"></div>
+    <button class="btn" id="merge-open">库内合并</button>
+    <button class="btn primary" id="ingest-open">＋ 抓取提炼</button>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <input class="search" id="search" placeholder="搜索名称、标签、摘要、来源…">
+      <div class="tabs" id="status-tabs"></div>
+      <div class="filter-row">
+        <select id="layer-filter"><option value="">全部层级</option></select>
+      </div>
+      <div class="filter-row">
+        <select id="category-filter"><option value="">全部细分</option></select>
+      </div>
+      <div class="list" id="list"></div>
+    </aside>
+
+    <section class="detail" id="detail">
+      <div class="empty">
+        <h2>把抓取结果变成可检索的 skill</h2>
+        <p>左侧选择草稿，右侧编辑细分分类、标签和审核状态。<br>AI 只做初筛，发布必须由人批准。</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <h3>抓取并提炼</h3>
+      <div class="hint">每行一个 URL。网页原文只留在工作区；发布包只带 URL 和测量。</div>
+      <div class="field"><label>URL 列表</label><textarea id="ingest-urls" placeholder="https://example.com/article"></textarea></div>
+      <div class="row">
+        <div class="field"><label>名称</label><input id="ingest-name" placeholder="例如：现代主义编辑网格"></div>
+        <div class="field"><label>技能 ID（英文）</label><input id="ingest-id" placeholder="modernism"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>层级</label><select id="ingest-layer"></select></div>
+        <div class="field"><label>细分分类</label><select id="ingest-category"></select></div>
+      </div>
+      <div class="field"><label>设计意图 / Brief（可选）</label><textarea id="ingest-brief"></textarea></div>
+      <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="ingest-heuristic"> 强制使用本地启发式（不调用 LLM）</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px">
+        <button class="btn ghost" id="modal-cancel">取消</button>
+        <button class="btn accent" id="ingest-run">抓取并初筛</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="merge-modal">
+    <div class="modal-card" style="width:min(760px,100%)">
+      <h3>库内合并</h3>
+      <div class="hint">只扫描已发布 skill。同层同细分相似度过高时，生成新 draft；人工审核发布后旧 skill 才 deprecated。</div>
+      <div id="merge-list" style="max-height:55vh;overflow:auto"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="btn ghost" id="merge-close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const FALLBACK_LAYERS = [
+      { id: "logic", name: "Logic", nameZh: "逻辑" },
+      { id: "profile", name: "Profile", nameZh: "画像" },
+      { id: "style", name: "Style", nameZh: "风格" },
+      { id: "technique", name: "Technique", nameZh: "技法" },
+    ];
+    const state = {
+      skills: [], categories: [], layers: [], counts: {},
+      selected: null, skillLayer: "style", defaultReviewer: "", tagLabels: {},
+      detail: null, viewLang: localStorage.getItem("studio-view-lang") || "zh", translationBusy: false,
+      filter: { q: "", status: "all", layer: "", category: "" },
+    };
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+      const data = await response.json();
+      if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
+      return data;
+    }
+    let toastTimer;
+    function toast(message, bad = false) {
+      const node = $("toast");
+      node.textContent = message;
+      node.className = `toast show${bad ? " bad" : ""}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (node.className = "toast"), 3200);
+    }
+
+    function statusLabel(status) {
+      return { pending: "待审", approved: "已批准", rejected: "已拒绝", hold: "搁置", published: "已发布" }[status] || status;
+    }
+    function layers() {
+      return state.layers.length ? state.layers : FALLBACK_LAYERS;
+    }
+    function layerInfo(id) {
+      return layers().find((item) => item.id === id) || { id, name: id, nameZh: id, categories: [] };
+    }
+    function layerLabel(id) {
+      return layerInfo(id).nameZh || layerInfo(id).name || id;
+    }
+    function categoryInfo(layerId, categoryId) {
+      const layer = layerInfo(layerId);
+      return (layer.categories || []).find((item) => item.id === categoryId) || null;
+    }
+    function categoryLabel(layerId, categoryId) {
+      const item = categoryInfo(layerId, categoryId);
+      return item ? (item.nameZh || item.name || categoryId) : categoryId;
+    }
+    function layerOptions(selected) {
+      return layers().map((item) => `<option value="${esc(item.id)}" ${item.id === selected ? "selected" : ""}>${esc(item.nameZh || item.name)}</option>`).join("");
+    }
+    function categoryOptions(layerId, selected, emptyLabel = "", allowCreate = false) {
+      const layer = layerInfo(layerId);
+      const head = emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : "";
+      const create = allowCreate ? `<option value="__new__" ${selected === "__new__" ? "selected" : ""}>＋ 新增分类…</option>` : "";
+      return head + (layer.categories || []).map((item) => `<option value="${esc(item.id)}" ${item.id === selected ? "selected" : ""}>${esc(item.nameZh || item.name)}${item.name ? `（${esc(item.name)}）` : ""}${item.custom ? " · 自定义" : ""}</option>`).join("") + create;
+    }
+    function categoryFilterOptions() {
+      return layers().map((layer) => `<optgroup label="${esc(layer.nameZh || layer.name)}">${(layer.categories || []).map((item) => `<option value="${esc(layer.id)}/${esc(item.id)}">${esc(item.nameZh || item.name)}</option>`).join("")}</optgroup>`).join("");
+    }
+    function categoryHint(layerId, categoryId) {
+      const item = categoryInfo(layerId, categoryId);
+      if (!item) return "";
+      return item.logicZh || item.logic || item.description || "";
+    }
+    function updateCategoryHint() {
+      const node = $("category-hint");
+      const panel = $("new-category-panel");
+      const selected = $("review-category").value;
+      if (panel) panel.style.display = selected === "__new__" ? "block" : "none";
+      if (!node) return;
+      const hint = selected === "__new__" ? "" : categoryHint(state.skillLayer, selected);
+      node.style.display = hint ? "block" : "none";
+      node.textContent = hint ? `${state.skillLayer === "style" ? "该风格逻辑" : "分类说明"}：${hint}` : "";
+    }
+    function onReviewCategoryChange() {
+      updateCategoryHint();
+      if ($("review-category").value === "__new__") {
+        setTimeout(() => $("new-category")?.focus(), 0);
+      }
+    }
+    function tagLabel(tag) {
+      return (state.tagLabels || {})[tag] || tag;
+    }
+    function actionLabel(action) {
+      return { accept: "接收", review: "复核", reject: "拒绝" }[action] || action || "复核";
+    }
+    function translationText(detail) {
+      const zh = detail.translation && detail.translation.zh ? detail.translation.zh : {};
+      return state.viewLang === "zh" ? zh : {};
+    }
+    async function ensureTranslation(force = false) {
+      if (!state.detail || state.translationBusy) return;
+      if (!force && state.detail.translationStatus === "fresh") return;
+      state.translationBusy = true;
+      try {
+        const result = await api("/api/translate", {
+          method: "POST",
+          body: JSON.stringify({ id: state.detail.id, force }),
+        });
+        if (state.detail) {
+          state.detail.translation = result.translation;
+          state.detail.translationStatus = "fresh";
+          renderDetail(state.detail);
+        }
+        if (result.warning) toast(`仅完成可用部分翻译：${result.warning}`, true);
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        state.translationBusy = false;
+      }
+    }
+    function setViewLang(lang) {
+      state.viewLang = lang;
+      try { localStorage.setItem("studio-view-lang", lang); } catch {}
+      if (!state.detail) return;
+      renderDetail(state.detail);
+      if (lang === "zh" && state.detail.translationStatus !== "fresh") ensureTranslation();
+    }
+
+    function renderStats() {
+      const c = state.counts;
+      $("stats").innerHTML = [
+        ["待审", c.pending || 0], ["已批准", c.approved || 0], ["已发布", c.published || 0], ["全部", state.skills.length],
+      ].map(([label, value]) => `<span class="stat">${label} <b>${value}</b></span>`).join("");
+    }
+
+    function renderFilters() {
+      $("status-tabs").innerHTML = [["all", "全部"], ["pending", "待审"], ["approved", "已批准"], ["hold", "搁置"], ["rejected", "已拒绝"], ["published", "已发布"]]
+        .map(([id, label]) => `<button class="tab ${state.filter.status === id ? "active" : ""}" data-status="${id}">${label}</button>`).join("");
+      $("status-tabs").querySelectorAll("button").forEach((button) => {
+        button.onclick = () => { state.filter.status = button.dataset.status; renderFilters(); renderList(); };
+      });
+      const layerFilter = $("layer-filter");
+      layerFilter.innerHTML = `<option value="">全部层级</option>` + layerOptions(state.filter.layer);
+      layerFilter.value = state.filter.layer;
+      const categoryFilter = $("category-filter");
+      const known = new Set((state.categories || []).map((item) => `${item.layer}/${item.id}`));
+      categoryFilter.innerHTML = `<option value="">全部细分</option>` + categoryFilterOptions();
+      if (state.filter.category && !known.has(state.filter.category)) {
+        categoryFilter.innerHTML += `<option value="${esc(state.filter.category)}">${esc(state.filter.category)}</option>`;
+      }
+      categoryFilter.value = state.filter.category;
+    }
+
+    function filtered() {
+      const q = state.filter.q.toLowerCase();
+      return state.skills.filter((skill) => {
+        if (state.filter.status !== "all" && skill.status !== state.filter.status) return false;
+        if (state.filter.category && `${skill.layer}/${skill.category}` !== state.filter.category) return false;
+        if (state.filter.layer && skill.layer !== state.filter.layer) return false;
+        if (!q) return true;
+        const haystack = [skill.id, skill.name, skill.summary, skill.category, categoryLabel(skill.layer, skill.category), layerLabel(skill.layer), ...(skill.tags || []), ...(skill.tags || []).map(tagLabel), ...(skill.sourceUrls || [])].join(" ").toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
+    function renderList() {
+      const items = filtered();
+      if (!items.length) {
+        $("list").innerHTML = `<div class="empty" style="padding:40px 10px">没有匹配项</div>`;
+        return;
+      }
+      $("list").innerHTML = items.map((skill) => `
+        <article class="card ${state.selected === skill.id ? "active" : ""}" data-id="${esc(skill.id)}">
+          <div class="meta" style="justify-content:space-between">
+            <span class="pill ${esc(skill.status)}">${statusLabel(skill.status)}</span>
+            <span class="score">${skill.score == null ? "—" : Number(skill.score).toFixed(2)}</span>
+          </div>
+          <h3>${esc(skill.name)}</h3>
+          <p>${esc(skill.summary || skill.thesis || "暂无摘要")}</p>
+          <div class="meta">
+            <span class="pill">${esc(categoryLabel(skill.layer, skill.category))}</span>
+            <span>${esc(layerLabel(skill.layer))}</span>
+            <span>${skill.sources} 个来源</span>
+            ${skill.executable ? `<span>recipe ${skill.recipeSteps} 步</span>` : `<span>仅参考</span>`}
+          </div>
+        </article>`).join("");
+      $("list").querySelectorAll(".card").forEach((card) => {
+        card.onclick = () => selectSkill(card.dataset.id);
+      });
+    }
+
+    function reviewButtons(detail) {
+      const status = detail.review.status;
+      const disabled = detail.published ? "disabled" : "";
+      const libraryBlocked = detail.library && detail.library.organized === false;
+      return `
+        <button class="btn" data-review="hold" ${disabled}>搁置</button>
+        <button class="btn" data-review="rejected" ${disabled}>拒绝</button>
+        <button class="btn primary" data-review="approved" ${disabled || (libraryBlocked ? "disabled" : "")} title="${libraryBlocked ? "先整理风格库：补齐缺失 section、合并重复条目、解决路由冲突" : ""}">批准</button>
+        <button class="btn accent" id="publish" ${status !== "approved" || detail.published ? "disabled" : ""}>发布到知识库</button>`;
+    }
+
+    async function selectSkill(id) {
+      state.selected = id;
+      renderList();
+      try {
+        const data = await api(`/api/skill?id=${encodeURIComponent(id)}`);
+        state.skillLayer = data.skill.layer || "style";
+        state.detail = data.skill;
+        renderDetail(data.skill);
+        if (state.viewLang === "zh" && data.skill.translationStatus !== "fresh") {
+          ensureTranslation();
+        }
+      } catch (error) { toast(error.message, true); }
+    }
+
+    function renderDetail(detail) {
+      const ai = detail.ai || {};
+      const validation = detail.validation || { ok: true, errors: [], warnings: [] };
+      const zh = translationText(detail);
+      const translatedSummary = zh.summary || "";
+      const translatedThesis = zh.thesis || "";
+      const translatedClaims = Array.isArray(zh.claims) ? zh.claims : [];
+      const translationNotice = state.viewLang === "zh" && !translatedSummary && !translatedThesis
+        ? `<div class="notice warn">${detail.translation?.provider === "dictionary" ? "正文尚未翻译（当前仅词典标签可用）" : detail.translationStatus === "missing" ? "尚未翻译" : "翻译已过期"}；配置 <code>UDE_TRANSLATE_*</code> 后点击“重新翻译”即可生成正文中文。 <button class="btn ghost" id="retranslate" style="margin-left:8px">重新翻译</button></div>`
+        : "";
+      const langToggle = `<div class="lang-toggle"><button data-lang="original" class="${state.viewLang === "original" ? "active" : ""}">原文</button><button data-lang="zh" class="${state.viewLang === "zh" ? "active" : ""}">中文</button></div>`;
+      const categoryOptionsHtml = categoryOptions(detail.layer, detail.review.category, "", true);
+      const tags = (detail.review.tags || detail.tags || []).map((tag) => `<span class="tag" title="${esc(tag)}">${esc(tagLabel(tag))}</span>`).join("") || `<span style="color:var(--muted)">暂无标签</span>`;
+      const evidence = (detail.references || []).map((item) => `<a href="${esc(item.url)}" target="_blank" rel="noreferrer">${esc(item.title || item.url)}</a>`).join("") || `<span style="color:var(--muted)">暂无 URL 证据</span>`;
+      const claims = (ai.claims || []).map((item, index) => `<div class="claim">${esc(translatedClaims[index] || item.claim)}<small>${esc(item.evidence)} · ${esc(item.confidence)}</small></div>`).join("") || `<div class="claim" style="color:var(--muted)">暂无 claim</div>`;
+      const issues = [...(validation.errors || []).map((item) => `<div class="notice bad">${esc(item)}</div>`), ...(validation.warnings || []).map((item) => `<div class="notice warn">${esc(item)}</div>`)].join("") || `<div class="notice ok">静态校验通过</div>`;
+      const aiName = ai.provider ? `${esc(ai.provider)} / ${esc(ai.model || "")}` : "AI 未配置（启发式或尚未筛选）";
+      const preview = detail.preview ? `<img src="/preview?id=${encodeURIComponent(detail.id)}" alt="预览" style="width:100%;border-radius:10px;border:1px solid var(--line)">` : "";
+      const library = detail.library || null;
+      const libraryIssues = library ? [
+        ...(library.missingSections || []).map((item) => `<div class="notice warn">缺少 section：${esc(item)}</div>`),
+        ...(library.duplicateSections || []).map((item) => `<div class="notice warn">重复 section：${esc(item)}</div>`),
+        ...(library.duplicateEntries || []).map((item) => `<div class="notice warn">重复条目：${esc(item)}</div>`),
+        ...(library.conflictingRoutes || []).map((item) => `<div class="notice bad">技法路由冲突：${esc(item.need)}</div>`),
+      ].join("") : "";
+      const libraryEntries = library ? (library.entries || []).map((entry) => `
+        <div class="meta" style="justify-content:space-between;border-top:1px solid var(--line);padding:8px 0">
+          <span>${esc(entry.kind || "entry")} · ${esc(entry.section || entry.id || "")}</span>
+          <span class="tag">${entry.present ? "已收录" : "缺失"}${entry.duplicate ? " · 重复" : ""}</span>
+        </div>`).join("") : "";
+      const libraryPanel = library ? `
+        <div class="panel">
+          <h4>风格库 · ${esc(library.name || detail.name)}</h4>
+          <div class="meta" style="justify-content:space-between">
+            <span>${library.entryCount || 0} 个条目 · ${library.organized ? "结构完整" : "待整理"}</span>
+            <span>${esc(library.status || "")}</span>
+          </div>
+          ${libraryIssues}
+          ${libraryEntries}
+          <div class="notice ${library.organized ? "ok" : "warn"}" style="margin-top:10px">${library.organized ? "库结构已整理，可进行整体评审。" : "先整理：补齐缺失 section、合并重复条目，再评审整库。"}</div>
+        </div>` : "";
+      $("detail").innerHTML = `
+        <div class="detail-head">
+          <div>
+            <div class="meta"><span class="pill ${esc(detail.status)}">${statusLabel(detail.status)}</span><span>${esc(layerLabel(detail.layer))}</span><span>${esc(categoryLabel(detail.layer, detail.category))}</span>${langToggle}</div>
+            <h2>${esc(detail.name)}</h2>
+            <p>${esc(translatedThesis || detail.thesis)}</p>
+          </div>
+          <div class="detail-actions">${reviewButtons(detail)}</div>
+        </div>
+        <div class="grid">
+          <div>
+            ${libraryPanel}
+            <div class="panel">
+              <h4>AI 初筛</h4>
+              ${translationNotice}
+              <div class="ai-box">
+                <div class="meta" style="justify-content:space-between"><span>${aiName}</span><span class="score">${ai.qualityScore == null ? "—" : Number(ai.qualityScore).toFixed(2)}</span></div>
+                <p>${esc(translatedSummary || ai.summary || "暂无 AI 摘要")}</p>
+                <div class="meta"><span>建议：${actionLabel(ai.recommendedAction)}</span><span>分类置信度：${ai.categoryConfidence ?? "—"}</span><span>${detail.sources} 个来源</span></div>
+              </div>
+              <div class="field">
+                <label>检索标签（AI 生成，可编辑；保存英文 key）</label>
+                <input id="review-tags" value="${esc((detail.review.tags || detail.tags || []).join(", "))}">
+                <div class="tags" style="margin-top:7px">${tags}</div>
+                <div class="meta" style="margin-top:4px">标签用于搜索和相似检索，不是分类；显示为中文，保存仍是英文 key。</div>
+              </div>
+              <div class="field"><label>大类（层级）</label><select id="review-layer">${layerOptions(detail.layer)}</select></div>
+              <div class="field">
+                <label>细分分类（<span id="category-label">${esc(layerLabel(detail.layer))}</span>）</label>
+                <select id="review-category">${categoryOptionsHtml}</select>
+                <div id="new-category-panel" style="display:none;margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:9px;background:#faf7ef">
+                  <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:5px">新增到当前层的细分分类（四层都可新增，追加到最后）</label>
+                  <input id="new-category" placeholder="中文名，例如：展览海报" style="width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:#fff">
+                  <input id="new-category-id" placeholder="英文 ID（可选，例如 exhibition-poster）" style="width:100%;margin-top:6px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:#fff">
+                </div>
+              </div>
+              <div class="notice ok" id="category-hint" style="display:none"></div>
+              <div class="field"><label>审核人（首次填写后记住）</label><input id="reviewer" value="${esc(detail.review.reviewedBy || state.defaultReviewer || "")}" placeholder="首次填写后自动保存"></div>
+              <div class="field"><label>备注</label><textarea id="review-notes">${esc(detail.review.notes || "")}</textarea></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn" id="save-review">保存审核</button>
+                <button class="btn ghost" id="rescreen">重新 AI 初筛</button>
+              </div>
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <h4>Claims / 证据</h4>
+              ${claims}
+              <div style="margin-top:14px" class="evidence">${evidence}</div>
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <h4>来源摘录</h4>
+              <div class="excerpt">${esc(detail.sourceExcerpt || "暂无抽取文本。")}</div>
+            </div>
+          </div>
+          <div>
+            <div class="panel">
+              <h4>审核信号</h4>
+              ${issues}
+              <div class="meta" style="margin-top:10px">
+                <span class="pill">${detail.executable ? "可执行" : "仅参考"}</span>
+                <span>${detail.recipeSteps} 个 recipe 步骤</span>
+                <span>${detail.sources} 个来源</span>
+              </div>
+              ${preview ? `<div style="margin-top:14px">${preview}</div>` : ""}
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <h4>AI 标签</h4>
+              <div class="tags">${(ai.tags || []).map((tag) => `<span class="tag" title="${esc(tag)}">${esc(tagLabel(tag))}</span>`).join("") || "—"}</div>
+              <h4 style="margin-top:16px">风险</h4>
+              ${(ai.risks || []).map((risk) => `<div class="notice warn">${esc(risk)}</div>`).join("") || `<div style="color:var(--muted)">—</div>`}
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <h4>SKILL.md 摘要</h4>
+              <div class="excerpt">${esc(detail.skillExcerpt || "")}</div>
+            </div>
+          </div>
+        </div>`;
+
+      document.querySelectorAll("[data-lang]").forEach((button) => {
+        button.onclick = () => setViewLang(button.dataset.lang);
+      });
+      updateCategoryHint();
+      $("review-layer").onchange = updateReviewLayer;
+      $("review-category").onchange = onReviewCategoryChange;
+      $("save-review").onclick = () => saveReview("pending");
+      document.querySelectorAll("[data-review]").forEach((button) => {
+        button.onclick = () => saveReview(button.dataset.review);
+      });
+      const publishButton = $("publish");
+      if (publishButton) publishButton.onclick = publishCurrent;
+      $("rescreen").onclick = rescreenCurrent;
+      const retranslate = $("retranslate");
+      if (retranslate) retranslate.onclick = () => ensureTranslation(true);
+    }
+
+    function updateReviewLayer() {
+      state.skillLayer = $("review-layer").value;
+      const layer = layerInfo(state.skillLayer);
+      const current = $("review-category").value;
+      $("review-category").innerHTML = categoryOptions(state.skillLayer, "", "", true);
+      const label = $("category-label");
+      if (label) label.textContent = layerLabel(state.skillLayer);
+      const fallback = (layer.categories || []).find((item) => item.id === "other")?.id
+        || (layer.categories || [])[0]?.id || "other";
+      $("review-category").value = categoryInfo(state.skillLayer, current) ? current : fallback;
+      updateCategoryHint();
+    }
+
+    function mergeCard(group, index) {
+      const executable = group.executable
+        ? `<span class="notice warn" style="display:inline-block;margin:6px 0">可执行 skill：请在 CLI 用 --allow-executable</span>`
+        : "";
+      return `<div class="panel" style="margin:10px 0;box-shadow:none">
+        <div class="meta" style="justify-content:space-between">
+          <strong>${esc(layerLabel(group.layer))} / ${esc(categoryLabel(group.layer, group.category))}</strong>
+          <span class="score">${Number(group.maxScore).toFixed(2)}</span>
+        </div>
+        <div class="meta" style="margin-top:6px">${group.ids.map((id) => `<span class="pill">${esc(id)}</span>`).join("")}</div>
+        ${executable}
+        <div style="margin-top:10px"><button class="btn accent" data-merge-group="${index}" ${executable ? "disabled" : ""}>生成合并草稿</button></div>
+      </div>`;
+    }
+    async function openMerge() {
+      $("merge-modal").classList.add("open");
+      $("merge-list").innerHTML = `<div class="empty" style="padding:20px">扫描中…</div>`;
+      try {
+        const report = await api("/api/merges");
+        const groups = report.groups || [];
+        $("merge-list").innerHTML = groups.length
+          ? groups.map(mergeCard).join("")
+          : `<div class="empty" style="padding:20px">没有达到阈值的重复组；库里目前 ${report.published || 0} 个已发布 skill。</div>`;
+        $("merge-list").querySelectorAll("[data-merge-group]").forEach((button) => {
+          button.onclick = () => applyMerge(Number(button.dataset.mergeGroup), button);
+        });
+      } catch (error) {
+        $("merge-list").innerHTML = `<div class="notice bad">${esc(error.message)}</div>`;
+      }
+    }
+    async function applyMerge(index, button) {
+      button.disabled = true;
+      button.textContent = "生成中…";
+      try {
+        const result = await api("/api/merge", { method: "POST", body: JSON.stringify({ group: index }) });
+        toast(`已生成合并草稿：${result.id}`);
+        $("merge-modal").classList.remove("open");
+        await refresh();
+        await selectSkill(result.id);
+      } catch (error) {
+        toast(error.message, true);
+        button.disabled = false;
+        button.textContent = "生成合并草稿";
+      }
+    }
+
+    function formData() {
+      return {
+        id: state.selected,
+        layer: state.skillLayer,
+        tags: ($("review-tags").value || "").split(",").map((item) => item.trim()).filter(Boolean),
+        category: $("review-category").value || "other",
+        notes: $("review-notes").value,
+        reviewedBy: $("reviewer").value.trim(),
+      };
+    }
+
+    async function saveReview(status) {
+      try {
+        const data = formData();
+        const creating = $("review-category").value === "__new__";
+        const newCategory = creating ? $("new-category").value.trim() : "";
+        if (creating && !newCategory) throw new Error("请填写新分类中文名");
+        if (creating) {
+          const created = await api("/api/category", {
+            method: "POST",
+            body: JSON.stringify({
+              layer: state.skillLayer,
+              name: newCategory,
+              id: $("new-category-id").value.trim(),
+            }),
+          });
+          data.category = created.category.id;
+        }
+        await api("/api/review", { method: "POST", body: JSON.stringify({ ...data, status }) });
+        toast(`已保存：${statusLabel(status)}`);
+        await refresh();
+        await selectSkill(state.selected);
+      } catch (error) { toast(error.message, true); }
+    }
+
+    async function publishCurrent() {
+      try {
+        const reviewer = $("reviewer").value.trim();
+        if (!reviewer) throw new Error("发布需要审核人名字");
+        if (!confirm(`以 ${reviewer} 的名义发布到 knowledge/？`)) return;
+        await api("/api/publish", { method: "POST", body: JSON.stringify({ id: state.selected, approvedBy: reviewer }) });
+        toast("已发布到知识库");
+        await refresh();
+      } catch (error) { toast(error.message, true); }
+    }
+
+    async function rescreenCurrent() {
+      try {
+        await api("/api/screen", { method: "POST", body: JSON.stringify({ id: state.selected }) });
+        toast("AI 初筛已更新");
+        await selectSkill(state.selected);
+      } catch (error) { toast(error.message, true); }
+    }
+
+    function renderIngestCategories() {
+      const layer = $("ingest-layer").value || "style";
+      $("ingest-category").innerHTML = categoryOptions(layer, "", "由 AI 建议（可稍后调整）");
+    }
+
+    async function refresh() {
+      const data = await api("/api/state");
+      state.skills = data.skills;
+      state.categories = data.categories || [];
+      state.layers = data.layers || [];
+      state.counts = data.counts;
+      state.defaultReviewer = data.defaultReviewer || "";
+      state.tagLabels = data.tagLabels || {};
+      if (!state.selected && state.skills.length) state.selected = state.skills[0].id;
+      renderStats(); renderFilters(); renderList();
+      $("ingest-layer").innerHTML = layerOptions("style");
+      renderIngestCategories();
+      if (state.selected) await selectSkill(state.selected);
+    }
+
+    $("search").oninput = (event) => { state.filter.q = event.target.value; renderList(); };
+    $("category-filter").onchange = (event) => { state.filter.category = event.target.value; renderList(); };
+    $("layer-filter").onchange = (event) => { state.filter.layer = event.target.value; renderList(); };
+    $("ingest-layer").onchange = renderIngestCategories;
+    $("merge-open").onclick = openMerge;
+    $("merge-close").onclick = () => $("merge-modal").classList.remove("open");
+    $("merge-modal").onclick = (event) => { if (event.target === $("merge-modal")) $("merge-modal").classList.remove("open"); };
+    $("ingest-open").onclick = () => $("modal").classList.add("open");
+    $("modal-cancel").onclick = () => $("modal").classList.remove("open");
+    $("modal").onclick = (event) => { if (event.target === $("modal")) $("modal").classList.remove("open"); };
+    $("ingest-run").onclick = async () => {
+      const urls = $("ingest-urls").value.split("\n").map((item) => item.trim()).filter(Boolean);
+      if (!urls.length) { toast("至少需要一个 URL", true); return; }
+      $("ingest-run").disabled = true;
+      $("ingest-run").textContent = "抓取中…";
+      try {
+        const result = await api("/api/collect", {
+          method: "POST",
+          body: JSON.stringify({
+            urls, name: $("ingest-name").value.trim() || null, id: $("ingest-id").value.trim() || null,
+            layer: $("ingest-layer").value, category: $("ingest-category").value || null,
+            brief: $("ingest-brief").value, heuristic: $("ingest-heuristic").checked,
+          }),
+        });
+        toast(`已生成草稿：${result.id}`);
+        $("modal").classList.remove("open");
+        await refresh();
+        await selectSkill(result.id);
+      } catch (error) { toast(error.message, true); }
+      finally { $("ingest-run").disabled = false; $("ingest-run").textContent = "抓取并初筛"; }
+    };
+
+    refresh().catch((error) => toast(error.message, true));
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "provider": "curated",
+  "model": "system-policy",
+  "createdAt": "2026-10-20",
+  "summary": "Write a project/shot plan before mutating; batch the build; use one low-resolution structural checkpoint and one full-resolution detail checkpoint. The plan shape comes from the brief, not from a fixed template.",
+  "thesis": "A design agent must lock the structural plan before mutating and render only at explicit checkpoints.",
+  "tags": [
+    "planning",
+    "batch",
+    "checkpoint",
+    "verification",
+    "discipline"
+  ],
+  "category": "process",
+  "categoryConfidence": 1.0,
+  "qualityScore": 0.9,
+  "recommendedAction": "accept",
+  "when": [
+    "any task that mutates a UDE document",
+    "before the first layer or document mutation"
+  ],
+  "whenNot": [
+    "reading a document or rendering an already-built document"
+  ],
+  "claims": [
+    {
+      "claim": "Plan and checkpoint discipline prevents per-edit full renders.",
+      "evidence": "https://github.com/icydreamcat/DSH_UDE/blob/main/agent/policy/AGENT_POLICY.md",
+      "confidence": "high"
+    }
+  ],
+  "risks": [
+    "System policy skill: no human approval required by explicit owner instruction."
+  ],
+  "requires": [],
+  "notes": "Mandatory process discipline; approved as system policy."
+}

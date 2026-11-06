@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "status": "draft",
+  "intent": "Describe the one thing the viewer must notice first, and what the piece must accomplish.",
+  "format": { "width": 0, "height": 0, "frames": 0, "fps": "30/1" },
+  "shots": [
+    {
+      "id": "shot-1",
+      "start_frame": 0,
+      "end_frame": 0,
+      "elements": []
+    }
+  ],
+  "systems": {
+    "grid": {},
+    "type": {},
+    "color": {}
+  },
+  "assets": [],
+  "checkpoints": ["structure", "detail"],
+  "acceptance": ["one focal point", "reading order matches the intent", "no overflow"],
+  "notes": "Fill the values from the brief. Change status to locked only when the direction is accepted."
+}

@@ -1,0 +1,254 @@
+# UDE Master Backlog
+
+> Single active backlog. Snapshot: 2026-11-06, `v0.8.36`.
+> Current facts: **88 MCP tools / 141 tests**. Engine version source is
+> `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
+>
+> Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
+> This document replaces ad-hoc gap lists. Historical analyses stay as history,
+> not as current status.
+
+## 0. Priority summary
+
+```text
+P0  Mask production layer + DSH plugin shell + plan/free mode
+P0  Vulkan material parameter completion (specular/IOR/transmission/HDRI)
+P0  Skill runtime + draft triage
+P0  Settings / asset roots / system fonts / recording controls
+P1  AI image/video provider adapters + jobs
+P1  Material graph editor / texture quality
+P1  Docs cleanup + schema/CI
+P2  Node editor, advanced materials, motion/audio polish
+```
+
+Definition of done: tool + persistence + UI/config path + tests + docs. A backend
+struct alone is not done; a preview alone is not production.
+
+---
+
+## A. Material system
+
+> **Dual-path rule:** wgpu native and Vulkan must consume the same material bake.
+> Current matrix: [material-parity.md](material-parity.md). wgpu graph sampling is missing.
+
+| id | item | status | notes |
+|---|---|---|---|
+| A0 | dual-path material parity | MISSING | wgpu native does not sample MaterialGraph; no image diff |
+
+
+Current: `MaterialSpec` P0, `MaterialGraph` CPU evaluator, `material_preview`,
+2D bake layer, CPU 3D graph, Vulkan atlas sampling, quality-dependent atlas.
+
+| id | item | status | notes / acceptance |
+|---|---|---|---|
+| A1 | `MaterialSpec` flat params | DONE | base_color/roughness/metalness/specular/ior/transmission/emissive/opacity |
+| A2 | MaterialGraph IR + CPU evaluator | DONE | Color/Scalar/UV/Texture/Mix/Multiply/NormalMap/BumpHeight/BSDF/Output |
+| A3 | `material_preview` material ball | DONE | CPU reference; 512 ≈ 37ms |
+| A4 | 2D material bake layer | PARTIAL | `material_layer_add`; baked image only, graph edits require re-bake |
+| A5 | 3D CPU MaterialGraph | DONE | 256² bake + bilinear; 320 ≈ 106ms, 512 ≈ 178ms |
+| A6 | 3D Vulkan MaterialGraph | PARTIAL | atlas + storage buffer; bilinear albedo/normal/roughness/metalness/emissive |
+| A7 | Vulkan `specular` / `ior` / `transmission` | PARTIAL | extra atlas buffer wired; specular/ior in F0, transmission refraction branch; alpha/refraction still approximate |
+| A8 | HDRI / prefiltered environment | MISSING | procedural studio environment only; metal still unconvincing |
+| A9 | GGX + Fresnel correctness | PARTIAL | direct GGX + Schlick added; environment not prefiltered |
+| A10 | alpha / transmission / refraction | PARTIAL | single-sided refraction branch; no alpha compositing/absorption/two-sided glass |
+| A11 | atlas mipmap / anisotropy | MISSING | storage buffer bilinear only |
+| A12 | texture color management | MISSING | sRGB/linear/ACES path not settled; textures treated in place |
+| A13 | UV / tangent / texture transform | PARTIAL | plane/box/sphere UV; no texture offset/rotation node |
+| A14 | MaterialGraph validation / cycles / constant fold | PARTIAL | basic validate; no cycle check/optimizer |
+| A15 | GPU material codegen | MISSING | atlas bake, not graph execution on GPU |
+| A16 | node editor / graph UX | MISSING | no DSH material panel |
+| A17 | formal material presets/library | MISSING | 13 old PBR texture sets are fixtures, not library |
+| A18 | advanced materials | DEFERRED | clearcoat/sheen/subsurface/anisotropy |
+| A19 | material QA / image diff | MISSING | no golden/SSIM for material |
+| A20 | 2D live material (non-baked) | MISSING | 2D graph only baked snapshot |
+| A21 | shared `MaterialAtlasBake` | DONE | ude-scene3d owns bake; Vulkan consumes it |
+| A22 | wgpu atlas sampling | PARTIAL | ray 3D samples albedo/normal/roughness/metalness; raster + extra channels missing; framing mismatch |
+| A23 | `material_compare` + image diff | DONE (basic) | tool renders CPU/wgpu/Vulkan + MAE/RMSE/PSNR; no SSIM; wgpu framing mismatch found |
+
+**Gate before formal library:** A7, A8, A9, A11, A12, A17, A19.
+
+---
+
+## B. Mask system（用户可见的蒙版还没做完）
+
+Backend already has `MaskSpec` rect/ellipse/path + feather/invert/opacity,
+layer `mask_keys`, effect/filter `scope`. This is **not** a production mask UI.
+
+| id | item | status | notes |
+|---|---|---|---|
+| B1 | rect/ellipse/path mask backend | DONE | GPU + CPU + keyed mask |
+| B2 | mask editor UI | MISSING | create/edit handles, feather handles, overlay, invert |
+| B3 | mask add/subtract/intersect | MISSING | boolean composition |
+| B4 | per-effect / per-filter scope UI | MISSING | scope exists in API; no panel |
+| B5 | alpha matte / luma matte / track matte | MISSING | not implemented |
+| B6 | adjustment layer + mask | MISSING | only scoped filters |
+| B7 | mask from channel / asset alpha | MISSING | no matte source |
+| B8 | mask transform / tracking | MISSING | no tracker |
+| B9 | mask copy/paste/duplicate/combine | MISSING | UI/API convenience |
+| B10 | mask keyframe interpolation robustness | PARTIAL | same shape/point-count only |
+| B11 | mask export / matte export | MISSING | no alpha matte output |
+| B12 | mask preview / QA | MISSING | no overlay/onion/quality view |
+| B13 | mask panel in DSH plugin | MISSING | depends D1/D2 |
+
+**Definition of done for B:** user can create 2 masks, combine, feather, keyframe,
+scope an effect, and see the result without editing JSON.
+
+---
+
+## C. Skills
+
+Current: 192 draft packages, 1 published (`logic/plan-before-mutate`),
+Python style-router prototype, no Rust runtime.
+
+| id | item | status | notes |
+|---|---|---|---|
+| C1 | skill schema/validator | DONE | `skill-schema.md`, Python factory |
+| C2 | 192 draft triage | MISSING | 178 pending + 14 approved; duplicates/aliases not resolved |
+| C3 | publish workflow | PARTIAL | 1 published; review queue manual |
+| C4 | `skill.search/read/compile/categories` MCP | MISSING | blocks runtime |
+| C5 | selector / resolver / compiler (Rust) | MISSING | Python prototype only |
+| C6 | style module resolver | PARTIAL | style-router prototype; no Rust runtime |
+| C7 | route coverage | PARTIAL | 48/121 techniques reachable |
+| C8 | executable recipe + golden tests | MISSING | many recipes prose/models |
+| C9 | skill versioning / aliases / deprecation | MISSING | draft packages drift |
+| C10 | skill browser/publish UI in DSH | MISSING | depends D1/D2 |
+| C11 | source coverage / fidelity debt | PARTIAL | 328 imported, 5 blocked; D01–D03 debt |
+| C12 | material/3D skills | MISSING | `craft-and-material`, 3D skills need executable recipes |
+| C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
+
+**First cleanup:** dedupe approved vs published, assign owner/status, archive
+rejected drafts, publish only tested recipes.
+
+---
+
+## D. DSH plugin panel
+
+Design: [dsh-plugin-panel.md](dsh-plugin-panel.md). Engine stays MCP-native;
+the panel is a DSH Host+Client bundle, not an engine plugin ABI.
+
+| id | item | status | acceptance |
+|---|---|---|---|
+| D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
+| D2 | panel shell / slots / status | MISSING | opens in DSH; shows UDE version/tools/tests/backend |
+| D3 | planning/free mode toggle | MISSING | plan mode guard requires plan; free mode permits mutations with warning |
+| D4 | mode persistence + guard integration | MISSING | `$DSH_PROFILE_DIR/ude-mode.json` or Host service; guard reads it |
+| D5 | settings page | MISSING | workspace, output, cache, ffmpeg, Vulkan DLL, GPU/quality defaults |
+| D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
+| D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
+| D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |
+| D9 | AI generate/import actions | MISSING | generate → asset → layer; status/cancel/dry-run |
+| D10 | recording controls | MISSING | source/fps/resolution/audio/start/stop/output/timelapse |
+| D11 | skill browser | MISSING | search/read/preview/publish status |
+| D12 | material browser/editor | MISSING | presets, graph preview, bake |
+| D13 | mask editor panel | MISSING | depends B2 |
+| D14 | jobs/logs/diagnostics | MISSING | render/AI/record jobs, backend logs |
+| D15 | command palette/shortcuts | DEFERRED | optional |
+
+---
+
+## E. AI image/video integration
+
+| id | item | status | notes |
+|---|---|---|---|
+| E1 | provider abstraction | MISSING | `kind: cli|api`, capabilities, timeouts |
+| E2 | image adapters | MISSING | local CLI / HTTP API |
+| E3 | video adapters | MISSING | local CLI / HTTP API, async polling |
+| E4 | job queue + cost cap | MISSING | reuse UDE jobs; budget/dry-run |
+| E5 | asset ingestion + provenance | MISSING | license/source/prompt metadata |
+| E6 | prompt templates from skills | MISSING | style/technique → prompt |
+| E7 | secrets storage | MISSING | DSH credential store; never plain settings |
+| E8 | offline/fake provider tests | MISSING | CI without network/keys |
+
+**Decision needed:** which providers are first-class (ComfyUI? OpenAI? Runway?
+Kling? local CLI?). Until then keep adapters generic.
+
+---
+
+## F. Settings / assets / fonts
+
+| id | item | status | notes |
+|---|---|---|---|
+| F1 | settings schema + file | MISSING | versioned JSON, migration |
+| F2 | custom asset roots | MISSING | precedence, scan, missing-file report |
+| F3 | system font list tool/resource | PARTIAL | capabilities summary only; no full list/preview |
+| F4 | workspace/cache/temp paths | PARTIAL | env-driven; no UI |
+| F5 | cache cleanup | MISSING | material/render/AI caches |
+| F6 | plugin settings persistence | MISSING | Host config / credentials |
+
+---
+
+## G. Recording
+
+| id | item | status | notes |
+|---|---|---|---|
+| G1 | recording UI | MISSING | DSH panel controls |
+| G2 | source selection | MISSING | canvas / DSH window / screen |
+| G3 | recorder implementation | MISSING | MediaRecorder client + engine encode fallback |
+| G4 | timelapse | MISSING | frame sampling / speed |
+| G5 | audio | MISSING | mic/system audio optional |
+| G6 | output/import | MISSING | file path + asset + video layer |
+
+**Open decision:** record the DSH UI or the UDE canvas/export stream. Default
+should be explicit in the panel, not implicit.
+
+---
+
+## H. Engine/core residual
+
+| id | item | status | notes |
+|---|---|---|---|
+| H1 | GPU denoise | MISSING | CPU Rayon denoise now ~31ms @640 |
+| H2 | atlas mipmap/anisotropy | MISSING | see A11 |
+| H3 | native per-frame Vulkan layer | MISSING | Vulkan is static snapshot / MaterialGraph atlas |
+| H4 | 3D precomp nesting | PARTIAL | native Scene3d + precomp; Vulkan snapshot |
+| H5 | selected receiver pass | PARTIAL | local expanded bbox |
+| H6 | adjustment layer | MISSING | |
+| H7 | motion primitives | PARTIAL | text/particle/path; no shape morph/transition |
+| H8 | audio automation | MISSING | static volume only |
+| H9 | `.udep` hardening | PARTIAL | missing FlatBuffers/journal replay |
+| H10 | JSON schemas / CI | MISSING | report/document/mcp/project schemas |
+| H11 | hardware ray query | BLOCKED | wgpu 30 no ray-query API; Vulkan RT interface reserved |
+
+---
+
+## I. Documentation cleanup
+
+| id | action | status |
+|---|---|---|
+| I1 | single active backlog | DONE (this file) |
+| I2 | counts → 87 tools / 141 tests | in progress |
+| I3 | mark historical docs | `adobe-feature-audit.md`, `gap-audit.md`, generated inventories |
+| I4 | remove completed items from active gaps | tool-gaps/feature-inventory |
+| I5 | mask/material/skill/plugin docs cross-linked | in progress |
+| I6 | generated tool inventory refresh | TODO |
+
+---
+
+## J. Execution order
+
+```text
+1. D1/D2/D3/D5 + F1/F2/F3/F4   DSH shell, mode, settings, assets, fonts
+2. B2/B3/B4/B12                 production mask UI/editor
+3. A7/A8/A9/A11/A12/A17/A19    material PBR completion + HDRI + QA
+4. C2/C4/C5/C6                 skill triage + Rust runtime
+5. E1–E8                       AI providers + jobs
+6. G1–G6                       recording
+7. A16/D12/D13                 editors (material/mask)
+8. H1–H11                      residual engine hardening
+```
+
+## K. Removed / no longer active gap claims
+
+These are done and must not be re-listed as open gaps:
+
+```text
+F08 text-on-path + vertical CJK
+native Scene3d layer + camera keyframes
+scene3d_add static snapshot
+Vulkan lazy backend + C ABI + atlas MaterialGraph
+MaterialSpec P0
+2D/3D CPU MaterialGraph
+basic rect/ellipse/path mask backend
+OS-only font validation
+rich text runs / text_split / text_on_path
+```

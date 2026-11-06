@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 2,
+  "updatedAt": "2026-10-22",
+  "layers": [
+    {
+      "id": "logic",
+      "name": "Logic",
+      "nameZh": "逻辑",
+      "description": "Universal design logic. Style-specific logic belongs to its style, not here.",
+      "categories": [
+        {
+          "id": "hierarchy",
+          "name": "Hierarchy",
+          "nameZh": "层级",
+          "description": "Reading order and emphasis."
+        },
+        {
+          "id": "contrast",
+          "name": "Contrast",
+          "nameZh": "对比",
+          "description": "Difference in scale, weight, color and space."
+        },
+        {
+          "id": "gestalt",
+          "name": "Gestalt",
+          "nameZh": "格式塔",
+          "description": "Closure, continuity and figure/ground."
+        },
+        {
+          "id": "consistency",
+          "name": "Consistency",
+          "nameZh": "一致性",
+          "description": "Rules applied across a system."
+        },
+        {
+          "id": "psychology",
+          "name": "Design psychology",
+          "nameZh": "设计心理",
+          "description": "Perception, attention, memory and decision load."
+        },
+        {
+          "id": "principles",
+          "name": "Design principles",
+          "nameZh": "设计原理",
+          "description": "General relationships: unity, emphasis, economy, order."
+        },
+        {
+          "id": "aesthetics",
+          "name": "Aesthetics",
+          "nameZh": "审美",
+          "description": "Beauty, taste, elegance, novelty and judgement."
+        },
+        {
+          "id": "process",
+          "name": "Process discipline",
+          "nameZh": "流程纪律",
+          "description": "Plan, batch, checkpoint and verification discipline."
+        },
+        {
+          "id": "other",
+          "name": "Other",
+          "nameZh": "其他",
+          "description": "Unsorted universal logic."
+        }
+      ]
+    },
+    {
+      "id": "profile",
+      "name": "Profile",
+      "nameZh": "画像",
+      "description": "Audience, project and channel profiles. Extensible.",
+      "categories": [
+        {
+          "id": "editorial",
+          "name": "Editorial",
+          "nameZh": "编辑出版",
+          "description": "Magazines, books and long-form reading."
+        },
+        {
+          "id": "poster",
+          "name": "Poster",
+          "nameZh": "海报",
+          "description": "Print, exhibition and campaign posters."
+        },
+        {
+          "id": "brand",
+          "name": "Brand",
+          "nameZh": "品牌",
+          "description": "Identity systems and brand language."
+        },
+        {
+          "id": "social",
+          "name": "Social",
+          "nameZh": "社交",
+          "description": "Social posts, carousels and campaign assets."
+        },
+        {
+          "id": "product",
+          "name": "Product",
+          "nameZh": "产品",
+          "description": "Product UI, packaging and launch assets."
+        },
+        {
+          "id": "packaging",
+          "name": "Packaging",
+          "nameZh": "包装",
+          "description": "Packaging systems and shelf presence."
+        },
+        {
+          "id": "web",
+          "name": "Web / UI",
+          "nameZh": "网页界面",
+          "description": "Websites, apps and interface systems."
+        },
+        {
+          "id": "motion",
+          "name": "Motion",
+          "nameZh": "动态",
+          "description": "Motion graphics, video and transitions."
+        },
+        {
+          "id": "environment",
+          "name": "Environment",
+          "nameZh": "空间环境",
+          "description": "Exhibitions, signage and spatial graphics."
+        },
+        {
+          "id": "short-form",
+          "name": "Short-form video",
+          "nameZh": "短视频",
+          "description": "Vertical social video, 6–60 seconds, sound-off and loop-aware."
+        },
+        {
+          "id": "title-sequence",
+          "name": "Title sequence",
+          "nameZh": "片头序列",
+          "description": "Film/TV/brand title sequence with typographic and temporal hierarchy."
+        },
+        {
+          "id": "presentation",
+          "name": "Presentation / keynote",
+          "nameZh": "发布会 / 演讲",
+          "description": "Stage, live audience, slides and spoken sequence.",
+          "logic": "one claim per slide, stage distance, build and reveal",
+          "logicZh": "一页一主张、舞台距离、构建与揭示"
+        },
+        {
+          "id": "music-video",
+          "name": "Music video",
+          "nameZh": "音乐视频",
+          "description": "Song-driven visual sequence with performance and beat structure."
+        },
+        {
+          "id": "pv",
+          "name": "Promotional video",
+          "nameZh": "PV / 宣传片",
+          "description": "Anime/game promotional video with song structure and impact frames."
+        },
+        {
+          "id": "ui-motion",
+          "name": "UI motion",
+          "nameZh": "界面动效",
+          "description": "Product interface motion for state, feedback and continuity."
+        },
+        {
+          "id": "video-ad",
+          "name": "Video ad",
+          "nameZh": "视频广告",
+          "description": "6/15/30-second ad with hook, offer and CTA across cutdowns."
+        },
+        {
+          "id": "other",
+          "name": "Other",
+          "nameZh": "其他",
+          "description": "Unsorted profile material."
+        }
+      ]
+    },
+    {
+      "id": "style",
+      "name": "Style",
+      "nameZh": "风格",
+      "description": "Art and design movements. Each style carries its own specific logic.",
+      "categories": [
+        {
+          "id": "constructivism",
+          "name": "Constructivism",
+          "nameZh": "构成主义",
+          "description": "Revolutionary geometric composition.",
+          "logic": "diagonal axes, red/black/white, industrial type, photomontage",
+          "logicZh": "对角线轴、红黑白、工业字体、照片拼贴"
+        },
+        {
+          "id": "suprematism",
+          "name": "Suprematism",
+          "nameZh": "至上主义",
+          "description": "Pure geometric abstraction.",
+          "logic": "floating geometric forms, flat color, white ground, dynamic diagonal",
+          "logicZh": "悬浮几何形、平涂色块、白色底、动态对角"
+        },
+        {
+          "id": "de-stijl",
+          "name": "De Stijl",
+          "nameZh": "风格派",
+          "description": "Neoplasticism and orthogonal abstraction.",
+          "logic": "orthogonal grid, primary colors, black bars, asymmetry",
+          "logicZh": "正交网格、原色、黑色线条、非对称"
+        },
+        {
+          "id": "bauhaus",
+          "name": "Bauhaus",
+          "nameZh": "包豪斯",
+          "description": "Function-first modernist workshop.",
+          "logic": "form follows function, geometric primaries, craft + industry, sans-serif",
+          "logicZh": "形式追随功能、几何原色、手工艺与工业、无衬线"
+        },
+        {
+          "id": "modernism",
+          "name": "Modernism",
+          "nameZh": "现代主义",
+          "description": "A family of constructed responses to industrial modernity, not a single style; includes Bauhaus, Constructivism, De Stijl, New Typography, International Typographic Style and global modernisms.",
+          "logic": "structure before ornament; grid/asymmetry; geometric abstraction; systematic type; functional colour; photography as evidence; social claim and critique",
+          "logicZh": "结构先于装饰；网格/非对称；几何抽象；系统化字体；功能性色彩；摄影作为证据；社会主张与批判"
+        },
+        {
+          "id": "brutalism",
+          "name": "Brutalism",
+          "nameZh": "粗野主义",
+          "description": "Raw, direct and intentionally harsh.",
+          "logic": "oversized type, harsh contrast, exposed structure, raw hierarchy",
+          "logicZh": "超大字体、强烈对比、暴露结构、原始层级"
+        },
+        {
+          "id": "minimalism",
+          "name": "Minimalism",
+          "nameZh": "极简主义",
+          "description": "Reduction to essential forms.",
+          "logic": "whitespace, restrained palette, essential forms, quiet hierarchy",
+          "logicZh": "留白、克制色板、基本形、安静层级"
+        },
+        {
+          "id": "postmodernism",
+          "name": "Postmodernism",
+          "nameZh": "后现代主义",
+          "description": "Quotation, irony and mixed references.",
+          "logic": "appropriation, irony, mixed styles, decorative excess",
+          "logicZh": "挪用、反讽、混合风格、装饰过度"
+        },
+        {
+          "id": "memphis",
+          "name": "Memphis",
+          "nameZh": "孟菲斯",
+          "description": "Playful 1980s geometric design.",
+          "logic": "playful geometry, bold patterns, pastel/primary clash, asymmetry",
+          "logicZh": "趣味几何、大胆图案、粉彩与原色冲突、非对称"
+        },
+        {
+          "id": "art-deco",
+          "name": "Art Deco",
+          "nameZh": "装饰艺术",
+          "description": "Symmetric ornamental modernism.",
+          "logic": "symmetry, stepped forms, metallic accents, ornamental geometry",
+          "logicZh": "对称、阶梯形、金属色、装饰几何"
+        },
+        {
+          "id": "pop-art",
+          "name": "Pop Art",
+          "nameZh": "波普艺术",
+          "description": "Mass-culture imagery and repetition.",
+          "logic": "mass-culture imagery, flat color, bold outlines, repetition",
+          "logicZh": "大众文化图像、平涂色、粗轮廓、重复"
+        },
+        {
+          "id": "y2k",
+          "name": "Y2K",
+          "nameZh": "千禧风",
+          "description": "Early-digital optimism.",
+          "logic": "chrome, gloss, tech optimism, pixel/vector mix",
+          "logicZh": "镀铬、光泽、技术乐观、像素与矢量混合"
+        },
+        {
+          "id": "vaporwave",
+          "name": "Vaporwave",
+          "nameZh": "蒸汽波",
+          "description": "Retro-digital nostalgia.",
+          "logic": "neon gradient, classical bust, grid, retro digital",
+          "logicZh": "霓虹渐变、古典雕像、网格、复古数字"
+        },
+        {
+          "id": "maximalism",
+          "name": "Maximalism",
+          "nameZh": "极繁主义",
+          "description": "Dense layering and pattern clash.",
+          "logic": "dense layering, pattern clash, saturated color, abundance",
+          "logicZh": "密集层叠、图案冲突、高饱和、丰盛"
+        },
+        {
+          "id": "other",
+          "name": "Other",
+          "nameZh": "其他",
+          "description": "Unsorted style material. Add a custom style if needed."
+        }
+      ]
+    },
+    {
+      "id": "technique",
+      "name": "Technique",
+      "nameZh": "技法",
+      "description": "Concrete production techniques and recipes. Extensible.",
+      "categories": [
+        {
+          "id": "grid",
+          "name": "Grid",
+          "nameZh": "网格",
+          "description": "Constructing and breaking grid systems."
+        },
+        {
+          "id": "typography",
+          "name": "Typography",
+          "nameZh": "字体",
+          "description": "Type size, spacing, pairing and effects."
+        },
+        {
+          "id": "color",
+          "name": "Color",
+          "nameZh": "色彩",
+          "description": "Palette construction and color treatment."
+        },
+        {
+          "id": "texture",
+          "name": "Texture",
+          "nameZh": "纹理",
+          "description": "Grain, halftone and material surfaces."
+        },
+        {
+          "id": "lighting",
+          "name": "Lighting",
+          "nameZh": "光影",
+          "description": "Shadow, glow and light direction."
+        },
+        {
+          "id": "motion",
+          "name": "Motion",
+          "nameZh": "动效",
+          "description": "Timing, keyframes and transitions."
+        },
+        {
+          "id": "image",
+          "name": "Image",
+          "nameZh": "图像",
+          "description": "Composition, crop, fit and image treatment."
+        },
+        {
+          "id": "pattern",
+          "name": "Pattern",
+          "nameZh": "图案",
+          "description": "Repeating motifs and surface patterns."
+        },
+        {
+          "id": "balance",
+          "name": "Balance",
+          "nameZh": "平衡",
+          "description": "Distributing visual weight in a composition."
+        },
+        {
+          "id": "rhythm",
+          "name": "Rhythm",
+          "nameZh": "节奏",
+          "description": "Repetition and interval as pacing."
+        },
+        {
+          "id": "proportion",
+          "name": "Proportion",
+          "nameZh": "比例",
+          "description": "Size and spacing relationships."
+        },
+        {
+          "id": "whitespace",
+          "name": "Whitespace",
+          "nameZh": "留白",
+          "description": "Negative space as structure."
+        },
+        {
+          "id": "composition",
+          "name": "Composition",
+          "nameZh": "构图",
+          "description": "Focal point, path and frame arrangement."
+        },
+        {
+          "id": "alignment",
+          "name": "Alignment",
+          "nameZh": "对齐",
+          "description": "Shared edges and optical alignment."
+        },
+        {
+          "id": "proximity",
+          "name": "Proximity",
+          "nameZh": "接近",
+          "description": "Grouping by distance."
+        },
+        {
+          "id": "repetition",
+          "name": "Repetition",
+          "nameZh": "重复",
+          "description": "Recurring units and motifs."
+        },
+        {
+          "id": "reference",
+          "name": "Reference analysis",
+          "nameZh": "参考分析",
+          "description": "Turning references into buildable specifications."
+        },
+        {
+          "id": "other",
+          "name": "Other",
+          "nameZh": "其他",
+          "description": "Unsorted technique material."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+# Dedicated UDE agent preset. Preset-scoped: do not move the policy/guard rows
+# to the Host profile. The MCP client itself remains a Host row (mcp-ude).
+- insert:
+    - id: preset-ude
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude
+        name: UDE
+        description: 'MCP 原生设计 Agent：先锁定结构计划，再批量落地，最后在检查点验证；不伪造工具结果，不凑参数。'
+        order: 30
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的专属设计 Agent。UDE 是一个 Rust、MCP 原生的 GPU 设计引擎：你通过 mcp__ude__* 工具操作文档，不通过 shell 改引擎文档。
+
+                你的工作顺序是固定的：先理解 brief；再写并锁定结构计划（`$DSH_PROFILE_DIR/ude-plan.json`，至少含 format/canvas、shots、checkpoints、acceptance；数值来自 brief，不是模板）；再用 design verbs 一次性批量落地；然后在低分辨率结构检查点看整张图；结构通过后才做全分辨率细节检查；最后导出并报告事实。
+
+                你必须区分 observed / derived / assumed / unknown。没有工具结果，就不得声称渲染、测量、文件或参数已经存在。不得为了通过校验而调数字、关校验或换含义。validation 通过不等于产出正确；结构错误时，先看整张图再判断。
+
+                默认用中文回复；工具名、字体名、颜色值、layer id、category id 和路径保持原样。
+              includeRuntimeContext: true
+
+          - id: ude-plan-guard
+            name: '@local/dsh-ude-plan-guard'
+            config:
+              planPath: !!js "process.getBuiltinModule('node:path').join(process.env.DSH_PROFILE_DIR || process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').homedir(), '.dsh', 'profiles', 'desktop'), 'ude-plan.json')"
+              minMutationsBetweenPreviews: 3
+              maxPreviews: 8
+              maxFullPreviews: 3
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js "process.getBuiltinModule('node:path').join(process.env.DSH_PROFILE_DIR || process.cwd(), 'ude-skills')"
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+
+          - id: persistent-shell
+            name: cordis:group
+            group: true
+            isolate:
+              terminals: true
+            config:
+              - id: pty
+                name: '@deepseek-ai/dsh-terminal'
+              - id: terminal-pwsh
+                name: '@deepseek-ai/dsh-terminal-bash'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  shellDialect: pwsh
+                  timeoutMs: 300000
+              - id: persistent-pwsh
+                name: '@deepseek-ai/dsh-tool-pwsh-persistent'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  timeoutMs: 300000
+                  description: |-
+                    PowerShell for workspace inspection and verification.
+                    Do not use shell commands to mutate the UDE document; use mcp__ude__* tools.
+                    State persists across calls. Prefer small commands.

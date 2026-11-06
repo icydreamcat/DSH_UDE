@@ -1,0 +1,10 @@
+[package]
+name = "ude-scene3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+bytemuck.workspace = true
+image.workspace = true

@@ -1,0 +1,560 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ude.local/schemas/skill.schema.json",
+  "title": "UDE skill package",
+  "description": "Manifest, recipe and URL-only reference contracts shared by the Python factory and the Rust runtime.",
+  "$defs": {
+    "manifest": {
+      "type": "object",
+      "required": [
+        "id",
+        "layer",
+        "name",
+        "version",
+        "status",
+        "thesis",
+        "when",
+        "when_not",
+        "requires",
+        "conflicts",
+        "parameters",
+        "checks",
+        "references_file"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+        },
+        "layer": {
+          "enum": [
+            "logic",
+            "profile",
+            "style",
+            "technique"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "agent-reviewed",
+            "human-approved",
+            "published",
+            "deprecated"
+          ]
+        },
+        "thesis": {
+          "type": "string",
+          "minLength": 1
+        },
+        "when": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "when_not": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "references_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "object"
+        },
+        "category": {
+          "type": "string",
+          "pattern": "^[a-z0-9\\u4e00-\\u9fff][a-z0-9\\-\\u4e00-\\u9fff]{0,63}$",
+          "description": "Category id scoped to manifest.layer; see knowledge/categories.json v2."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "executable": {
+          "type": "boolean"
+        },
+        "logic": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Principle/logic skill ids this skill depends on."
+        },
+        "always": {
+          "type": "boolean",
+          "description": "Load as core logic for every task."
+        },
+        "temporal": {
+          "type": "object",
+          "description": "Time-based constraints for profile/style/technique skills.",
+          "properties": {
+            "duration": {
+              "type": "string"
+            },
+            "aspect": {
+              "type": "string"
+            },
+            "fps": {
+              "type": "string"
+            },
+            "audio": {
+              "type": "string"
+            },
+            "captions": {
+              "type": "string"
+            },
+            "loop": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "style_contract": {
+          "type": "object",
+          "description": "Style-layer operational contract: start_from, principles, routes (need -> technique -> range), boundaries and gates. Styles instruct and bound techniques; they are not appearance templates.",
+          "properties": {
+            "start_from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "principles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routes": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "boundaries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "gates": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "recipe": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 80,
+          "items": {
+            "$ref": "#/$defs/recipeStep"
+          }
+        },
+        "expect": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "recipeStep": {
+      "type": "object",
+      "required": [
+        "tool",
+        "params"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "object"
+        },
+        "expect": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "reference": {
+      "type": "object",
+      "required": [
+        "url",
+        "title",
+        "license",
+        "retrieved_at",
+        "source_type",
+        "confidence"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author": {
+          "type": "string"
+        },
+        "license": {
+          "enum": [
+            "public",
+            "CC0",
+            "CC-BY",
+            "unknown"
+          ]
+        },
+        "retrieved_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "source_type": {
+          "enum": [
+            "primary",
+            "secondary",
+            "tutorial",
+            "unknown"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "measurements": {
+          "type": "object"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reference"
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "brief",
+        "expect"
+      ],
+      "properties": {
+        "brief": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expect": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "aiClaim": {
+      "type": "object",
+      "required": [
+        "claim",
+        "evidence",
+        "confidence"
+      ],
+      "properties": {
+        "claim": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "aiReview": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "provider",
+        "model",
+        "createdAt",
+        "summary",
+        "thesis",
+        "tags",
+        "category",
+        "categoryConfidence",
+        "qualityScore",
+        "recommendedAction",
+        "when",
+        "whenNot",
+        "claims",
+        "risks"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "thesis": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "category": {
+          "type": "string"
+        },
+        "categoryConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "qualityScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "recommendedAction": {
+          "enum": [
+            "accept",
+            "review",
+            "reject"
+          ]
+        },
+        "when": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "whenNot": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aiClaim"
+          }
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duplicateOf": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "status",
+        "tags",
+        "category",
+        "notes",
+        "reviewedBy",
+        "updatedAt"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected",
+            "hold",
+            "published"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "category": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "reviewedBy": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "dedupeMatch": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "score"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "category": {
+          "type": "string"
+        },
+        "layer": {
+          "type": "string"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "dedupe": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "maxScore",
+        "matches"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dedupeMatch"
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

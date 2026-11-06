@@ -1,0 +1,3 @@
+# Optional, not required for the factory.
+# PDF extraction uses pypdf when installed; otherwise the stdlib fallback runs.
+pypdf>=5.0

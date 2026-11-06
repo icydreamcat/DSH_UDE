@@ -1,0 +1,11 @@
+{
+  "brief": "Build a poster from a locked structural plan without per-edit renders.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "plan locked",
+      "one structural checkpoint",
+      "one detail checkpoint"
+    ]
+  }
+}

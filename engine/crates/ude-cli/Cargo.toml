@@ -1,0 +1,14 @@
+[package]
+name = "ude-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ude"
+path = "src/main.rs"
+
+[dependencies]
+ude-mcp = { path = "../ude-mcp" }
+clap.workspace = true

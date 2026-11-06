@@ -1,0 +1,43 @@
+# Rust
+/engine/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local binaries / tools
+/tools/bin/*
+!/tools/bin/.gitkeep
+
+# Generated design outputs (must live in UDE_WORKSPACE)
+/out/
+/renders/
+/projects/
+/research/
+/.cache/
+
+# Media outputs
+*.psd
+*.mp4
+*.webm
+*.mov
+*.mkv
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log

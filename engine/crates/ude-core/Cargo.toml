@@ -1,0 +1,12 @@
+[package]
+name = "ude-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ude-scene3d = { path = "../ude-scene3d" }
+thiserror.workspace = true

@@ -1,0 +1,95 @@
+# 当前状态（上下文恢复入口）
+
+> 快照：2026-11-06，`v0.8.36`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> **人理解 why**：[technical-explainer.md](technical-explainer.md)。
+
+## 已经能跑
+
+- Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
+- MCP stdio：**88 tools / 4 resources / jobs**；`mcp-ude` active。
+- Toolsets：`all / design / session / project / audio / output / scene3d`。
+- 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
+- 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
+- 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
+- 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。
+- 变换：scale / rotation / skew / 2D projective perspective。
+- 滤镜：13 canvas filters（含 WGSL glass）+ 10 layer effects。
+- 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端。
+- Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。
+- 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
+- Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。
+- 视频：1080p MP4/WebM/GIF、音频 mux、jobs；30 秒 motion proof。
+- Skill Factory + Review Studio；192 draft；1 published。
+
+## 还没完成（active）
+
+- **Mask 生产层**：无 mask editor UI、add/subtract/intersect、alpha/luma/track matte、adjustment layer、mask tracking、matte export。后端有基础 mask，不等于用户可见的蒙版做完。
+- **Material 双路径**：wgpu ray 路径已采样 MaterialGraph albedo/normal/roughness/metalness；raster 和 extra 通道未接；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
+- **Material 生产层**：`specular/ior/transmission` 已进 extra atlas；alpha/双面玻璃/吸收未完成；无 HDRI/prefiltered env；无 transmission/refraction；无 mipmap/anisotropy；无 GPU material codegen；无 node editor；无正式材质库。
+- **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；192 drafts 未 triage。
+- **DSH plugin panel**：未实现；见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
+- **Plan/free mode**：当前 guard 只有 locked-plan 行为，无 UI 切换，无 mode 持久化。
+- **AI image/video**：无 provider 配置、任务、导入、预算/凭证。
+- **Settings/assets/fonts**：无 settings schema/UI、无多素材根目录、无完整系统字体列表。
+- **Recording**：无录制 UI/编码链路。
+- **Engine residual**：GPU denoise、mipmap、native per-frame Vulkan layer、adjustment layer、audio automation、`.udep` hardening、schema/CI。
+- **Docs**：历史 gap 文档多份重复；以 master-backlog 为准。
+
+## 关键事实
+
+```text
+version:           v0.8.36
+tools:             87
+tests:             141
+toolsets:          all 87 / design 57 / session 13 / project 19 / audio 6 / output 8 / scene3d 3
+skills:            192
+published:         1（logic/plan-before-mutate）
+drafts:            178 pending + 14 approved
+style libraries:   23 / 23
+style contracts:   23 / 23
+style variants:    186
+technique variants 51
+style modules:     23（M01–M23）
+layers:            20 logic + 121 technique + 23 style + 28 profile
+fonts:             OS-only, no bundled font
+mask backend:      rect/ellipse/path + feather/invert/opacity + keyed path mask
+mask UI:           missing
+material atlas:    preview 1024²/256 tile; hero 2048²/512 tile
+```
+
+> toolsets 数字按当前 `tool_in_toolset` 重新核对后填写；若改动工具，先跑测试再改本页。
+
+## 不要把已完成的当 gap
+
+```text
+F08 text-on-path + vertical CJK             done
+native Scene3d layer + camera keyframes     done
+scene3d_add static snapshot                 done
+Vulkan lazy backend + C ABI                 done
+MaterialSpec P0                             done
+2D/3D CPU MaterialGraph                     done
+basic rect/ellipse/path mask backend        done
+OS-only font validation                     done
+rich runs / text_split / text_on_path       done
+```
+
+## 下一步（P0）
+
+1. **DSH plugin shell + settings + plan/free mode + asset roots + fonts + status**。
+2. **Mask production layer**：editor、boolean、scope UI、matte。
+3. **Material PBR completion**：specular/ior/transmission、HDRI、mipmap、QA。
+4. **Skill triage + Rust runtime**。
+5. **AI provider config/jobs**。
+6. **Recording**。
+
+完整表见 [master-backlog.md](master-backlog.md)。
+
+## 常用入口
+
+```text
+Studio:  python tools/factory/ude_skill.py studio --workspace <workspace>/output --port 8766
+Factory: python tools/factory/ude_skill.py
+Tests:   python -m unittest discover -s tools/factory/tests
+Guard:   node agent/guard/test-plan-guard.mjs
+Preset:  agent/preset/ude/
+```

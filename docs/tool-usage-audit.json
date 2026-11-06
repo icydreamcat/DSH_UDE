@@ -1,0 +1,506 @@
+{
+  "schema": 1,
+  "recipes": 189,
+  "used_tools": 18,
+  "unused_tools": 65,
+  "rows": [
+    {
+      "name": "capabilities",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Report engine capabilities and limits."
+    },
+    {
+      "name": "doc_create",
+      "category": "session/project",
+      "uses": 188,
+      "desc": "Create an empty RGB document in memory."
+    },
+    {
+      "name": "doc_get",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Return the current document as JSON."
+    },
+    {
+      "name": "doc_save",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Save the current document under UDE_WORKSPACE (default projects/default/design.json)."
+    },
+    {
+      "name": "doc_load",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Load a document JSON from UDE_WORKSPACE and reset undo history."
+    },
+    {
+      "name": "doc_recover",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Load cache/autosave.json from UDE_WORKSPACE."
+    },
+    {
+      "name": "undo",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Undo the last document edit."
+    },
+    {
+      "name": "redo",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Redo the last undone edit."
+    },
+    {
+      "name": "design_plan",
+      "category": "session/project",
+      "uses": 1,
+      "desc": "Compile a compact scene/shot plan without mutating the document. Returns a compact summary and warnings; rejects duplicate asset bindings unless reuse:true is explicit."
+    },
+    {
+      "name": "design_apply",
+      "category": "session/project",
+      "uses": 1,
+      "desc": "Atomically replace the current document from a validated scene/shot plan. Returns a compact summary, warnings and revision, not the full document JSON."
+    },
+    {
+      "name": "shot_compose",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Replace or append one shot in the last applied design plan and recompile atomically. Use this for plan-level incremental edits instead of resubmitting a whole document."
+    },
+    {
+      "name": "design_qa",
+      "category": "session/project",
+      "uses": 1,
+      "desc": "Preflight the current document: validate, list unique asset bindings, flag reuse/out-of-canvas layers. Read-only."
+    },
+    {
+      "name": "design_summary",
+      "category": "session/project",
+      "uses": 0,
+      "desc": "Return a compact document summary (canvas, duration, layer count, asset bindings) instead of doc_get's full JSON."
+    },
+    {
+      "name": "project_create",
+      "category": "project",
+      "uses": 0,
+      "desc": "Create a .udep project from a shot plan. Assets stay external under the project's assets/ directory."
+    },
+    {
+      "name": "project_open",
+      "category": "project",
+      "uses": 0,
+      "desc": "Open a .udep header/TOC/index and return a compact summary; shots stay on disk until project_shot."
+    },
+    {
+      "name": "project_index",
+      "category": "project",
+      "uses": 0,
+      "desc": "Return the .udep shot and asset index without decoding shot payloads."
+    },
+    {
+      "name": "project_shot",
+      "category": "project",
+      "uses": 0,
+      "desc": "Read one shot section from a .udep project. Only that section is decoded."
+    },
+    {
+      "name": "project_shot_patch",
+      "category": "project",
+      "uses": 0,
+      "desc": "Replace one shot payload in a .udep project and commit a new generation. Other shot sections are not rewritten."
+    },
+    {
+      "name": "project_preview",
+      "category": "project",
+      "uses": 0,
+      "desc": "Render a low-res preview from a .udep project without loading it into the current Session document."
+    },
+    {
+      "name": "project_commit",
+      "category": "project",
+      "uses": 0,
+      "desc": "Compact a .udep project: keep live sections, drop dead sections and the command journal, and commit a new generation."
+    },
+    {
+      "name": "project_export_json",
+      "category": "project",
+      "uses": 0,
+      "desc": "Export a .udep project back to shot-plan JSON for debugging/interchange."
+    },
+    {
+      "name": "project_import_json",
+      "category": "project",
+      "uses": 0,
+      "desc": "Import a shot-plan JSON file into a new .udep project. Assets stay external."
+    },
+    {
+      "name": "project_shot_add",
+      "category": "project",
+      "uses": 0,
+      "desc": "Add a shot to a .udep project by rewriting the project plan (structural edit)."
+    },
+    {
+      "name": "project_shot_remove",
+      "category": "project",
+      "uses": 0,
+      "desc": "Remove a shot from a .udep project by rewriting the project plan."
+    },
+    {
+      "name": "project_shot_reorder",
+      "category": "project",
+      "uses": 0,
+      "desc": "Reorder shots in a .udep project. shot_ids must contain every shot exactly once."
+    },
+    {
+      "name": "project_meta_patch",
+      "category": "project",
+      "uses": 0,
+      "desc": "Patch project-level meta (name/canvas/frames/fps/background/asset_root) and rewrite the project."
+    },
+    {
+      "name": "project_undo",
+      "category": "project",
+      "uses": 0,
+      "desc": "Restore the before-state of the latest journal entry (one-step v1 undo)."
+    },
+    {
+      "name": "project_assets_verify",
+      "category": "project",
+      "uses": 0,
+      "desc": "Verify existing asset files by size and SHA-256 content hash."
+    },
+    {
+      "name": "project_save",
+      "category": "project",
+      "uses": 0,
+      "desc": "Save the current Session Document into a .udep project (stores an exact Document snapshot plus a plan preview)."
+    },
+    {
+      "name": "project_checkout",
+      "category": "project",
+      "uses": 0,
+      "desc": "Compile a .udep project into the current editable Session Document."
+    },
+    {
+      "name": "project_assets_relink",
+      "category": "project",
+      "uses": 0,
+      "desc": "Relink one external asset to a project-relative path and commit the new asset index."
+    },
+    {
+      "name": "project_assets_scan",
+      "category": "project",
+      "uses": 0,
+      "desc": "Create/scan the project's external assets/ directory and return asset records plus missing files."
+    },
+    {
+      "name": "layer_add",
+      "category": "content",
+      "uses": 306,
+      "desc": "Add a visible rectangle layer."
+    },
+    {
+      "name": "layer_update",
+      "category": "content",
+      "uses": 0,
+      "desc": "Update an existing layer in place: geometry, fill, text/image content, particle/path parameters, opacity, blend, transform or mask."
+    },
+    {
+      "name": "layer_delete",
+      "category": "content",
+      "uses": 0,
+      "desc": "Delete one layer by id."
+    },
+    {
+      "name": "layer_reorder",
+      "category": "content",
+      "uses": 0,
+      "desc": "Move one layer to a z-order index (0 = bottom)."
+    },
+    {
+      "name": "layer_duplicate",
+      "category": "content",
+      "uses": 0,
+      "desc": "Duplicate one layer, optionally with an explicit new id."
+    },
+    {
+      "name": "group_add",
+      "category": "composition",
+      "uses": 0,
+      "desc": "Group top-level layers into one group layer."
+    },
+    {
+      "name": "group_ungroup",
+      "category": "composition",
+      "uses": 0,
+      "desc": "Flatten one group's children back into the top level."
+    },
+    {
+      "name": "precomp_add",
+      "category": "composition",
+      "uses": 0,
+      "desc": "Convert a top-level group into a precomp composition + precomp layer."
+    },
+    {
+      "name": "precomp_list",
+      "category": "composition",
+      "uses": 0,
+      "desc": "List precomp compositions."
+    },
+    {
+      "name": "precomp_ungroup",
+      "category": "composition",
+      "uses": 0,
+      "desc": "Convert a precomp layer back to an editable group."
+    },
+    {
+      "name": "ellipse_add",
+      "category": "content",
+      "uses": 123,
+      "desc": "Add a visible ellipse layer."
+    },
+    {
+      "name": "particle_add",
+      "category": "content",
+      "uses": 2,
+      "desc": "Add a deterministic shader-batched particle field. One layer, one draw call; no per-particle layers."
+    },
+    {
+      "name": "path_add",
+      "category": "content",
+      "uses": 37,
+      "desc": "Add a vector path: stroke and/or closed fill, normalized points, progress reveal."
+    },
+    {
+      "name": "image_add",
+      "category": "content",
+      "uses": 0,
+      "desc": "Add an image layer. `src` is relative to UDE_WORKSPACE."
+    },
+    {
+      "name": "video_add",
+      "category": "content",
+      "uses": 0,
+      "desc": "Add a video layer; frames are decoded by ffmpeg on demand."
+    },
+    {
+      "name": "text_add",
+      "category": "content",
+      "uses": 268,
+      "desc": "Add a text layer. Font names are resolved from the system font database."
+    },
+    {
+      "name": "text_split",
+      "category": "content",
+      "uses": 1,
+      "desc": "Split one text layer into glyph or line text layers; optional group. This is a layout tool, not a new layer kind."
+    },
+    {
+      "name": "text_reflow",
+      "category": "content",
+      "uses": 0,
+      "desc": "Reflow a text-split group with a new character advance, without re-splitting the source."
+    },
+    {
+      "name": "text_on_path",
+      "category": "content",
+      "uses": 3,
+      "desc": "Macro: split a text layer into glyphs and place them along a path layer. Expands to text_split plus per-glyph transforms; it is not a new layer kind."
+    },
+    {
+      "name": "scene3d_preview",
+      "category": "other",
+      "uses": 0,
+      "desc": "Render an isolated minimal 3D scene (plane/box, perspective camera, directional light). Experimental scene3d toolset; not yet a Document layer."
+    },
+    {
+      "name": "scene3d_add",
+      "category": "other",
+      "uses": 0,
+      "desc": "Render a static 3D scene into an image layer in the current document. This is a precomp-style snapshot, not a native 3D layer."
+    },
+    {
+      "name": "scene3d_layer_add",
+      "category": "other",
+      "uses": 0,
+      "desc": "Add a native 3D scene layer. The renderer evaluates camera keyframes at the current frame and composites it in the document."
+    },
+    {
+      "name": "effect_add",
+      "category": "layer effects",
+      "uses": 38,
+      "desc": "Add an Adobe-style layer effect: dropShadow, outerGlow, innerShadow, innerGlow, colorOverlay, stroke, gradientOverlay, patternOverlay, bevel, or satin."
+    },
+    {
+      "name": "effect_update",
+      "category": "layer effects",
+      "uses": 0,
+      "desc": "Patch an existing effect by id; only supplied parameters change. Cannot change effect type."
+    },
+    {
+      "name": "effect_remove",
+      "category": "layer effects",
+      "uses": 0,
+      "desc": "Remove one effect by id."
+    },
+    {
+      "name": "effect_reorder",
+      "category": "layer effects",
+      "uses": 0,
+      "desc": "Move one effect to an index in the layer effect stack."
+    },
+    {
+      "name": "filter_add",
+      "category": "canvas filters",
+      "uses": 47,
+      "desc": "Add a post-composite Adobe-style filter: blur, posterize, duotone, levels, hueSaturation, filmGrain, sharpen, motionBlur, unsharp, highPass, curves, vignette, glass."
+    },
+    {
+      "name": "filter_update",
+      "category": "canvas filters",
+      "uses": 0,
+      "desc": "Patch an existing canvas filter by id; only supplied parameters change. Cannot change filter type."
+    },
+    {
+      "name": "filter_remove",
+      "category": "canvas filters",
+      "uses": 0,
+      "desc": "Remove one canvas filter by id."
+    },
+    {
+      "name": "filter_reorder",
+      "category": "canvas filters",
+      "uses": 0,
+      "desc": "Move one canvas filter to an index."
+    },
+    {
+      "name": "mask_set",
+      "category": "layer ops",
+      "uses": 2,
+      "desc": "Set or clear a rect/ellipse/path mask on one layer; optional `frame` stores a keyed mask snapshot."
+    },
+    {
+      "name": "transform_set",
+      "category": "layer ops",
+      "uses": 2,
+      "desc": "Set a layer transform: scale, rotation, skew, perspective and normalized anchor."
+    },
+    {
+      "name": "layer_timing_set",
+      "category": "layer ops",
+      "uses": 0,
+      "desc": "Set a layer's in/out window. end_frame is exclusive; omit for composition end."
+    },
+    {
+      "name": "audio_set",
+      "category": "audio",
+      "uses": 0,
+      "desc": "Attach one audio track for video muxing (path relative to UDE_WORKSPACE)."
+    },
+    {
+      "name": "audio_clear",
+      "category": "audio",
+      "uses": 0,
+      "desc": "Remove all audio tracks."
+    },
+    {
+      "name": "audio_add",
+      "category": "audio",
+      "uses": 0,
+      "desc": "Add one audio track (ordinary multi-track mix)."
+    },
+    {
+      "name": "audio_update",
+      "category": "audio",
+      "uses": 0,
+      "desc": "Patch one audio track by id."
+    },
+    {
+      "name": "audio_remove",
+      "category": "audio",
+      "uses": 0,
+      "desc": "Remove one audio track by id."
+    },
+    {
+      "name": "audio_list",
+      "category": "audio",
+      "uses": 0,
+      "desc": "List audio tracks."
+    },
+    {
+      "name": "timeline_set_duration",
+      "category": "animation",
+      "uses": 185,
+      "desc": "Set composition duration in frames and optional rational fps."
+    },
+    {
+      "name": "keyframe_set",
+      "category": "animation",
+      "uses": 493,
+      "desc": "Insert or replace one numeric keyframe. Layer props or effects.<id>.<field> / filters.<id>.<field>."
+    },
+    {
+      "name": "keyframe_remove",
+      "category": "animation",
+      "uses": 0,
+      "desc": "Remove one keyframe by layer/property/frame (omit layer_id for filters)."
+    },
+    {
+      "name": "keyframe_list",
+      "category": "animation",
+      "uses": 0,
+      "desc": "List keyframes and duration."
+    },
+    {
+      "name": "render_preview",
+      "category": "render/export",
+      "uses": 189,
+      "desc": "Render the current document to PNG/JPEG/WebP under UDE_WORKSPACE and return the image plus report."
+    },
+    {
+      "name": "render_export",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Export the document as PNG/JPEG/WebP/PSD under UDE_WORKSPACE. PSD keeps visible top-level layers with baked effects/text."
+    },
+    {
+      "name": "video_export",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Render all composition frames and encode MP4/WebM/GIF via ffmpeg. Returns a job id."
+    },
+    {
+      "name": "proxy_export",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Render a low-resolution proxy video plus a .proxy.json manifest."
+    },
+    {
+      "name": "job_status",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Read one export job."
+    },
+    {
+      "name": "job_cancel",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Request cancellation of one export job."
+    },
+    {
+      "name": "job_list",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "List export jobs."
+    },
+    {
+      "name": "job_resume",
+      "category": "render/export",
+      "uses": 0,
+      "desc": "Resume a persisted video job by id, reusing its rendered frame cache."
+    }
+  ]
+}

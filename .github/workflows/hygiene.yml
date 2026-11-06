@@ -1,0 +1,14 @@
+name: repo-hygiene
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  hygiene:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check repo hygiene
+        shell: pwsh
+        run: ./tools/dev/check-repo-hygiene.ps1

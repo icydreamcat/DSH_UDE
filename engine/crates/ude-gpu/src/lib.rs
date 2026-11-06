@@ -1,0 +1,3769 @@
+//! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
+
+mod effects;
+mod fonts;
+mod text;
+
+pub use fonts::{
+    FontFace, FontFamily, FontSummary, has_font_family, system_font_families, system_font_summary,
+};
+
+use std::cell::RefCell;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use bytemuck::{Pod, Zeroable};
+use image::RgbaImage;
+use image::imageops::{self, FilterType};
+use serde::Serialize;
+
+use ude_core::{
+    CanvasFilter, Document, FilterEntry, ImageFit, Layer, LayerKind, MAX_CANVAS, MaskSpec,
+    ParticleSpec, Result, UdeError, hex_to_linear_rgba, parse_hex,
+};
+
+use text::TextEngine;
+
+/// Measure per-character advance widths against the OS font database.
+pub fn measure_text_advances(font: &str, size: f32, weight: u16, text: &str) -> Vec<f32> {
+    text::measure_advances(font, size, weight, text)
+}
+
+const SOLID_SHADER: &str = include_str!("rect.wgsl");
+const TEXTURE_SHADER: &str = include_str!("texture.wgsl");
+const SCENE3D_SHADER: &str = concat!(include_str!("scene3d_tonemap.wgsl"), include_str!("scene3d.wgsl"));
+const SCENE3D_RAY_SHADER: &str = concat!(
+    include_str!("scene3d_tonemap.wgsl"),
+    include_str!("scene3d_common.wgsl"),
+    include_str!("scene3d_ray.wgsl")
+);
+const SCENE3D_RAY_LINEAR_SHADER: &str = concat!(
+    include_str!("scene3d_tonemap.wgsl"),
+    include_str!("scene3d_common.wgsl"),
+    include_str!("scene3d_ray_linear.wgsl")
+);
+const SCENE3D_DENOISE_SHADER: &str = include_str!("scene3d_denoise.wgsl");
+const SCENE3D_TEMPORAL_SHADER: &str = include_str!("scene3d_temporal.wgsl");
+const BLEND_SHADER: &str = include_str!("blend.wgsl");
+const PARTICLE_SHADER: &str = include_str!("particle.wgsl");
+const GLASS_SHADER: &str = include_str!("glass.wgsl");
+const ELLIPSE_SEGMENTS: u32 = 64;
+
+/// A rendered RGBA8 frame plus the facts a caller can check.
+#[derive(Debug, Clone)]
+pub struct RenderOutput {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub report: RenderReport,
+}
+
+/// A single rendered layer cropped to its non-transparent bounds.
+#[derive(Debug, Clone)]
+pub struct LayerRender {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// What the renderer actually did. This is a report, not a gate.
+#[derive(Debug, Clone, Serialize)]
+pub struct RenderReport {
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+    pub layer_count: usize,
+    pub visible_layer_count: usize,
+    pub filter_count: usize,
+    pub renderer: String,
+    pub elapsed_ms: u128,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SolidVertex {
+    position: [f32; 2],
+    color: [f32; 4],
+}
+
+impl SolidVertex {
+    fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRS: [wgpu::VertexAttribute; 2] =
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4];
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRS,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Scene3dVertex {
+    position: [f32; 3],
+    normal: [f32; 3],
+    color: [f32; 3],
+}
+
+impl Scene3dVertex {
+    fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRS: [wgpu::VertexAttribute; 3] =
+            wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3];
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRS,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Scene3dUniform {
+    view_proj: [f32; 16],
+    light: [f32; 4],
+    light_color: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Scene3dRayUniform {
+    camera_position: [f32; 4],
+    camera_right: [f32; 4],
+    camera_up: [f32; 4],
+    camera_forward: [f32; 4],
+    params: [f32; 4],
+    background: [f32; 4],
+    light: [f32; 4],
+    light_color: [f32; 4],
+    light_params: [f32; 4],
+    tile: [u32; 4],
+    counts: [u32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Scene3dRayObject {
+    kind: [u32; 4],
+    position: [f32; 4],
+    rotation: [f32; 4],
+    size: [f32; 4],
+    color: [f32; 4],
+    material: [f32; 4],
+    atlas: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Scene3dTemporalUniform {
+    previous_view_proj: [f32; 16],
+}
+
+struct Scene3dHistory {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    world_texture: wgpu::Texture,
+    world_view: wgpu::TextureView,
+    view_proj: [f32; 16],
+    width: u32,
+    height: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct TextureVertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+}
+
+impl TextureVertex {
+    fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRS: [wgpu::VertexAttribute; 2] =
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2];
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRS,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BlendUniform {
+    mode: u32,
+    opacity: f32,
+    pad: [u32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct GlassUniform {
+    size: [f32; 2],
+    pad: [f32; 2],
+    params: [f32; 4],
+    tint: [f32; 4],
+    scope: [f32; 4],
+    extra: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ParticleVertex {
+    center: [f32; 2],
+    velocity: [f32; 2],
+    size: f32,
+    corner: [f32; 2],
+    color: [f32; 4],
+    phase: f32,
+    jitter: f32,
+}
+
+impl ParticleVertex {
+    fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+            0 => Float32x2,
+            1 => Float32x2,
+            2 => Float32,
+            3 => Float32x2,
+            4 => Float32x4,
+            5 => Float32,
+            6 => Float32
+        ];
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRS,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ParticleUniform {
+    viewport: [f32; 2],
+    _pad0: [f32; 2],
+    rect: [f32; 4],
+    time: [f32; 4],
+    xform: [f32; 4],
+    anchor: [f32; 4],
+}
+
+/// A headless wgpu renderer.
+pub struct GpuRenderer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    info: wgpu::AdapterInfo,
+    solid_pipeline_msaa: wgpu::RenderPipeline,
+    texture_pipeline: wgpu::RenderPipeline,
+    blend_pipeline: wgpu::RenderPipeline,
+    glass_pipeline: wgpu::RenderPipeline,
+    particle_pipeline: wgpu::RenderPipeline,
+    particle_layout: wgpu::BindGroupLayout,
+    scene3d_pipeline_msaa: wgpu::RenderPipeline,
+    scene3d_layout: wgpu::BindGroupLayout,
+    scene3d_ray_pipeline: wgpu::RenderPipeline,
+    scene3d_ray_pipeline_linear: wgpu::RenderPipeline,
+    scene3d_ray_layout: wgpu::BindGroupLayout,
+    scene3d_denoise_pipeline: wgpu::RenderPipeline,
+    scene3d_temporal_pipeline: wgpu::RenderPipeline,
+    scene3d_temporal_layout: wgpu::BindGroupLayout,
+    texture_layout: wgpu::BindGroupLayout,
+    blend_layout: wgpu::BindGroupLayout,
+    glass_layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    text_engine: RefCell<Option<TextEngine>>,
+    scene3d_history: RefCell<std::collections::HashMap<String, Scene3dHistory>>,
+}
+
+impl GpuRenderer {
+    pub fn new() -> Result<Self> {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))
+        .map_err(|error| UdeError::Gpu(format!("no compatible wgpu adapter: {error}")))?;
+
+        let info = adapter.get_info();
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("ude-gpu"),
+            ..Default::default()
+        }))
+        .map_err(|error| UdeError::Gpu(format!("request_device failed: {error}")))?;
+
+        let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ude-texture-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let blend_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ude-blend-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+
+        let solid_shader = shader_module(&device, "ude-solid-shader", SOLID_SHADER);
+        let solid_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ude-solid-pipeline-layout"),
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+        let solid_pipeline_msaa = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-solid-pipeline-msaa"),
+            layout: Some(&solid_layout),
+            vertex: wgpu::VertexState {
+                module: &solid_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(SolidVertex::layout())],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &solid_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(color_target())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState {
+                count: 4,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let texture_shader = shader_module(&device, "ude-texture-shader", TEXTURE_SHADER);
+        let texture_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-texture-pipeline-layout"),
+                bind_group_layouts: &[Some(&texture_layout)],
+                immediate_size: 0,
+            });
+        let texture_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-texture-pipeline"),
+            layout: Some(&texture_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &texture_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(TextureVertex::layout())],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &texture_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(color_target())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let scene3d_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ude-scene3d-layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let scene3d_shader = shader_module(&device, "ude-scene3d-shader", SCENE3D_SHADER);
+        let scene3d_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-scene3d-pipeline-layout"),
+                bind_group_layouts: &[Some(&scene3d_layout)],
+                immediate_size: 0,
+            });
+        let _scene3d_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-scene3d-pipeline"),
+            layout: Some(&scene3d_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &scene3d_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(Scene3dVertex::layout())],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &scene3d_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let scene3d_pipeline_msaa =
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ude-scene3d-pipeline-msaa"),
+                layout: Some(&scene3d_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &scene3d_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(Scene3dVertex::layout())],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &scene3d_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count: 4,
+                    ..Default::default()
+                },
+                multiview_mask: None,
+                cache: None,
+            });
+
+        let scene3d_ray_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("ude-scene3d-ray-layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 2,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 3,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 4,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                ],
+            });
+        let scene3d_ray_shader =
+            shader_module(&device, "ude-scene3d-ray-shader", SCENE3D_RAY_SHADER);
+        let scene3d_ray_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-scene3d-ray-pipeline-layout"),
+                bind_group_layouts: &[Some(&scene3d_ray_layout)],
+                immediate_size: 0,
+            });
+        let scene3d_ray_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-scene3d-ray-pipeline"),
+            layout: Some(&scene3d_ray_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &scene3d_ray_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &scene3d_ray_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[
+                    Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    }),
+                    Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba32Float,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    }),
+                ],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let scene3d_ray_linear_shader = shader_module(
+            &device,
+            "ude-scene3d-ray-linear-shader",
+            SCENE3D_RAY_LINEAR_SHADER,
+        );
+        let scene3d_ray_pipeline_linear =
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ude-scene3d-ray-linear-pipeline"),
+                layout: Some(&scene3d_ray_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &scene3d_ray_linear_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &scene3d_ray_linear_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[
+                        Some(wgpu::ColorTargetState {
+                            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                            blend: Some(wgpu::BlendState::REPLACE),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        }),
+                        Some(wgpu::ColorTargetState {
+                            format: wgpu::TextureFormat::Rgba32Float,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        }),
+                    ],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+
+        let scene3d_denoise_shader = shader_module(
+            &device,
+            "ude-scene3d-denoise-shader",
+            SCENE3D_DENOISE_SHADER,
+        );
+        let scene3d_denoise_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-scene3d-denoise-pipeline-layout"),
+                bind_group_layouts: &[Some(&texture_layout)],
+                immediate_size: 0,
+            });
+        let scene3d_denoise_pipeline =
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ude-scene3d-denoise-pipeline"),
+                layout: Some(&scene3d_denoise_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &scene3d_denoise_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &scene3d_denoise_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+
+        let scene3d_temporal_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("ude-scene3d-temporal-layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 2,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 3,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 4,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 5,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                ],
+            });
+        let scene3d_temporal_shader = shader_module(
+            &device,
+            "ude-scene3d-temporal-shader",
+            SCENE3D_TEMPORAL_SHADER,
+        );
+        let scene3d_temporal_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-scene3d-temporal-pipeline-layout"),
+                bind_group_layouts: &[Some(&scene3d_temporal_layout)],
+                immediate_size: 0,
+            });
+        let scene3d_temporal_pipeline =
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ude-scene3d-temporal-pipeline"),
+                layout: Some(&scene3d_temporal_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &scene3d_temporal_shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &scene3d_temporal_shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+
+        let glass_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ude-glass-layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let glass_shader = shader_module(&device, "ude-glass-shader", GLASS_SHADER);
+        let glass_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-glass-pipeline-layout"),
+                bind_group_layouts: &[Some(&glass_layout)],
+                immediate_size: 0,
+            });
+        let glass_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-glass-pipeline"),
+            layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &glass_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &glass_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
+        let blend_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-blend-pipeline-layout"),
+                bind_group_layouts: &[Some(&blend_layout)],
+                immediate_size: 0,
+            });
+        let blend_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-blend-pipeline"),
+            layout: Some(&blend_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &blend_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &blend_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let particle_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ude-particle-layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let particle_shader = shader_module(&device, "ude-particle-shader", PARTICLE_SHADER);
+        let particle_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("ude-particle-pipeline-layout"),
+                bind_group_layouts: &[Some(&particle_layout)],
+                immediate_size: 0,
+            });
+        let particle_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-particle-pipeline"),
+            layout: Some(&particle_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &particle_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(ParticleVertex::layout())],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &particle_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(color_target())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("ude-sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+
+        eprintln!(
+            "ude-gpu: {:?} / {} ({})",
+            info.backend, info.name, info.driver
+        );
+
+        Ok(Self {
+            device,
+            queue,
+            info,
+            solid_pipeline_msaa,
+            texture_pipeline,
+            blend_pipeline,
+            glass_pipeline,
+            particle_pipeline,
+            particle_layout,
+            scene3d_pipeline_msaa,
+            scene3d_layout,
+            scene3d_ray_pipeline,
+            scene3d_ray_pipeline_linear,
+            scene3d_ray_layout,
+            scene3d_denoise_pipeline,
+            scene3d_temporal_pipeline,
+            scene3d_temporal_layout,
+            texture_layout,
+            blend_layout,
+            glass_layout,
+            sampler,
+            text_engine: RefCell::new(None),
+            scene3d_history: RefCell::new(std::collections::HashMap::new()),
+        })
+    }
+
+    pub fn renderer_name(&self) -> String {
+        format!("{:?}/{}", self.info.backend, self.info.name)
+    }
+
+    /// Render a document at `scale`. `base_dir` is the workspace root for image
+    /// `src` paths.
+    pub fn render(&self, doc: &Document, scale: f32, base_dir: &Path) -> Result<RenderOutput> {
+        self.render_inner(doc, scale, base_dir, None)
+    }
+
+    pub fn render_with_cancel(
+        &self,
+        doc: &Document,
+        scale: f32,
+        base_dir: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<RenderOutput> {
+        self.render_inner(doc, scale, base_dir, Some(cancel))
+    }
+
+    fn apply_glass_filter(
+        &self,
+        source: &wgpu::Texture,
+        entry: &FilterEntry,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<wgpu::Texture>> {
+        let CanvasFilter::Glass {
+            blur,
+            tint,
+            fill,
+            reflection,
+        } = entry.filter()
+        else {
+            return Ok(None);
+        };
+        let (scope, corner_radius) = match entry.scope() {
+            None => ([0.0, 0.0, 1.0, 1.0], 0.0),
+            Some(MaskSpec::Rect {
+                x,
+                y,
+                w,
+                h,
+                corner_radius,
+                ..
+            }) => (
+                [
+                    (*x / width as f32).clamp(0.0, 1.0),
+                    (*y / height as f32).clamp(0.0, 1.0),
+                    (*w / width as f32).clamp(0.0, 1.0),
+                    (*h / height as f32).clamp(0.0, 1.0),
+                ],
+                *corner_radius,
+            ),
+            Some(_) => return Ok(None),
+        };
+        let tint = parse_hex(tint)?;
+        let source_view = source.create_view(&Default::default());
+        let output = self.attachment_texture("ude-glass-output", width, height);
+        let output_view = output.create_view(&Default::default());
+        let uniform = GlassUniform {
+            size: [width as f32, height as f32],
+            pad: [0.0, 0.0],
+            params: [*blur, *fill, *reflection, 0.0],
+            tint: [
+                tint[0] as f32 / 255.0,
+                tint[1] as f32 / 255.0,
+                tint[2] as f32 / 255.0,
+                *fill,
+            ],
+            scope,
+            extra: [0.0, corner_radius, 0.0, 0.0],
+        };
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-glass-uniform"),
+            size: std::mem::size_of::<GlassUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-glass-bind-group"),
+            layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&source_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Buffer(
+                        uniform_buffer.as_entire_buffer_binding(),
+                    ),
+                },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-glass-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.glass_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok(Some(output))
+    }
+
+    fn render_inner(
+        &self,
+        doc: &Document,
+        scale: f32,
+        base_dir: &Path,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<RenderOutput> {
+        doc.validate()?;
+        if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err(UdeError::Unsupported("cancelled".to_string()));
+        }
+        if !scale.is_finite() || scale <= 0.0 || scale > 4.0 {
+            return Err(UdeError::InvalidDocument(format!(
+                "scale must be finite and in (0, 4], got {scale}"
+            )));
+        }
+
+        let started = Instant::now();
+        let width = ((doc.canvas().width as f64 * scale as f64).round() as u32).max(1);
+        let height = ((doc.canvas().height as f64 * scale as f64).round() as u32).max(1);
+        if width > MAX_CANVAS || height > MAX_CANVAS {
+            return Err(UdeError::InvalidDocument(format!(
+                "output {width}x{height} exceeds {MAX_CANVAS}x{MAX_CANVAS}"
+            )));
+        }
+
+        let background = hex_to_linear_rgba(&doc.canvas().background)?;
+        let tex_a = self.attachment_texture("ude-accum-a", width, height);
+        let tex_b = self.attachment_texture("ude-accum-b", width, height);
+        let view_a = tex_a.create_view(&Default::default());
+        let view_b = tex_b.create_view(&Default::default());
+        let textures = [tex_a, tex_b];
+        let views = [view_a, view_b];
+        let mut current = 0usize;
+        self.clear_view(
+            &views[current],
+            wgpu::Color {
+                r: background[0] as f64,
+                g: background[1] as f64,
+                b: background[2] as f64,
+                a: background[3] as f64,
+            },
+        );
+
+        let mut visible_layer_count = 0usize;
+        for layer in doc.renderable_layers() {
+            if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return Err(UdeError::Unsupported("cancelled".to_string()));
+            }
+            if !layer.visible {
+                continue;
+            }
+            visible_layer_count += 1;
+
+            let (layer_texture, layer_view) = match layer.kind {
+                LayerKind::Rect | LayerKind::Ellipse => {
+                    self.solid_layer(doc, layer, width, height)?
+                }
+                LayerKind::Image => self.image_layer(doc, layer, scale, base_dir, width, height)?,
+                LayerKind::Video => self.video_layer(doc, layer, scale, base_dir, width, height)?,
+                LayerKind::Text => self.text_layer(doc, layer, scale, width, height)?,
+                LayerKind::Particle => self.particle_layer(doc, layer, scale, width, height)?,
+                LayerKind::Path => self.path_layer(doc, layer, width, height)?,
+                LayerKind::Scene3d => self.scene3d_layer(doc, layer, scale, width, height)?,
+                LayerKind::Group => self.group_layer(doc, layer, scale, base_dir, width, height)?,
+                LayerKind::Precomp => {
+                    self.precomp_layer(doc, layer, scale, base_dir, width, height)?
+                }
+            };
+            let (layer_texture, layer_view) =
+                self.apply_effects_if_needed(layer, layer_texture, layer_view, width, height)?;
+            let (layer_texture, layer_view) =
+                self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
+            let next = 1 - current;
+            let uniform = BlendUniform {
+                mode: layer.blend.as_u32(),
+                opacity: layer.opacity,
+                pad: [0, 0],
+            };
+            let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("ude-blend-uniform"),
+                size: std::mem::size_of::<BlendUniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.queue
+                .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+            let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("ude-blend-bind-group"),
+                layout: &self.blend_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&views[current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&layer_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Buffer(
+                            uniform_buffer.as_entire_buffer_binding(),
+                        ),
+                    },
+                ],
+            });
+
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("ude-blend-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &views[next],
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.blend_pipeline);
+                pass.set_bind_group(0, &bind_group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            self.queue.submit(Some(encoder.finish()));
+            current = next;
+            drop(layer_texture);
+        }
+
+        let mut glass_texture: Option<wgpu::Texture> = None;
+        let mut cpu_filters: Vec<FilterEntry> = Vec::new();
+        for entry in doc.filters() {
+            if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
+                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                if let Some(output) = self.apply_glass_filter(source, entry, width, height)? {
+                    glass_texture = Some(output);
+                    continue;
+                }
+            }
+            cpu_filters.push(entry.clone());
+        }
+        let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
+        let unpadded_bytes_per_row = width * 4;
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-readback"),
+            size: (padded_bytes_per_row as u64) * (height as u64),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: final_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_bytes_per_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| UdeError::Gpu(format!("device poll failed: {error}")))?;
+        rx.recv()
+            .map_err(|error| UdeError::Gpu(format!("readback channel failed: {error}")))?
+            .map_err(|error| UdeError::Gpu(format!("readback map failed: {error}")))?;
+
+        let data = slice
+            .get_mapped_range()
+            .map_err(|error| UdeError::Gpu(format!("mapped range failed: {error:?}")))?;
+        let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
+        for row in 0..height as usize {
+            let start = row * padded_bytes_per_row as usize;
+            rgba.extend_from_slice(&data[start..start + unpadded_bytes_per_row as usize]);
+        }
+        drop(data);
+        readback.unmap();
+
+        let rgba = if cpu_filters.is_empty() {
+            rgba
+        } else {
+            effects::apply_canvas_filters(rgba, width, height, &cpu_filters)?
+        };
+
+        let report = RenderReport {
+            width,
+            height,
+            scale,
+            layer_count: doc.flatten_layers().len(),
+            visible_layer_count,
+            filter_count: doc.filters().len(),
+            renderer: self.renderer_name(),
+            elapsed_ms: started.elapsed().as_millis(),
+        };
+        Ok(RenderOutput {
+            width,
+            height,
+            rgba,
+            report,
+        })
+    }
+
+    /// Render one layer at document scale and crop to its alpha bounds. Hidden
+    /// layers are still rendered; the caller decides whether to include them.
+    pub fn render_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        base_dir: &Path,
+    ) -> Result<Option<LayerRender>> {
+        doc.validate()?;
+        let width = doc.canvas().width;
+        let height = doc.canvas().height;
+        let (texture, view) = match layer.kind {
+            LayerKind::Rect | LayerKind::Ellipse => self.solid_layer(doc, layer, width, height)?,
+            LayerKind::Image => self.image_layer(doc, layer, 1.0, base_dir, width, height)?,
+            LayerKind::Video => self.video_layer(doc, layer, 1.0, base_dir, width, height)?,
+            LayerKind::Text => self.text_layer(doc, layer, 1.0, width, height)?,
+            LayerKind::Particle => self.particle_layer(doc, layer, 1.0, width, height)?,
+            LayerKind::Path => self.path_layer(doc, layer, width, height)?,
+            LayerKind::Scene3d => self.scene3d_layer(doc, layer, 1.0, width, height)?,
+            LayerKind::Group => self.group_layer(doc, layer, 1.0, base_dir, width, height)?,
+            LayerKind::Precomp => self.precomp_layer(doc, layer, 1.0, base_dir, width, height)?,
+        };
+        let (texture, view) = self.apply_effects_if_needed(layer, texture, view, width, height)?;
+        let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
+        let rgba = self.read_texture_rgba(&texture, width, height)?;
+        Ok(crop_alpha(&rgba, width, height))
+    }
+
+    fn group_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut child = doc.clone();
+        child.composition.layers = layer.children.clone();
+        child.composition.canvas.background = "#00000000".to_string();
+        child.composition.filters.clear();
+        child.composition.filter_keyframes.clear();
+        child.composition.audio = None;
+        child.composition.audio_tracks.clear();
+        let output = self.render(&child, scale, base_dir)?;
+        let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
+            .ok_or_else(|| UdeError::Gpu("group readback has invalid dimensions".to_string()))?;
+        self.draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Stretch)
+    }
+
+    fn precomp_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let precomp_id = layer
+            .precomp_id
+            .as_deref()
+            .ok_or_else(|| UdeError::InvalidDocument("precomp layer has no id".to_string()))?;
+        let composition = doc.precomps.get(precomp_id).ok_or_else(|| {
+            UdeError::InvalidDocument(format!("unknown precomp \"{precomp_id}\""))
+        })?;
+        if composition.id == doc.composition.id {
+            return Err(UdeError::InvalidDocument(
+                "precomp cannot reference its own composition".to_string(),
+            ));
+        }
+        let mut child = doc.clone();
+        child.composition = composition.clone();
+        child.composition.canvas.background = "#00000000".to_string();
+        child.composition.audio = None;
+        child.composition.audio_tracks.clear();
+        let frame = if composition.duration.frames == 0 {
+            0
+        } else {
+            layer.evaluated_frame % composition.duration.frames
+        };
+        let evaluated = child.evaluate(frame)?;
+        let output = self.render(&evaluated, 1.0, base_dir)?;
+        let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
+            .ok_or_else(|| UdeError::Gpu("precomp readback has invalid dimensions".to_string()))?;
+        self.draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Cover)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_rgba_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        rgba: &RgbaImage,
+        scale: f32,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let fitted = fit_image(rgba, target_w, target_h, fit);
+        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(&image_view);
+        let buffer = self.vertex_buffer("ude-nested-vertices", &vertices);
+        let (texture, view) = self.layer_texture("ude-layer-nested", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-nested-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(image_texture);
+        Ok((texture, view))
+    }
+
+    fn solid_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let (texture, view) = self.layer_texture("ude-layer-solid", width, height);
+        let vertices = solid_vertices(doc, layer)?;
+        if vertices.is_empty() {
+            self.clear_view(&view, wgpu::Color::TRANSPARENT);
+            return Ok((texture, view));
+        }
+        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-solid-msaa", width, height);
+        let buffer = self.vertex_buffer("ude-solid-vertices", &vertices);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-solid-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &msaa_view,
+                    depth_slice: None,
+                    resolve_target: Some(&view),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.solid_pipeline_msaa);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok((texture, view))
+    }
+
+    fn path_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut vertices = path_fill_vertices(doc, layer)?;
+        vertices.extend(path_vertices(doc, layer)?);
+        let (texture, view) = self.layer_texture("ude-layer-path", width, height);
+        if vertices.is_empty() {
+            self.clear_view(&view, wgpu::Color::TRANSPARENT);
+            return Ok((texture, view));
+        }
+        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-path-msaa", width, height);
+        let buffer = self.vertex_buffer("ude-path-vertices", &vertices);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-path-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &msaa_view,
+                    depth_slice: None,
+                    resolve_target: Some(&view),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.solid_pipeline_msaa);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok((texture, view))
+    }
+
+    fn particle_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let spec = layer.particle.as_ref().ok_or_else(|| {
+            UdeError::InvalidDocument("particle layer has no particle data".to_string())
+        })?;
+        let (texture, view) = self.layer_texture("ude-layer-particle", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let vertices = particle_vertices(layer, spec, scale)?;
+        if vertices.is_empty() {
+            return Ok((texture, view));
+        }
+        let buffer = self.vertex_buffer("ude-particle-vertices", &vertices);
+        let fps = parse_fps(&doc.composition.duration.fps);
+        let time = layer.evaluated_frame as f32 / fps;
+        let uniform = ParticleUniform {
+            viewport: [width as f32, height as f32],
+            _pad0: [0.0, 0.0],
+            rect: [
+                layer.x * scale,
+                layer.y * scale,
+                layer.w * scale,
+                layer.h * scale,
+            ],
+            time: [time, if spec.wrap { 1.0 } else { 0.0 }, 0.0, 0.0],
+            xform: [
+                layer.transform.scale_x,
+                layer.transform.scale_y,
+                layer.transform.rotation.to_radians(),
+                0.0,
+            ],
+            anchor: [layer.transform.anchor_x, layer.transform.anchor_y, 0.0, 0.0],
+        };
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-particle-uniform"),
+            size: std::mem::size_of::<ParticleUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-particle-bind-group"),
+            layout: &self.particle_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()),
+            }],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-particle-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.particle_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok((texture, view))
+    }
+
+    fn image_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let image = layer
+            .image
+            .as_ref()
+            .ok_or_else(|| UdeError::InvalidDocument("image layer has no image".to_string()))?;
+        let path = resolve_asset(base_dir, &image.src)?;
+        let decoded = image::open(&path)
+            .map_err(|error| UdeError::Asset(format!("{}: {error}", path.display())))?
+            .to_rgba8();
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let fitted = fit_image(&decoded, target_w, target_h, image.fit);
+        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(&image_view);
+        let buffer = self.vertex_buffer("ude-texture-vertices", &vertices);
+
+        let (texture, view) = self.layer_texture("ude-layer-image", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-image-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(image_texture);
+        Ok((texture, view))
+    }
+
+    fn scene3d_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let scene = layer
+            .scene3d
+            .as_ref()
+            .ok_or_else(|| UdeError::InvalidDocument("scene3d layer has no scene".to_string()))?
+            .clone();
+        if scene.render.mode == "raster" {
+            return self.scene3d_gpu_layer(doc, layer, &scene, scale, width, height);
+        }
+        if matches!(scene.render.mode.as_str(), "raytrace" | "pathtrace" | "gi")
+            && scene.render.scope != "selected"
+            && scene.objects.len() <= 64
+        {
+            return self.scene3d_gpu_ray_layer(doc, layer, &scene, scale, width, height);
+        }
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let (rgba, _stats) =
+            ude_scene3d::render_with_stats_at(&scene, target_w, target_h, layer.evaluated_frame);
+        let decoded = image::RgbaImage::from_raw(target_w, target_h, rgba).ok_or_else(|| {
+            UdeError::InvalidDocument("scene3d render returned an invalid buffer".to_string())
+        })?;
+        let (image_texture, image_view) = self.upload_rgba(&decoded);
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(&image_view);
+        let buffer = self.vertex_buffer("ude-scene3d-vertices", &vertices);
+
+        let (texture, view) = self.layer_texture("ude-layer-scene3d", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-scene3d-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(image_texture);
+        Ok((texture, view))
+    }
+
+    fn scene3d_gpu_ray_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scene: &ude_scene3d::Scene3d,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let compiled = ude_scene3d::compile(scene, target_w, target_h, layer.evaluated_frame);
+        let scene = compiled.scene;
+        let tiles = compiled.tiles;
+        let bvh = compiled.bvh;
+        let base_dir = std::env::current_dir().unwrap_or_default();
+        let material_atlas = ude_scene3d::bake_scene_atlas(
+            &scene,
+            ude_scene3d::atlas_tile_for_quality(&scene.render.quality),
+            &base_dir,
+        )
+        .ok();
+        let mut uniform = scene3d_ray_uniform(&scene, &tiles, target_w, target_h);
+        uniform.counts[1] = material_atlas.as_ref().map(|atlas| atlas.size).unwrap_or(0);
+        let current_view_proj = scene3d_uniform(&scene, target_w, target_h).view_proj;
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-ray-uniform"),
+            size: std::mem::size_of::<Scene3dRayUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+
+        let mut objects = scene3d_ray_objects(&scene, material_atlas.as_ref());
+        if objects.is_empty() {
+            objects.push(Scene3dRayObject {
+                kind: [0; 4],
+                position: [0.0; 4],
+                rotation: [0.0; 4],
+                size: [1.0, 0.0, 1.0, 0.0],
+                color: [0.0, 0.0, 0.0, 0.0],
+                material: [0.0; 4],
+                atlas: [0.0; 4],
+            });
+        }
+        let object_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-ray-objects"),
+            size: (std::mem::size_of::<Scene3dRayObject>() * objects.len()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&object_buffer, 0, bytemuck::cast_slice(&objects));
+        let mut bvh = if scene.objects.len() > 8 { bvh } else { Vec::new() };
+        if bvh.is_empty() {
+            bvh.push(ude_scene3d::BvhNode {
+                bounds_min: [0.0; 4],
+                bounds_max: [0.0; 4],
+                meta: [u32::MAX, u32::MAX, 0, 0],
+            });
+        }
+        let bvh_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-ray-bvh"),
+            size: (std::mem::size_of::<ude_scene3d::BvhNode>() * bvh.len()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&bvh_buffer, 0, bytemuck::cast_slice(&bvh));
+        let tile_samples = tiles.samples.clone();
+        let tile_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-ray-tiles"),
+            size: (std::mem::size_of::<u32>() * tile_samples.len().max(1)) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(&tile_samples));
+        let mut atlas_data = Vec::<f32>::new();
+        if let Some(atlas) = material_atlas.as_ref() {
+            atlas_data.extend_from_slice(&atlas.albedo);
+            atlas_data.extend_from_slice(&atlas.data);
+            atlas_data.extend_from_slice(&atlas.extra);
+        }
+        if atlas_data.is_empty() {
+            atlas_data.push(0.0);
+        }
+        let atlas_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-ray-atlas"),
+            size: (std::mem::size_of::<f32>() * atlas_data.len()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&atlas_buffer, 0, bytemuck::cast_slice(&atlas_data));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-scene3d-ray-bind-group"),
+            layout: &self.scene3d_ray_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(
+                        uniform_buffer.as_entire_buffer_binding(),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Buffer(
+                        object_buffer.as_entire_buffer_binding(),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Buffer(bvh_buffer.as_entire_buffer_binding()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Buffer(tile_buffer.as_entire_buffer_binding()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Buffer(atlas_buffer.as_entire_buffer_binding()),
+                },
+            ],
+        });
+
+        let scene_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-scene3d-ray-color"),
+            size: wgpu::Extent3d {
+                width: target_w,
+                height: target_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let scene_view = scene_texture.create_view(&Default::default());
+        let world_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-scene3d-ray-world"),
+            size: wgpu::Extent3d {
+                width: target_w,
+                height: target_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let world_view = world_texture.create_view(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-scene3d-ray-pass"),
+                color_attachments: &[
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &scene_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &world_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
+                ],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            let ray_pipeline = if scene.objects.len() > 8 {
+                &self.scene3d_ray_pipeline
+            } else {
+                &self.scene3d_ray_pipeline_linear
+            };
+            pass.set_pipeline(ray_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+
+        let mut denoise_texture: Option<wgpu::Texture> = None;
+        let mut denoise_view: Option<wgpu::TextureView> = None;
+        if scene.render.mode == "pathtrace" || scene.render.mode == "gi" {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("ude-scene3d-denoise-color"),
+                size: wgpu::Extent3d {
+                    width: target_w,
+                    height: target_h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&Default::default());
+            let bind_group = self.texture_bind_group(&scene_view);
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("ude-scene3d-denoise-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.scene3d_denoise_pipeline);
+                pass.set_bind_group(0, &bind_group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            self.queue.submit(Some(encoder.finish()));
+            denoise_texture = Some(texture);
+            denoise_view = Some(view);
+        }
+        let pathtrace = scene.render.mode == "pathtrace" || scene.render.mode == "gi";
+        let history = if pathtrace {
+            self.scene3d_history.borrow_mut().remove(&layer.id)
+        } else {
+            None
+        };
+        let mut temporal_texture: Option<wgpu::Texture> = None;
+        let mut temporal_view: Option<wgpu::TextureView> = None;
+        if let Some(history) = history {
+            if history.width == target_w && history.height == target_h {
+                let current_source = denoise_view.as_ref().unwrap_or(&scene_view);
+                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("ude-scene3d-temporal-color"),
+                    size: wgpu::Extent3d {
+                        width: target_w,
+                        height: target_h,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&Default::default());
+                let temporal_uniform = Scene3dTemporalUniform {
+                    previous_view_proj: history.view_proj,
+                };
+                let temporal_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("ude-scene3d-temporal-uniform"),
+                    size: std::mem::size_of::<Scene3dTemporalUniform>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.queue
+                    .write_buffer(&temporal_buffer, 0, bytemuck::bytes_of(&temporal_uniform));
+                let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("ude-scene3d-temporal-bind-group"),
+                    layout: &self.scene3d_temporal_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(current_source),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&world_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: wgpu::BindingResource::TextureView(&history.view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: wgpu::BindingResource::Buffer(
+                                temporal_buffer.as_entire_buffer_binding(),
+                            ),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: wgpu::BindingResource::TextureView(&history.world_view),
+                        },
+                    ],
+                });
+                let mut encoder = self.device.create_command_encoder(&Default::default());
+                {
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("ude-scene3d-temporal-pass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    pass.set_pipeline(&self.scene3d_temporal_pipeline);
+                    pass.set_bind_group(0, &bind_group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+                self.queue.submit(Some(encoder.finish()));
+                temporal_texture = Some(texture);
+                temporal_view = Some(view);
+            }
+        }
+        let source_view = temporal_view
+            .as_ref()
+            .or(denoise_view.as_ref())
+            .unwrap_or(&scene_view);
+        let vertices = textured_vertices(doc, layer);
+        let source_bind_group = self.texture_bind_group(source_view);
+        let composite_buffer = self.vertex_buffer("ude-scene3d-ray-composite", &vertices);
+        let (texture, view) = self.layer_texture("ude-layer-scene3d-ray", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-scene3d-ray-composite-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &source_bind_group, &[]);
+            pass.set_vertex_buffer(0, composite_buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(source_bind_group);
+        if pathtrace {
+            if let (Some(t), Some(v)) = (temporal_texture.take(), temporal_view.take()) {
+                self.scene3d_history.borrow_mut().insert(
+                    layer.id.clone(),
+                    Scene3dHistory {
+                        texture: t,
+                        view: v,
+                        world_texture: world_texture,
+                        world_view: world_view,
+                        view_proj: current_view_proj,
+                        width: target_w,
+                        height: target_h,
+                    },
+                );
+            } else if let (Some(t), Some(v)) = (denoise_texture.take(), denoise_view.take()) {
+                self.scene3d_history.borrow_mut().insert(
+                    layer.id.clone(),
+                    Scene3dHistory {
+                        texture: t,
+                        view: v,
+                        world_texture: world_texture,
+                        world_view: world_view,
+                        view_proj: current_view_proj,
+                        width: target_w,
+                        height: target_h,
+                    },
+                );
+            }
+        }
+        drop(denoise_texture);
+        drop(scene_texture);
+        Ok((texture, view))
+    }
+
+    fn scene3d_gpu_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scene: &ude_scene3d::Scene3d,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let compiled = ude_scene3d::compile(scene, target_w, target_h, layer.evaluated_frame);
+        let scene = compiled.scene;
+        let vertices = compiled.mesh;
+        let uniform = scene3d_uniform(&scene, target_w, target_h);
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-scene3d-uniform"),
+            size: std::mem::size_of::<Scene3dUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-scene3d-bind-group"),
+            layout: &self.scene3d_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()),
+            }],
+        });
+        let gpu_vertices: Vec<Scene3dVertex> = vertices
+            .iter()
+            .map(|vertex| Scene3dVertex {
+                position: vertex.position,
+                normal: vertex.normal,
+                color: [
+                    srgb_to_linear(vertex.color[0]),
+                    srgb_to_linear(vertex.color[1]),
+                    srgb_to_linear(vertex.color[2]),
+                ],
+            })
+            .collect();
+        let vertex_buffer = self.vertex_buffer("ude-scene3d-vertices", &gpu_vertices);
+        let scene_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-scene3d-color"),
+            size: wgpu::Extent3d {
+                width: target_w,
+                height: target_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let scene_view = scene_texture.create_view(&Default::default());
+        let msaa_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-scene3d-msaa"),
+            size: wgpu::Extent3d {
+                width: target_w,
+                height: target_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 4,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let msaa_view = msaa_texture.create_view(&Default::default());
+        let depth_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-scene3d-depth"),
+            size: wgpu::Extent3d {
+                width: target_w,
+                height: target_h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 4,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let depth_view = depth_texture.create_view(&Default::default());
+        let background = scene3d_clear_color(&scene.background);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-scene3d-gpu-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &msaa_view,
+                    depth_slice: None,
+                    resolve_target: Some(&scene_view),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(background),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.scene3d_pipeline_msaa);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            pass.draw(0..gpu_vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(msaa_texture);
+
+        let vertices = textured_vertices(doc, layer);
+        let source_bind_group = self.texture_bind_group(&scene_view);
+        let composite_buffer = self.vertex_buffer("ude-scene3d-composite", &vertices);
+        let (texture, view) = self.layer_texture("ude-layer-scene3d", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-scene3d-composite-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &source_bind_group, &[]);
+            pass.set_vertex_buffer(0, composite_buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(scene_texture);
+        Ok((texture, view))
+    }
+
+    fn video_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let video = layer
+            .video
+            .as_ref()
+            .ok_or_else(|| UdeError::InvalidDocument("video layer has no video".to_string()))?;
+        let path = resolve_asset(base_dir, &video.src)?;
+        if !path.exists() {
+            return Err(UdeError::Asset(format!(
+                "video asset does not exist: {}",
+                path.display()
+            )));
+        }
+        let fps_text = video
+            .fps
+            .clone()
+            .unwrap_or_else(|| doc.composition.duration.fps.clone());
+        let fps = fps_text
+            .split_once('/')
+            .and_then(|(n, d)| Some(n.parse::<f32>().ok()? / d.parse::<f32>().ok()?))
+            .filter(|value| *value > 0.0)
+            .unwrap_or(30.0);
+        let source_frame = layer.evaluated_frame.saturating_add(video.start_frame);
+        let seconds = source_frame as f32 / fps;
+        let key = fnv1a(path.to_string_lossy().as_bytes());
+        let cache_dir = base_dir.join("cache").join("video_frames");
+        std::fs::create_dir_all(&cache_dir)?;
+        let frame_path = cache_dir.join(format!("{key:016x}-{source_frame:06}.png"));
+        if !frame_path.exists() {
+            let ffmpeg = std::env::var("FFMPEG_PATH")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| {
+                    let local = base_dir.join("tools").join("bin").join("ffmpeg.exe");
+                    let sibling = base_dir
+                        .parent()
+                        .map(|parent| parent.join("tools").join("bin").join("ffmpeg.exe"));
+                    if local.exists() {
+                        local.display().to_string()
+                    } else if sibling.as_ref().is_some_and(|path| path.exists()) {
+                        sibling.expect("checked above").display().to_string()
+                    } else {
+                        "ffmpeg".to_string()
+                    }
+                });
+            let output = std::process::Command::new(ffmpeg)
+                .arg("-y")
+                .arg("-ss")
+                .arg(format!("{seconds}"))
+                .arg("-i")
+                .arg(&path)
+                .arg("-frames:v")
+                .arg("1")
+                .arg(&frame_path)
+                .output()
+                .map_err(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        UdeError::Unsupported("ffmpeg_missing".to_string())
+                    } else {
+                        UdeError::Io(error)
+                    }
+                })?;
+            if !output.status.success() {
+                return Err(UdeError::Asset(format!(
+                    "ffmpeg could not decode video frame: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                )));
+            }
+        }
+        let decoded = image::open(&frame_path)
+            .map_err(|error| UdeError::Asset(format!("{}: {error}", frame_path.display())))?
+            .to_rgba8();
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+        let fitted = fit_image(&decoded, target_w, target_h, video.fit);
+        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(&image_view);
+        let buffer = self.vertex_buffer("ude-video-vertices", &vertices);
+
+        let (texture, view) = self.layer_texture("ude-layer-video", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-video-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(image_texture);
+        Ok((texture, view))
+    }
+
+    fn text_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let spec = layer
+            .text
+            .as_ref()
+            .ok_or_else(|| UdeError::InvalidDocument("text layer has no text".to_string()))?;
+        let target_w = ((layer.w * scale).round() as u32).max(1);
+        let target_h = ((layer.h * scale).round() as u32).max(1);
+
+        let mut engine_ref = self.text_engine.borrow_mut();
+        let engine = engine_ref.get_or_insert_with(TextEngine::new);
+        let text_image = text::render_text(engine, spec, target_w, target_h, scale)?;
+        drop(engine_ref);
+
+        let (image_texture, image_view) = self.upload_rgba(&text_image);
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(&image_view);
+        let buffer = self.vertex_buffer("ude-text-vertices", &vertices);
+
+        let (texture, view) = self.layer_texture("ude-layer-text", width, height);
+        self.clear_view(&view, wgpu::Color::TRANSPARENT);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-text-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        self.queue.submit(Some(encoder.finish()));
+        drop(image_texture);
+        Ok((texture, view))
+    }
+
+    fn apply_effects_if_needed(
+        &self,
+        layer: &Layer,
+        texture: wgpu::Texture,
+        view: wgpu::TextureView,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        if layer.effects.is_empty() {
+            return Ok((texture, view));
+        }
+        let rgba = self.read_texture_rgba(&texture, width, height)?;
+        let processed = effects::apply_layer_effects(rgba, width, height, &layer.effects)?;
+        let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+            UdeError::InvalidDocument("effect output does not match the canvas".to_string())
+        })?;
+        let (new_texture, new_view) = self.upload_rgba(&image);
+        Ok((new_texture, new_view))
+    }
+
+    fn apply_mask_if_needed(
+        &self,
+        layer: &Layer,
+        texture: wgpu::Texture,
+        view: wgpu::TextureView,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let Some(mask) = &layer.mask else {
+            return Ok((texture, view));
+        };
+        let rgba = self.read_texture_rgba(&texture, width, height)?;
+        let processed = effects::apply_mask(rgba, width, height, mask)?;
+        let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+            UdeError::InvalidDocument("mask output does not match the canvas".to_string())
+        })?;
+        let (new_texture, new_view) = self.upload_rgba(&image);
+        Ok((new_texture, new_view))
+    }
+
+    fn read_texture_rgba(
+        &self,
+        texture: &wgpu::Texture,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>> {
+        let unpadded_bytes_per_row = width * 4;
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-layer-readback"),
+            size: (padded_bytes_per_row as u64) * (height as u64),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_bytes_per_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| UdeError::Gpu(format!("device poll failed: {error}")))?;
+        rx.recv()
+            .map_err(|error| UdeError::Gpu(format!("readback channel failed: {error}")))?
+            .map_err(|error| UdeError::Gpu(format!("readback map failed: {error}")))?;
+
+        let data = slice
+            .get_mapped_range()
+            .map_err(|error| UdeError::Gpu(format!("mapped range failed: {error:?}")))?;
+        let mut rgba = Vec::with_capacity((width as usize) * (height as usize) * 4);
+        for row in 0..height as usize {
+            let start = row * padded_bytes_per_row as usize;
+            rgba.extend_from_slice(&data[start..start + unpadded_bytes_per_row as usize]);
+        }
+        drop(data);
+        readback.unmap();
+        Ok(rgba)
+    }
+
+    fn attachment_texture(&self, label: &str, width: u32, height: u32) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    fn layer_texture(
+        &self,
+        label: &str,
+        width: u32,
+        height: u32,
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        (texture, view)
+    }
+
+    fn msaa_texture(
+        &self,
+        label: &str,
+        width: u32,
+        height: u32,
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 4,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        (texture, view)
+    }
+
+    fn upload_rgba(&self, image: &RgbaImage) -> (wgpu::Texture, wgpu::TextureView) {
+        let width = image.width();
+        let height = image.height();
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-image-source"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            image.as_raw(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = texture.create_view(&Default::default());
+        (texture, view)
+    }
+
+    fn texture_bind_group(&self, view: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-texture-bind-group"),
+            layout: &self.texture_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        })
+    }
+
+    fn vertex_buffer<T: Pod>(&self, label: &str, data: &[T]) -> wgpu::Buffer {
+        let bytes = bytemuck::cast_slice(data);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, bytes);
+        buffer
+    }
+
+    fn clear_view(&self, view: &wgpu::TextureView, color: wgpu::Color) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-clear-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(color),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+        self.queue.submit(Some(encoder.finish()));
+    }
+}
+
+fn shader_module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
+}
+
+fn color_target() -> wgpu::ColorTargetState {
+    wgpu::ColorTargetState {
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+        write_mask: wgpu::ColorWrites::ALL,
+    }
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn crop_alpha(rgba: &[u8], width: u32, height: u32) -> Option<LayerRender> {
+    let mut min_x = width;
+    let mut min_y = height;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+    let mut found = false;
+    for y in 0..height {
+        for x in 0..width {
+            let alpha = rgba[((y * width + x) * 4 + 3) as usize];
+            if alpha == 0 {
+                continue;
+            }
+            found = true;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+    if !found {
+        return None;
+    }
+    let crop_width = max_x - min_x + 1;
+    let crop_height = max_y - min_y + 1;
+    let mut out = Vec::with_capacity(crop_width as usize * crop_height as usize * 4);
+    for y in min_y..=max_y {
+        let start = ((y * width + min_x) * 4) as usize;
+        out.extend_from_slice(&rgba[start..start + crop_width as usize * 4]);
+    }
+    Some(LayerRender {
+        x: min_x,
+        y: min_y,
+        width: crop_width,
+        height: crop_height,
+        rgba: out,
+    })
+}
+
+fn transform_point(layer: &Layer, x: f32, y: f32) -> (f32, f32) {
+    let transform = &layer.transform;
+    let anchor_x = layer.x + layer.w * transform.anchor_x;
+    let anchor_y = layer.y + layer.h * transform.anchor_y;
+    let dx = (x - anchor_x) * transform.scale_x;
+    let dy = (y - anchor_y) * transform.scale_y;
+
+    // Affine skew, then an optional projective divide around the anchor.
+    let sx = dx + transform.skew_x.to_radians().tan() * dy;
+    let sy = dy + transform.skew_y.to_radians().tan() * dx;
+    let half_w = (layer.w * 0.5).max(1.0);
+    let half_h = (layer.h * 0.5).max(1.0);
+    let w = 1.0 + transform.perspective_x * sx / half_w + transform.perspective_y * sy / half_h;
+    let (px, py) = if w.abs() < 0.0001 {
+        (sx, sy)
+    } else {
+        (sx / w, sy / w)
+    };
+
+    let radians = transform.rotation.to_radians();
+    let cos = radians.cos();
+    let sin = radians.sin();
+    (
+        anchor_x + px * cos - py * sin,
+        anchor_y + px * sin + py * cos,
+    )
+}
+
+fn path_doc_points(layer: &Layer, path: &ude_core::PathSpec) -> Vec<(f32, f32)> {
+    let to_doc = |point: [f32; 2]| {
+        transform_point(
+            layer,
+            layer.x + point[0] * layer.w,
+            layer.y + point[1] * layer.h,
+        )
+    };
+    let mut points: Vec<(f32, f32)> = Vec::new();
+    if path.curves.is_empty() {
+        for point in &path.points {
+            points.push(to_doc(*point));
+        }
+    } else {
+        let Some(start) = path.points.first() else {
+            return Vec::new();
+        };
+        let mut current = to_doc(*start);
+        points.push(current);
+        for curve in &path.curves {
+            let c1 = to_doc([curve[0], curve[1]]);
+            let c2 = to_doc([curve[2], curve[3]]);
+            let end = to_doc([curve[4], curve[5]]);
+            for step in 1..=16 {
+                let t = step as f32 / 16.0;
+                let inv = 1.0 - t;
+                let x = inv * inv * inv * current.0
+                    + 3.0 * inv * inv * t * c1.0
+                    + 3.0 * inv * t * t * c2.0
+                    + t * t * t * end.0;
+                let y = inv * inv * inv * current.1
+                    + 3.0 * inv * inv * t * c1.1
+                    + 3.0 * inv * t * t * c2.1
+                    + t * t * t * end.1;
+                points.push((x, y));
+            }
+            current = end;
+        }
+    }
+    if path.closed && points.len() > 2 {
+        points.push(points[0]);
+    }
+    points
+}
+
+#[derive(Clone, Copy)]
+struct FillCross {
+    x_mid: f32,
+    x_top: f32,
+    x_bottom: f32,
+    direction: i32,
+}
+
+fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
+    let path = layer
+        .path
+        .as_ref()
+        .ok_or_else(|| UdeError::InvalidDocument("path layer has no path".to_string()))?;
+    let Some(fill) = &path.fill else {
+        return Ok(Vec::new());
+    };
+    if path.progress < 0.999 {
+        return Ok(Vec::new());
+    }
+    let mut contours: Vec<Vec<(f32, f32)>> = vec![path_doc_points(layer, path)];
+    for hole in &path.holes {
+        if hole.len() < 3 {
+            continue;
+        }
+        contours.push(
+            hole.iter()
+                .map(|point| {
+                    transform_point(
+                        layer,
+                        layer.x + point[0] * layer.w,
+                        layer.y + point[1] * layer.h,
+                    )
+                })
+                .collect(),
+        );
+    }
+    // Remove the duplicated closing point from the outer contour.
+    for contour in &mut contours {
+        if contour.len() > 1 && contour.first() == contour.last() {
+            contour.pop();
+        }
+    }
+    let mut edges: Vec<((f32, f32), (f32, f32))> = Vec::new();
+    let mut ys: Vec<f32> = Vec::new();
+    for contour in &contours {
+        if contour.len() < 3 {
+            continue;
+        }
+        for i in 0..contour.len() {
+            let a = contour[i];
+            let b = contour[(i + 1) % contour.len()];
+            edges.push((a, b));
+            ys.push(a.1);
+        }
+    }
+    if edges.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Split bands at self-intersections too; otherwise a trapezoid can span
+    // across a crossing and produce the wrong even-odd result.
+    if edges.len() <= 512 {
+        for i in 0..edges.len() {
+            for j in (i + 1)..edges.len() {
+                let (a, b) = edges[i];
+                let (c, d) = edges[j];
+                let denom = (b.0 - a.0) * (d.1 - c.1) - (b.1 - a.1) * (d.0 - c.0);
+                if denom.abs() < 0.0001 {
+                    continue;
+                }
+                let t = ((c.0 - a.0) * (d.1 - c.1) - (c.1 - a.1) * (d.0 - c.0)) / denom;
+                let u = ((c.0 - a.0) * (b.1 - a.1) - (c.1 - a.1) * (b.0 - a.0)) / denom;
+                if (0.001..0.999).contains(&t) && (0.001..0.999).contains(&u) {
+                    ys.push(a.1 + (b.1 - a.1) * t);
+                }
+            }
+        }
+    }
+    ys.sort_by(|a, b| a.total_cmp(b));
+    ys.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+    let color = hex_to_linear_rgba(fill)?;
+    let cw = doc.canvas().width as f32;
+    let ch = doc.canvas().height as f32;
+    let nonzero = path.fill_rule == "nonzero";
+    let mut vertices = Vec::new();
+    for band in ys.windows(2) {
+        let y0 = band[0];
+        let y1 = band[1];
+        if y1 - y0 < 0.01 {
+            continue;
+        }
+        let ymid = (y0 + y1) * 0.5;
+        let mut crossings: Vec<FillCross> = Vec::new();
+        for (a, b) in &edges {
+            let crosses = (a.1 <= ymid && b.1 > ymid) || (b.1 <= ymid && a.1 > ymid);
+            if !crosses {
+                continue;
+            }
+            let dy = b.1 - a.1;
+            if dy.abs() < 0.0001 {
+                continue;
+            }
+            let x_at = |y: f32| {
+                let t = ((y - a.1) / dy).clamp(0.0, 1.0);
+                a.0 + (b.0 - a.0) * t
+            };
+            crossings.push(FillCross {
+                x_mid: x_at(ymid),
+                x_top: x_at(y0),
+                x_bottom: x_at(y1),
+                direction: if b.1 > a.1 { 1 } else { -1 },
+            });
+        }
+        crossings.sort_by(|a, b| a.x_mid.total_cmp(&b.x_mid));
+        let mut winding = 0;
+        for i in 0..crossings.len().saturating_sub(1) {
+            winding += crossings[i].direction;
+            let inside = if nonzero {
+                winding != 0
+            } else {
+                winding % 2 != 0
+            };
+            if !inside {
+                continue;
+            }
+            let left = crossings[i];
+            let right = crossings[i + 1];
+            if (right.x_top - left.x_top).abs() < 0.001
+                && (right.x_bottom - left.x_bottom).abs() < 0.001
+            {
+                continue;
+            }
+            let points = [
+                (left.x_top, y0),
+                (right.x_top, y0),
+                (right.x_bottom, y1),
+                (left.x_bottom, y1),
+            ];
+            for triangle in [[0usize, 1, 2], [0, 2, 3]] {
+                for index in triangle {
+                    vertices.push(SolidVertex {
+                        position: [ndc_x(points[index].0, cw), ndc_y(points[index].1, ch)],
+                        color,
+                    });
+                }
+            }
+        }
+    }
+    Ok(vertices)
+}
+
+fn path_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
+    let path = layer
+        .path
+        .as_ref()
+        .ok_or_else(|| UdeError::InvalidDocument("path layer has no path".to_string()))?;
+    let color = hex_to_linear_rgba(&path.stroke)?;
+    let cw = doc.canvas().width as f32;
+    let ch = doc.canvas().height as f32;
+    let points = path_doc_points(layer, path);
+    if points.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let segments: Vec<(f32, f32, f32, f32, f32)> = points
+        .windows(2)
+        .map(|pair| {
+            let dx = pair[1].0 - pair[0].0;
+            let dy = pair[1].1 - pair[0].1;
+            let length = (dx * dx + dy * dy).sqrt();
+            (pair[0].0, pair[0].1, pair[1].0, pair[1].1, length)
+        })
+        .collect();
+    let total: f32 = segments.iter().map(|segment| segment.4).sum();
+    if total <= 0.0 || path.progress <= 0.0 {
+        return Ok(Vec::new());
+    }
+    let cutoff = total * path.progress.clamp(0.0, 1.0);
+    let width_at = |distance: f32| -> f32 {
+        if path.width_profile.len() < 2 {
+            return path.width;
+        }
+        let position = (distance / total).clamp(0.0, 1.0) * (path.width_profile.len() - 1) as f32;
+        let index = position.floor() as usize;
+        let next = (index + 1).min(path.width_profile.len() - 1);
+        let t = position - index as f32;
+        path.width
+            * (path.width_profile[index]
+                + (path.width_profile[next] - path.width_profile[index]) * t)
+    };
+    let dash_cycle: f32 = path.dash.iter().sum();
+    let dash_state = |distance: f32| -> (bool, f32) {
+        if path.dash.len() < 2 || dash_cycle <= 0.0 {
+            return (true, f32::INFINITY);
+        }
+        let mut remaining = distance % dash_cycle;
+        for (index, length) in path.dash.iter().enumerate() {
+            if remaining < *length {
+                let boundary = distance + (*length - remaining);
+                return (index % 2 == 0, boundary);
+            }
+            remaining -= *length;
+        }
+        (true, f32::INFINITY)
+    };
+    let mut vertices = Vec::new();
+    let mut emit = |a: (f32, f32), b: (f32, f32), wa: f32, wb: f32| {
+        let dx = b.0 - a.0;
+        let dy = b.1 - a.1;
+        let length = (dx * dx + dy * dy).sqrt();
+        if length <= 0.00001 {
+            return;
+        }
+        let nx = -dy / length;
+        let ny = dx / length;
+        let p0 = [
+            ndc_x(a.0 + nx * wa * 0.5, cw),
+            ndc_y(a.1 + ny * wa * 0.5, ch),
+        ];
+        let p1 = [
+            ndc_x(b.0 + nx * wb * 0.5, cw),
+            ndc_y(b.1 + ny * wb * 0.5, ch),
+        ];
+        let p2 = [
+            ndc_x(b.0 - nx * wb * 0.5, cw),
+            ndc_y(b.1 - ny * wb * 0.5, ch),
+        ];
+        let p3 = [
+            ndc_x(a.0 - nx * wa * 0.5, cw),
+            ndc_y(a.1 - ny * wa * 0.5, ch),
+        ];
+        for position in [p0, p1, p2, p0, p2, p3] {
+            vertices.push(SolidVertex { position, color });
+        }
+    };
+    let mut traveled = 0.0;
+    for (x0, y0, x1, y1, length) in segments {
+        if traveled >= cutoff {
+            break;
+        }
+        let mut local = 0.0;
+        while local < length && traveled + local < cutoff {
+            let global = traveled + local;
+            let (on, dash_end) = dash_state(global);
+            let next = (dash_end - global).min(length - local).min(cutoff - global);
+            if next <= 0.00001 {
+                break;
+            }
+            if on {
+                let t0 = local / length;
+                let t1 = (local + next) / length;
+                let a = (x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0);
+                let b = (x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1);
+                emit(a, b, width_at(global), width_at(global + next));
+            }
+            local += next;
+        }
+        traveled += length;
+    }
+    Ok(vertices)
+}
+
+fn parse_fps(text: &str) -> f32 {
+    let mut parts = text.split('/');
+    let numerator = parts.next().and_then(|value| value.parse::<f32>().ok());
+    let denominator = parts.next().and_then(|value| value.parse::<f32>().ok());
+    match (numerator, denominator) {
+        (Some(numerator), Some(denominator)) if denominator > 0.0 => numerator / denominator,
+        (Some(numerator), None) if numerator > 0.0 => numerator,
+        _ => 30.0,
+    }
+}
+
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E3779B97F4A7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+    z ^ (z >> 31)
+}
+
+fn unit_float(state: &mut u64) -> f32 {
+    (splitmix64(state) >> 40) as f32 / (1u32 << 24) as f32
+}
+
+fn particle_vertices(
+    layer: &Layer,
+    spec: &ParticleSpec,
+    scale: f32,
+) -> Result<Vec<ParticleVertex>> {
+    let colors = spec
+        .colors
+        .iter()
+        .map(|color| hex_to_linear_rgba(color))
+        .collect::<Result<Vec<_>>>()?;
+    let mut state = spec.seed ^ ((layer.x as u64) << 32) ^ (layer.y as u64);
+    let mut vertices = Vec::with_capacity(spec.count as usize * 6);
+    let corners = [
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [-1.0, 1.0],
+        [1.0, -1.0],
+        [1.0, 1.0],
+        [-1.0, 1.0],
+    ];
+    for index in 0..spec.count as usize {
+        let center = [unit_float(&mut state), unit_float(&mut state)];
+        let speed_scale = 1.0 + spec.speed_jitter * (unit_float(&mut state) * 2.0 - 1.0);
+        let velocity = [spec.speed_x * speed_scale, spec.speed_y * speed_scale];
+        let size =
+            (spec.size_min + (spec.size_max - spec.size_min) * unit_float(&mut state)) * scale;
+        let alpha = spec.alpha_min + (spec.alpha_max - spec.alpha_min) * unit_float(&mut state);
+        let phase = unit_float(&mut state) * std::f32::consts::TAU;
+        let mut color = colors[index % colors.len()];
+        color[3] *= alpha;
+        for corner in corners {
+            vertices.push(ParticleVertex {
+                center,
+                velocity,
+                size,
+                corner,
+                color,
+                phase,
+                jitter: spec.speed_jitter,
+            });
+        }
+    }
+    Ok(vertices)
+}
+
+fn rounded_rect_vertices(layer: &Layer, cw: f32, ch: f32, color: [f32; 4]) -> Vec<SolidVertex> {
+    let radius = layer.corner_radius.min(layer.w * 0.5).min(layer.h * 0.5);
+    if radius <= 0.5 {
+        return Vec::new();
+    }
+    let segments = ((radius * 0.8).clamp(4.0, 32.0)) as u32;
+    let mut points: Vec<[f32; 2]> = Vec::new();
+    let corners = [
+        (
+            layer.x + layer.w - radius,
+            layer.y + radius,
+            -std::f32::consts::FRAC_PI_2,
+        ),
+        (layer.x + layer.w - radius, layer.y + layer.h - radius, 0.0),
+        (
+            layer.x + radius,
+            layer.y + layer.h - radius,
+            std::f32::consts::FRAC_PI_2,
+        ),
+        (layer.x + radius, layer.y + radius, std::f32::consts::PI),
+    ];
+    for (cx, cy, start) in corners {
+        for i in 0..=segments {
+            let angle = start + (i as f32 / segments as f32) * std::f32::consts::FRAC_PI_2;
+            points.push([cx + radius * angle.cos(), cy + radius * angle.sin()]);
+        }
+    }
+    let center = [layer.x + layer.w * 0.5, layer.y + layer.h * 0.5];
+    let mut vertices = Vec::with_capacity(points.len() * 3);
+    let push = |vertices: &mut Vec<SolidVertex>, p: [f32; 2]| {
+        let (tx, ty) = transform_point(layer, p[0], p[1]);
+        vertices.push(SolidVertex {
+            position: [ndc_x(tx, cw), ndc_y(ty, ch)],
+            color,
+        });
+    };
+    for i in 0..points.len() {
+        push(&mut vertices, center);
+        push(&mut vertices, points[i]);
+        push(&mut vertices, points[(i + 1) % points.len()]);
+    }
+    vertices
+}
+
+fn has_perspective(layer: &Layer) -> bool {
+    layer.transform.perspective_x.abs() > 0.0001 || layer.transform.perspective_y.abs() > 0.0001
+}
+
+fn perspective_rect_vertices(layer: &Layer, cw: f32, ch: f32, color: [f32; 4]) -> Vec<SolidVertex> {
+    let steps = 12u32;
+    let mut points = Vec::with_capacity(((steps + 1) * (steps + 1)) as usize);
+    for y in 0..=steps {
+        for x in 0..=steps {
+            let u = x as f32 / steps as f32;
+            let v = y as f32 / steps as f32;
+            points.push((
+                u,
+                v,
+                transform_point(layer, layer.x + u * layer.w, layer.y + v * layer.h),
+            ));
+        }
+    }
+    let stride = (steps + 1) as usize;
+    let mut vertices = Vec::with_capacity((steps * steps * 6) as usize);
+    let push = |vertices: &mut Vec<SolidVertex>, p: (f32, f32, (f32, f32))| {
+        vertices.push(SolidVertex {
+            position: [ndc_x(p.2.0, cw), ndc_y(p.2.1, ch)],
+            color,
+        });
+    };
+    for y in 0..steps as usize {
+        for x in 0..steps as usize {
+            let tl = points[y * stride + x];
+            let tr = points[y * stride + x + 1];
+            let bl = points[(y + 1) * stride + x];
+            let br = points[(y + 1) * stride + x + 1];
+            push(&mut vertices, tl);
+            push(&mut vertices, tr);
+            push(&mut vertices, bl);
+            push(&mut vertices, tr);
+            push(&mut vertices, br);
+            push(&mut vertices, bl);
+        }
+    }
+    vertices
+}
+
+fn solid_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
+    let fill = layer
+        .fill
+        .as_deref()
+        .ok_or_else(|| UdeError::InvalidDocument("shape layer has no fill".to_string()))?;
+    let color = hex_to_linear_rgba(fill)?;
+    let cw = doc.canvas().width as f32;
+    let ch = doc.canvas().height as f32;
+    let mut vertices = Vec::new();
+
+    match layer.kind {
+        LayerKind::Rect if layer.corner_radius > 0.5 => {
+            vertices = rounded_rect_vertices(layer, cw, ch, color);
+        }
+        LayerKind::Rect if has_perspective(layer) => {
+            vertices = perspective_rect_vertices(layer, cw, ch, color);
+        }
+        LayerKind::Rect => {
+            let (lx0, ty0) = transform_point(layer, layer.x, layer.y);
+            let (rx0, ty1) = transform_point(layer, layer.x + layer.w, layer.y);
+            let (lx1, by0) = transform_point(layer, layer.x, layer.y + layer.h);
+            let (rx1, by1) = transform_point(layer, layer.x + layer.w, layer.y + layer.h);
+            let x0 = ndc_x(lx0, cw);
+            let y0 = ndc_y(ty0, ch);
+            let x1 = ndc_x(rx0, cw);
+            let y1 = ndc_y(ty1, ch);
+            let x2 = ndc_x(lx1, cw);
+            let y2 = ndc_y(by0, ch);
+            let x3 = ndc_x(rx1, cw);
+            let y3 = ndc_y(by1, ch);
+            vertices.extend_from_slice(&[
+                SolidVertex {
+                    position: [x0, y0],
+                    color,
+                },
+                SolidVertex {
+                    position: [x1, y1],
+                    color,
+                },
+                SolidVertex {
+                    position: [x2, y2],
+                    color,
+                },
+                SolidVertex {
+                    position: [x1, y1],
+                    color,
+                },
+                SolidVertex {
+                    position: [x3, y3],
+                    color,
+                },
+                SolidVertex {
+                    position: [x2, y2],
+                    color,
+                },
+            ]);
+        }
+        LayerKind::Ellipse => {
+            let cx = layer.x + layer.w * 0.5;
+            let cy = layer.y + layer.h * 0.5;
+            let rx = layer.w * 0.5;
+            let ry = layer.h * 0.5;
+            let (tcx, tcy) = transform_point(layer, cx, cy);
+            let center = [ndc_x(tcx, cw), ndc_y(tcy, ch)];
+            for index in 0..ELLIPSE_SEGMENTS {
+                let a0 = (index as f32 / ELLIPSE_SEGMENTS as f32) * std::f32::consts::TAU;
+                let a1 = ((index + 1) as f32 / ELLIPSE_SEGMENTS as f32) * std::f32::consts::TAU;
+                let (p0x, p0y) = transform_point(layer, cx + rx * a0.cos(), cy + ry * a0.sin());
+                let (p1x, p1y) = transform_point(layer, cx + rx * a1.cos(), cy + ry * a1.sin());
+                vertices.push(SolidVertex {
+                    position: center,
+                    color,
+                });
+                vertices.push(SolidVertex {
+                    position: [ndc_x(p0x, cw), ndc_y(p0y, ch)],
+                    color,
+                });
+                vertices.push(SolidVertex {
+                    position: [ndc_x(p1x, cw), ndc_y(p1y, ch)],
+                    color,
+                });
+            }
+        }
+        _ => {
+            return Err(UdeError::InvalidDocument(
+                "solid_vertices called for a non-shape layer".to_string(),
+            ));
+        }
+    }
+    Ok(vertices)
+}
+
+fn textured_vertices(doc: &Document, layer: &Layer) -> Vec<TextureVertex> {
+    let cw = doc.canvas().width as f32;
+    let ch = doc.canvas().height as f32;
+    let steps = if has_perspective(layer) { 12u32 } else { 1u32 };
+    let stride = (steps + 1) as usize;
+    let mut points = Vec::with_capacity(stride * stride);
+    for y in 0..=steps {
+        for x in 0..=steps {
+            let u = x as f32 / steps as f32;
+            let v = y as f32 / steps as f32;
+            let (tx, ty) = transform_point(layer, layer.x + u * layer.w, layer.y + v * layer.h);
+            points.push((ndc_x(tx, cw), ndc_y(ty, ch), u, v));
+        }
+    }
+    let mut vertices = Vec::with_capacity((steps * steps * 6) as usize);
+    let push = |vertices: &mut Vec<TextureVertex>, p: (f32, f32, f32, f32)| {
+        vertices.push(TextureVertex {
+            position: [p.0, p.1],
+            uv: [p.2, p.3],
+        });
+    };
+    for y in 0..steps as usize {
+        for x in 0..steps as usize {
+            let tl = points[y * stride + x];
+            let tr = points[y * stride + x + 1];
+            let bl = points[(y + 1) * stride + x];
+            let br = points[(y + 1) * stride + x + 1];
+            push(&mut vertices, tl);
+            push(&mut vertices, tr);
+            push(&mut vertices, bl);
+            push(&mut vertices, tr);
+            push(&mut vertices, br);
+            push(&mut vertices, bl);
+        }
+    }
+    vertices
+}
+
+fn ndc_x(x: f32, width: f32) -> f32 {
+    (x / width) * 2.0 - 1.0
+}
+
+fn ndc_y(y: f32, height: f32) -> f32 {
+    1.0 - (y / height) * 2.0
+}
+
+fn resolve_asset(base: &Path, src: &str) -> Result<PathBuf> {
+    let path = Path::new(src);
+    if path.is_absolute()
+        || path.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(UdeError::PathEscape(src.to_string()));
+    }
+    Ok(base.join(path))
+}
+
+fn fit_image(source: &RgbaImage, target_w: u32, target_h: u32, fit: ImageFit) -> RgbaImage {
+    match fit {
+        ImageFit::Stretch => imageops::resize(source, target_w, target_h, FilterType::Triangle),
+        ImageFit::Cover => {
+            let sw = source.width() as f32;
+            let sh = source.height() as f32;
+            let target_ratio = target_w as f32 / target_h as f32;
+            let source_ratio = sw / sh;
+            let (crop_w, crop_h) = if source_ratio > target_ratio {
+                ((sh * target_ratio).round().max(1.0) as u32, sh as u32)
+            } else {
+                (sw as u32, (sw / target_ratio).round().max(1.0) as u32)
+            };
+            let x = (source.width().saturating_sub(crop_w)) / 2;
+            let y = (source.height().saturating_sub(crop_h)) / 2;
+            let cropped = imageops::crop_imm(source, x, y, crop_w, crop_h).to_image();
+            imageops::resize(&cropped, target_w, target_h, FilterType::Triangle)
+        }
+        ImageFit::Contain => {
+            let sw = source.width() as f32;
+            let sh = source.height() as f32;
+            let ratio = (target_w as f32 / sw).min(target_h as f32 / sh);
+            let draw_w = (sw * ratio).round().max(1.0) as u32;
+            let draw_h = (sh * ratio).round().max(1.0) as u32;
+            let resized = imageops::resize(source, draw_w, draw_h, FilterType::Triangle);
+            let mut canvas = RgbaImage::new(target_w, target_h);
+            let x = ((target_w - draw_w) / 2) as i64;
+            let y = ((target_h - draw_h) / 2) as i64;
+            imageops::overlay(&mut canvas, &resized, x, y);
+            canvas
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GpuVec3 {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+impl GpuVec3 {
+    fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+    fn sub(self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.y - other.y, self.z - other.z)
+    }
+    fn dot(self, other: Self) -> f32 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+    fn cross(self, other: Self) -> Self {
+        Self::new(
+            self.y * other.z - self.z * other.y,
+            self.z * other.x - self.x * other.z,
+            self.x * other.y - self.y * other.x,
+        )
+    }
+    fn length(self) -> f32 {
+        self.dot(self).sqrt().max(0.00001)
+    }
+    fn normalize(self) -> Self {
+        let inv = 1.0 / self.length();
+        Self::new(self.x * inv, self.y * inv, self.z * inv)
+    }
+}
+
+fn scene3d_color(value: &str) -> wgpu::Color {
+    let raw = value.trim().trim_start_matches('#');
+    let channel = |range: std::ops::Range<usize>| {
+        u8::from_str_radix(raw.get(range).unwrap_or("ff"), 16).unwrap_or(255) as f64 / 255.0
+    };
+    if raw.len() >= 6 {
+        wgpu::Color {
+            r: channel(0..2),
+            g: channel(2..4),
+            b: channel(4..6),
+            a: if raw.len() >= 8 { channel(6..8) } else { 1.0 },
+        }
+    } else {
+        wgpu::Color::BLACK
+    }
+}
+
+fn srgb_to_linear(value: f32) -> f32 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn scene3d_clear_color(value: &str) -> wgpu::Color {
+    let srgb = scene3d_color(value);
+    wgpu::Color {
+        r: srgb_to_linear(srgb.r as f32) as f64,
+        g: srgb_to_linear(srgb.g as f32) as f64,
+        b: srgb_to_linear(srgb.b as f32) as f64,
+        a: srgb.a,
+    }
+}
+
+fn scene3d_mat4_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
+    let mut out = [0.0f32; 16];
+    for column in 0..4 {
+        for row in 0..4 {
+            let mut sum = 0.0;
+            for k in 0..4 {
+                sum += a[k * 4 + row] * b[column * 4 + k];
+            }
+            out[column * 4 + row] = sum;
+        }
+    }
+    out
+}
+
+fn scene3d_uniform(scene: &ude_scene3d::Scene3d, width: u32, height: u32) -> Scene3dUniform {
+    let position = GpuVec3::new(
+        scene.camera.position[0],
+        scene.camera.position[1],
+        scene.camera.position[2],
+    );
+    let target = GpuVec3::new(
+        scene.camera.target[0],
+        scene.camera.target[1],
+        scene.camera.target[2],
+    );
+    let up = GpuVec3::new(scene.camera.up[0], scene.camera.up[1], scene.camera.up[2]).normalize();
+    let forward = target.sub(position).normalize();
+    let right = forward.cross(up).normalize();
+    let up = right.cross(forward).normalize();
+    let view = [
+        right.x,
+        up.x,
+        -forward.x,
+        0.0,
+        right.y,
+        up.y,
+        -forward.y,
+        0.0,
+        right.z,
+        up.z,
+        -forward.z,
+        0.0,
+        -right.dot(position),
+        -up.dot(position),
+        forward.dot(position),
+        1.0,
+    ];
+    let aspect = width as f32 / height.max(1) as f32;
+    let f = 1.0 / (scene.camera.fov.to_radians() * 0.5).tan();
+    let projection = [
+        f / aspect,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        f,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        scene.camera.far / (scene.camera.near - scene.camera.far),
+        -1.0,
+        0.0,
+        0.0,
+        (scene.camera.far * scene.camera.near) / (scene.camera.near - scene.camera.far),
+        0.0,
+    ];
+    let view_proj = scene3d_mat4_mul(projection, view);
+    let light = GpuVec3::new(
+        -scene.light.direction[0],
+        -scene.light.direction[1],
+        -scene.light.direction[2],
+    )
+    .normalize();
+    let light_color = scene3d_color(&scene.light.color);
+    Scene3dUniform {
+        view_proj,
+        light: [light.x, light.y, light.z, scene.light.intensity],
+        light_color: [
+            srgb_to_linear(light_color.r as f32),
+            srgb_to_linear(light_color.g as f32),
+            srgb_to_linear(light_color.b as f32),
+            scene.light.ambient,
+        ],
+    }
+}
+
+fn scene3d_ray_uniform(
+    scene: &ude_scene3d::Scene3d,
+    tiles: &ude_scene3d::TilePlan,
+    width: u32,
+    height: u32,
+) -> Scene3dRayUniform {
+    let position = GpuVec3::new(
+        scene.camera.position[0],
+        scene.camera.position[1],
+        scene.camera.position[2],
+    );
+    let target = GpuVec3::new(
+        scene.camera.target[0],
+        scene.camera.target[1],
+        scene.camera.target[2],
+    );
+    let up = GpuVec3::new(scene.camera.up[0], scene.camera.up[1], scene.camera.up[2]).normalize();
+    let forward = target.sub(position).normalize();
+    let right = forward.cross(up).normalize();
+    let up = right.cross(forward).normalize();
+    let light = GpuVec3::new(
+        -scene.light.direction[0],
+        -scene.light.direction[1],
+        -scene.light.direction[2],
+    )
+    .normalize();
+    let light_color = scene3d_color(&scene.light.color);
+    let background = scene3d_color(&scene.background);
+    Scene3dRayUniform {
+        camera_position: [position.x, position.y, position.z, 0.0],
+        camera_right: [right.x, right.y, right.z, 0.0],
+        camera_up: [up.x, up.y, up.z, 0.0],
+        camera_forward: [forward.x, forward.y, forward.z, 0.0],
+        params: [
+            width as f32,
+            height as f32,
+            (scene.camera.fov.to_radians() * 0.5).tan(),
+            width as f32 / height.max(1) as f32,
+        ],
+        background: [
+            srgb_to_linear(background.r as f32),
+            srgb_to_linear(background.g as f32),
+            srgb_to_linear(background.b as f32),
+            1.0,
+        ],
+        light: [light.x, light.y, light.z, scene.light.intensity],
+        light_color: [
+            srgb_to_linear(light_color.r as f32),
+            srgb_to_linear(light_color.g as f32),
+            srgb_to_linear(light_color.b as f32),
+            scene.light.ambient,
+        ],
+        light_params: [
+            scene.light.radius.max(0.0),
+            scene.light.shadow_samples.clamp(1, 16) as f32,
+            0.0,
+            0.0,
+        ],
+        tile: [tiles.tile_size, tiles.tiles_x, tiles.tiles_y, 0],
+        counts: [
+            scene.objects.len() as u32,
+            if scene.render.mode == "pathtrace" || scene.render.mode == "gi" {
+                scene.render.effective_samples().clamp(1, 16)
+            } else {
+                0
+            },
+            if scene.render.mode == "pathtrace" || scene.render.mode == "gi" {
+                1
+            } else {
+                0
+            },
+            0,
+        ],
+    }
+}
+
+fn scene3d_ray_objects(scene: &ude_scene3d::Scene3d, atlas: Option<&ude_scene3d::MaterialAtlasBake>) -> Vec<Scene3dRayObject> {
+    scene
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(object_index, object)| {
+            let atlas_rect = atlas
+                .and_then(|atlas| atlas.objects.get(object_index).and_then(|entry| entry.as_ref()))
+                .map(|entry| entry.rect)
+                .unwrap_or([0.0; 4]);
+            let color = scene3d_color(object.effective_color());
+            let kind = match object.shape.as_str() {
+                "plane" => 0,
+                "sphere" => 2,
+                _ => 1,
+            };
+            Scene3dRayObject {
+                kind: [kind, 0, 0, 0],
+                position: [
+                    object.position[0],
+                    object.position[1],
+                    object.position[2],
+                    0.0,
+                ],
+                rotation: [
+                    object.rotation[0],
+                    object.rotation[1],
+                    object.rotation[2],
+                    0.0,
+                ],
+                size: [object.size[0], object.size[1], object.size[2], 0.0],
+                color: [
+                    srgb_to_linear(color.r as f32),
+                    srgb_to_linear(color.g as f32),
+                    srgb_to_linear(color.b as f32),
+                    object.effective_reflectivity(),
+                ],
+                material: [object.effective_emissive().max(0.0), 0.0, 0.0, 0.0],
+                atlas: atlas_rect,
+            }
+        })
+        .collect()
+}

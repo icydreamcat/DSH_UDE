@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-03",
+  "skills": [
+    {
+      "id": "plan-before-mutate",
+      "layer": "logic",
+      "category": "process",
+      "name": "Plan before mutate",
+      "version": "1.1.0",
+      "status": "published",
+      "path": "skills/logic/plan-before-mutate",
+      "summary": "Write a project/shot plan before mutating; batch the build; use one low-resolution structural checkpoint and one full-resolution detail checkpoint. The plan shape comes from the brief, not from a fixed template.",
+      "thesis": "A design agent must lock the structural plan before mutating and render only at explicit checkpoints.",
+      "when": [
+        "any task that mutates a UDE document",
+        "before the first layer or document mutation"
+      ],
+      "whenNot": [
+        "reading a document or rendering an already-built document"
+      ],
+      "requires": [],
+      "logic": [],
+      "always": true,
+      "tags": [
+        "planning",
+        "batch",
+        "checkpoint",
+        "verification",
+        "discipline"
+      ],
+      "executable": false,
+      "tokenEstimate": 679,
+      "updatedAt": "2026-11-03"
+    }
+  ]
+}

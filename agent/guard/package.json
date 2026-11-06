@@ -1,0 +1,8 @@
+{
+  "name": "@local/dsh-ude-plan-guard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./plan-guard.mjs",
+  "exports": "./plan-guard.mjs"
+}

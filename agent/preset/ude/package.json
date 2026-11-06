@@ -1,0 +1,15 @@
+{
+  "name": "@local/dsh-ude-preset",
+  "version": "1.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Dedicated UDE design agent preset.",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@local/dsh-ude-plan-guard": "file:../../guard"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@local/dsh-ude-policy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./ude-policy.mjs",
+  "exports": "./ude-policy.mjs"
+}

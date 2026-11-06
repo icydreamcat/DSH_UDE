@@ -1,0 +1,659 @@
+//! Local GPU golden/smoke tests. CI has no GPU, so these are ignored by default:
+//! `cargo test -p ude-gpu -- --ignored`.
+
+use std::path::PathBuf;
+
+use ude_core::{
+    BevelStyle, BlendMode, CanvasFilter, Document, EffectEntry, FilterEntry, GradientSpec,
+    ImageFit, ImageSpec, LayerEffect, LayerKind, LayerSpec, MaskSpec, ParticleSpec, PathSpec,
+    PatternKind, TextAlign, TextSpec, Transform,
+};
+use ude_gpu::GpuRenderer;
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("ude-gpu-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&path).expect("temp dir");
+    path
+}
+
+fn pixel(rgba: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let index = ((y * width + x) * 4) as usize;
+    [
+        rgba[index],
+        rgba[index + 1],
+        rgba[index + 2],
+        rgba[index + 3],
+    ]
+}
+
+fn assert_near(actual: [u8; 4], expected: [u8; 4], tolerance: u8) {
+    for channel in 0..4 {
+        let diff = actual[channel].abs_diff(expected[channel]);
+        assert!(
+            diff <= tolerance,
+            "channel {channel}: actual {actual:?}, expected {expected:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_rect_and_ellipse_with_blend() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("blend");
+    let mut doc = Document::new(200, 150, "#F2F2EC").unwrap();
+
+    let mut rect = LayerSpec::new(LayerKind::Rect, 10.0, 10.0, 120.0, 100.0);
+    rect.id = Some("rect".into());
+    rect.fill = Some("#C83232".into());
+    doc.add_layer(rect).unwrap();
+
+    let mut ellipse = LayerSpec::new(LayerKind::Ellipse, 60.0, 30.0, 100.0, 100.0);
+    ellipse.id = Some("dot".into());
+    ellipse.fill = Some("#3264C8".into());
+    ellipse.blend = BlendMode::Multiply;
+    ellipse.opacity = 0.75;
+    doc.add_layer(ellipse).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!((output.width, output.height), (200, 150));
+    assert_eq!(output.rgba.len(), 200 * 150 * 4);
+    assert_near(pixel(&output.rgba, 200, 5, 5), [242, 242, 236, 255], 2);
+    assert_near(pixel(&output.rgba, 200, 20, 20), [200, 50, 50, 255], 3);
+    let blended = pixel(&output.rgba, 200, 100, 60);
+    assert_ne!(blended, [200, 50, 50, 255]);
+    assert!(
+        blended[1] < 50,
+        "multiply should darken the green channel: {blended:?}"
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn fills_self_intersection_by_rule() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("path-rule");
+    let star = vec![
+        [0.50, 0.02],
+        [0.79, 0.62],
+        [0.02, 0.28],
+        [0.98, 0.28],
+        [0.21, 0.62],
+    ];
+    for (rule, expected_center) in [("evenodd", [0, 0, 0, 255]), ("nonzero", [200, 50, 50, 255])] {
+        let mut doc = Document::new(120, 120, "#000000").unwrap();
+        let mut shape = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 120.0, 120.0);
+        shape.id = Some("star".into());
+        shape.path = Some(PathSpec {
+            points: star.clone(),
+            fill: Some("#C83232".into()),
+            holes: Vec::new(),
+            fill_rule: rule.into(),
+            stroke: "#00000000".into(),
+            width: 0.0,
+            closed: true,
+            progress: 1.0,
+            curves: Vec::new(),
+            width_profile: Vec::new(),
+            dash: Vec::new(),
+        });
+        doc.add_layer(shape).unwrap();
+        let output = renderer.render(&doc, 1.0, &base).expect("render");
+        assert_near(pixel(&output.rgba, 120, 60, 55), expected_center, 4);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_path_with_hole() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("path-hole");
+    let mut doc = Document::new(120, 120, "#000000").unwrap();
+    let mut ring = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 120.0, 120.0);
+    ring.id = Some("ring".into());
+    ring.path = Some(PathSpec {
+        points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        fill: Some("#C83232".into()),
+        holes: vec![vec![[0.35, 0.35], [0.65, 0.35], [0.65, 0.65], [0.35, 0.65]]],
+        fill_rule: "evenodd".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(ring).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 120, 60, 60), [0, 0, 0, 255], 3);
+    assert_near(pixel(&output.rgba, 120, 20, 60), [200, 50, 50, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn group_preserves_backdrop_alpha() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("group-alpha");
+    let mut doc = Document::new(200, 100, "#0000FF").unwrap();
+    let mut red = LayerSpec::new(LayerKind::Rect, 20.0, 20.0, 60.0, 60.0);
+    red.id = Some("red".into());
+    red.fill = Some("#FF0000".into());
+    doc.add_layer(red).unwrap();
+    doc.group_layers(&["red".to_string()], Some("g".into()), Some("group".into()))
+        .expect("group");
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 200, 5, 5), [0, 0, 255, 255], 3);
+    assert_near(pixel(&output.rgba, 200, 40, 40), [255, 0, 0, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_skew_and_perspective() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("skew-perspective");
+    let mut doc = Document::new(200, 200, "#000000").unwrap();
+    let mut card = LayerSpec::new(LayerKind::Rect, 40.0, 60.0, 120.0, 80.0);
+    card.id = Some("card".into());
+    card.fill = Some("#C83232".into());
+    card.transform.skew_x = 20.0;
+    card.transform.perspective_x = 0.35;
+    doc.add_layer(card).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 200, 100, 100), [200, 50, 50, 255], 4);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_filled_path() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("filled-path");
+    let mut doc = Document::new(120, 120, "#000000").unwrap();
+    let mut shape = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 120.0, 120.0);
+    shape.id = Some("tri".into());
+    shape.path = Some(PathSpec {
+        points: vec![[0.5, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        fill: Some("#C83232".into()),
+        holes: Vec::new(),
+        fill_rule: "evenodd".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(shape).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 120, 60, 70), [200, 50, 50, 255], 4);
+    assert_near(pixel(&output.rgba, 120, 5, 5), [0, 0, 0, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_rounded_rect_corners() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("rounded");
+    let mut doc = Document::new(120, 120, "#000000").unwrap();
+    let mut card = LayerSpec::new(LayerKind::Rect, 20.0, 20.0, 80.0, 80.0);
+    card.id = Some("card".into());
+    card.fill = Some("#C83232".into());
+    card.corner_radius = 30.0;
+    doc.add_layer(card).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 120, 21, 21), [0, 0, 0, 255], 3);
+    assert_near(pixel(&output.rgba, 120, 60, 60), [200, 50, 50, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_glass_filter_pass_inside_scope() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("glass");
+    let mut doc = Document::new(120, 80, "#000000").unwrap();
+    let mut field = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 120.0, 80.0);
+    field.id = Some("field".into());
+    field.fill = Some("#202040".into());
+    doc.add_layer(field).unwrap();
+    doc.add_filter(FilterEntry::Scoped {
+        id: Some("glass".into()),
+        filter: CanvasFilter::Glass {
+            blur: 6.0,
+            tint: "#EAF3FF".into(),
+            fill: 0.2,
+            reflection: 0.2,
+        },
+        scope: Some(MaskSpec::Rect {
+            x: 30.0,
+            y: 20.0,
+            w: 60.0,
+            h: 40.0,
+            corner_radius: 12.0,
+            feather: 0.0,
+            invert: false,
+            opacity: 1.0,
+        }),
+    })
+    .unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(output.report.filter_count, 1);
+    assert!(pixel(&output.rgba, 120, 5, 5) != pixel(&output.rgba, 120, 60, 40));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_add_blend_lifts_background() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("add-blend");
+    let mut doc = Document::new(100, 100, "#000000").unwrap();
+    let mut under = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 100.0, 100.0);
+    under.id = Some("under".into());
+    under.fill = Some("#202020".into());
+    doc.add_layer(under).unwrap();
+    let mut over = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 100.0, 100.0);
+    over.id = Some("over".into());
+    over.fill = Some("#804020".into());
+    over.blend = BlendMode::Add;
+    doc.add_layer(over).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    let lit = pixel(&output.rgba, 100, 50, 50);
+    assert_near(lit, [132, 73, 47, 255], 2);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_path_mask() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("path-mask");
+    let mut doc = Document::new(200, 150, "#000000").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 200.0, 150.0);
+    rect.id = Some("field".into());
+    rect.fill = Some("#FFFFFF".into());
+    rect.mask = Some(MaskSpec::Path {
+        points: vec![[20.0, 130.0], [100.0, 20.0], [180.0, 130.0]],
+        feather: 0.0,
+        invert: false,
+        opacity: 1.0,
+    });
+    doc.add_layer(rect).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    let inside = pixel(&output.rgba, 200, 100, 100);
+    let outside = pixel(&output.rgba, 200, 10, 10);
+    assert!(inside[0] > 200, "inside should be visible: {inside:?}");
+    assert!(outside[0] < 20, "outside should be masked: {outside:?}");
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_path_progress() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("path");
+    let mut doc = Document::new(200, 150, "#05070A").unwrap();
+    let mut path = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 200.0, 150.0);
+    path.id = Some("line".into());
+    path.path = Some(PathSpec {
+        points: vec![[0.1, 0.8]],
+        fill: None,
+        holes: Vec::new(),
+        fill_rule: "evenodd".into(),
+        stroke: "#FFFFFF".into(),
+        width: 4.0,
+        closed: false,
+        progress: 1.0,
+        curves: vec![
+            [0.2, 0.2, 0.4, 0.2, 0.5, 0.7],
+            [0.6, 0.9, 0.8, 0.2, 0.9, 0.4],
+        ],
+        width_profile: vec![1.5, 0.6, 1.2, 0.8],
+        dash: vec![12.0, 6.0],
+    });
+    doc.add_layer(path).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    let lit = output
+        .rgba
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 10 || pixel[1] > 10 || pixel[2] > 10)
+        .count();
+    assert!(lit > 50, "path should draw visible pixels: {lit}");
+    assert_eq!(output.report.layer_count, 1);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_batched_particles() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("particles");
+    let mut doc = Document::new(200, 150, "#05070A").unwrap();
+    let mut field = LayerSpec::new(LayerKind::Particle, 0.0, 0.0, 200.0, 150.0);
+    field.id = Some("field".into());
+    field.transform.rotation = 12.0;
+    field.transform.scale_x = 1.1;
+    field.transform.scale_y = 0.9;
+    field.particle = Some(ParticleSpec {
+        count: 50_000,
+        seed: 7,
+        colors: vec!["#BFE8FF".into(), "#FFD59A".into()],
+        size_min: 1.0,
+        size_max: 3.0,
+        speed_x: 0.0,
+        speed_y: -0.02,
+        speed_jitter: 0.25,
+        alpha_min: 0.35,
+        alpha_max: 1.0,
+        wrap: true,
+    });
+    doc.add_layer(field).unwrap();
+
+    let first = renderer.render(&doc, 1.0, &base).expect("render");
+    let second = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(first.rgba, second.rgba, "same seed must be deterministic");
+    assert_eq!(first.report.layer_count, 1);
+    assert_eq!(first.report.visible_layer_count, 1);
+    let lit = first
+        .rgba
+        .chunks_exact(4)
+        .filter(|pixel| pixel[0] > 10 || pixel[1] > 10 || pixel[2] > 10)
+        .count();
+    assert!(
+        lit > 1000,
+        "particle field should produce visible pixels: {lit}"
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn all_blend_modes_render() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("modes");
+    for mode in BlendMode::ALL {
+        let mut doc = Document::new(200, 150, "#F2F2EC").unwrap();
+        let mut rect = LayerSpec::new(LayerKind::Rect, 10.0, 10.0, 120.0, 100.0);
+        rect.fill = Some("#C83232".into());
+        doc.add_layer(rect).unwrap();
+        let mut ellipse = LayerSpec::new(LayerKind::Ellipse, 60.0, 30.0, 100.0, 100.0);
+        ellipse.fill = Some("#3264C8".into());
+        ellipse.blend = mode;
+        doc.add_layer(ellipse).unwrap();
+        let output = renderer.render(&doc, 1.0, &base).expect("render");
+        let centre = pixel(&output.rgba, 200, 100, 60);
+        assert_eq!(centre[3], 255, "{mode:?} lost alpha");
+        assert_ne!(centre, [242, 242, 236, 255], "{mode:?} drew nothing");
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_drop_shadow_effect() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("shadow");
+    let mut doc = Document::new(200, 150, "#FFFFFF").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 60.0, 40.0, 80.0, 60.0);
+    rect.id = Some("plate".into());
+    rect.fill = Some("#C83232".into());
+    rect.effects
+        .push(EffectEntry::Plain(LayerEffect::DropShadow {
+            color: "#000000".into(),
+            opacity: 0.8,
+            angle: 135.0,
+            distance: 10.0,
+            spread: 0.0,
+            size: 6.0,
+            blend: BlendMode::Normal,
+        }));
+    doc.add_layer(rect).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    let shape = pixel(&output.rgba, 200, 100, 70);
+    assert_eq!(shape, [200, 50, 50, 255]);
+    let shadow = pixel(&output.rgba, 200, 55, 35);
+    assert!(
+        shadow[0] < 250 && shadow[1] < 250 && shadow[2] < 250,
+        "shadow pixel should be darker than white: {shadow:?}"
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_advanced_layer_effects() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("advanced-effects");
+    let mut doc = Document::new(220, 160, "#F2F2EC").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 40.0, 40.0, 140.0, 80.0);
+    rect.id = Some("plate".into());
+    rect.fill = Some("#808080".into());
+    rect.effects
+        .push(EffectEntry::Plain(LayerEffect::GradientOverlay {
+            gradient: GradientSpec {
+                angle: 45.0,
+                stops: vec!["#B45A3C".into(), "#20241C".into()],
+                scale: 1.0,
+                reverse: false,
+            },
+            opacity: 0.8,
+            blend: BlendMode::Normal,
+        }));
+    rect.effects.push(EffectEntry::Plain(LayerEffect::Bevel {
+        style: BevelStyle::InnerBevel,
+        depth: 1.0,
+        size: 6.0,
+        soften: 1.0,
+        angle: 135.0,
+        altitude: 45.0,
+        highlight: "#FFFFFF".into(),
+        highlight_opacity: 0.8,
+        shadow: "#000000".into(),
+        shadow_opacity: 0.6,
+        blend: BlendMode::Normal,
+    }));
+    rect.effects.push(EffectEntry::Plain(LayerEffect::Satin {
+        color: "#FFFFFF".into(),
+        opacity: 0.3,
+        angle: 135.0,
+        distance: 6.0,
+        size: 5.0,
+        invert: false,
+        blend: BlendMode::Screen,
+    }));
+    rect.effects
+        .push(EffectEntry::Plain(LayerEffect::PatternOverlay {
+            pattern: PatternKind::Dots,
+            size: 8.0,
+            ink: "#000000".into(),
+            ground: "#00000000".into(),
+            opacity: 0.2,
+            scale: 1.0,
+            blend: BlendMode::Multiply,
+        }));
+    doc.add_layer(rect).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!((output.width, output.height), (220, 160));
+    let centre = pixel(&output.rgba, 220, 110, 80);
+    assert_eq!(centre[3], 255);
+    assert_ne!(centre, [242, 242, 236, 255]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_mask_and_scoped_effect() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("mask-scope");
+    let mut doc = Document::new(120, 100, "#FFFFFF").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 20.0, 20.0, 80.0, 60.0);
+    rect.id = Some("plate".into());
+    rect.fill = Some("#C83232".into());
+    rect.mask = Some(MaskSpec::Rect {
+        x: 20.0,
+        y: 20.0,
+        w: 40.0,
+        h: 60.0,
+        corner_radius: 0.0,
+        feather: 0.0,
+        invert: false,
+        opacity: 1.0,
+    });
+    rect.effects.push(EffectEntry::Scoped {
+        id: Some("fx-plate-1".into()),
+        effect: LayerEffect::ColorOverlay {
+            color: "#0000FF".into(),
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+        },
+        scope: Some(MaskSpec::Rect {
+            x: 20.0,
+            y: 20.0,
+            w: 40.0,
+            h: 60.0,
+            corner_radius: 0.0,
+            feather: 0.0,
+            invert: false,
+            opacity: 1.0,
+        }),
+    });
+    doc.add_layer(rect).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(pixel(&output.rgba, 120, 30, 50), [0, 0, 255, 255]);
+    assert_eq!(pixel(&output.rgba, 120, 80, 50), [255, 255, 255, 255]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_rotated_layer() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("transform");
+    let mut doc = Document::new(120, 100, "#FFFFFF").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 40.0, 40.0, 40.0, 20.0);
+    rect.id = Some("plate".into());
+    rect.fill = Some("#C83232".into());
+    rect.transform = Transform {
+        rotation: 90.0,
+        ..Transform::default()
+    };
+    doc.add_layer(rect).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(pixel(&output.rgba, 120, 60, 35), [200, 50, 50, 255]);
+    assert_eq!(pixel(&output.rgba, 120, 45, 50), [255, 255, 255, 255]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn psd_export_reads_back_with_layers() {
+    use ude_encode::psd::{PsdLayerInput, write_psd};
+
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("psd");
+    let mut doc = Document::new(160, 100, "#F2F2EC").unwrap();
+
+    let mut rect = LayerSpec::new(LayerKind::Rect, 10.0, 10.0, 80.0, 50.0);
+    rect.id = Some("plate".into());
+    rect.fill = Some("#C83232".into());
+    doc.add_layer(rect).unwrap();
+
+    let mut text = LayerSpec::new(LayerKind::Text, 10.0, 65.0, 140.0, 30.0);
+    text.id = Some("caption".into());
+    text.text = Some(TextSpec {
+        text: "PSD".into(),
+        size: 20.0,
+        font: "Arial".into(),
+        weight: 600,
+        color: "#20241C".into(),
+        italic: false,
+        vertical: false,
+        align: TextAlign::Left,
+        line_height: 1.2,
+        runs: Vec::new(),
+    });
+    doc.add_layer(text).unwrap();
+
+    let mut ellipse = LayerSpec::new(LayerKind::Ellipse, 100.0, 20.0, 40.0, 40.0);
+    ellipse.id = Some("dot".into());
+    ellipse.fill = Some("#3264C8".into());
+    doc.add_layer(ellipse).unwrap();
+
+    let composite = renderer.render(&doc, 1.0, &base).expect("render");
+    let mut layers = Vec::new();
+    for layer in doc.layers() {
+        if let Some(rendered) = renderer
+            .render_layer(&doc, layer, &base)
+            .expect("layer render")
+        {
+            layers.push(PsdLayerInput {
+                name: layer.name.clone(),
+                x: rendered.x as i32,
+                y: rendered.y as i32,
+                width: rendered.width,
+                height: rendered.height,
+                rgba: rendered.rgba,
+                opacity: layer.opacity,
+                visible: layer.visible,
+                blend: layer.blend,
+            });
+        }
+    }
+    let bytes = write_psd(160, 100, &layers, &composite.rgba).expect("psd write");
+    let psd = psd::Psd::from_bytes(&bytes).expect("psd readback");
+    assert_eq!(psd.width(), 160);
+    assert_eq!(psd.height(), 100);
+    assert_eq!(psd.layers().len(), 3);
+    let names: Vec<&str> = psd.layers().iter().map(|layer| layer.name()).collect();
+    assert!(names.contains(&"plate"));
+    assert!(names.contains(&"caption"));
+    assert!(names.contains(&"dot"));
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_text_layer() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("text");
+    let mut doc = Document::new(360, 110, "#FFFFFF").unwrap();
+    let mut layer = LayerSpec::new(LayerKind::Text, 12.0, 12.0, 330.0, 80.0);
+    layer.id = Some("title".into());
+    layer.text = Some(TextSpec {
+        text: "UDE 文字渲染".into(),
+        size: 34.0,
+        font: "Microsoft YaHei".into(),
+        weight: 600,
+        color: "#20241C".into(),
+        italic: false,
+        vertical: false,
+        align: TextAlign::Left,
+        line_height: 1.2,
+        runs: Vec::new(),
+    });
+    doc.add_layer(layer).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    let (pixels, _) = output.rgba.as_chunks::<4>();
+    let dark = pixels
+        .iter()
+        .filter(|pixel| pixel[0] < 80 && pixel[1] < 80 && pixel[2] < 80)
+        .count();
+    assert!(dark > 100, "text produced only {dark} dark pixels");
+    assert_near(pixel(&output.rgba, 360, 350, 100), [255, 255, 255, 255], 1);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_image_layer() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("image");
+    let asset = base.join("asset.png");
+    let image = image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 200, 40, 255]));
+    image.save(&asset).expect("save asset");
+
+    let mut doc = Document::new(20, 20, "#FFFFFF").unwrap();
+    let mut layer = LayerSpec::new(LayerKind::Image, 0.0, 0.0, 20.0, 20.0);
+    layer.id = Some("img".into());
+    layer.image = Some(ImageSpec {
+        src: "asset.png".into(),
+        fit: ImageFit::Stretch,
+    });
+    doc.add_layer(layer).unwrap();
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [12, 200, 40, 255], 2);
+}

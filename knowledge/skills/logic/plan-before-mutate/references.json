@@ -1,0 +1,35 @@
+[
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/agent/policy/AGENT_POLICY.md",
+    "title": "UDE Agent Policy",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-10-20",
+    "source_type": "primary",
+    "confidence": "high",
+    "measurements": {},
+    "notes": "Resident integrity and verification policy."
+  },
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/architecture.md",
+    "title": "UDE Architecture: selector and compiler",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-10-20",
+    "source_type": "primary",
+    "confidence": "high",
+    "measurements": {},
+    "notes": "Skill selection and bundle contract."
+  },
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/skill-schema.md",
+    "title": "UDE Skill Schema",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-10-20",
+    "source_type": "secondary",
+    "confidence": "medium",
+    "measurements": {},
+    "notes": "Skill package structure."
+  }
+]

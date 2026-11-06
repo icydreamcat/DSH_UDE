@@ -1,0 +1,14 @@
+{
+  "status": "published",
+  "tags": [
+    "planning",
+    "batch",
+    "checkpoint",
+    "verification",
+    "discipline"
+  ],
+  "category": "process",
+  "notes": "System policy; no human approval required by owner instruction.",
+  "reviewedBy": "system-policy",
+  "updatedAt": "2026-10-22"
+}

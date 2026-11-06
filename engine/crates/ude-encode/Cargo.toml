@@ -1,0 +1,13 @@
+[package]
+name = "ude-encode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ude-core = { path = "../ude-core" }
+image.workspace = true
+
+[dev-dependencies]
+psd = "0.3"

@@ -1,0 +1,16 @@
+# Example DSH patch entry for the UDE MCP server.
+# Use with: dsh --profile <profile> --patch <this-file> ...
+# Replace <repo> and <workspace> with absolute paths on the target machine.
+# Do not commit a filled-in copy containing local paths.
+- insert:
+    - id: mcp-ude
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: ude
+        transport: stdio
+        command: '<repo>/engine/target/release/ude.exe'
+        args: ['mcp', '--stdio']
+        env:
+          UDE_WORKSPACE: '<workspace>'
+        failOnStartupError: true
+        toolCallTimeoutMs: 120000

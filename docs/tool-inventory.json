@@ -1,0 +1,1144 @@
+{
+  "schema": 1,
+  "total": 83,
+  "categories": {
+    "session/project": 13,
+    "project": 19,
+    "content": 14,
+    "composition": 5,
+    "other": 3,
+    "layer effects": 4,
+    "canvas filters": 4,
+    "layer ops": 3,
+    "audio": 6,
+    "animation": 4,
+    "render/export": 8
+  },
+  "capabilities": {
+    "blendModes": [
+      "normal",
+      "multiply",
+      "screen",
+      "overlay",
+      "darken",
+      "lighten",
+      "color-dodge",
+      "color-burn",
+      "hard-light",
+      "soft-light",
+      "difference",
+      "exclusion",
+      "hue",
+      "saturation",
+      "color",
+      "luminosity",
+      "add"
+    ],
+    "canvas": {
+      "max": 8192
+    },
+    "effects": [
+      "dropShadow",
+      "outerGlow",
+      "innerShadow",
+      "innerGlow",
+      "colorOverlay",
+      "stroke",
+      "gradientOverlay",
+      "patternOverlay",
+      "bevel",
+      "satin"
+    ],
+    "filters": [
+      "blur",
+      "posterize",
+      "duotone",
+      "levels",
+      "hueSaturation",
+      "filmGrain",
+      "sharpen",
+      "motionBlur",
+      "unsharp",
+      "highPass",
+      "curves",
+      "vignette"
+    ],
+    "fonts": {
+      "faces": 405,
+      "families": 231,
+      "source": "os-font-dirs"
+    },
+    "formats": {
+      "image": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "psd": true,
+      "video": [
+        "mp4",
+        "webm",
+        "gif"
+      ]
+    },
+    "history": {
+      "autosave": true,
+      "recovery": true,
+      "undoLimit": 50
+    },
+    "jobs": {
+      "async": true,
+      "formats": [
+        "png",
+        "jpeg",
+        "webp",
+        "psd",
+        "mp4",
+        "webm",
+        "gif"
+      ]
+    },
+    "layers": {
+      "masks": [
+        "rect",
+        "ellipse"
+      ],
+      "max": 500,
+      "types": [
+        "rect",
+        "ellipse",
+        "image",
+        "text",
+        "video",
+        "group",
+        "precomp"
+      ]
+    },
+    "name": "ude",
+    "renderer": {
+      "backend": "wgpu",
+      "initialized": false
+    },
+    "schemaVersion": 3,
+    "timeline": {
+      "audio": true,
+      "keyframes": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "opacity",
+        "rotation",
+        "scale_x",
+        "scale_y",
+        "effects.<id>.<field>",
+        "filters.<id>.<field>"
+      ]
+    },
+    "version": "0.1.0"
+  },
+  "tools": [
+    {
+      "name": "capabilities",
+      "category": "session/project",
+      "description": "Report engine capabilities and limits.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "doc_create",
+      "category": "session/project",
+      "description": "Create an empty RGB document in memory.",
+      "params": [
+        "background:string",
+        "*height:integer",
+        "*width:integer"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "doc_get",
+      "category": "session/project",
+      "description": "Return the current document as JSON.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "doc_save",
+      "category": "session/project",
+      "description": "Save the current document under UDE_WORKSPACE (default projects/default/design.json).",
+      "params": [
+        "path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "doc_load",
+      "category": "session/project",
+      "description": "Load a document JSON from UDE_WORKSPACE and reset undo history.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "doc_recover",
+      "category": "session/project",
+      "description": "Load cache/autosave.json from UDE_WORKSPACE.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "undo",
+      "category": "session/project",
+      "description": "Undo the last document edit.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "redo",
+      "category": "session/project",
+      "description": "Redo the last undone edit.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "design_plan",
+      "category": "session/project",
+      "description": "Compile a compact scene/shot plan without mutating the document. Returns a compact summary and warnings; rejects duplicate asset bindings unless reuse:true is explicit.",
+      "params": [
+        "*plan:object"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "design_apply",
+      "category": "session/project",
+      "description": "Atomically replace the current document from a validated scene/shot plan. Returns a compact summary, warnings and revision, not the full document JSON.",
+      "params": [
+        "*plan:object"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "shot_compose",
+      "category": "session/project",
+      "description": "Replace or append one shot in the last applied design plan and recompile atomically. Use this for plan-level incremental edits instead of resubmitting a whole document.",
+      "params": [
+        "*shot:object"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "design_qa",
+      "category": "session/project",
+      "description": "Preflight the current document: validate, list unique asset bindings, flag reuse/out-of-canvas layers. Read-only.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "design_summary",
+      "category": "session/project",
+      "description": "Return a compact document summary (canvas, duration, layer count, asset bindings) instead of doc_get's full JSON.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "project_create",
+      "category": "project",
+      "description": "Create a .udep project from a shot plan. Assets stay external under the project's assets/ directory.",
+      "params": [
+        "path:string",
+        "*plan:object"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_open",
+      "category": "project",
+      "description": "Open a .udep header/TOC/index and return a compact summary; shots stay on disk until project_shot.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_index",
+      "category": "project",
+      "description": "Return the .udep shot and asset index without decoding shot payloads.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_shot",
+      "category": "project",
+      "description": "Read one shot section from a .udep project. Only that section is decoded.",
+      "params": [
+        "*path:string",
+        "*shot_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_shot_patch",
+      "category": "project",
+      "description": "Replace one shot payload in a .udep project and commit a new generation. Other shot sections are not rewritten.",
+      "params": [
+        "*path:string",
+        "*shot:object",
+        "*shot_id:string"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "project_preview",
+      "category": "project",
+      "description": "Render a low-res preview from a .udep project without loading it into the current Session document.",
+      "params": [
+        "format:enum(png,jpeg,webp)",
+        "frame:integer",
+        "output_path:string",
+        "*path:string",
+        "quality:integer",
+        "scale:number"
+      ],
+      "param_count": 6
+    },
+    {
+      "name": "project_commit",
+      "category": "project",
+      "description": "Compact a .udep project: keep live sections, drop dead sections and the command journal, and commit a new generation.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_export_json",
+      "category": "project",
+      "description": "Export a .udep project back to shot-plan JSON for debugging/interchange.",
+      "params": [
+        "json_path:string",
+        "*path:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_import_json",
+      "category": "project",
+      "description": "Import a shot-plan JSON file into a new .udep project. Assets stay external.",
+      "params": [
+        "*json_path:string",
+        "*path:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_shot_add",
+      "category": "project",
+      "description": "Add a shot to a .udep project by rewriting the project plan (structural edit).",
+      "params": [
+        "*path:string",
+        "*shot:object"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_shot_remove",
+      "category": "project",
+      "description": "Remove a shot from a .udep project by rewriting the project plan.",
+      "params": [
+        "*path:string",
+        "*shot_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_shot_reorder",
+      "category": "project",
+      "description": "Reorder shots in a .udep project. shot_ids must contain every shot exactly once.",
+      "params": [
+        "*path:string",
+        "*shot_ids:array"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_meta_patch",
+      "category": "project",
+      "description": "Patch project-level meta (name/canvas/frames/fps/background/asset_root) and rewrite the project.",
+      "params": [
+        "*meta:object",
+        "*path:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "project_undo",
+      "category": "project",
+      "description": "Restore the before-state of the latest journal entry (one-step v1 undo).",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_assets_verify",
+      "category": "project",
+      "description": "Verify existing asset files by size and SHA-256 content hash.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_save",
+      "category": "project",
+      "description": "Save the current Session Document into a .udep project (stores an exact Document snapshot plus a plan preview).",
+      "params": [
+        "path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_checkout",
+      "category": "project",
+      "description": "Compile a .udep project into the current editable Session Document.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "project_assets_relink",
+      "category": "project",
+      "description": "Relink one external asset to a project-relative path and commit the new asset index.",
+      "params": [
+        "*asset_id:string",
+        "*new_path:string",
+        "*path:string"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "project_assets_scan",
+      "category": "project",
+      "description": "Create/scan the project's external assets/ directory and return asset records plus missing files.",
+      "params": [
+        "*path:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "layer_add",
+      "category": "content",
+      "description": "Add a visible rectangle layer.",
+      "params": [
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "corner_radius:number",
+        "*fill:string",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 10
+    },
+    {
+      "name": "layer_update",
+      "category": "content",
+      "description": "Update an existing layer in place: geometry, fill, text/image content, particle/path parameters, opacity, blend, transform or mask.",
+      "params": [
+        "align:enum(left,center,right)",
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "color:string",
+        "corner_radius:number",
+        "fill:string",
+        "fit:enum(cover,contain,stretch)",
+        "font:string",
+        "h:number",
+        "italic:boolean",
+        "*layer_id:string",
+        "line_height:number",
+        "mask:object",
+        "name:string",
+        "opacity:number",
+        "particle:object",
+        "path:object",
+        "path_progress:number",
+        "runs:array",
+        "size:number",
+        "src:string",
+        "text:string",
+        "transform:object",
+        "vertical:boolean",
+        "video_fps:string",
+        "video_start_frame:integer",
+        "visible:boolean",
+        "w:number",
+        "weight:integer",
+        "x:number",
+        "y:number"
+      ],
+      "param_count": 30
+    },
+    {
+      "name": "layer_delete",
+      "category": "content",
+      "description": "Delete one layer by id.",
+      "params": [
+        "*layer_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "layer_reorder",
+      "category": "content",
+      "description": "Move one layer to a z-order index (0 = bottom).",
+      "params": [
+        "*index:integer",
+        "*layer_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "layer_duplicate",
+      "category": "content",
+      "description": "Duplicate one layer, optionally with an explicit new id.",
+      "params": [
+        "*layer_id:string",
+        "new_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "group_add",
+      "category": "composition",
+      "description": "Group top-level layers into one group layer.",
+      "params": [
+        "id:string",
+        "*layer_ids:array",
+        "name:string"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "group_ungroup",
+      "category": "composition",
+      "description": "Flatten one group's children back into the top level.",
+      "params": [
+        "*group_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "precomp_add",
+      "category": "composition",
+      "description": "Convert a top-level group into a precomp composition + precomp layer.",
+      "params": [
+        "*group_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "precomp_list",
+      "category": "composition",
+      "description": "List precomp compositions.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "precomp_ungroup",
+      "category": "composition",
+      "description": "Convert a precomp layer back to an editable group.",
+      "params": [
+        "*layer_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "ellipse_add",
+      "category": "content",
+      "description": "Add a visible ellipse layer.",
+      "params": [
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "*fill:string",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 9
+    },
+    {
+      "name": "particle_add",
+      "category": "content",
+      "description": "Add a deterministic shader-batched particle field. One layer, one draw call; no per-particle layers.",
+      "params": [
+        "alpha_max:number",
+        "alpha_min:number",
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "colors:array",
+        "count:integer",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "seed:integer",
+        "size_max:number",
+        "size_min:number",
+        "speed_jitter:number",
+        "speed_x:number",
+        "speed_y:number",
+        "*w:number",
+        "wrap:boolean",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 19
+    },
+    {
+      "name": "path_add",
+      "category": "content",
+      "description": "Add a vector path: stroke and/or closed fill, normalized points, progress reveal.",
+      "params": [
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "closed:boolean",
+        "curves:array",
+        "dash:array",
+        "fill:string",
+        "fill_rule:enum(evenodd,nonzero)",
+        "*h:number",
+        "holes:array",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*points:array",
+        "progress:number",
+        "stroke:string",
+        "*w:number",
+        "width:number",
+        "width_profile:array",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 19
+    },
+    {
+      "name": "image_add",
+      "category": "content",
+      "description": "Add an image layer. `src` is relative to UDE_WORKSPACE.",
+      "params": [
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "fit:enum(cover,contain,stretch)",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*src:string",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 10
+    },
+    {
+      "name": "video_add",
+      "category": "content",
+      "description": "Add a video layer; frames are decoded by ffmpeg on demand.",
+      "params": [
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "fit:enum(cover,contain,stretch)",
+        "fps:string",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*src:string",
+        "start_frame:integer",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 12
+    },
+    {
+      "name": "text_add",
+      "category": "content",
+      "description": "Add a text layer. Font names are resolved from the system font database.",
+      "params": [
+        "align:enum(left,center,right)",
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "*color:string",
+        "font:string",
+        "*h:number",
+        "id:string",
+        "italic:boolean",
+        "line_height:number",
+        "name:string",
+        "opacity:number",
+        "runs:array",
+        "*size:number",
+        "*text:string",
+        "vertical:boolean",
+        "*w:number",
+        "weight:integer",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 18
+    },
+    {
+      "name": "text_split",
+      "category": "content",
+      "description": "Split one text layer into glyph or line text layers; optional group. This is a layout tool, not a new layer kind.",
+      "params": [
+        "advance:number",
+        "group:boolean",
+        "id_prefix:string",
+        "*layer_id:string",
+        "mode:enum(chars,lines)"
+      ],
+      "param_count": 5
+    },
+    {
+      "name": "text_reflow",
+      "category": "content",
+      "description": "Reflow a text-split group with a new character advance, without re-splitting the source.",
+      "params": [
+        "*advance:number",
+        "*group_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "text_on_path",
+      "category": "content",
+      "description": "Macro: split a text layer into glyphs and place them along a path layer. Expands to text_split plus per-glyph transforms; it is not a new layer kind.",
+      "params": [
+        "advance:number",
+        "align:enum(start,center,end)",
+        "group:boolean",
+        "id_prefix:string",
+        "*layer_id:string",
+        "offset:number",
+        "*path_id:string"
+      ],
+      "param_count": 7
+    },
+    {
+      "name": "scene3d_preview",
+      "category": "other",
+      "description": "Render an isolated minimal 3D scene (plane/box, perspective camera, directional light). Experimental scene3d toolset; not yet a Document layer.",
+      "params": [
+        "height:integer",
+        "path:string",
+        "*scene:object",
+        "width:integer"
+      ],
+      "param_count": 4
+    },
+    {
+      "name": "scene3d_add",
+      "category": "other",
+      "description": "Render a static 3D scene into an image layer in the current document. This is a precomp-style snapshot, not a native 3D layer.",
+      "params": [
+        "blend:string",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "path:string",
+        "*scene:object",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 10
+    },
+    {
+      "name": "scene3d_layer_add",
+      "category": "other",
+      "description": "Add a native 3D scene layer. The renderer evaluates camera keyframes at the current frame and composites it in the document.",
+      "params": [
+        "blend:string",
+        "*h:number",
+        "id:string",
+        "name:string",
+        "opacity:number",
+        "*scene:object",
+        "*w:number",
+        "*x:number",
+        "*y:number"
+      ],
+      "param_count": 9
+    },
+    {
+      "name": "effect_add",
+      "category": "layer effects",
+      "description": "Add an Adobe-style layer effect: dropShadow, outerGlow, innerShadow, innerGlow, colorOverlay, stroke, gradientOverlay, patternOverlay, bevel, or satin.",
+      "params": [
+        "altitude:number",
+        "angle:number",
+        "blend:enum(normal,multiply,screen,overlay,darken,lighten,color-dodge,color-burn,hard-light,soft-light,difference,exclusion,hue,saturation,color,luminosity,add)",
+        "choke:number",
+        "color:string",
+        "depth:number",
+        "distance:number",
+        "gradient:object",
+        "ground:string",
+        "highlight:string",
+        "highlight_opacity:number",
+        "ink:string",
+        "invert:boolean",
+        "*layer_id:string",
+        "opacity:number",
+        "pattern:enum(grid,dots,hatch,crosshatch,checker,lines)",
+        "position:enum(outside,inside,center)",
+        "scale:number",
+        "scope:object",
+        "shadow:string",
+        "shadow_opacity:number",
+        "size:number",
+        "soften:number",
+        "spread:number",
+        "style:enum(innerBevel,outerBevel,emboss,pillow,stroke)",
+        "*type:enum(dropShadow,outerGlow,innerShadow,innerGlow,colorOverlay,stroke,gradientOverlay,patternOverlay,bevel,satin)"
+      ],
+      "param_count": 26
+    },
+    {
+      "name": "effect_update",
+      "category": "layer effects",
+      "description": "Patch an existing effect by id; only supplied parameters change. Cannot change effect type.",
+      "params": [
+        "*effect_id:string",
+        "*layer_id:string",
+        "*patch:object",
+        "scope:object"
+      ],
+      "param_count": 4
+    },
+    {
+      "name": "effect_remove",
+      "category": "layer effects",
+      "description": "Remove one effect by id.",
+      "params": [
+        "*effect_id:string",
+        "*layer_id:string"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "effect_reorder",
+      "category": "layer effects",
+      "description": "Move one effect to an index in the layer effect stack.",
+      "params": [
+        "*effect_id:string",
+        "*index:integer",
+        "*layer_id:string"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "filter_add",
+      "category": "canvas filters",
+      "description": "Add a post-composite Adobe-style filter: blur, posterize, duotone, levels, hueSaturation, filmGrain, sharpen, motionBlur, unsharp, highPass, curves, vignette, glass.",
+      "params": [
+        "amount:number",
+        "angle:number",
+        "black:number",
+        "blur:number",
+        "fill:number",
+        "gamma:number",
+        "highlights:string",
+        "hue:number",
+        "intensity:number",
+        "levels:integer",
+        "lightness:number",
+        "midtones:string",
+        "points:array",
+        "radius:number",
+        "reflection:number",
+        "saturation:number",
+        "scope:object",
+        "seed:integer",
+        "shadows:string",
+        "strength:number",
+        "threshold:number",
+        "tint:string",
+        "*type:enum(blur,posterize,duotone,levels,hueSaturation,filmGrain,sharpen,motionBlur,unsharp,highPass,curves,vignette,glass)",
+        "white:number"
+      ],
+      "param_count": 24
+    },
+    {
+      "name": "filter_update",
+      "category": "canvas filters",
+      "description": "Patch an existing canvas filter by id; only supplied parameters change. Cannot change filter type.",
+      "params": [
+        "*filter_id:string",
+        "*patch:object",
+        "scope:object"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "filter_remove",
+      "category": "canvas filters",
+      "description": "Remove one canvas filter by id.",
+      "params": [
+        "*filter_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "filter_reorder",
+      "category": "canvas filters",
+      "description": "Move one canvas filter to an index.",
+      "params": [
+        "*filter_id:string",
+        "*index:integer"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "mask_set",
+      "category": "layer ops",
+      "description": "Set or clear a rect/ellipse/path mask on one layer; optional `frame` stores a keyed mask snapshot.",
+      "params": [
+        "frame:integer",
+        "*layer_id:string",
+        "mask:object"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "transform_set",
+      "category": "layer ops",
+      "description": "Set a layer transform: scale, rotation, skew, perspective and normalized anchor.",
+      "params": [
+        "anchor_x:number",
+        "anchor_y:number",
+        "*layer_id:string",
+        "perspective_x:number",
+        "perspective_y:number",
+        "rotation:number",
+        "scale_x:number",
+        "scale_y:number",
+        "skew_x:number",
+        "skew_y:number"
+      ],
+      "param_count": 10
+    },
+    {
+      "name": "layer_timing_set",
+      "category": "layer ops",
+      "description": "Set a layer's in/out window. end_frame is exclusive; omit for composition end.",
+      "params": [
+        "end_frame:integer",
+        "*layer_id:string",
+        "start_frame:integer"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "audio_set",
+      "category": "audio",
+      "description": "Attach one audio track for video muxing (path relative to UDE_WORKSPACE).",
+      "params": [
+        "offset_frames:integer",
+        "*src:string",
+        "volume:number"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "audio_clear",
+      "category": "audio",
+      "description": "Remove all audio tracks.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "audio_add",
+      "category": "audio",
+      "description": "Add one audio track (ordinary multi-track mix).",
+      "params": [
+        "id:string",
+        "offset_frames:integer",
+        "*src:string",
+        "volume:number"
+      ],
+      "param_count": 4
+    },
+    {
+      "name": "audio_update",
+      "category": "audio",
+      "description": "Patch one audio track by id.",
+      "params": [
+        "*id:string",
+        "offset_frames:integer",
+        "src:string",
+        "volume:number"
+      ],
+      "param_count": 4
+    },
+    {
+      "name": "audio_remove",
+      "category": "audio",
+      "description": "Remove one audio track by id.",
+      "params": [
+        "*id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "audio_list",
+      "category": "audio",
+      "description": "List audio tracks.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "timeline_set_duration",
+      "category": "animation",
+      "description": "Set composition duration in frames and optional rational fps.",
+      "params": [
+        "fps:string",
+        "*frames:integer"
+      ],
+      "param_count": 2
+    },
+    {
+      "name": "keyframe_set",
+      "category": "animation",
+      "description": "Insert or replace one numeric keyframe. Layer props or effects.<id>.<field> / filters.<id>.<field>.",
+      "params": [
+        "easing:any",
+        "*frame:integer",
+        "layer_id:string",
+        "*property:string",
+        "*value:number"
+      ],
+      "param_count": 5
+    },
+    {
+      "name": "keyframe_remove",
+      "category": "animation",
+      "description": "Remove one keyframe by layer/property/frame (omit layer_id for filters).",
+      "params": [
+        "*frame:integer",
+        "layer_id:string",
+        "*property:string"
+      ],
+      "param_count": 3
+    },
+    {
+      "name": "keyframe_list",
+      "category": "animation",
+      "description": "List keyframes and duration.",
+      "params": [
+        "layer_id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "render_preview",
+      "category": "render/export",
+      "description": "Render the current document to PNG/JPEG/WebP under UDE_WORKSPACE and return the image plus report.",
+      "params": [
+        "format:enum(png,jpeg,webp)",
+        "frame:integer",
+        "path:string",
+        "quality:integer",
+        "scale:number"
+      ],
+      "param_count": 5
+    },
+    {
+      "name": "render_export",
+      "category": "render/export",
+      "description": "Export the document as PNG/JPEG/WebP/PSD under UDE_WORKSPACE. PSD keeps visible top-level layers with baked effects/text.",
+      "params": [
+        "async:boolean",
+        "*format:enum(png,jpeg,webp,psd)",
+        "frame:integer",
+        "include_hidden:boolean",
+        "path:string",
+        "quality:integer",
+        "scale:number"
+      ],
+      "param_count": 7
+    },
+    {
+      "name": "video_export",
+      "category": "render/export",
+      "description": "Render all composition frames and encode MP4/WebM/GIF via ffmpeg. Returns a job id.",
+      "params": [
+        "cache:boolean",
+        "*format:enum(mp4,webm,gif)",
+        "fps:string",
+        "hardCancel:boolean",
+        "path:string",
+        "scale:number",
+        "workers:integer"
+      ],
+      "param_count": 7
+    },
+    {
+      "name": "proxy_export",
+      "category": "render/export",
+      "description": "Render a low-resolution proxy video plus a .proxy.json manifest.",
+      "params": [
+        "*format:enum(mp4,webm,gif)",
+        "path:string",
+        "scale:number",
+        "workers:integer"
+      ],
+      "param_count": 4
+    },
+    {
+      "name": "job_status",
+      "category": "render/export",
+      "description": "Read one export job.",
+      "params": [
+        "*id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "job_cancel",
+      "category": "render/export",
+      "description": "Request cancellation of one export job.",
+      "params": [
+        "*id:string"
+      ],
+      "param_count": 1
+    },
+    {
+      "name": "job_list",
+      "category": "render/export",
+      "description": "List export jobs.",
+      "params": [],
+      "param_count": 0
+    },
+    {
+      "name": "job_resume",
+      "category": "render/export",
+      "description": "Resume a persisted video job by id, reusing its rendered frame cache.",
+      "params": [
+        "*id:string"
+      ],
+      "param_count": 1
+    }
+  ]
+}

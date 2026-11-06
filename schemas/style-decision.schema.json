@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ude.local/schemas/style-decision.schema.json",
+  "title": "UDE StyleDecision",
+  "description": "The short LLM decision that a selector resolves into a weighted style framework.",
+  "type": "object",
+  "required": ["styles", "profile", "confidence"],
+  "properties": {
+    "styles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "weight"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "role": { "enum": ["primary", "secondary", "accent"] },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "profile": { "type": "string", "minLength": 1 },
+    "techniques": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": []
+    },
+    "deviations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["axis", "direction", "reason"],
+        "properties": {
+          "axis": { "type": "string" },
+          "direction": { "enum": ["up", "down", "left", "right", "add", "remove", "keep"] },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "default": []
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "unknown": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    }
+  },
+  "additionalProperties": true
+}
