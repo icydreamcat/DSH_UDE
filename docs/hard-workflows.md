@@ -1,0 +1,137 @@
+# Hard workflows vs skills
+
+> Core rule: if violating a mechanism must be impossible (or must fail), it is a
+> **hard workflow** enforced by tools/engine. A skill only teaches judgement,
+> decomposition and execution strategy inside that workflow.
+
+## 1. Split
+
+| concern | hard workflow (tool/engine) | skill (agent judgement) |
+|---|---|---|
+| design mode | state machine, allowed transitions, planLock | how to decompose and route work |
+| manifest | schema/tree validation, merge, hash, acceptance | how to design global/regions, what to revise |
+| recording | service state, source/audio validation, visible session, stop | when/how to record, which source is useful |
+| skill approval | approval record/hash gate, no execution without it | how to curate, what risks to flag |
+| performance | caps, backend availability, budget accounting | tradeoff choice within caps |
+| assets | registry, type/license/hash, missing checks | classification and selection |
+| AI generation | provider/job/budget/provenance | prompt and selection strategy |
+
+A skill must not claim it can enforce a hard gate. A tool must not rely on a skill
+being followed.
+
+## 2. Rules mode pipeline (hard)
+
+`designMode=rules` starts a persisted state machine:
+
+```text
+project_init
+  → brief_ready
+  → skills_assigned
+  → global_arch_ready
+  → regions_ready
+  → manifest_merged
+  → manifest_accepted
+  → executing
+  → review
+  → final
+```
+
+Hard rules:
+
+- `planLock=on` until `manifest_accepted`; document mutations are rejected before it.
+- The main producing agent is the only writer and the only accepter.
+- Subagents return validated artifacts; they cannot mutate the document.
+- Every transition is recorded with revision, actor, timestamp and artifact hash.
+- `global_arch_ready` requires a `GlobalArchitecture` artifact.
+- `regions_ready` requires every declared region to have a `RegionDesign`.
+- `manifest_merged` requires a valid `DesignManifest` tree and deterministic hash.
+- `manifest_accepted` binds a specific manifest version/hash; later changes reopen it.
+- `RegionRevision` merges only that subtree; unchanged accepted regions keep their hash.
+- A global token/contract change invalidates dependent regions explicitly, not silently.
+
+Artifacts:
+
+```text
+ProjectBrief
+SkillAssignment[]
+GlobalArchitecture
+RegionDesign[]
+DesignManifest
+RegionRevision
+```
+
+Tools/engine enforce the transition table and validation. Agents decide content.
+
+## 3. Manifest tree
+
+```text
+DesignNode {
+  id, parent, kind, bounds, tokens, assets, children[], qa
+}
+```
+
+Validation:
+
+```text
+unique IDs
+no orphan nodes
+parent/child containment (or explicit overflow)
+z-order from tree order
+token inheritance legal
+every region owned once
+deterministic merge hash
+```
+
+## 4. Recording (hard)
+
+- RecorderService owns the active recording and child process.
+- Start validates source, audio, codec, fps, bitrate, output dir.
+- Only one visible active recording.
+- AI start/stop uses the same service; no hidden capture.
+- Stop finalizes the file and returns path/metadata.
+- Skill decides when recording is useful; engine decides whether it is allowed.
+
+## 5. Skill approval (hard)
+
+```text
+skill id + version + hash
+  → official curator report OR user-local approval
+  → approval record
+  → execution gate
+```
+
+No approval record → no execution. Local skills are user-responsibility; official
+curation is a separate trust domain.
+
+## 6. Performance (hard caps)
+
+- Canvas preset: 1080p / 4K; render scale is separate.
+- Ray tracing intensity is a 0..1 blend ratio, not light strength.
+- SPP and backend availability are validated by the engine.
+- CPU core count applies to the worker pool; unsupported values fail/clamp visibly.
+- Review/Final budgets are engine decisions; skills choose within them.
+
+## 7. Asset intake (hard)
+
+- Registry detects type/MIME, stores license/source/hash.
+- Unknown types are indexed as `other`, not silently rejected.
+- Missing/duplicate/unreadable assets are reported.
+- Skills choose assets; registry enforces metadata.
+
+## 8. AI generation (hard)
+
+- Provider config in Host/credential store; no plaintext keys.
+- Generation is a job with budget/timeout/cancel.
+- Output enters asset registry with provenance.
+- Skill writes prompts/selection; engine enforces job and provenance.
+
+## 9. Acceptance
+
+```text
+attempted mutation before manifest accepted → rejected by tool
+subagent tries to write → rejected
+region revision changes sibling → rejected
+recording starts without explicit source → rejected
+unapproved local skill executes → rejected
+skill claims it enforces a gate → rejected in review
+```

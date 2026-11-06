@@ -27,6 +27,8 @@ Observation channel：O0/O1/O2 DONE（session/selection/frame/diff/receipts）�
 
 Recorder：FFmpeg display/window + h264 实测；AI tools 已接；独立进程/面板/系统 loopback 未做。
 
+Skills：7 个 logic 草稿（rules/manifest、requirements、recording、assets、AI、curation、performance）通过 validator；未发布。硬流程见 hard-workflows.md。
+
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、SuperAgent 先实验、skill 分官方 curator/用户自担。设计见 recording.md、skill-governance.md。
 
 93 tools ≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。

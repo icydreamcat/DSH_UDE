@@ -1,0 +1,13 @@
+{
+  "brief": "Operate inside the hard rules-mode state machine: global architecture, region designs, merged manifest, main-agent acceptance.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "state machine transition is legal",
+      "global and region artifacts exist",
+      "manifest tree validates",
+      "main agent accepted the manifest",
+      "no subagent mutated the document"
+    ]
+  }
+}

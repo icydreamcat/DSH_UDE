@@ -1,0 +1,13 @@
+{
+  "brief": "Separate official curation from user-local approval; never auto-trust or self-approve.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "official vs local domain",
+      "version+hash bound",
+      "permissions/risk shown",
+      "no execution before approval",
+      "curator report for official changes"
+    ]
+  }
+}

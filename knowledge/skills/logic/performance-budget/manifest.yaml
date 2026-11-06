@@ -1,0 +1,20 @@
+id: "performance-budget"
+layer: "logic"
+category: "process"
+name: "Performance budget"
+version: "0.1.0"
+status: "draft"
+thesis: "Performance settings are engine-enforced budgets; the skill chooses tradeoffs, not fake values."
+summary: "Choose within hard CPU/GPU/RT/SPP/canvas limits; intensity is a blend ratio and 1080p/4K are canvas presets."
+executable: false
+when: ["choosing preview/final quality or ray tracing settings", "a render is too slow or a backend is unavailable"]
+when_not: ["the project already has validated budgets and no tradeoff is needed"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["canvas preset vs render scale separated", "RT intensity is 0..1 blend", "SPP/backend supported", "fallback reported not silent"]
+references_file: "references.json"
+tags: ["performance", "gpu", "cpu", "raytracing", "canvas", "budget"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

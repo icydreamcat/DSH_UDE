@@ -1,0 +1,12 @@
+{
+  "brief": "Classify broad asset types and preserve license/source/hash; index large files instead of copying.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "type/MIME resolved",
+      "license/source/hash recorded",
+      "missing/duplicate reported",
+      "large files indexed not copied"
+    ]
+  }
+}

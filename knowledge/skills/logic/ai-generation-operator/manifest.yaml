@@ -1,0 +1,20 @@
+id: "ai-generation-operator"
+layer: "logic"
+category: "process"
+name: "AI generation operator"
+version: "0.1.0"
+status: "draft"
+thesis: "Generation is a job with budget, timeout, cancel and provenance; the skill writes prompts and chooses outputs."
+summary: "Configure image/video providers, run budgeted jobs, and ingest outputs with provenance."
+executable: false
+when: ["image/video generation is requested and a provider is configured", "a generated asset must be ingested"]
+when_not: ["no provider/key", "the task can be done with existing assets"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["provider configured", "budget/timeout set", "job cancellable", "output provenance recorded", "dry-run when unavailable"]
+references_file: "references.json"
+tags: ["ai", "image", "video", "provider", "jobs", "provenance"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

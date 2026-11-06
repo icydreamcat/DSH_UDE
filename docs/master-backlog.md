@@ -203,6 +203,9 @@ Python style-router prototype, no Rust runtime.
 | C11 | source coverage / fidelity debt | PARTIAL | 328 imported, 5 blocked; D01–D03 debt |
 | C12 | material/3D skills | MISSING | `craft-and-material`, 3D skills need executable recipes |
 | C13 | category cleanup / duplicates | MISSING | 23 styles / 28 profiles / 121 techniques need canonicalization |
+| C14 | hard workflow spec (design modes/manifest/recording/approval) | DONE | [hard-workflows.md](hard-workflows.md) |
+| C15 | logic skill drafts: rules, requirements, recording, assets, AI, curation, performance | DRAFT | 7 packages; validator ok; not indexed/published |
+| C16 | enforce hard workflow in tools/engine | MISSING | planLock manifest gate, approval gate, recorder permission |
 
 **First cleanup:** dedupe approved vs published, assign owner/status, archive
 rejected drafts, publish only tested recipes.

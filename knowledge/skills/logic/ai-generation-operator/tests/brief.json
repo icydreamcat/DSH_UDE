@@ -1,0 +1,13 @@
+{
+  "brief": "Configure image/video providers, run budgeted jobs, and ingest outputs with provenance.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "provider configured",
+      "budget/timeout set",
+      "job cancellable",
+      "output provenance recorded",
+      "dry-run when unavailable"
+    ]
+  }
+}

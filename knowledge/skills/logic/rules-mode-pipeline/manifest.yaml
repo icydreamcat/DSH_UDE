@@ -1,0 +1,20 @@
+id: "rules-mode-pipeline"
+layer: "logic"
+category: "process"
+name: "Rules mode pipeline"
+version: "0.1.0"
+status: "draft"
+thesis: "Rules mode is a mechanical pipeline; agents produce validated artifacts, the tool enforces transitions and the main producing agent accepts."
+summary: "Operate inside the hard rules-mode state machine: global architecture, region designs, merged manifest, main-agent acceptance."
+executable: false
+when: ["designMode=rules and the task has multiple regions or substantial structure", "before any document mutation in rules mode"]
+when_not: ["free mode", "single local edit with no manifest"]
+requires: ["requirements-skill-routing"]
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["state machine transition is legal", "global and region artifacts exist", "manifest tree validates", "main agent accepted the manifest", "no subagent mutated the document"]
+references_file: "references.json"
+tags: ["rules", "manifest", "architecture", "hierarchy", "process"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

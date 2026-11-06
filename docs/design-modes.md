@@ -1,6 +1,7 @@
 # Design orchestration modes
 
-> Status: requirements captured; implementation pending. Modes are **host/skill
+> Status: requirements captured; hard gates in [hard-workflows.md](hard-workflows.md);
+> implementation pending. Modes are **host/skill
 > orchestration**, not renderer features. The engine exposes capabilities/contracts;
 > it does not decide which agent runs.
 

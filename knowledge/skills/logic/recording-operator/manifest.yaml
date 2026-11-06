@@ -1,0 +1,20 @@
+id: "recording-operator"
+layer: "logic"
+category: "process"
+name: "Recording operator"
+version: "0.1.0"
+status: "draft"
+thesis: "Recording is a user-visible service action; the skill chooses a source and stop condition, not the capture mechanism."
+summary: "Use the hard RecorderService for visible display/window + audio capture; never hidden recording."
+executable: false
+when: ["the user asks to record a demo, process or review", "a video reference of the live UI is needed"]
+when_not: ["rendering an existing composition", "capturing without explicit consent"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["source and audio are explicit", "recording is visible", "stop finalizes a playable file", "output path/metadata returned"]
+references_file: "references.json"
+tags: ["recording", "capture", "audio", "screen", "process"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

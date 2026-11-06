@@ -1,0 +1,20 @@
+id: "requirements-skill-routing"
+layer: "logic"
+category: "process"
+name: "Requirements and skill routing"
+version: "0.1.0"
+status: "draft"
+thesis: "A requirements/skill subagent turns an ambiguous brief into a bounded ProjectBrief and a justified skill assignment."
+summary: "Decompose the brief and assign validated skills; return artifacts only, never mutate."
+executable: false
+when: ["rules or free mode before architecture/execution", "a brief needs decomposition or skill selection"]
+when_not: ["a single explicit parameter edit", "the main agent already has a validated brief and assignment"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["brief has deliverables and constraints", "every assigned skill exists in the catalog", "conflicts and missing skills are explicit", "no document mutation"]
+references_file: "references.json"
+tags: ["requirements", "skills", "routing", "decomposition"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

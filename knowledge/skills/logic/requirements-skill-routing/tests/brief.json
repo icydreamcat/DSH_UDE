@@ -1,0 +1,12 @@
+{
+  "brief": "Decompose the brief and assign validated skills; return artifacts only, never mutate.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "brief has deliverables and constraints",
+      "every assigned skill exists in the catalog",
+      "conflicts and missing skills are explicit",
+      "no document mutation"
+    ]
+  }
+}

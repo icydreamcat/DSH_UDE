@@ -33,7 +33,7 @@ Secrets: DSH credential store；不写进 settings JSON，不回显
 ## 3. 设计模式与写入策略
 
 模式是 **Host/skill 编排层**，不是渲染器功能。完整定义见
-[design-modes.md](design-modes.md)。
+[design-modes.md](design-modes.md)；硬流程边界见 [hard-workflows.md](hard-workflows.md)。
 
 | designMode | 流程 | 默认 planLock |
 |---|---|---|

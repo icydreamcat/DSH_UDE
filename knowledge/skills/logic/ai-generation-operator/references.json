@@ -1,0 +1,35 @@
+[
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md",
+    "title": "UDE hard workflows",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-11-06",
+    "source_type": "primary",
+    "confidence": "high",
+    "measurements": {},
+    "notes": "Hard gates vs skill behavior."
+  },
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md",
+    "title": "UDE design orchestration modes",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-11-06",
+    "source_type": "primary",
+    "confidence": "high",
+    "measurements": {},
+    "notes": "Rules/free/superagent and manifest acceptance."
+  },
+  {
+    "url": "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md",
+    "title": "UDE agent observation channel",
+    "author": "UDE",
+    "license": "unknown",
+    "retrieved_at": "2026-11-06",
+    "source_type": "primary",
+    "confidence": "high",
+    "measurements": {},
+    "notes": "Action/observation separation."
+  }
+]

@@ -1,0 +1,20 @@
+id: "asset-intake"
+layer: "logic"
+category: "process"
+name: "Asset intake"
+version: "0.1.0"
+status: "draft"
+thesis: "Assets enter a typed registry with provenance; the skill chooses and classifies, the registry enforces metadata."
+summary: "Classify broad asset types and preserve license/source/hash; index large files instead of copying."
+executable: false
+when: ["importing icon/material/audio/video/3D/font/template assets", "before using a user-supplied file in a deliverable"]
+when_not: ["reading an already-indexed asset without import"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["type/MIME resolved", "license/source/hash recorded", "missing/duplicate reported", "large files indexed not copied"]
+references_file: "references.json"
+tags: ["assets", "license", "provenance", "registry", "icons", "materials", "audio"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

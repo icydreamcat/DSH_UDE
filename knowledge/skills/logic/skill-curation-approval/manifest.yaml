@@ -1,0 +1,20 @@
+id: "skill-curation-approval"
+layer: "logic"
+category: "process"
+name: "Skill curation and approval"
+version: "0.1.0"
+status: "draft"
+thesis: "Official skills are curated against the UDE spec; user-local skills require explicit user consent and are the user responsibility."
+summary: "Separate official curation from user-local approval; never auto-trust or self-approve."
+executable: false
+when: ["reviewing a skill for the official catalog", "a user imports a local skill"]
+when_not: ["using an already approved skill"]
+requires: []
+conflicts: []
+logic: []
+always: false
+parameters: {"mandatory": false}
+checks: ["official vs local domain", "version+hash bound", "permissions/risk shown", "no execution before approval", "curator report for official changes"]
+references_file: "references.json"
+tags: ["skills", "approval", "curation", "governance", "risk"]
+source: {"kind": "internal", "urls": ["https://github.com/icydreamcat/DSH_UDE/blob/main/docs/hard-workflows.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/design-modes.md", "https://github.com/icydreamcat/DSH_UDE/blob/main/docs/agent-observation.md"], "ai_provider": "curated", "ai_model": "system-policy"}

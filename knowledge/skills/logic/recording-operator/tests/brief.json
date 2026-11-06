@@ -1,0 +1,12 @@
+{
+  "brief": "Use the hard RecorderService for visible display/window + audio capture; never hidden recording.",
+  "expect": {
+    "category": "process",
+    "checks": [
+      "source and audio are explicit",
+      "recording is visible",
+      "stop finalizes a playable file",
+      "output path/metadata returned"
+    ]
+  }
+}
