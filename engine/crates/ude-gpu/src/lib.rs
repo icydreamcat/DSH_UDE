@@ -1,6 +1,7 @@
 //! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
 
 mod effects;
+pub mod frame_graph;
 mod fonts;
 mod text;
 
@@ -1314,11 +1315,6 @@ impl GpuRenderer {
             layer_textures.push(layer_texture);
         }
 
-        if !deferred_submits.is_empty() {
-            self.submit_many(deferred_submits);
-        }
-        drop(layer_textures);
-
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
@@ -1332,9 +1328,6 @@ impl GpuRenderer {
                 }
             }
             cpu_filters.push(entry.clone());
-        }
-        if !glass_submits.is_empty() {
-            self.submit_many(glass_submits);
         }
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
@@ -1368,7 +1361,11 @@ impl GpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.submit(encoder.finish());
+        let mut submissions = deferred_submits;
+        submissions.extend(glass_submits);
+        submissions.push(encoder.finish());
+        self.submit_many(submissions);
+        drop(layer_textures);
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();

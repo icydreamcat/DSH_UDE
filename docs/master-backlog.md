@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **91 MCP tools / 142 tests**. Engine version source is
+> Current facts: **91 MCP tools / 143 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
