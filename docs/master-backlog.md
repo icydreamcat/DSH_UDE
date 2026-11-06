@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
-> Single active backlog. Snapshot: 2026-11-06, `v0.8.58`.
-> Current facts: **91 MCP tools / 141 tests**. Engine version source is
+> Single active backlog. Snapshot: 2026-11-06, `v0.8.69`.
+> Current facts: **91 MCP tools / 142 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -32,7 +32,7 @@ struct alone is not done; a preview alone is not production.
 
 ---
 
-## 0.1 Engine middle layer
+## 0.2 Engine middle layer
 
 **91 tools are not 91 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
@@ -46,7 +46,7 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 | E4 | durable job queue + budgets | PARTIAL |
 | E5 | project-level benchmark, not shader-only | MISSING |
 
-## 0.2 Unified render pipeline
+## 0.3 Unified render pipeline
 
 See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-level
 `render(RenderRequest)` and one RenderGraph are missing.
@@ -67,6 +67,44 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R11 | tools emit intents, never render | PARTIAL |
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |
 | R8 | CPU effects/filters parallel | MISSING |
+
+## 0.4 Technical reference adoption
+
+Policy: **only technical contract/pipeline ideas enter the active engine backlog.**
+Skill libraries, style packs, director packs, voice profiles and template content stay
+deferred until the engine framework is closed.
+
+### A. Integrate now (low risk, no new product surface)
+
+| id | item | maps to | status |
+|---|---|---|---|
+| A01 | `plan_hash` + `frame_hash` in RenderReport | render determinism | NEXT |
+| A02 | `render_verify` (render twice, compare hash) | QA | TODO |
+| A03 | preflight lint (assets/fonts/time/external URLs/random params) | design_qa | TODO |
+| A04 | `ShotRecipe` schema + validator | ude-core / knowledge | TODO |
+| A05 | output profiles: preview/still/export/video | RenderService | TODO |
+| A06 | job protocol: phase/progress/resumable/errorCode | jobs | TODO |
+| A07 | asset provenance: source/license/hash | asset registry | TODO |
+| A08 | design tokens schema + OKLCH/contrast validator | ude-core theme | TODO |
+| A09 | service-level benchmark | ude-service | TODO |
+| A10 | template/design-system catalog schema (schema only) | asset registry | TODO |
+
+### B. Old debt first (do not expand around it)
+
+See §0.2/§0.3 and §A–H: EngineService handlers, 2D+3D RenderGraph, material quality,
+mask UI, plugin panel, skill runtime, GPU effects, asset/job hardening.
+
+### C. Deferred until engine closes
+
+```text
+cut-aware motion blur / adaptive sampling / 3D DOF
+color grading graph / LUT / scopes
+editable handoff (FCP7 / JianYing / SRT)
+Workbench timeline / shot gallery
+template content / director style packs / voice profile
+Planner-Coder-Critic multi-agent and skill runtime
+stock/media ingestion
+```
 
 ## A. Material system
 

@@ -319,6 +319,10 @@ Skills and prompts select and parameterize; they do not own rendering.
 
 ## 8. Adoption checklist
 
+> Integration rule: **technical contracts now; skill/style/content later.**
+> The active engine list is in [master-backlog.md](master-backlog.md) §0.4.
+
+
 ### P0 — foundation
 
 | id | item | source idea | UDE target | status |
