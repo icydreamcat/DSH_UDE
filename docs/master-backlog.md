@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
-> Single active backlog. Snapshot: 2026-11-06, `v0.8.36`.
-> Current facts: **88 MCP tools / 141 tests**. Engine version source is
+> Single active backlog. Snapshot: 2026-11-06, `v0.8.58`.
+> Current facts: **91 MCP tools / 141 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -28,7 +28,7 @@ struct alone is not done; a preview alone is not production.
 
 ## 0.1 Engine middle layer
 
-**91 tools are not 90 features.** Current handlers are the integration layer, not a
+**91 tools are not 91 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |
@@ -255,7 +255,7 @@ should be explicit in the panel, not implicit.
 | id | action | status |
 |---|---|---|
 | I1 | single active backlog | DONE (this file) |
-| I2 | counts → 87 tools / 141 tests | in progress |
+| I2 | counts → 91 tools / 141 tests | DONE |
 | I3 | mark historical docs | `adobe-feature-audit.md`, `gap-audit.md`, generated inventories |
 | I4 | remove completed items from active gaps | tool-gaps/feature-inventory |
 | I5 | mask/material/skill/plugin docs cross-linked | in progress |
