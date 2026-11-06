@@ -72,7 +72,9 @@ design_manifest set_region     per-region design
 design_manifest merge          root tree + duplicate/parent validation + hash
 design_manifest revise_region  replace one region subtree only
 design_manifest accept         main-session acceptance + accepted revision
-UDE_AGENT_ROLE=subagent        read-only for document mutations; cannot accept
+design_manifest load           main reads project artifact handoff
+manifest persistence           projects/<project>/artifacts/design/manifest.json
+UDE_AGENT_ROLE=subagent        live-document read-only; project artifacts writable; cannot accept
 
 mutation gate                  planLock blocks layer/edit/undo/load until accepted
 ude://session                  exposes designMode/planLock/manifest
@@ -91,9 +93,13 @@ Implemented subagent boundary:
 
 ```text
 UDE_AGENT_ROLE != main
-  → doc_create/layer/edit/undo/load rejected
+  → doc_create/layer/edit/undo/load rejected (live document)
   → design_manifest set_global/set_region/merge allowed
+  → artifacts written under projects/<project>/artifacts/design/manifest.json
   → design_manifest accept rejected
+main
+  → design_manifest load reads subagent artifacts
+  → accept, then live-document writes
 ```
 
 Pending:

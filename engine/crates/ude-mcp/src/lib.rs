@@ -1340,7 +1340,8 @@ fn all_tools() -> Value {
                 "design_manifest",
                 "Hard rules-mode manifest pipeline: set global/regions, merge, accept, inspect.",
                 json!({
-                    "action": { "type": "string", "enum": ["status", "get", "set_global", "set_region", "revise_region", "merge", "accept", "reset"] },
+                    "action": { "type": "string", "enum": ["status", "get", "load", "set_global", "set_region", "revise_region", "merge", "accept", "reset"] },
+                    "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/design" },
                     "global": { "type": "object", "additionalProperties": true },
                     "region": { "type": "object", "additionalProperties": true }
                 }),
@@ -3104,6 +3105,77 @@ fn manifest_hash(value: &Value) -> String {
     format!("{hash:016x}")
 }
 
+fn design_project(session: &Session, args: &Value) -> Result<String> {
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    if project.is_empty()
+        || project.contains(['/', '\\'])
+        || project == ".."
+        || project.contains("..")
+    {
+        return Err(UdeError::InvalidDocument("invalid artifact project id".to_string()));
+    }
+    let _ = session;
+    Ok(project.to_string())
+}
+
+fn design_artifact_path(session: &Session, project: &str) -> Result<PathBuf> {
+    Ok(session
+        .workspace()?
+        .join("projects")
+        .join(project)
+        .join("artifacts")
+        .join("design")
+        .join("manifest.json"))
+}
+
+fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
+    let path = design_artifact_path(session, project)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let value = json!({
+        "schemaVersion": 1,
+        "project": project,
+        "global": session.manifest_global,
+        "regions": session.manifest_regions,
+        "manifest": session.manifest,
+        "manifestHash": session.manifest_hash,
+        "accepted": session.manifest_accepted,
+        "acceptedRevision": session.manifest_accepted_revision,
+        "updatedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+    });
+    let text = serde_json::to_string_pretty(&value)?;
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> {
+    let path = design_artifact_path(session, project)?;
+    let text = std::fs::read_to_string(&path).map_err(|error| {
+        UdeError::InvalidDocument(format!("cannot load manifest artifacts {}: {error}", path.display()))
+    })?;
+    let value: Value = serde_json::from_str(&text)?;
+    session.manifest_global = value.get("global").cloned().filter(|value| !value.is_null());
+    session.manifest_regions = value
+        .get("regions")
+        .and_then(Value::as_object)
+        .map(|regions| regions.iter().map(|(key, value)| (key.clone(), value.clone())).collect())
+        .unwrap_or_default();
+    session.manifest = value.get("manifest").cloned().filter(|value| !value.is_null());
+    session.manifest_hash = value.get("manifestHash").and_then(Value::as_str).unwrap_or("").to_string();
+    session.manifest_accepted = value.get("accepted").and_then(Value::as_bool).unwrap_or(false);
+    session.manifest_accepted_revision = value.get("acceptedRevision").and_then(Value::as_u64).unwrap_or(0);
+    Ok(json!({
+        "ok": true,
+        "action": "load",
+        "project": project,
+        "path": path.display().to_string(),
+        "accepted": session.manifest_accepted,
+        "manifestHash": session.manifest_hash,
+        "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>()
+    }))
+}
+
 fn validate_manifest_node(node: &Value, seen: &mut HashSet<String>, parent: Option<&str>) -> Result<()> {
     let object = node.as_object().ok_or_else(|| UdeError::InvalidDocument("manifest node must be an object".to_string()))?;
     let id = object.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("manifest node needs id".to_string()))?;
@@ -3201,7 +3273,9 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
 
 fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
+    let project = design_project(session, args)?;
     match action {
+        "load" => Ok(text_result(load_design_artifacts(session, &project)?)),
         "status" | "get" => Ok(text_result(json!({
             "ok": true,
             "actorRole": session.actor_role,
@@ -3226,6 +3300,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_hash.clear();
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({ "ok": true, "action": "set_global", "accepted": false })))
         }
         "set_region" => {
@@ -3236,14 +3311,17 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_hash.clear();
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({ "ok": true, "action": "set_region", "region": id, "accepted": false })))
         }
         "merge" => {
             rebuild_manifest(session)?;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "merge",
                 "manifestHash": session.manifest_hash,
+                "manifestPath": design_artifact_path(session, &project)?.display().to_string(),
                 "accepted": false
             })))
         }
@@ -3263,6 +3341,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             let before = session.manifest_hash.clone();
             session.manifest_regions.insert(id.clone(), region);
             rebuild_manifest(session)?;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "revise_region",
@@ -3279,12 +3358,14 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_hash = manifest_hash(&manifest);
             session.manifest_accepted = true;
             session.manifest_accepted_revision = session.revision;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "accept",
                 "manifestHash": session.manifest_hash,
                 "accepted": true,
                 "acceptedRevision": session.manifest_accepted_revision,
+                "manifestPath": design_artifact_path(session, &project)?.display().to_string(),
                 "revision": session.revision
             })))
         }
@@ -3295,6 +3376,7 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_hash.clear();
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
+            persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({ "ok": true, "action": "reset", "accepted": false })))
         }
         other => Err(UdeError::InvalidDocument(format!("unknown design_manifest action \"{other}\""))),
@@ -9700,6 +9782,43 @@ mod tests {
         )
         .expect("accept");
         assert_eq!(accepted["result"]["isError"], true, "{accepted}");
+    }
+
+    #[test]
+    fn subagent_artifacts_are_loaded_by_main_from_project_files() {
+        let workspace = temp_workspace("artifact-handoff");
+        let mut subagent = Session::with_workspace(workspace.clone());
+        subagent.actor_role = "architecture".to_string();
+        call_json(&mut subagent, 1, "design_manifest", json!({
+            "action": "set_global",
+            "project": "demo",
+            "global": { "id": "global", "regions": [{ "id": "hero" }] }
+        }));
+        call_json(&mut subagent, 2, "design_manifest", json!({
+            "action": "set_region",
+            "project": "demo",
+            "region": { "id": "hero", "parent": "root", "kind": "region" }
+        }));
+        call_json(&mut subagent, 3, "design_manifest", json!({
+            "action": "merge",
+            "project": "demo"
+        }));
+        let path = workspace.join("projects/demo/artifacts/design/manifest.json");
+        assert!(path.exists(), "artifact file missing: {}", path.display());
+
+        let mut main = Session::with_workspace(workspace);
+        call_json(&mut main, 4, "design_mode", json!({ "mode": "rules" }));
+        let loaded = call_json(&mut main, 5, "design_manifest", json!({
+            "action": "load",
+            "project": "demo"
+        }));
+        assert_eq!(loaded["accepted"], false);
+        assert!(loaded["manifestHash"].as_str().unwrap().len() >= 8);
+        let accepted = call_json(&mut main, 6, "design_manifest", json!({
+            "action": "accept",
+            "project": "demo"
+        }));
+        assert_eq!(accepted["accepted"], true);
     }
 
 }
