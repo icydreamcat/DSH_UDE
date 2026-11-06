@@ -8,3 +8,4 @@ license.workspace = true
 serde.workspace = true
 bytemuck.workspace = true
 image.workspace = true
+rayon = "1"

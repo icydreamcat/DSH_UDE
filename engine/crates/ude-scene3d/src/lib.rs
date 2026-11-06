@@ -1326,33 +1326,36 @@ fn render_ray(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: boo
     let true_up = right.cross(forward).normalize();
     let aspect = width as f32 / height as f32;
     let tan_half = (scene.camera.fov.to_radians() * 0.5).tan();
+    use rayon::prelude::*;
     let mut out = vec![0u8; (width * height * 4) as usize];
-    for y in 0..height {
-        for x in 0..width {
-            let mut sum = [0.0f32; 3];
-            for sy in 0..ss {
-                for sx in 0..ss {
-                    let px = (x * ss + sx) as f32 + 0.5;
-                    let py = (y * ss + sy) as f32 + 0.5;
-                    let ndc_x = (px / w as f32) * 2.0 - 1.0;
-                    let ndc_y = 1.0 - (py / h as f32) * 2.0;
-                    let dir = forward
-                        .add(right.mul(ndc_x * aspect * tan_half))
-                        .add(true_up.mul(ndc_y * tan_half))
-                        .normalize();
-                    let color = trace_ray(scene, bvh, camera_position, dir, 0, gi, baked);
-                    for c in 0..3 {
-                        sum[c] += color[c];
+    out.par_chunks_mut((width * 4) as usize)
+        .enumerate()
+        .for_each(|(y, row)| {
+            for x in 0..width {
+                let mut sum = [0.0f32; 3];
+                for sy in 0..ss {
+                    for sx in 0..ss {
+                        let px = (x * ss + sx) as f32 + 0.5;
+                        let py = (y as u32 * ss + sy) as f32 + 0.5;
+                        let ndc_x = (px / w as f32) * 2.0 - 1.0;
+                        let ndc_y = 1.0 - (py / h as f32) * 2.0;
+                        let dir = forward
+                            .add(right.mul(ndc_x * aspect * tan_half))
+                            .add(true_up.mul(ndc_y * tan_half))
+                            .normalize();
+                        let color = trace_ray(scene, bvh, camera_position, dir, 0, gi, baked);
+                        for c in 0..3 {
+                            sum[c] += color[c];
+                        }
                     }
                 }
+                let o = (x * 4) as usize;
+                for c in 0..3 {
+                    row[o + c] = (aces_tonemap(sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
+                }
+                row[o + 3] = 255;
             }
-            let o = ((y * width + x) * 4) as usize;
-            for c in 0..3 {
-                out[o + c] = (aces_tonemap(sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
-            }
-            out[o + 3] = 255;
-        }
-    }
+        });
     out
 }
 

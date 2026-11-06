@@ -156,3 +156,17 @@ Product default: hybrid raster + ray-traced accents + probes.
 ```
 
 See also [lighting-strategy.md](lighting-strategy.md).
+
+
+## CPU reference parallelism (2026-11-06)
+
+`ude-scene3d` ray/path trace now splits scanlines across Rayon workers. Same scene,
+640×640, pathtrace 16 spp, 2 bounces:
+
+| RAYON_NUM_THREADS | CPU time |
+|---:|---:|
+| 1 | 45.0 s |
+| 8 | 7.8 s |
+
+≈5.7× speedup. GPU paths were already GPU-parallel; this only accelerates the CPU
+reference/fallback. Effects/filters CPU passes are the next parallelization target.
