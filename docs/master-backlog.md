@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **91 MCP tools / 143 tests**. Engine version source is
+> Current facts: **92 MCP tools / 144 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -79,8 +79,8 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 
 | id | item | status |
 |---|---|---|
-| O0 | revision/dirty + selection + frame cache + receipt results | NEXT |
-| O1 | `engine_apply` batch/atomic + explicit `engine_render` | TODO |
+| O0 | revision/dirty + selection + frame cache + receipt results | PARTIAL：ude://session/selection/frame、cache、frameId；engine_apply 未接 |
+| O1 | `engine_apply` batch/atomic + explicit `engine_render` | PARTIAL：engine_batch 已有；receipt/apply 未统一 |
 | O2 | diff/changed IDs/bbox | TODO |
 | O3 | ROI / multi-resolution frames | TODO |
 | O4 | diagnostics / QA overlay resources | TODO |

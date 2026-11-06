@@ -160,6 +160,13 @@ impl JobQueue {
 }
 
 /// One engine session: one document, a lazy GPU renderer, and a workspace root.
+#[derive(Clone)]
+struct CachedFrame {
+    bytes: Vec<u8>,
+    mime_type: String,
+    report: Value,
+}
+
 pub struct Session {
     doc: Option<Document>,
     renderer: Option<RenderService>,
@@ -173,6 +180,9 @@ pub struct Session {
     design_plan: Option<Value>,
     design_concept: Option<Value>,
     vulkan: Option<ude_service::vulkan_bridge::VulkanBridge>,
+    selection: Value,
+    frames: HashMap<String, CachedFrame>,
+    last_render_revision: u64,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -196,6 +206,9 @@ impl Session {
             design_plan: None,
             design_concept: None,
             vulkan: None,
+            selection: json!({ "kind": "none", "ids": [] }),
+            frames: HashMap::new(),
+            last_render_revision: 0,
         }
     }
 
@@ -212,6 +225,9 @@ impl Session {
             design_plan: None,
             design_concept: None,
             vulkan: None,
+            selection: json!({ "kind": "none", "ids": [] }),
+            frames: HashMap::new(),
+            last_render_revision: 0,
         }
     }
 
@@ -527,6 +543,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "shot_compose"
             | "design_qa"
             | "design_summary"
+            | "selection_set"
     );
     let content = matches!(
         name,
@@ -1614,6 +1631,16 @@ fn all_tools() -> Value {
                 vec![]
             ),
             tool(
+                "selection_set",
+                "Set the current native selection used by the observation channel.",
+                json!({
+                    "kind": { "type": "string", "enum": ["none", "layer", "object", "material", "camera", "mask"] },
+                    "ids": { "type": "array", "items": { "type": "string" }, "maxItems": 64 },
+                    "bounds": { "type": "object", "additionalProperties": true }
+                }),
+                vec!["kind"]
+            ),
+            tool(
                 "render_preview",
                 "Render the current document to PNG/JPEG/WebP under UDE_WORKSPACE and return the image plus report.",
                 json!({
@@ -2103,6 +2130,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "keyframe_set" => tool_keyframe_set(session, &args),
         "keyframe_remove" => tool_keyframe_remove(session, &args),
         "keyframe_list" => tool_keyframe_list(session, &args),
+        "selection_set" => tool_selection_set(session, &args),
         "render_preview" => tool_render_preview(session, &args),
         "render_export" => tool_render_export(session, &args),
         "video_export" => tool_video_export(session, &args),
@@ -5726,6 +5754,25 @@ fn blend_arg(args: &Value) -> Result<BlendMode> {
     }
 }
 
+fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
+    let kind = args.get("kind").and_then(Value::as_str).unwrap_or("none");
+    let ids = args.get("ids").cloned().unwrap_or_else(|| json!([]));
+    if !ids.is_array() {
+        return Err(UdeError::InvalidDocument("selection ids must be an array".to_string()));
+    }
+    session.selection = json!({
+        "kind": kind,
+        "ids": ids,
+        "bounds": args.get("bounds").cloned().unwrap_or(Value::Null),
+        "revision": session.revision
+    });
+    Ok(text_result(json!({
+        "ok": true,
+        "revision": session.revision,
+        "selection": session.selection
+    })))
+}
+
 fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
@@ -5748,6 +5795,43 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let default_path = format!("cache/preview.{}", format.extension());
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, &default_path)?;
+    let frame_revision = session.revision;
+    let frame_id = format!(
+        "f{}_{}x{}_s{:.2}_{}",
+        frame_revision,
+        document.canvas().width,
+        document.canvas().height,
+        scale,
+        format_name
+    );
+
+    if let Some(cached) = session.frames.get(&frame_id) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, &cached.bytes)?;
+        session.last_render_revision = frame_revision;
+        let text = serde_json::to_string_pretty(&json!({
+            "ok": true,
+            "path": path.display().to_string(),
+            "format": format_name,
+            "mimeType": cached.mime_type,
+            "bytes": cached.bytes.len(),
+            "frame": frame,
+            "frameId": frame_id,
+            "revision": frame_revision,
+            "cached": true,
+            "report": cached.report
+        }))
+        .unwrap_or_else(|_| "{}".to_string());
+        return Ok(json!({
+            "content": [
+                { "type": "text", "text": text },
+                { "type": "image", "data": STANDARD.encode(&cached.bytes), "mimeType": cached.mime_type }
+            ],
+            "isError": false
+        }));
+    }
 
     if session.renderer.is_none() {
         session.renderer = Some(RenderService::new()?);
@@ -5765,6 +5849,20 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     std::fs::write(&path, &bytes)?;
 
     let report = serde_json::to_value(&output.report)?;
+    session.frames.insert(
+        frame_id.clone(),
+        CachedFrame {
+            bytes: bytes.clone(),
+            mime_type: format.mime().to_string(),
+            report: report.clone(),
+        },
+    );
+    session.last_render_revision = frame_revision;
+    if session.frames.len() > 16 {
+        if let Some(oldest) = session.frames.keys().next().cloned() {
+            session.frames.remove(&oldest);
+        }
+    }
     let text = serde_json::to_string_pretty(&json!({
         "ok": true,
         "path": path.display().to_string(),
@@ -5772,6 +5870,9 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
         "mimeType": format.mime(),
         "bytes": bytes.len(),
         "frame": frame,
+        "frameId": frame_id,
+        "revision": frame_revision,
+        "cached": false,
         "report": report
     }))
     .unwrap_or_else(|_| "{}".to_string());
@@ -6649,6 +6750,24 @@ fn resources_list() -> Value {
     json!({
         "resources": [
             {
+                "uri": "ude://session",
+                "name": "session",
+                "mimeType": "application/json",
+                "description": "Live engine session: revision, dirty, selection, cached frames"
+            },
+            {
+                "uri": "ude://selection",
+                "name": "selection",
+                "mimeType": "application/json",
+                "description": "Current native selection (layer/object/material/camera/mask)"
+            },
+            {
+                "uri": "ude://frame/{frame_id}",
+                "name": "frame",
+                "mimeType": "image/png",
+                "description": "A cached preview frame returned by render_preview"
+            },
+            {
                 "uri": "design://doc",
                 "name": "document",
                 "mimeType": "application/json",
@@ -6687,7 +6806,31 @@ fn read_resource(session: &Session, params: &Value) -> Result<Value> {
         .get("uri")
         .and_then(Value::as_str)
         .ok_or_else(|| UdeError::Unsupported("resources/read needs a uri".to_string()))?;
+    if let Some(frame_id) = uri.strip_prefix("ude://frame/") {
+        let cached = session
+            .frames
+            .get(frame_id)
+            .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{frame_id}\"")))?;
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": cached.mime_type,
+                "blob": STANDARD.encode(&cached.bytes)
+            }]
+        }));
+    }
     let text = match uri {
+        "ude://session" => serde_json::to_string_pretty(&json!({
+            "ok": true,
+            "revision": session.revision,
+            "dirty": session.revision != session.last_render_revision,
+            "hasDocument": session.doc.is_some(),
+            "rendererReady": session.renderer.is_some(),
+            "lastRenderRevision": session.last_render_revision,
+            "selection": session.selection,
+            "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
+        }))?,
+        "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
         "design://doc" => {
             let document = session.require_doc()?;
             document.to_json()?
@@ -6789,7 +6932,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 91);
+        assert_eq!(tools.len(), 92);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -8746,4 +8889,47 @@ mod tests {
                 .any(|v| v == "path")
         );
     }
+    #[test]
+    fn observation_channel_cache_selection_and_frame_resource() {
+        let mut session = Session::with_workspace(temp_workspace("observation"));
+        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
+        call_json(&mut session, 2, "layer_add", json!({ "x": 20, "y": 20, "w": 80, "h": 50, "fill": "#F00", "id": "A" }));
+        let first = call_json(&mut session, 3, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-a.png" }));
+        let second = call_json(&mut session, 4, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-b.png" }));
+        assert_eq!(first["cached"], false, "{first}");
+        assert_eq!(second["cached"], true, "{second}");
+        assert_eq!(first["frameId"], second["frameId"]);
+        assert!(first["frameId"].as_str().unwrap().starts_with('f'));
+
+        call_json(&mut session, 5, "selection_set", json!({ "kind": "layer", "ids": ["A"] }));
+        let selection = read_resource_json(&mut session, "ude://selection");
+        assert_eq!(selection["kind"], "layer");
+        assert_eq!(selection["ids"][0], "A");
+
+        let state = read_resource_json(&mut session, "ude://session");
+        assert_eq!(state["dirty"], false, "{state}");
+        assert_eq!(state["revision"], session.revision);
+        assert!(state["cachedFrames"].as_array().unwrap().len() >= 1);
+
+        let frame_uri = format!("ude://frame/{}", first["frameId"].as_str().unwrap());
+        let frame = read_resource_value(&mut session, &frame_uri);
+        assert!(frame["contents"][0]["blob"].as_str().unwrap().len() > 100);
+        assert_eq!(frame["contents"][0]["mimeType"], "image/png");
+    }
+
+    fn read_resource_value(session: &mut Session, uri: &str) -> Value {
+        let response = handle_message(
+            session,
+            request(99, "resources/read", json!({ "uri": uri })),
+        )
+        .expect("resource response");
+        response["result"].clone()
+    }
+
+    fn read_resource_json(session: &mut Session, uri: &str) -> Value {
+        let result = read_resource_value(session, uri);
+        let text = result["contents"][0]["text"].as_str().expect("resource text");
+        serde_json::from_str(text).expect("resource json")
+    }
+
 }

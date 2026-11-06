@@ -1,7 +1,7 @@
 # Agent observation channel
 
-> Status: planned. No panel implementation yet; the panel is **DEFERRED** until the
-> user supplies the complete workflow/requirements.
+> Status: O0 first slice implemented (session/selection/frame cache/resources); panel
+> is **DEFERRED** until the user supplies the complete workflow/requirements.
 
 ## 1. Why
 
@@ -156,15 +156,15 @@ job receipt: job_id, revision, plan_hash, phase, progress
 
 ## 10. Phases
 
-### O0 — observation contract (NEXT)
+### O0 — observation contract (FIRST SLICE)
 
 ```text
-revision/dirty state
-frame cache + frame_id
-selection state
-receipt-shaped tool results
-engine_render explicit
-engine_apply batch/atomic
+revision/dirty state                 DONE (ude://session)
+frame cache + frame_id               DONE (render_preview cache)
+selection state                      DONE (selection_set + ude://selection)
+receipt-shaped tool results          PARTIAL (render_preview frameId/cached)
+engine_render explicit               PARTIAL (render_preview)
+engine_apply batch/atomic            EXISTING (engine_batch; receipt not unified)
 ```
 
 ### O1 — attention efficiency
