@@ -84,7 +84,7 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 | O2 | diff/changed IDs/bbox | DONE：ude://diff/{from}/{to} 返回 bbox + overlay |
 | O3 | ROI / multi-resolution frames | PARTIAL：裁剪/缩放 DONE；ROI 重渲高分辨率 TODO |
 | O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}` DONE；overlay TODO |
-| O5 | DSH panel: live canvas, selection chips, Review→Final | **REQUIREMENTS RECEIVED; pending extra requirements + open decisions** |
+| O5 | DSH **Settings** panel: design defaults/performance/recording/assets/AI/skills | **REQUIREMENTS RECEIVED; settings-only, no live canvas; implementation pending** |
 
 Rules:
 
@@ -224,18 +224,18 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | id | item | status | acceptance |
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
-| D2 | panel shell / slots / status | MISSING | opens in DSH; shows UDE version/tools/tests/backend |
-| D3 | design mode: rules / free / superagent | PARTIAL：design_mode 工具 + planLock；面板未接 |
+| D2 | Settings section shell | MISSING | opens inside DSH Settings; read-only status |
+| D3 | design mode defaults: rules / free / superagent | PARTIAL：design_mode 工具；Settings 未接 |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
-| D5 | settings page | MISSING | workspace, output, cache, ffmpeg, Vulkan DLL, GPU/quality defaults |
+| D5 | Settings schema/page | MISSING | workspace/output/cache/ffmpeg/Vulkan/GPU defaults; validated |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
 | D7 | system fonts browser | MISSING | family/style/path list from OS font DB; search/preview |
 | D8 | AI provider config | MISSING | image/video: CLI or API, endpoint/model/key, timeout, budget |
 | D9 | AI generate/import actions | MISSING | generate → asset → layer; status/cancel/dry-run |
-| D10 | recording controls | MISSING | source/fps/resolution/audio/start/stop/output/timelapse |
-| D11 | skill browser | MISSING | search/read/preview/publish status |
-| D12 | material browser/editor | MISSING | presets, graph preview, bake |
-| D13 | mask editor panel | MISSING | depends B2 |
+| D10 | recording defaults in Settings | MISSING | source/audio/codec/bitrate/folder/aiAllowed; start/stop outside |
+| D11 | skill approval settings | MISSING | official/local list, approve/revoke, curator status |
+| D12 | material editor | DEFERRED | not a Settings panel; separate editor later |
+| D13 | mask editor | DEFERRED | not a Settings panel; separate editor later |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
 | D17 | standalone recorder + AI-callable tools | PARTIAL：4 tools + AI policy gate；进程拆分/面板未做 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
@@ -243,8 +243,8 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |
-| D14 | jobs/logs/diagnostics | MISSING | render/AI/record jobs, backend logs |
-| D15 | command palette/shortcuts | DEFERRED | optional |
+| D14 | diagnostics summary | MISSING | read-only version/backend/paths in Settings |
+| D15 | command palette/shortcuts | DEFERRED | not a Settings panel |
 
 ---
 

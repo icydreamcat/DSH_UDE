@@ -5,7 +5,7 @@
 > **使用方式**：先读 §0（文档清点与维护）；上下文溢出后按 §0.5 恢复。
 > **当前状态**：M1/M2/M3/M3.5/M3.6 完成；视频/PSD/音频/jobs 主链可用。Agent preset `ude` 已安装，guard 为 preset-scoped；Skill Factory/Studio 可用。知识库为 1 published（`logic/plan-before-mutate`）；research 侧为 192 个 draft 包；source coverage: 328 imported / 8 empty / 0 pending / 5 blocked（341）（20 logic + 121 technique + 23 style + 28 profile；178 pending + 14 approved，其中 `plan-before-mutate` 与已发布版本重复）；23 个 style 包全部有 `library.yaml` 和 `style_contract`；186 个 style variant；base style 是权重混合的输入，L/M 源条目属于 technique，不新增顶层 style。2026-10-27 视频生产复盘后进入 **Production toolchain P0**；`.udep` 工程容器 v0 已跑通（100 tools / 150 tests），仍缺 FlatBuffers、journal crash replay、压缩/mmap；平面设计能力已在 UDE 内部，生产不调用旧引擎。
 > **最后更新**：2026-11-06
-> **版本**：v0.8.96（skill approval gate）
+> **版本**：v0.8.97（settings-only panel）
 > **维护规则**：见 §0.3；改任何架构前，先在 §12.2 决策日志加一行。
 
 ---
@@ -408,16 +408,17 @@ Tool receipts carry revision/frame IDs, not full documents. Mutation does not
 auto-render; the frame cache is keyed by revision + stage + view + ROI + size +
 plan hash.
 
-The DSH panel (live canvas, selection chips, Review→Final) is **DEFERRED** until
-the user supplies the complete workflow and requirements. It remains required.
+The DSH **Settings** panel is configuration-only; live canvas/viewport, timeline,
+Review→Final and recording start/stop are outside it. It remains required.
 Panel intake fields are listed in [agent-observation.md](agent-observation.md) §10.1.
 
 See [agent-observation.md](agent-observation.md).
 
 #### 2.2.12 DSH panel and orchestration modes
 
-The panel is a DSH Host+Client bundle, not an engine plugin ABI. It has two
-independent controls:
+The panel is a **DSH Settings section**, not a live studio and not an engine plugin
+ABI. It stores defaults; live state is read from resources. It has two independent
+controls:
 
 ```text
 designMode: rules | free | superagent   orchestration
@@ -431,13 +432,15 @@ planLock:   on | off                    write policy
   execution roles; disabled with a reason if unavailable.
 - `planLock` is the old plan/free guard, renamed; rules/superagent keep it on until
   the manifest is accepted.
-- Panel settings cover performance (CPU cores, GPU selection, RT mode/blend
-  intensity/SPP; 1080p/4K are canvas presets), a standalone OBS-like recorder
-  (display/window + audio, also AI-callable), broad asset categories, AI image/video
-  providers, and skill governance (official curator vs user-local approval).
+- Settings cover performance defaults (CPU cores, GPU selection, RT mode/blend
+  intensity/SPP; 1080p/4K are canvas presets), recorder defaults (display/window +
+  audio, aiAllowed), broad asset roots/types, AI image/video providers, and skill
+  governance (official curator vs user-local approval).
 - Skill approval is per version+hash, explicit consent, risk notice, revocable;
   unapproved skills cannot be auto-executed. Official curation and user-local skills
   are separate trust domains; the user bears risk for local skills.
+- No live canvas/viewport/timeline/Review-Final controls in Settings; those belong
+  to other surfaces or later work.
 - SuperAgent is an experimental spike, not a production adapter yet.
 
 Design: [dsh-plugin-panel.md](dsh-plugin-panel.md),
@@ -2099,6 +2102,7 @@ Python Factory                         Rust Runtime/Compiler
 - **许可**：MIT OR Apache-2.0（见 `LICENSE-MIT` / `LICENSE-APACHE` / ADR-0002）；**可见性**：TBD。
 
 
+| 2026-11-06 | v0.8.97 | 面板范围改为 DSH Settings 配置页；无 live canvas/timeline/Review 控件 |
 | 2026-11-06 | v0.8.96 | skill_approval store + engine_apply.skill id/version/hash gate；100 tools |
 | 2026-11-06 | v0.8.95 | accept 写入 document.extensions["ude.design_manifest"]；invalidate 清除 |
 | 2026-11-06 | v0.8.94 | AI 录制默认拒绝；policy file/env + ude://recording-policy；100 tools / 150 tests |

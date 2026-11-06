@@ -21,7 +21,8 @@ superagent planLock=on    until SuperAgent execution plan is accepted
 ```
 
 `planLock` is the existing plan/free guard, renamed so it is not confused with the
-design mode. The panel must show both: design mode + write policy.
+design mode. Settings stores the defaults; the running session exposes the live
+mode/policy via `ude://session`.
 
 ## 2. Rule mode
 
@@ -132,7 +133,7 @@ understood; run it in the isolated experiments area before a production adapter.
 - Project manager owns global state/lease; execution agent writes through the same
   `EngineService`; no second document store.
 - Four roles may be separate agents/sessions, but writes remain lease-serialized.
-- The panel shows PM status, four role statuses, current manifest, revision, jobs.
+- Status is readable from resources; Settings only stores the default/availability.
 
 ## 5. Manifest acceptance and region revisions
 
@@ -142,8 +143,8 @@ understood; run it in the isolated experiments area before a production adapter.
   validate it against its parent/contracts, then merge only the changed subtree.
 - Accepted regions stay accepted unless the global architecture/tokens invalidate
   them explicitly.
-- Every merge/revision produces a new manifest version + `plan_hash`; the panel
-  shows accepted version and dirty regions.
+- Every merge/revision produces a new manifest version + `plan_hash`; resources
+  expose accepted version and dirty regions.
 - Revision of a child cannot silently change sibling regions or global tokens.
 
 ```text
@@ -187,7 +188,7 @@ superagent:
   adapter reports available/roles/status
   unavailable mode cannot be selected silently
   lease prevents concurrent writes
-  manifest/revision visible in panel
+  manifest/revision readable from resources
 ```
 
 ## 8. Non-goals

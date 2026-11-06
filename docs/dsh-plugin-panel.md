@@ -1,7 +1,8 @@
 # DSH Plugin Panel — 设计规格
 
-> 状态：**设计，未实现**。目标是一个安装在 DSH profile 的 Host+Client bundle，
-> 不是 engine 插件 ABI。Engine 继续只暴露 MCP tools；面板是操作台。
+> 状态：**设计，未实现**。面板是 **DSH Settings 里的 UDE 配置页**，不是实时
+> studio：没有画布/viewport/timeline 操作，主要是配置、校验和保存。
+> Host+Client bundle 仍安装在 DSH profile，不是 engine 插件 ABI。
 
 ## 1. 目标
 
@@ -32,7 +33,8 @@ Secrets: DSH credential store；不写进 settings JSON，不回显
 
 ## 3. 设计模式与写入策略
 
-模式是 **Host/skill 编排层**，不是渲染器功能。完整定义见
+模式是 **Host/skill 编排层**，不是渲染器功能。Settings 只保存默认值和默认
+planLock；运行中的模式/状态由 EngineService 持有。完整定义见
 [design-modes.md](design-modes.md)；硬流程边界见 [hard-workflows.md](hard-workflows.md)。
 
 | designMode | 流程 | 默认 planLock |
@@ -47,14 +49,14 @@ rules/superagent 在 manifest 接受前禁止 mutation
 free 允许 mutation，但仍强制 preview/QA
 ```
 
-面板 Header 必须同时显示：
+Settings 只显示/保存：
 
 ```text
-designMode: rules | free | superagent
-planLock: on | off
-manifest: none | global | regions | merged | accepted
+defaultDesignMode: rules | free | superagent
+defaultPlanLock: on | off
 ```
 
+当前项目的 mode/manifest 状态是只读摘要；不在这里切换正在运行的项目。
 SuperAgent 是可选适配器：未安装时置灰并说明原因，不静默降级。
 
 ## 4. 设置
@@ -157,22 +159,25 @@ external roots（旧外部资产）
 
 ## 8. 录制
 
-录制是**独立于引擎的 OBS 类工具**，不是面板内嵌 canvas 截屏。
+Settings 只配置默认值和 AI 许可；开始/停止由独立 RecorderService / MCP 工具
+负责，不放在 Settings 页面。
 
 ```text
-UDE Recorder
-  sources: display / window
-  audio:   none / mic / system loopback / mic+system
-  encode:  h264 / h265 / vp9 / prores
+Settings:
+  default source: display / window
+  default audio: none / mic / system loopback / mic+system
+  codec: h264 / h265 / vp9 / prores
   bitrate, fps, output folder
-  start / stop / status / list sources
+  aiAllowed
 ```
+
+Recording controls remain in RecorderService/MCP tools.
 
 ### 8.0 边界
 
 ```text
 独立进程/服务，可单独启动
-面板控制同一服务
+Settings 不控制开始/停止
 AI 可通过 MCP tools 调用同一服务
 录制源自选窗口/显示器 + 音频源
 录制时不静默、不后台偷录；必须有红点/计时
@@ -266,22 +271,21 @@ official vs local 标识
 - 用户自定义 skill 不进入官方 catalog，不随 UDE 发布。
 - `skill-curator` 是官方策展角色，不是用户 skill 的担保人。
 
-## 9. 面板结构（信息架构）
+## 9. Settings 信息架构
 
 ```text
-Header: UDE / designMode / planLock / manifest status / GPU / jobs
-Tabs:
-  Design    当前 document / preview / export / design mode
-  Performance CPU cores / GPU / RT / resolution / SPP
-  Material  MaterialSpec / MaterialGraph / atlas quality
-  Mask      mask list / editor
-  Skills    search / category / status / preview / approval
-  Assets    icon / material / sfx / user imports / roots / fonts
-  AI        image/video providers / jobs
-  Record    source / controls / output
-  Settings  paths / engine / cache / logs
-Footer: version / tools / tests / backend
+Settings → UDE
+  General       workspace/output/cache/ffmpeg/Vulkan
+  Design        defaultMode / defaultPlanLock / SuperAgent 可用性
+  Performance   CPU cores / GPU / RT mode+intensity / SPP / canvas preset
+  Recording     default source/audio/codec/bitrate/folder / aiAllowed
+  Assets        roots / broad types / missing report
+  AI            image/video provider / credential status / test
+  Skills        official/local / approvals / curator status
+  Diagnostics   version/tools/tests/backend paths (read-only)
 ```
+
+没有画布、时间线、图层检查器、素材拖拽、录制按钮。
 
 ## 10. Host / Client 分工
 
@@ -310,13 +314,13 @@ recording controls
 ## 11. 分期
 
 ```text
-P0  shell + design modes (rules/free) + planLock + performance + asset roots
-P1  AI provider config/test + jobs
-P1  recording (resolution/codec/bitrate/folder)
-P1  skills browser + local approval station
+P0  Settings shell + design defaults + performance + recording defaults + asset roots
+P1  AI provider config/test (jobs run outside Settings)
+P1  recording defaults + aiAllowed
+P1  skills approval settings + curator status
 P2  material graph editor
 P2  mask editor
-P2  SuperAgent adapter + diagnostics/command palette
+P2  SuperAgent adapter + diagnostics
 ```
 
 ## 12. 验收
@@ -328,7 +332,7 @@ P2  SuperAgent adapter + diagnostics/command palette
 - 设置重启后保留；路径缺失可恢复。
 - 字体列表来自当前机器，不内置。
 - AI job 有超时/取消/预算/错误报告。
-- 录制有明确红点、停止、输出文件。
+- 录制默认值/aiAllowed 保存后生效到 RecorderService。
 - 所有 secret 不出现在日志/设置文件。
 
 

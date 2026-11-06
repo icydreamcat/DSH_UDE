@@ -194,21 +194,20 @@ ude://diagnostics/{revision}          DONE
 QA overlay                            TODO
 ```
 
-### O5 — panel (REQUIREMENTS RECEIVED, not implemented)
+### O5 — DSH Settings (requirements received, not implemented)
 
 ```text
-live canvas / viewport
-selection → context chip
-@layer / @material / @camera
-Review → Final
-jobs / lease / errors
-rules/free/superagent modes
-performance/recording/assets/AI/skill approval
+design mode defaults / planLock
+performance defaults
+recording defaults / aiAllowed
+asset roots/types
+AI provider config
+skill approval
+read-only diagnostics
 ```
 
-Panel requirements are captured in [dsh-plugin-panel.md](dsh-plugin-panel.md) and
-[design-modes.md](design-modes.md). Implementation waits for the extra requirements
-and the open decisions in §13 of the panel doc.
+No live canvas, viewport, timeline, selection chips, or Review→Final controls.
+Those are outside this settings surface. See [dsh-plugin-panel.md](dsh-plugin-panel.md).
 
 ### O6 — video/jobs (TODO)
 
