@@ -18,7 +18,6 @@ use std::sync::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
-mod vulkan_bridge;
 use ude_core::{
     AudioTrack, BlendMode, CanvasFilter, Document, Easing, EffectEntry, FilterEntry, ImageFit,
     ImageSpec, Keyframe, Layer, LayerEffect, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS,
@@ -173,7 +172,7 @@ pub struct Session {
     /// plan-level incremental edits without transferring the full document.
     design_plan: Option<Value>,
     design_concept: Option<Value>,
-    vulkan: Option<vulkan_bridge::VulkanBridge>,
+    vulkan: Option<ude_service::vulkan_bridge::VulkanBridge>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -4721,7 +4720,7 @@ fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Result<Value> {
                 .to_string(),
         ));
     }
-    let (rgba, stats) = ude_scene3d::render_with_stats(&scene, width, height);
+    let (rgba, stats) = ude_service::SceneService::preview(&scene, width, height);
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let path = session.resolve_workspace_path(
         args.get("path").and_then(Value::as_str),
@@ -4775,7 +4774,7 @@ fn vulkan_render(
         .unwrap_or(true);
     if resize {
         session.vulkan = None;
-        session.vulkan = Some(vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
     }
     session
         .vulkan
@@ -4881,7 +4880,7 @@ fn tool_scene3d_vulkan_preview(session: &mut Session, args: &Value) -> Result<Va
         .unwrap_or(true);
     if resize {
         session.vulkan = None;
-        session.vulkan = Some(vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
     }
     let (rgba, backend) = (
         session

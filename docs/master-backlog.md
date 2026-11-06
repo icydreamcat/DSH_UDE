@@ -51,6 +51,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R1 | `EngineService::render` facade | PARTIAL：`ude-service` 渲染/材质/场景服务；adapter 仍在 ude-mcp |
 | R12 | material preview/swatch via service | DONE |
 | R13 | material_compare CPU/wgpu via service | DONE |
+| R14 | VulkanBridge in service | DONE |
 | R2 | one 2D+3D RenderGraph | MISSING |
 | R3 | no tool-level rendering | PARTIAL |
 | R4 | GPU-resident scene cache | PARTIAL |

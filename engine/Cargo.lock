@@ -1548,6 +1548,7 @@ dependencies = [
 name = "ude-service"
 version = "0.1.0"
 dependencies = [
+ "libloading",
  "serde",
  "serde_json",
  "ude-core",

@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+pub mod vulkan_bridge;
+
 use ude_core::Document;
 use ude_gpu::{GpuRenderer, RenderOutput};
 

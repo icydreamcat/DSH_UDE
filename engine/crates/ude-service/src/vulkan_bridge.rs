@@ -40,10 +40,8 @@ impl VulkanBridge {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
                 workspace
-                    .join("experiments")
-                    .join("vulkan-3d")
-                    .join("target")
-                    .join("release")
+                    .join("tools")
+                    .join("bin")
                     .join("ude_vulkan_3d.dll")
             });
         if !path.exists() {

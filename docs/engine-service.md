@@ -43,6 +43,7 @@ ude-service::RenderService
   render_document / render_with_cancel / render_layer
   MaterialService::preview / swatch / compare_cpu_wgpu
   SceneService::preview
+  VulkanBridge（lazy DLL；优先 workspace/tools/bin）
   RenderPlanner::plan(document) -> RenderPlan
   no GpuRenderer import in ude-mcp
 ```
