@@ -1,7 +1,8 @@
 # Engine Service / middle layer
 
-> Status: **first slice**. `engine_batch` and `effect_copy` exist; the full
-> `EngineService` facade is still pending. This is the AI-facing client contract.
+> Status: **service facade exists**. `EngineService::execute` owns the commit
+> boundary; `engine_batch` uses `execute_raw` inside one outer transaction.
+> The next step is moving ownership out of `Session`, not just wrapping it.
 
 ## Why
 
@@ -34,8 +35,16 @@ The batch now calls the internal `dispatch_tool` directly instead of recursively
 calling the public MCP `call_tool`. There is one outer transaction/commit, not one
 commit per operation.
 
-Limits: `dispatch_tool` is the service boundary in embryo, not yet an `EngineService`
-struct. Renderer/jobs/audio files are not transactionally rolled back.
+Current service:
+
+```rust
+pub struct EngineService<'a> { session: &'a mut Session }
+EngineService::execute(name, args)      // snapshot + commit
+EngineService::execute_raw(name, args)  // no per-op commit, for batch
+```
+
+Limits: it still borrows `Session` rather than owning document/design/job state.
+Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`
 
@@ -108,7 +117,7 @@ concept is input to design compilation, not a prompt buried in the agent
 
 ## Next
 
-1. Turn `dispatch_tool` into `EngineService::execute`; MCP/CLI/panel become adapters.
+1. Move `Session` state into `EngineService`; MCP/CLI/panel become adapters.
 2. True transaction boundary (document + design state + jobs).
 3. Named effect presets/templates; copy by template id.
 4. Concept → plan compiler interface.

@@ -33,7 +33,7 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |
 |---|---|---|
-| E0 | `EngineService` facade shared by MCP/CLI/panel | PARTIAL（engine_batch/effect_copy） |
+| E0 | `EngineService` facade shared by MCP/CLI/panel | PARTIAL（facade exists; owns commit boundary; still borrows Session） |
 | E1 | persistent scene/material/asset session | MISSING |
 | E2 | GPU effect/filter graph (CPU oracle only) | MISSING |
 | E3 | unified wgpu/Vulkan scene path | PARTIAL |

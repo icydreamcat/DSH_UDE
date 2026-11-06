@@ -1742,10 +1742,11 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     let before_revision = session.revision;
     let mut results = Vec::new();
     let mut failed = false;
+    let mut service = EngineService::new(session);
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
         let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
-        match dispatch_tool(session, name, &op_args) {
+        match service.execute_raw(name, &op_args) {
             Ok(value) => results.push(json!({ "name": name, "ok": true, "result": value })),
             Err(error) => {
                 results.push(json!({ "name": name, "ok": false, "error": error.to_string() }));
@@ -1755,10 +1756,10 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         }
     }
     if failed && atomic {
-        session.doc = before;
-        session.design_plan = before_plan;
-        session.design_concept = before_concept;
-        session.revision = before_revision;
+        service.session.doc = before;
+        service.session.design_plan = before_plan;
+        service.session.design_concept = before_concept;
+        service.session.revision = before_revision;
     }
     Ok(text_result(json!({
         "ok": !failed,
@@ -1904,15 +1905,42 @@ fn is_edit_tool(name: &str) -> bool {
     )
 }
 
+/// Stable facade between adapters (MCP / CLI / future DSH panel) and the engine.
+/// It owns the transaction boundary; adapters only translate JSON.
+pub struct EngineService<'a> {
+    session: &'a mut Session,
+}
+
+impl<'a> EngineService<'a> {
+    pub fn new(session: &'a mut Session) -> Self {
+        Self { session }
+    }
+
+    pub fn session(&self) -> &Session {
+        self.session
+    }
+
+    /// Execute one operation with the standard edit/commit boundary.
+    pub fn execute(&mut self, name: &str, args: &Value) -> Result<Value> {
+        let edit = is_edit_tool(name);
+        let before = if edit { self.session.snapshot() } else { None };
+        let result = dispatch_tool(self.session, name, args);
+        if edit && result.is_ok() {
+            self.session.commit(name, before);
+        }
+        result
+    }
+
+    /// Execute without an individual commit; used by batch transactions.
+    pub fn execute_raw(&mut self, name: &str, args: &Value) -> Result<Value> {
+        dispatch_tool(self.session, name, args)
+    }
+}
+
 fn call_tool(session: &mut Session, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    let edit = is_edit_tool(name);
-    let before = if edit { session.snapshot() } else { None };
-    let result = dispatch_tool(session, name, &args);
-    if edit && result.is_ok() {
-        session.commit(name, before);
-    }
+    let result = EngineService::new(session).execute(name, &args);
     match result {
         Ok(value) => value,
         Err(error) => tool_error(&error),

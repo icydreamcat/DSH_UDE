@@ -23,7 +23,7 @@
 
 ## 完整度
 
-88 tools ≠ 完整引擎。当前缺 `EngineService` 中台，MCP handlers 承担集成层，CPU/GPU 路径各自为战。见 [completeness-audit.md](completeness-audit.md)。
+91 tools ≠ 完整引擎。EngineService facade 已有 `execute`/`execute_raw`；仍包裹 Session，未完全拥有状态。当前缺 `EngineService` 中台，MCP handlers 承担集成层，CPU/GPU 路径各自为战。见 [completeness-audit.md](completeness-audit.md)。
 
 ## 还没完成（active）
 
