@@ -1197,8 +1197,14 @@ impl GpuRenderer {
                     self.precomp_layer(doc, layer, scale, base_dir, width, height)?
                 }
             };
-            let (layer_texture, layer_view) =
-                self.apply_effects_if_needed(layer, layer_texture, layer_view, width, height)?;
+            let (layer_texture, layer_view) = self.apply_effects_if_needed(
+                layer,
+                layer_texture,
+                layer_view,
+                width,
+                height,
+                render_plan.effect_count(&layer.id),
+            )?;
             let (layer_texture, layer_view) =
                 self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
             let next = 1 - current;
@@ -1269,7 +1275,7 @@ impl GpuRenderer {
 
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
-        for entry in doc.filters() {
+        for entry in doc.filters().iter().take(render_plan.filter_count()) {
             if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some(output) = self.apply_glass_filter(source, entry, width, height)? {
@@ -1382,7 +1388,7 @@ impl GpuRenderer {
             LayerKind::Group => self.group_layer(doc, layer, 1.0, base_dir, width, height)?,
             LayerKind::Precomp => self.precomp_layer(doc, layer, 1.0, base_dir, width, height)?,
         };
-        let (texture, view) = self.apply_effects_if_needed(layer, texture, view, width, height)?;
+        let (texture, view) = self.apply_effects_if_needed(layer, texture, view, width, height, layer.effects.len())?;
         let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
@@ -2534,6 +2540,7 @@ impl GpuRenderer {
         view: wgpu::TextureView,
         width: u32,
         height: u32,
+        effect_limit: usize,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         if layer.effects.is_empty() {
             return Ok((texture, view));

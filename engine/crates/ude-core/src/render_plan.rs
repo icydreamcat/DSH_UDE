@@ -30,6 +30,16 @@ impl RenderPlan {
         self.passes.len()
     }
 
+    pub fn effect_count(&self, layer_id: &str) -> usize {
+        self.passes.iter().filter(|pass| {
+            pass.kind == RenderPassKind::LayerEffect && pass.layer_id.as_deref() == Some(layer_id)
+        }).count()
+    }
+
+    pub fn filter_count(&self) -> usize {
+        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::CanvasFilter).count()
+    }
+
     pub fn layer_ids(&self) -> Vec<&str> {
         self.passes
             .iter()

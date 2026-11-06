@@ -60,8 +60,8 @@ EngineService::session_mut()            // adapter escape hatch, being removed
 Batch still uses the internal `dispatch_tool` with one outer transaction.
 
 `RenderPlan` now lives in `ude-core`; `GpuRenderer` consumes its layer pass order.
-Effect and canvas-filter passes are recorded but still applied by the existing
-renderer code; this is not yet one merged 2D/3D graph.
+Layer, layer-effect and canvas-filter counts are now read from the plan; the
+renderer no longer counts them itself. This is still not one merged 2D/3D graph.
 Renderer/jobs/audio files are not transactionally rolled back.
 
 ### `effect_template`
