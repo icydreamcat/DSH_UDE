@@ -9,6 +9,7 @@ use crate::Document;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderPassKind {
     Layer,
+    Scene3d,
     LayerEffect,
     CanvasFilter,
 }
@@ -36,6 +37,10 @@ impl RenderPlan {
         }).count()
     }
 
+    pub fn scene3d_count(&self) -> usize {
+        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::Scene3d).count()
+    }
+
     pub fn filter_count(&self) -> usize {
         self.passes.iter().filter(|pass| pass.kind == RenderPassKind::CanvasFilter).count()
     }
@@ -43,7 +48,7 @@ impl RenderPlan {
     pub fn layer_ids(&self) -> Vec<&str> {
         self.passes
             .iter()
-            .filter(|pass| pass.kind == RenderPassKind::Layer)
+            .filter(|pass| matches!(pass.kind, RenderPassKind::Layer | RenderPassKind::Scene3d))
             .filter_map(|pass| pass.layer_id.as_deref())
             .collect()
     }
@@ -56,7 +61,11 @@ impl RenderPlanner {
         let mut passes = Vec::new();
         for layer in document.renderable_layers() {
             passes.push(RenderPass {
-                kind: RenderPassKind::Layer,
+                kind: if layer.kind == crate::LayerKind::Scene3d {
+                    RenderPassKind::Scene3d
+                } else {
+                    RenderPassKind::Layer
+                },
                 layer_id: Some(layer.id.clone()),
                 label: format!("{:?}", layer.kind).to_lowercase(),
             });
@@ -93,5 +102,7 @@ mod tests {
         assert_eq!(plan.pass_count(), 1);
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
         assert_eq!(plan.layer_ids(), vec![document.layers()[0].id.as_str()]);
+        assert_eq!(plan.scene3d_count(), 0);
+
     }
 }

@@ -52,7 +52,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R12 | material preview/swatch via service | DONE |
 | R13 | material_compare CPU/wgpu via service | DONE |
 | R14 | VulkanBridge in service | DONE |
-| R2 | one 2D+3D RenderGraph | MISSING |
+| R2 | one 2D+3D RenderGraph | PARTIAL：Scene3d pass kind 已有；GPU 未合并 |
 | R3 | no tool-level rendering | PARTIAL |
 | R4 | GPU-resident scene cache | PARTIAL |
 | R5 | service-level benchmark | MISSING |
