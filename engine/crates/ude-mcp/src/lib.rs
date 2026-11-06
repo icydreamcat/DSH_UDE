@@ -1296,6 +1296,28 @@ fn all_tools() -> Value {
                 vec!["scene"]
             ),
             tool(
+                "engine_apply",
+                "Apply a batch of engine operations atomically and return a compact receipt.",
+                json!({
+                    "atomic": { "type": "boolean", "default": true },
+                    "render": { "type": "object", "additionalProperties": true },
+                    "operations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string" },
+                                "arguments": { "type": "object", "additionalProperties": true }
+                            },
+                            "required": ["name"]
+                        }
+                    }
+                }),
+                vec!["operations"]
+            ),
+            tool(
                 "engine_batch",
                 "Run multiple UDE tool calls in one request. The middle-layer entry point for AI-driven multi-step work.",
                 json!({
@@ -1781,16 +1803,19 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     }
     let atomic = args.get("atomic").and_then(Value::as_bool).unwrap_or(true);
     let before = session.snapshot();
+    let before_for_commit = before.clone();
     let before_plan = session.design_plan.clone();
     let before_concept = session.design_concept.clone();
     let before_revision = session.revision;
     let mut results = Vec::new();
     let mut changed: Vec<String> = Vec::new();
     let mut render_receipt: Option<Value> = None;
+    let mut has_edit = false;
     let mut failed = false;
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
         let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        has_edit |= is_edit_tool(name);
         if let Some(id) = op_args
             .get("id")
             .or_else(|| op_args.get("layer_id"))
@@ -1816,6 +1841,9 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         session.revision = before_revision;
     }
     if !failed {
+        if has_edit && session.revision == before_revision {
+            session.commit("engine_apply", before_for_commit);
+        }
         if let Some(render) = args.get("render") {
             match dispatch_tool(session, "render_preview", render) {
                 Ok(value) => {
@@ -1834,6 +1862,7 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         }
     }
     Ok(text_result(json!({
+        "ok": !failed,
         "ok": !failed,
         "atomic": atomic,
         "operations": results.len(),
@@ -1977,7 +2006,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "mask_set" | "transform_set" | "layer_timing_set"
             | "audio_set" | "audio_clear" | "audio_add" | "audio_update" | "audio_remove"
             | "timeline_set_duration" | "keyframe_set" | "keyframe_remove"
-            | "design_apply" | "shot_compose" | "project_checkout" | "engine_batch"
+            | "design_apply" | "shot_compose" | "project_checkout" | "engine_batch" | "engine_apply"
     )
 }
 
@@ -2061,7 +2090,7 @@ impl EngineService {
 }
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
-    let edit = is_edit_tool(name);
+    let edit = is_edit_tool(name) && !matches!(name, "engine_batch" | "engine_apply");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2141,7 +2170,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "material_preview" => tool_material_preview(session, &args),
         "material_layer_add" => tool_material_layer_add(session, &args),
         "material_compare" => tool_material_compare(session, &args),
-        "engine_batch" => tool_engine_batch(session, &args),
+        "engine_batch" | "engine_apply" => tool_engine_batch(session, &args),
         "effect_copy" => tool_effect_copy(session, &args),
         "effect_template" => tool_effect_template(session, &args),
         "effect_add" => tool_effect_add(session, &args),
@@ -7141,7 +7170,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 92);
+        assert_eq!(tools.len(), 93);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -9168,6 +9197,22 @@ mod tests {
         let result = read_resource_value(session, uri);
         let text = result["contents"][0]["text"].as_str().expect("resource text");
         serde_json::from_str(text).expect("resource json")
+    }
+
+    #[test]
+    fn engine_apply_returns_batch_receipt() {
+        let mut session = Session::with_workspace(temp_workspace("apply"));
+        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
+        let applied = call_json(&mut session, 2, "engine_apply", json!({
+            "operations": [
+                { "name": "layer_add", "arguments": { "x": 10, "y": 10, "w": 40, "h": 20, "fill": "#F00", "id": "A" } },
+                { "name": "layer_add", "arguments": { "x": 60, "y": 10, "w": 40, "h": 20, "fill": "#0F0", "id": "B" } }
+            ]
+        }));
+        assert_eq!(applied["ok"], true, "{applied}");
+        assert_eq!(applied["changed"], json!(["A", "B"]));
+        assert_eq!(applied["dirty"], true);
+        assert_eq!(applied["revision"], session.revision);
     }
 
 }

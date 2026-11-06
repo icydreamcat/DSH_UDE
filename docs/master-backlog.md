@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **92 MCP tools / 144 tests**. Engine version source is
+> Current facts: **93 MCP tools / 145 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -80,10 +80,10 @@ separate resource channel: [agent-observation.md](agent-observation.md).
 | id | item | status |
 |---|---|---|
 | O0 | revision/dirty + selection + frame cache + receipt results | DONE：ude://session/selection/frame、cache、frameId |
-| O1 | `engine_apply` batch/atomic + explicit `engine_render` | PARTIAL：engine_batch 返回 receipt；统一 apply 未接 |
+| O1 | `engine_apply` batch/atomic + explicit `engine_render` | DONE：engine_apply 统一入口 + atomic + receipt；engine_batch 兼容 |
 | O2 | diff/changed IDs/bbox | DONE：ude://diff/{from}/{to} 返回 bbox + overlay |
-| O3 | ROI / multi-resolution frames | DONE：`?roi=selection|x,y,w,h&max=N` |
-| O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}`；overlay TODO |
+| O3 | ROI / multi-resolution frames | PARTIAL：裁剪/缩放 DONE；ROI 重渲高分辨率 TODO |
+| O4 | diagnostics / QA overlay resources | PARTIAL：`ude://diagnostics/{revision}` DONE；overlay TODO |
 | O5 | DSH panel: live canvas, selection chips, Review→Final | **DEFERRED — wait for user workflow** |
 
 Rules:

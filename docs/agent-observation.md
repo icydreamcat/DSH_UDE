@@ -164,13 +164,14 @@ frame cache + frame_id               DONE (render_preview cache)
 selection state                      DONE (selection_set + ude://selection)
 receipt-shaped tool results          DONE (engine_batch + render_preview)
 engine_render explicit               DONE (render_preview)
-engine_apply batch/atomic            PARTIAL (engine_batch is the apply path)
+engine_apply batch/atomic            DONE (engine_apply alias, one commit per batch)
 ```
 
 ### O1 — diff and receipts
 
 ```text
 engine_batch receipt                 DONE (revision/dirty/changed/frame)
+engine_apply                          DONE (atomic alias, single revision)
 ude://diff/{from}/{to}               DONE (bbox + overlay)
 ROI / multi-resolution               DONE (crop + max; no higher-res re-render yet)
 diagnostics resource                 DONE (ude://diagnostics/{revision})
