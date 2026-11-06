@@ -6,7 +6,7 @@
 ## 已经能跑
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
-- MCP stdio：**93 tools / 10 resources / jobs**；`mcp-ude` active。
+- MCP stdio：**97 tools / 10 resources / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
@@ -24,6 +24,8 @@
 ## 完整度
 
 Observation channel：O0/O1/O2 DONE（session/selection/frame/diff/receipts）；O3/O4 PARTIAL。
+
+Recorder：FFmpeg display/window + h264 实测；AI tools 已接；独立进程/面板/系统 loopback 未做。
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、SuperAgent 先实验、skill 分官方 curator/用户自担。设计见 recording.md、skill-governance.md。
 

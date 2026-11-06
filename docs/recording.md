@@ -1,13 +1,15 @@
 # UDE Recorder
 
-> Status: design. Standalone OBS-like recorder, not an embedded canvas capture.
-> Windows-first; cross-platform backends later.
+> Status: first slice implemented inside the MCP host process (not yet a separate
+> process). Windows/FFmpeg display recording, four MCP tools, stop/finalize tested.
+> Standalone process, panel indicator, asset registry and system loopback pending.
 
 ## 1. Product boundary
 
 ```text
-UDE Recorder is its own process/service.
-Panel controls it.
+Target: UDE Recorder is its own process/service.
+Current slice: RecorderService lives in the MCP host process.
+Panel will control the same service.
 AI calls it through MCP tools.
 It is not coupled to RenderGraph.
 ```
@@ -110,7 +112,32 @@ no hidden capture after stop
   service accepting an allowed request.
 - Recordings may contain sensitive content; panel shows output path and source.
 
-## 7. Acceptance
+## 7.1 Implemented first slice
+
+```text
+RecorderService                       DONE (in-process)
+recording_sources                     DONE
+recording_start                       DONE (desktop; window:<title>)
+recording_status                      DONE
+recording_stop                        DONE
+h264/h265/vp9/prores                  DONE (FFmpeg mapping)
+fps/bitrate/outputDir                 DONE
+desktop 3s smoke                      DONE (file finalized)
+```
+
+Pending:
+
+```text
+separate recorder process
+panel red dot/timer
+AI permission gate
+system loopback audio
+window tracking/close handling
+asset registry ingestion
+audio meter / A-V sync diagnostics
+```
+
+## 8. Acceptance
 
 ```text
 display + window recording both produce playable files
@@ -122,7 +149,7 @@ no recording process survives stop/crash invisibly
 output appears in asset registry with metadata
 ```
 
-## 8. Non-goals
+## 9. Non-goals
 
 ```text
 OBS as a required dependency

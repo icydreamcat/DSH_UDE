@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+pub mod recorder;
 pub mod vulkan_bridge;
 
 use ude_core::Document;

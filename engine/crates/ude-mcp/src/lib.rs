@@ -186,6 +186,7 @@ pub struct Session {
     selection: Value,
     frames: HashMap<String, CachedFrame>,
     last_render_revision: u64,
+    recorder: Option<ude_service::recorder::RecorderService>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -212,6 +213,7 @@ impl Session {
             selection: json!({ "kind": "none", "ids": [] }),
             frames: HashMap::new(),
             last_render_revision: 0,
+            recorder: None,
         }
     }
 
@@ -231,6 +233,7 @@ impl Session {
             selection: json!({ "kind": "none", "ids": [] }),
             frames: HashMap::new(),
             last_render_revision: 0,
+            recorder: None,
         }
     }
 
@@ -1666,6 +1669,37 @@ fn all_tools() -> Value {
                 vec!["kind"]
             ),
             tool(
+                "recording_sources",
+                "List displays, windows and audio devices for the standalone recorder.",
+                json!({}),
+                vec![]
+            ),
+            tool(
+                "recording_start",
+                "Start the standalone screen/window recorder. User-visible while active.",
+                json!({
+                    "source": { "type": "string", "description": "desktop or window:<exact title>" },
+                    "audio": { "type": "string", "description": "dshow audio device name; omit/none for silent" },
+                    "fps": { "type": "integer", "minimum": 1, "maximum": 120, "default": 30 },
+                    "codec": { "type": "string", "enum": ["h264", "h265", "vp9", "prores"], "default": "h264" },
+                    "bitrateKbps": { "type": "integer", "minimum": 100, "maximum": 100000, "default": 12000 },
+                    "outputDir": { "type": "string", "default": "output/recordings" }
+                }),
+                vec!["source"]
+            ),
+            tool(
+                "recording_status",
+                "Status of the active recording (elapsed, bytes, path).",
+                json!({}),
+                vec![]
+            ),
+            tool(
+                "recording_stop",
+                "Stop and finalize the active recording.",
+                json!({}),
+                vec![]
+            ),
+            tool(
                 "render_preview",
                 "Render the current document to PNG/JPEG/WebP under UDE_WORKSPACE and return the image plus report.",
                 json!({
@@ -2195,6 +2229,10 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "keyframe_remove" => tool_keyframe_remove(session, &args),
         "keyframe_list" => tool_keyframe_list(session, &args),
         "selection_set" => tool_selection_set(session, &args),
+        "recording_sources" => tool_recording_sources(session, &args),
+        "recording_start" => tool_recording_start(session, &args),
+        "recording_status" => tool_recording_status(session, &args),
+        "recording_stop" => tool_recording_stop(session, &args),
         "render_preview" => tool_render_preview(session, &args),
         "render_export" => tool_render_export(session, &args),
         "video_export" => tool_video_export(session, &args),
@@ -5837,6 +5875,63 @@ fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+fn ensure_recorder(session: &mut Session) -> &mut ude_service::recorder::RecorderService {
+    if session.recorder.is_none() {
+        session.recorder = Some(ude_service::recorder::RecorderService::new());
+    }
+    session.recorder.as_mut().expect("recorder")
+}
+
+fn tool_recording_sources(session: &mut Session, _args: &Value) -> Result<Value> {
+    let workspace = session.workspace()?;
+    let recorder = ensure_recorder(session);
+    Ok(text_result(recorder.sources(&workspace)))
+}
+
+fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
+    let source = string_arg(args, "source", "recording_start")?;
+    let audio = args.get("audio").and_then(Value::as_str).map(str::to_string);
+    let fps = args.get("fps").and_then(Value::as_u64).unwrap_or(30) as u32;
+    let codec = args.get("codec").and_then(Value::as_str).unwrap_or("h264").to_string();
+    let bitrate_kbps = args.get("bitrateKbps").and_then(Value::as_u64).unwrap_or(12000) as u32;
+    let workspace = session.workspace()?;
+    let requested_dir = args
+        .get("outputDir")
+        .and_then(Value::as_str)
+        .unwrap_or("output/recordings")
+        .trim_end_matches(['/', '\\']);
+    let probe = format!("{requested_dir}/recording.mp4");
+    let output_dir = session
+        .resolve_workspace_path(Some(&probe), "output/recordings/recording.mp4")?
+        .parent()
+        .unwrap_or(&workspace)
+        .to_path_buf();
+    let recorder = ensure_recorder(session);
+    let result = recorder.start(
+        &workspace,
+        ude_service::recorder::RecordingConfig {
+            source,
+            audio,
+            fps,
+            codec,
+            bitrate_kbps,
+            output_dir,
+        },
+    )?;
+    Ok(text_result(result))
+}
+
+fn tool_recording_status(session: &mut Session, _args: &Value) -> Result<Value> {
+    let recorder = ensure_recorder(session);
+    Ok(text_result(recorder.status()))
+}
+
+fn tool_recording_stop(session: &mut Session, _args: &Value) -> Result<Value> {
+    let recorder = ensure_recorder(session);
+    let result = recorder.stop()?;
+    Ok(text_result(result))
+}
+
 fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
@@ -7170,7 +7265,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 93);
+        assert_eq!(tools.len(), 97);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **93 MCP tools / 145 tests**. Engine version source is
+> Current facts: **97 MCP tools / 145 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -38,7 +38,7 @@ struct alone is not done; a preview alone is not production.
 
 ## 0.2 Engine middle layer
 
-**93 tools are not 93 features.** Current handlers are the integration layer, not a
+**97 tools are not 97 features.** Current handlers are the integration layer, not a
 shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 
 | id | item | status |
@@ -234,7 +234,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D12 | material browser/editor | MISSING | presets, graph preview, bake |
 | D13 | mask editor panel | MISSING | depends B2 |
 | D16 | performance panel: CPU cores, discrete GPU, RT mode/intensity/SPP | MISSING | intensity = RT/raster blend; 1080p/4K = canvas preset |
-| D17 | standalone recorder + AI-callable tools | MISSING | OBS-like, display/window + audio; see recording.md |
+| D17 | standalone recorder + AI-callable tools | PARTIAL：display/window + 4 MCP tools 实测；进程拆分/面板/AI 权限未做 |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | MISSING | official curator vs user-local; see skill-governance.md |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
@@ -280,13 +280,13 @@ Kling? local CLI?). Until then keep adapters generic.
 
 | id | item | status | notes |
 |---|---|---|---|
-| G1 | RecorderService + panel controls | MISSING | standalone process, visible red dot/timer |
-| G2 | display/window source enumeration | MISSING | select a display or a live window |
-| G3 | audio source: mic/system/both | MISSING | WASAPI/dshow; sync + meter |
-| G4 | encode settings | MISSING | h264/h265/vp9/prores; fps/bitrate/folder |
-| G5 | AI-callable recording tools | MISSING | sources/start/status/stop; explicit source |
-| G6 | output → asset registry | MISSING | metadata/license/hash; optional layer import |
-| G7 | permissions/privacy | MISSING | explicit start, visible state, no hidden capture |
+| G1 | RecorderService + panel controls | PARTIAL：RecorderService 在 MCP 进程内；面板/红点未做 |
+| G2 | display/window source enumeration | PARTIAL：display + PowerShell 窗口列表 |
+| G3 | audio source: mic/system/both | PARTIAL：dshow 设备可传；system loopback 未启用 |
+| G4 | encode settings | DONE：h264/h265/vp9/prores + fps/bitrate/folder 实测 |
+| G5 | AI-callable recording tools | DONE：sources/start/status/stop |
+| G6 | output → asset registry | MISSING：目前只返回 path |
+| G7 | permissions/privacy | PARTIAL：显式 source；无面板红点/AI 权限 |
 
 Design: [recording.md](recording.md).
 
