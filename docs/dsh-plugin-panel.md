@@ -42,12 +42,12 @@ planLock；运行中的模式/状态由 EngineService 持有。完整定义见
 | designMode | 流程 | 默认 planLock |
 |---|---|---|
 | `rules` | 本地 superagent：PM + Design Lead + Block Designer + Executor | on |
-| `free` | 单个模型会话，按区域按需装配工具/skill，自己设计与执行 | off |
+| `free` | 单个模型会话，按区域按需装配工具/skill，自己设计与执行 | on |
 
 ```text
-planLock 是写入策略，不是 designMode
-rules 在 manifest 接受前禁止 mutation
-free 允许 mutation，但仍强制 architecture + preview/QA
+planLock 是沟通/执行协议，不是 designMode
+开启：统一设计文档 + 统一入口批处理 + manifest 接受 + 角色交接
+关闭：模型逐个直接调用工具，按需使用端口，不再强制 manifest 交接
 ```
 
 Settings 只显示/保存：

@@ -15,15 +15,23 @@ planLock:   on | off        (write policy, independent from designMode)
 Defaults:
 
 ```text
-rules   planLock=on    until merged design manifest is accepted
-free    planLock=off   direct mutations allowed after architecture
+rules   planLock=on    unified document + batch + manifest acceptance
+free    planLock=on    same protocol, but one model session composes it
 ```
 
-There is no `superagent` mode. **Rules is the local superagent**: PM, Design
-Lead, Block Designer and Executor are the internal agents.
+`planLock` is a **communication/execution protocol**, not a safety afterthought:
 
-All modes require an architecture artifact before mutation. Settings stores the
-defaults; the live mode is exposed by `ude://session`.
+```text
+on   → typed design artifact, unified entry, batch, revision, acceptance,
+       handoff between roles, engine-executable
+
+off  → model calls tools one by one, using ports on demand,
+       no manifest handoff / unified batch
+```
+
+Either mode can opt out of lock. There is no `superagent` mode: **Rules is the
+local superagent** (PM, Design Lead, Block Designer, Executor). Settings stores
+the defaults; the live state is exposed by `ude://session`.
 
 ## 2. Rule mode = local superagent
 
@@ -137,16 +145,18 @@ workflow port              ordered operations + checkpoints
 artifact port              project files and receipts
 ```
 
-External users can compose their own workflows through these ports. The same hard
-gates still apply: architecture first, manifest acceptance when in rules mode,
-execution grant, skill approval.
+External users can compose their own workflows through these ports. With
+`planLock=on` the same hard protocol applies: architecture, unified batch,
+manifest acceptance, execution grant, skill approval. With `planLock=off` they
+call tools directly and use ports on demand; manifest handoff is not required.
 
 ### 3.2 Free mode rules
 
 - One session manages the composition; it does not preload all skills.
 - Skills are selected by **region + need**, never by fuzzy name alone.
-- Architecture is still required before mutation.
-- `planLock=off` by default, but the architecture gate remains.
+- Default `planLock=on`: architecture + unified batch + manifest acceptance.
+- `planLock=off`: direct sequential tool calls, on-demand ports, no manifest
+  handoff. This is the explicit opt-out.
 - Preview/QA still required; no silent final.
 - External workflows use ports, not direct engine internals.
 

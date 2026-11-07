@@ -289,12 +289,12 @@ impl Session {
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
             if matches!(mode, "rules" | "free") {
                 self.design_mode = mode.to_string();
-                self.architecture_required = true;
             }
         }
         if let Some(lock) = value.get("planLock").and_then(Value::as_bool) {
             self.plan_lock = lock;
         }
+        self.architecture_required = self.plan_lock;
         if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {
             self.canvas_preset = preset.to_string();
         }
@@ -3329,12 +3329,10 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted_revision = 0;
         }
         session.design_mode = mode.to_string();
-        session.architecture_required = true;
-        if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
-            session.plan_lock = lock;
-        } else {
-            session.plan_lock = mode != "free";
-        }
+        session.plan_lock = args
+            .get("planLock")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
     }
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
         if lock {
@@ -3343,6 +3341,7 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
         }
         session.plan_lock = lock;
     }
+    session.architecture_required = session.plan_lock;
     Ok(text_result(json!({
         "ok": true,
         "designMode": session.design_mode,
@@ -10176,25 +10175,12 @@ mod tests {
     }
 
     #[test]
-    fn free_mode_still_requires_architecture() {
-        let mut session = Session::with_workspace(temp_workspace("free-architecture"));
+    fn free_mode_unlocked_calls_tools_directly() {
+        let mut session = Session::with_workspace(temp_workspace("free-unlocked"));
         call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
-        call_json(&mut session, 2, "design_mode", json!({ "mode": "free" }));
-        let blocked = handle_message(
-            &mut session,
-            request(3, "tools/call", json!({
-                "name": "layer_add",
-                "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }
-            })),
-        )
-        .expect("blocked");
-        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
-
-        call_json(&mut session, 4, "design_manifest", json!({
-            "action": "set_global",
-            "global": { "id": "global", "regions": [{ "id": "hero" }] }
-        }));
-        call_json(&mut session, 5, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
+        let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "free", "planLock": false }));
+        assert_eq!(mode["architectureRequired"], false);
+        call_json(&mut session, 3, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
     }
 
     #[test]
@@ -10210,7 +10196,7 @@ mod tests {
         let mut session = Session::with_workspace(workspace);
         assert_eq!(session.design_mode, "free");
         assert_eq!(session.plan_lock, false);
-        assert_eq!(session.architecture_required, true);
+        assert_eq!(session.architecture_required, false);
         let created = call_json(&mut session, 1, "doc_create", json!({ "background": "#111" }));
         assert_eq!(created["canvas"]["width"], 3840);
         assert_eq!(created["canvas"]["height"], 2160);

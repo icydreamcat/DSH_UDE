@@ -64,8 +64,8 @@ window.__ModuleLoader__.load({
       'help.cache': '临时缓存目录，可安全清理。',
       'help.ffmpeg': 'FFmpeg 可执行文件。留空时自动查找 tools/bin 或 PATH。',
       'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
-      'help.designMode': '规则模式 = 本地三角色流水线（PM / Design Lead / Block Designer / Executor）；自由模式 = 单个模型会话按需装配工具和 skill，再按区域加载，不预载全部 skill。',
-      'help.planLock': '开启后，未接受 manifest 前禁止修改 live document；所有模式都要求先写架构。',
+      'help.designMode': '规则模式 = 本地三角色流水线；自由模式 = 单个模型会话按需装配工具和 skill。锁写决定是否使用统一文档/批处理协议。',
+      'help.planLock': '开启时使用统一设计文档/批处理入口，manifest 接受后才能写入；关闭时模型逐个直接调用工具，按需使用端口，不再强制 manifest 交接。',
       'help.blockStrategy': 'A 由 2号在单会话里顺序隔离区块，skill 缓存最省；B 用常驻 Block Designer 池逐块设计，适合大任务和严格隔离。默认 A，关键任务可切 B。',
       'help.blockWorkers': 'B 模式下同时保留的常驻设计 worker 数；块多时排队，不并发开太多。',
       'help.blockDepth': '设计树最大嵌套深度；越深越细，但返修和上下文成本越高。',
@@ -104,7 +104,7 @@ window.__ModuleLoader__.load({
       recActive: '录制中',
       recError: '录制服务不可用：请先在 General → UDE workspace 填写包含 tools/bin/ude.exe 的工作区，保存并重启 DSH。',
       recHelp: '使用上方源/音频/编码设置开始录制；录制中有红点和计时。',
-      freeNote: '自由模式仍要求先写架构；区别是强制程度。',
+      freeNote: '锁写关闭 = 直接调用工具；锁写开启 = 统一格式 + 批处理 + manifest 交接。',
     }
     const en = {
       nav: 'UDE',
@@ -165,8 +165,8 @@ window.__ModuleLoader__.load({
       'help.cache': 'Temporary cache directory; safe to clear.',
       'help.ffmpeg': 'FFmpeg executable. Blank searches tools/bin and PATH.',
       'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
-      'help.designMode': 'Rules is the local multi-role pipeline (PM / Design Lead / Block Designer / Executor). Free is one model session that assembles tools and skills on demand by region, without preloading everything.',
-      'help.planLock': 'When on, live-document writes are rejected until a manifest is accepted. Every mode still requires an architecture first.',
+'help.designMode': 'Rules is the local multi-role pipeline; Free is one model session assembling tools and skills on demand. planLock decides whether the unified document/batch protocol is used.',
+'help.planLock': 'On uses the unified design document and batch entry; writes wait for manifest acceptance. Off bypasses the manifest handoff and calls tools directly, using ports on demand.',
       'help.blockStrategy': 'A lets the design lead isolate blocks in one session for the best skill-cache reuse; B uses a persistent block-designer pool for large tasks and strict isolation. Default A; switch to B for critical work.',
       'help.blockWorkers': 'How many persistent design workers B keeps; extra blocks queue instead of opening many agents.',
       'help.blockDepth': 'Maximum design-tree depth; deeper is more detailed but costs more revisions and context.',
@@ -205,7 +205,7 @@ window.__ModuleLoader__.load({
       recActive: 'Recording',
       recError: 'Recorder unavailable: set General → UDE workspace to a folder containing tools/bin/ude.exe, save and restart DSH.',
       recHelp: 'Starts with the source/audio/codec above; a red dot and timer appear while recording.',
-      freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
+      freeNote: 'Lock off = direct tool calls; lock on = unified format + batch + manifest handoff.',
     }
 
     function useForm(getForm) {
