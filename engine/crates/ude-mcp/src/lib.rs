@@ -5218,6 +5218,8 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
                 return Err(UdeError::Unsupported("trace_task: only Design Lead/main writes a TracePlan".to_string()));
             }
             let brief = read_trace_file(session, project, trace_id, "brief.json")?;
+            let concepts = read_trace_file(session, project, trace_id, "concepts.json")
+                .map_err(|_| UdeError::Unsupported("hard_workflow: PM must write VisualConcepts before TracePlan".to_string()))?;
             let plan = args.get("plan").and_then(Value::as_object)
                 .ok_or_else(|| UdeError::InvalidDocument("trace_task plan needs plan{}".to_string()))?;
             if plan.get("reference").and_then(Value::as_str) != brief.get("reference").and_then(Value::as_str) {
@@ -5226,6 +5228,7 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
             let value = json!({
                 "traceId": trace_id,
                 "briefHash": brief.get("briefHash"),
+                "conceptHash": manifest_hash(&concepts.get("concepts").cloned().unwrap_or(Value::Null)),
                 "approved": false,
                 "plan": Value::Object(plan.clone()),
                 "createdAt": now_millis()
@@ -5234,8 +5237,8 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
             Ok(text_result(json!({"ok": true, "action": "plan", "path": path.display().to_string(), "approved": false})))
         }
         "concepts" => {
-            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
-                return Err(UdeError::Unsupported("trace_task: only Design Lead/main writes VisualConcepts".to_string()));
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported("trace_task: only PM/main writes VisualConcepts".to_string()));
             }
             let brief = read_trace_file(session, project, trace_id, "brief.json")?;
             let concepts = args.get("concepts").and_then(Value::as_array)
@@ -12195,11 +12198,15 @@ mod tests {
             "brief": { "reference": "ref.png", "purpose": "native trace test", "acceptance": { "paths": ">0" } }
         }));
         call_json(&mut session, 4, "trace_task", json!({
+            "action": "concepts", "traceId": "t1",
+            "concepts": [{ "id": "test-line", "semantic": "test", "description": "continuous test line" }]
+        }));
+        call_json(&mut session, 5, "trace_task", json!({
             "action": "plan", "traceId": "t1",
             "plan": { "reference": "ref.png", "colors": 4, "grid": 64, "removeBg": true, "minArea": 4 }
         }));
-        call_json(&mut session, 5, "trace_task", json!({ "action": "approve", "traceId": "t1" }));
-        let traced = call_json(&mut session, 6, "reference_trace", json!({
+        call_json(&mut session, 6, "trace_task", json!({ "action": "approve", "traceId": "t1" }));
+        let traced = call_json(&mut session, 7, "reference_trace", json!({
             "action": "run",
             "planId": "t1"
         }));

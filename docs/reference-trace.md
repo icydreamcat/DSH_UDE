@@ -121,9 +121,10 @@ not another full GPU render per trace.
 
 ## Workflow
 
-`reference_trace` now requires an approved `planId`. Visual concepts are
-`trace_task action=concepts` + `trace_brush`; the full flow, rejection rollback
-and artifacts are in [trace-workflow.md](trace-workflow.md).
+`reference_trace` now requires an approved `planId`. Visual concepts are PM-generated per task and written before the plan with
+`trace_task action=concepts`; the executor draws them with `trace_brush`. The
+full flow, rejection rollback and artifacts are in
+[trace-workflow.md](trace-workflow.md).
 
 ## Receipt
 

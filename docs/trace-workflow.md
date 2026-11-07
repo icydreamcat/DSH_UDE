@@ -79,14 +79,23 @@ status
 PM reviews this summary, not the live document. A negative stage is rejected and
 the plan is changed before another run.
 
-## Visual concepts, not tile groups
+## PM analysis before plan
+
+`trace_task plan` is refused until `trace_task concepts` exists. The PM must
+inspect the reference and name what is actually there; the Design Lead cannot
+plan against an empty or pre-baked concept list.
 
 Tile candidate groups were removed. They cut an eye across buckets and gave the
 executor coordinates instead of meaning.
 
 ```text
-PM/Lead writes VisualConcept[]:
+PM writes VisualConcept[] after looking at the reference:
   id, semantic, description, continuity, width, colorRole, zOrder, acceptance
+
+Concept ids are generated for THIS task. There is no fixed taxonomy: an eye, a
+lace scallop, a stitch row, a hair strand and a gold filigree are named because
+the PM saw them, not because a registry contains them. `eye-upper-lid` in the
+examples below is illustrative only.
 
 Executor:
   reads the concept text
@@ -98,7 +107,7 @@ PM:
   reviews the final image and the concept checklist
 ```
 
-Example concepts:
+Illustrative concepts (names are task-local, not a fixed enum):
 
 ```text
 eye-upper-lid   continuous, dark, tapered, no gaps
