@@ -43,6 +43,74 @@ impl Default for TraceOptions {
     }
 }
 
+
+#[derive(Debug, Clone, Copy)]
+pub struct DetailRoi {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub score: f32,
+}
+
+/// Pick high-edge-density tiles as detail candidates.  A later pass can refine
+/// this with render-vs-reference error; edge density is a cheap first selector.
+pub fn detail_rois(path: &Path, tile: u32, max_regions: u32) -> Result<Vec<DetailRoi>> {
+    let source = image::open(path)
+        .map_err(|error| UdeError::InvalidDocument(format!("cannot open reference image: {error}")))?
+        .to_rgba8();
+    let (width, height) = source.dimensions();
+    let tile = tile.clamp(16, 128);
+    let mut candidates = Vec::new();
+    let mut y = 0u32;
+    while y < height {
+        let mut x = 0u32;
+        while x < width {
+            let tw = tile.min(width - x);
+            let th = tile.min(height - y);
+            if tw < 8 || th < 8 { x += tile; continue; }
+            let mut score = 0f32;
+            let mut foreground = 0u32;
+            for yy in y..y + th {
+                for xx in x..x + tw {
+                    let p = source.get_pixel(xx, yy);
+                    let alpha = p[3] as f32 / 255.0;
+                    let luma = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) * alpha + 255.0 * (1.0 - alpha);
+                    if alpha > 0.1 { foreground += 1; }
+                    if xx + 1 < width {
+                        let q = source.get_pixel(xx + 1, yy);
+                        let qa = q[3] as f32 / 255.0;
+                        let ql = (0.299 * q[0] as f32 + 0.587 * q[1] as f32 + 0.114 * q[2] as f32) * qa + 255.0 * (1.0 - qa);
+                        score += (luma - ql).abs();
+                    }
+                }
+            }
+            if foreground > (tw * th) / 20 {
+                candidates.push(DetailRoi { x, y, w: tw, h: th, score });
+            }
+            x += tile;
+        }
+        y += tile;
+    }
+    candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    let mut selected: Vec<DetailRoi> = Vec::new();
+    let pad = 8u32;
+    for candidate in candidates {
+        if selected.len() >= max_regions as usize { break; }
+        let rx = candidate.x.saturating_sub(pad);
+        let ry = candidate.y.saturating_sub(pad);
+        let rw = (candidate.w + pad * 2).min(width - rx);
+        let rh = (candidate.h + pad * 2).min(height - ry);
+        let overlaps = selected.iter().any(|existing| {
+            rx < existing.x + existing.w && rx + rw > existing.x
+                && ry < existing.y + existing.h && ry + rh > existing.y
+        });
+        if overlaps { continue; }
+        selected.push(DetailRoi { x: rx, y: ry, w: rw, h: rh, score: candidate.score });
+    }
+    Ok(selected)
+}
+
 pub struct TraceOutput {
     pub layers: Vec<LayerSpec>,
     pub metrics: Value,

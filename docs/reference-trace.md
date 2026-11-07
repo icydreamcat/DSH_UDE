@@ -70,6 +70,24 @@ crop        x/y/w/h optional
 `epsilon` and `maxPaths` remain accepted for the later contour backend; the
 run backend does not need them.
 
+## Two-pass detail cost
+
+`detail:true` selects high-edge tiles (first selector; a render-residual selector
+is the next step), traces each ROI at higher colour/epsilon settings, and offsets
+the resulting compound paths back onto the canvas.
+
+Measured on the 255×340 reference:
+
+| phase | time | layers | paths | pixels |
+|---|---:|---:|---:|---:|
+| base semantic | 12 ms | 7 | 7 | 86,700 |
+| detail (3×48×48 ROI) | 6 ms | 17 | 17 | 6,912 (8.0%) |
+| total | 18 ms | 24 | 24 | — |
+
+PSNR: base 19.25 → detail 19.48 (+0.22).  This is the current cost structure:
+the second pass is cheap, but edge-density ROI selection gives a small gain.
+The next selector must use **base render vs reference residual**, not edges alone.
+
 ## Receipt
 
 ```text
@@ -77,9 +95,10 @@ traceId
 engine: native-runs
 revision
 layerCount
-paths
+basePaths / detailPaths / paths
 sampleIds (at most 8)
 metrics
+cost { baseMs, detail{ms,rois,paths}, totalMs }
 ```
 
 No full path list, no SVG, no document dump.

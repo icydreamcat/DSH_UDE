@@ -1483,7 +1483,12 @@ fn all_tools() -> Value {
                     "epsilon": { "type": "number", "minimum": 0.25, "maximum": 8, "default": 2.0 },
                     "minArea": { "type": "integer", "minimum": 1, "maximum": 500, "default": 10 },
                     "removeBg": { "type": "boolean", "default": true },
-                    "maxPaths": { "type": "integer", "minimum": 1, "maximum": 400, "default": 320 }
+                    "maxPaths": { "type": "integer", "minimum": 1, "maximum": 400, "default": 320 },
+                    "detail": { "type": "boolean", "default": false },
+                    "detailMaxRegions": { "type": "integer", "minimum": 1, "maximum": 8, "default": 3 },
+                    "detailTile": { "type": "integer", "minimum": 16, "maximum": 128, "default": 32 },
+                    "detailColors": { "type": "integer", "minimum": 4, "maximum": 24, "default": 16 },
+                    "detailEpsilon": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1.0 }
                 }),
                 vec!["action", "reference"]
             ),
@@ -5111,8 +5116,8 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             "ok": true,
             "action": "status",
             "tool": "reference_trace",
-            "output": "native path layers",
-            "note": "run accepts a workspace reference image and trace parameters"
+            "output": "native compound path families",
+            "note": "run accepts a workspace reference image, base trace and optional detail ROI pass"
         })));
     }
     let reference = string_arg(args, "reference", "reference_trace")?;
@@ -5132,7 +5137,9 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         h: args.get("h").and_then(Value::as_u64).map(|v| v as u32),
         max_paths: args.get("maxPaths").and_then(Value::as_u64).unwrap_or(320) as u32,
     };
+    let base_started = std::time::Instant::now();
     let output = trace::trace_raster(&path, &options)?;
+    let base_ms = base_started.elapsed().as_millis();
     let before = session.snapshot();
     let before_count = session.require_doc()?.layers().len();
     if before_count + output.layers.len() > 500 {
@@ -5141,7 +5148,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             output.layers.len()
         )));
     }
-    let (ids, layer_count) = {
+    let (mut ids, mut layer_count) = {
         let document = session.require_doc_mut()?;
         let mut ids = Vec::new();
         for spec in output.layers {
@@ -5150,6 +5157,67 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         }
         (ids, document.layers().len())
     };
+    let mut detail_report = json!({"enabled": false});
+    let detail_enabled = args.get("detail").and_then(Value::as_bool).unwrap_or(false);
+    if detail_enabled {
+        let detail_started = std::time::Instant::now();
+        let rois = trace::detail_rois(
+            &path,
+            args.get("detailTile").and_then(Value::as_u64).unwrap_or(32) as u32,
+            args.get("detailMaxRegions").and_then(Value::as_u64).unwrap_or(3) as u32,
+        )?;
+        let detail_colors = args.get("detailColors").and_then(Value::as_u64).unwrap_or(16) as u32;
+        let detail_epsilon = args.get("detailEpsilon").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        let mut detail_paths = 0usize;
+        let mut detail_rois = Vec::new();
+        let mut detail_errors = Vec::new();
+        for (index, roi) in rois.iter().enumerate() {
+            let detail_options = trace::TraceOptions {
+                colors: detail_colors,
+                grid: 499,
+                epsilon: detail_epsilon,
+                min_area: 4,
+                remove_bg: true,
+                x: Some(roi.x),
+                y: Some(roi.y),
+                w: Some(roi.w),
+                h: Some(roi.h),
+                max_paths: 80,
+            };
+            match trace::trace_raster(&path, &detail_options) {
+                Ok(detail) => {
+                    if session.require_doc()?.layers().len() + detail.layers.len() > 500 {
+                        detail_errors.push(format!("roi {index}: layer limit"));
+                        continue;
+                    }
+                    let mut count = 0usize;
+                    let document = session.require_doc_mut()?;
+                    for mut spec in detail.layers {
+                        spec.x += roi.x as f32;
+                        spec.y += roi.y as f32;
+                        spec.id = Some(format!("detail-{index:02}-{count:02}"));
+                        spec.name = Some(format!("detail/roi-{index:02}/{count:02}"));
+                        document.add_layer(spec)?;
+                        count += 1;
+                    }
+                    detail_paths += count;
+                    detail_rois.push(json!({
+                        "x": roi.x, "y": roi.y, "w": roi.w, "h": roi.h,
+                        "score": roi.score, "paths": count
+                    }));
+                }
+                Err(error) => detail_errors.push(format!("roi {index}: {error}")),
+            }
+        }
+        layer_count = session.require_doc()?.layers().len();
+        detail_report = json!({
+            "enabled": true,
+            "ms": detail_started.elapsed().as_millis(),
+            "rois": detail_rois,
+            "paths": detail_paths,
+            "errors": detail_errors
+        });
+    }
     session.commit("reference_trace", before);
     Ok(text_result(json!({
         "ok": true,
@@ -5158,10 +5226,17 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         "engine": "native-runs",
         "revision": session.revision,
         "layerCount": layer_count,
-        "paths": ids.len(),
+        "basePaths": ids.len(),
+        "detailPaths": detail_report.get("paths").and_then(Value::as_u64).unwrap_or(0),
+        "paths": layer_count,
         "sampleIds": ids.iter().take(8).cloned().collect::<Vec<_>>(),
         "metrics": output.metrics,
-        "note": "native path layers; render with render_preview"
+        "cost": {
+            "baseMs": base_ms,
+            "detail": detail_report,
+            "totalMs": base_ms as u64 + detail_report.get("ms").and_then(Value::as_u64).unwrap_or(0)
+        },
+        "note": "native compound path families; optional detail ROI pass"
     })))
 }
 
