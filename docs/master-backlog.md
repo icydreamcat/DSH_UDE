@@ -243,6 +243,8 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
 | D23 | SuperAgent config | TODO | provider fixed DeepSeek for now; model/route/credentials/roles/availability; disabled until adapter experiment |
+| D24 | design strategy A/B settings | PARTIAL | Settings fields + snapshot; UI installed; role pipeline not yet enforced |
+| D25 | PM / Design Lead / Block Designer / Executor role gates | MISSING | execution grant + block isolation + summary-first review |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |
 | D14 | diagnostics summary | MISSING | read-only version/backend/paths in Settings |

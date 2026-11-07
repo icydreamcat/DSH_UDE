@@ -26,6 +26,11 @@ mode/policy via `ude://session`.
 
 ## 2. Rule mode
 
+> The design subagent may use strategy A (one session, default) or B (persistent
+> block pool). See [block-design.md](block-design.md). The PM remains the only
+> accepter and grants execution to the executor.
+
+
 ```text
 main agent
   ├─ subagent 1: requirements breakdown + skill assignment
