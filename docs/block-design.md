@@ -192,9 +192,20 @@ execution_recipe run       execute steps atomically
 There is no `allowedTools` list and no operation quota. The recipe is the
 complete process; tools appear because the process needs them.
 
+Compile binds the recipe to the accepted manifest:
+
+```text
+accepted manifest artifact exists
+manifestHash matches (or is filled from the accepted artifact)
+blockId is an accepted region (or "main")
+step tools exist and are not control tools
+expectedLayerIds is optional but checked after run
+```
+
 The engine validates the recipe before running: tools exist, parameters are
 valid, dependencies are ordered, declared nodes are covered, no extra nodes,
-block bounds hold, and structure cardinality is preserved.
+block bounds hold, and structure cardinality is preserved. A post-run
+`expectedLayerIds` mismatch rolls the run back.
 
 
 ## 6.2 Executor micro-adjustment contract

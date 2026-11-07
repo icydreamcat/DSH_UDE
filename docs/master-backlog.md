@@ -1,7 +1,7 @@
 # UDE Master Backlog
 
 > Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **101 MCP tools / 154 tests**. Engine version source is
+> Current facts: **101 MCP tools / 155 tests**. Engine version source is
 > `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
@@ -242,8 +242,8 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D24 | design strategy A/B settings | PARTIAL | Settings fields + snapshot; UI installed; role pipeline not yet enforced |
-| D25 | PM / Design Lead / Block Designer / Executor role gates | PARTIAL：execution_recipe compile/run gate；block artifact/摘要审查待接 |
-| D26 | role-scoped tool visibility / recipe | PARTIAL：recipe gate DONE；tools/list per-role visibility TODO |
+| D25 | PM / Design Lead / Block Designer / Executor role gates | PARTIAL：execution_recipe compile/run + manifest/region/expectedLayerIds gate；block artifact/摘要审查待接 |
+| D26 | role-scoped tool visibility / recipe | PARTIAL：executor tools/list hides management；design-role visibility TODO |
 | D27 | design_read / design_apply for UDE IR | MISSING | selection, revision, structured created/changed/removed |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |

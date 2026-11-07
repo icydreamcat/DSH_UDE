@@ -564,7 +564,7 @@ pub fn handle_message(session: &mut Session, message: Value) -> Option<Value> {
     let result: Result<Value> = match method {
         "initialize" => Ok(initialize_result(&params)),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(tools_list()),
+        "tools/list" => Ok(tools_list(session)),
         "tools/call" => Ok(call_tool(session, &params)),
         "resources/list" => Ok(resources_list()),
         "resources/read" => read_resource(session, &params),
@@ -716,14 +716,27 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
     }
 }
 
-fn tools_list() -> Value {
+fn role_tool_visible(role: &str, name: &str) -> bool {
+    if role == "executor" {
+        return !matches!(name, "design_mode" | "design_manifest" | "skill_approval")
+            && !name.starts_with("project_");
+    }
+    if matches!(role, "design-lead" | "block-designer") {
+        return !is_actor_mutation(name) && !name.starts_with("project_");
+    }
+    true
+}
+
+fn tools_list(session: &Session) -> Value {
     let active = active_toolset();
     let mut value = all_tools();
     if let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut) {
         tools.retain(|tool| {
             tool.get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| tool_in_toolset(name, &active))
+                .is_some_and(|name| {
+                    tool_in_toolset(name, &active) && role_tool_visible(&session.actor_role, name)
+                })
         });
     }
     value
@@ -1470,7 +1483,8 @@ fn all_tools() -> Value {
                             }
                         }
                     },
-                    "checks": { "type": "array", "items": { "type": "string" } }
+                    "checks": { "type": "array", "items": { "type": "string" } },
+                    "expectedLayerIds": { "type": "array", "items": { "type": "string" } }
                 }),
                 vec!["action"]
             ),
@@ -3734,6 +3748,13 @@ fn recipe_path(session: &Session, project: &str, recipe_id: &str) -> Result<Path
         .join(format!("{safe}.json")))
 }
 
+fn recipe_tool_known(name: &str) -> bool {
+    all_tools()
+        .get("tools")
+        .and_then(Value::as_array)
+        .is_some_and(|tools| tools.iter().any(|tool| tool.get("name").and_then(Value::as_str) == Some(name)))
+}
+
 fn normalize_recipe_steps(value: &Value) -> Result<Vec<Value>> {
     let steps = value
         .get("steps")
@@ -3795,14 +3816,47 @@ fn tool_execution_recipe(session: &mut Session, args: &Value) -> Result<Value> {
                 .and_then(Value::as_str)
                 .unwrap_or(block_id);
             let steps = normalize_recipe_steps(args)?;
+            let manifest_path = design_artifact_path(session, project)?;
+            let manifest_text = std::fs::read_to_string(&manifest_path).map_err(|error| {
+                UdeError::InvalidDocument(format!("cannot read accepted manifest: {error}"))
+            })?;
+            let manifest: Value = serde_json::from_str(&manifest_text)?;
+            if !manifest.get("accepted").and_then(Value::as_bool).unwrap_or(false) {
+                return Err(UdeError::Unsupported(
+                    "execution_recipe: manifest is not accepted".to_string(),
+                ));
+            }
+            let accepted_hash = manifest.get("manifestHash").and_then(Value::as_str).unwrap_or("");
+            if accepted_hash.is_empty() {
+                return Err(UdeError::InvalidDocument(
+                    "execution_recipe: accepted manifest has no hash".to_string(),
+                ));
+            }
+            if let Some(requested) = args.get("manifestHash").and_then(Value::as_str) {
+                if requested != accepted_hash {
+                    return Err(UdeError::Unsupported(
+                        "execution_recipe: manifestHash does not match the accepted manifest".to_string(),
+                    ));
+                }
+            }
+            let regions = manifest.get("regions").and_then(Value::as_object);
+            if block_id != "main"
+                && !regions.is_some_and(|regions| regions.contains_key(block_id))
+            {
+                return Err(UdeError::Unsupported(format!(
+                    "execution_recipe: block \"{block_id}\" is not an accepted region"
+                )));
+            }
+
             let recipe = json!({
                 "schemaVersion": 1,
                 "recipeId": recipe_id,
                 "blockId": block_id,
-                "manifestHash": args.get("manifestHash").cloned().unwrap_or(Value::Null),
+                "manifestHash": accepted_hash,
                 "baseRevision": args.get("baseRevision").cloned().unwrap_or(Value::Null),
                 "steps": steps,
-                "checks": args.get("checks").cloned().unwrap_or_else(|| json!([]))
+                "checks": args.get("checks").cloned().unwrap_or_else(|| json!([])),
+                "expectedLayerIds": args.get("expectedLayerIds").cloned().unwrap_or_else(|| json!([]))
             });
             let path = recipe_path(session, project, recipe_id)?;
             if let Some(parent) = path.parent() {
@@ -3869,6 +3923,36 @@ fn tool_execution_recipe(session: &mut Session, args: &Value) -> Result<Value> {
                 }
             }
             session.recipe_active = false;
+            if !failed {
+                if let Some(expected) = recipe.get("expectedLayerIds").and_then(Value::as_array) {
+                    if !expected.is_empty() {
+                        let expected: Vec<String> = expected
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect();
+                        let actual: Vec<String> = session
+                            .doc
+                            .as_ref()
+                            .map(|doc| {
+                                doc.composition
+                                    .layers
+                                    .iter()
+                                    .map(|layer| layer.id.clone())
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        if expected != actual {
+                            failed = true;
+                            results.push(json!({
+                                "tool": "recipe.structure",
+                                "ok": false,
+                                "error": "expectedLayerIds do not match the resulting document"
+                            }));
+                        }
+                    }
+                }
+            }
             if failed {
                 session.doc = before;
                 session.design_plan = before_plan;
@@ -11096,58 +11180,65 @@ mod tests {
     fn executor_runs_recipe_without_tool_whitelist() {
         let workspace = temp_workspace("execution-recipe");
         let mut main = Session::with_workspace(workspace.clone());
-        call_json(
-            &mut main,
-            1,
-            "doc_create",
-            json!({ "width": 100, "height": 100, "background": "#111" }),
-        );
+        call_json(&mut main, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
+        call_json(&mut main, 2, "design_mode", json!({ "mode": "rules" }));
+        call_json(&mut main, 3, "design_manifest", json!({
+            "action": "set_global",
+            "global": { "id": "global", "regions": [{ "id": "hero" }] }
+        }));
+        call_json(&mut main, 4, "design_manifest", json!({
+            "action": "set_region",
+            "region": { "id": "hero", "parent": "root", "kind": "region" }
+        }));
+        call_json(&mut main, 5, "design_manifest", json!({ "action": "merge" }));
+        call_json(&mut main, 6, "design_manifest", json!({ "action": "accept" }));
+
         let mut executor = Session::with_workspace(workspace);
         executor.actor_role = "executor".to_string();
         executor.doc = main.doc.clone();
-
         let direct = handle_message(
             &mut executor,
-            request(
-                2,
-                "tools/call",
-                json!({
-                    "name": "layer_add",
-                    "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }
-                }),
-            ),
+            request(7, "tools/call", json!({
+                "name": "layer_add",
+                "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }
+            })),
         )
         .expect("direct");
         assert_eq!(direct["result"]["isError"], true, "{direct}");
 
-        call_json(
-            &mut executor,
-            3,
-            "execution_recipe",
-            json!({
-                "action": "compile",
-                "blockId": "hero",
-                "steps": [
-                    { "tool": "layer_add", "arguments": { "id": "a", "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" } },
-                    { "tool": "layer_add", "arguments": { "id": "b", "x": 12, "y": 1, "w": 10, "h": 10, "fill": "#0F0" } },
-                    { "tool": "layer_add", "arguments": { "id": "c", "x": 23, "y": 1, "w": 10, "h": 10, "fill": "#00F" } }
-                ]
-            }),
-        );
-        let run = call_json(
-            &mut executor,
-            4,
-            "execution_recipe",
-            json!({ "action": "run" }),
-        );
+        call_json(&mut executor, 8, "execution_recipe", json!({
+            "action": "compile",
+            "blockId": "hero",
+            "expectedLayerIds": ["a", "b", "c"],
+            "steps": [
+                { "tool": "layer_add", "arguments": { "id": "a", "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" } },
+                { "tool": "layer_add", "arguments": { "id": "b", "x": 12, "y": 1, "w": 10, "h": 10, "fill": "#0F0" } },
+                { "tool": "layer_add", "arguments": { "id": "c", "x": 23, "y": 1, "w": 10, "h": 10, "fill": "#00F" } }
+            ]
+        }));
+        let run = call_json(&mut executor, 9, "execution_recipe", json!({ "action": "run" }));
         assert_eq!(run["ok"], true, "{run}");
         assert_eq!(run["results"].as_array().map(Vec::len), Some(3));
-        assert_eq!(
-            executor
-                .doc
-                .as_ref()
-                .map(|doc| doc.composition.layers.len()),
-            Some(3)
-        );
+        assert_eq!(executor.doc.as_ref().map(|doc| doc.composition.layers.len()), Some(3));
     }
+
+
+
+    #[test]
+    fn executor_tool_list_hides_management() {
+        let mut session = Session::new();
+        session.actor_role = "executor".to_string();
+        let response =
+            handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
+        let names: Vec<&str> = response["result"]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert!(names.contains(&"execution_recipe"));
+        assert!(!names.contains(&"design_manifest"));
+        assert!(!names.contains(&"design_mode"));
+    }
+
 }
