@@ -146,6 +146,42 @@ Executor  writes live document only with accepted manifest + grant
 
 No grant, no document mutation. No accepted manifest, no grant.
 
+
+## 6.1 Tool surface by role (keep tools, restrict visibility)
+
+Tools are not deleted. Each role sees a different subset; the backend keeps the
+full tool library.
+
+| role | sees | does not see |
+|---|---|---|
+| PM | manifest accept, execution grant, route/plan, skill approval, jobs/agents, settings/assets management | layer/text/scene authoring, render/export |
+| Design Lead | design_read/design_apply, BlockBrief/BlockDesign review, observation resources | live-document mutation, execution grant, jobs |
+| Block Designer | design_read (own block), design_apply (own block), design skill | siblings, live document, executor tools |
+| Executor | engine I/O and authoring tools, render/export, QA receipts | manifest accept, grant issuance, design review, skill approval |
+
+Rules:
+
+```text
+PM manages; it does not design or execute.
+Executor executes; it does not design, accept, or grant.
+Design Lead designs; it does not mutate the live document.
+Block Designer receives only its brief and its own artifact scope.
+```
+
+`execution_grant` narrows the executor further:
+
+```json
+{
+  "manifestHash": "...",
+  "allowedTools": ["layer_add", "text_add", "transform_set", "render_preview"],
+  "maxOperations": 64,
+  "expiresRevision": 12
+}
+```
+
+The executor's MCP/agent tool schema should expose only this grant list. A tool
+outside the grant is rejected by the tool gate, not by a prompt.
+
 ## 7. Cost model (tokens, same model)
 
 ```text

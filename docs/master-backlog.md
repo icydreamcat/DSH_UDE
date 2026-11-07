@@ -245,6 +245,8 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D23 | SuperAgent config | TODO | provider fixed DeepSeek for now; model/route/credentials/roles/availability; disabled until adapter experiment |
 | D24 | design strategy A/B settings | PARTIAL | Settings fields + snapshot; UI installed; role pipeline not yet enforced |
 | D25 | PM / Design Lead / Block Designer / Executor role gates | MISSING | execution grant + block isolation + summary-first review |
+| D26 | role-scoped tool visibility / grant | MISSING | keep full tool library; PM/Lead/Block/Executor see different subsets |
+| D27 | design_read / design_apply for UDE IR | MISSING | selection, revision, structured created/changed/removed |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |
 | D22 | broad asset registry types | MISSING | image/vector/video/audio/font/3d/material/texture/lut/template/document/other |
 | D14 | diagnostics summary | MISSING | read-only version/backend/paths in Settings |
