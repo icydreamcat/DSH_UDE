@@ -2592,7 +2592,8 @@ impl EngineService {
 }
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
-    let edit = is_edit_tool(name) && !matches!(name, "engine_batch" | "engine_apply");
+    let edit = is_edit_tool(name)
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -5233,9 +5234,31 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
             let mut accepted_report = report.clone();
             accepted_report["status"] = json!(decision);
             accepted_report["reviewedAt"] = value["reviewedAt"].clone();
+            let mut rollback = Value::Null;
+            if decision == "rejected" {
+                let after = report.get("afterRevision").and_then(Value::as_u64).unwrap_or(0);
+                if session.revision != after {
+                    return Err(UdeError::Unsupported(format!(
+                        "trace rollback refused: document revision {} changed since run {}",
+                        session.revision, after
+                    )));
+                }
+                let snapshot = read_trace_file(session, project, trace_id, "before.json")?;
+                let document: Document = serde_json::from_value(snapshot.get("document").cloned().unwrap_or(Value::Null))
+                    .map_err(|error| UdeError::InvalidDocument(format!("cannot restore trace snapshot: {error}")))?;
+                let after_doc = session.snapshot();
+                session.doc = Some(document);
+                session.commit("trace_rejected_rollback", after_doc);
+                accepted_report["rolledBack"] = json!(true);
+                accepted_report["rollbackRevision"] = json!(session.revision);
+                rollback = json!({
+                    "restoredRevision": snapshot.get("revision"),
+                    "rollbackRevision": session.revision
+                });
+            }
             write_trace_file(session, project, trace_id, "report.json", &accepted_report)?;
             let path = write_trace_file(session, project, trace_id, "review.json", &value)?;
-            Ok(text_result(json!({"ok": true, "action": "review", "path": path.display().to_string(), "decision": decision})))
+            Ok(text_result(json!({"ok": true, "action": "review", "path": path.display().to_string(), "decision": decision, "rollback": rollback})))
         }
         "get" => {
             let brief = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("brief.json")).ok();
@@ -5334,6 +5357,11 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     let output = trace::trace_raster(&path, &options)?;
     let base_ms = base_started.elapsed().as_millis();
     let before = session.snapshot();
+    let before_revision = session.revision;
+    if let Some(document) = &before {
+        let snapshot = json!({ "revision": before_revision, "document": document });
+        let _ = write_trace_file(session, project, plan_id, "before.json", &snapshot);
+    }
     let before_count = session.require_doc()?.layers().len();
     if before_count + output.layers.len() > 500 {
         return Err(UdeError::InvalidDocument(format!(
@@ -5464,6 +5492,8 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             "totalMs": base_ms as u64 + detail_report.get("ms").and_then(Value::as_u64).unwrap_or(0) + line_report.get("ms").and_then(Value::as_u64).unwrap_or(0)
         },
         "status": "pending_review",
+        "beforeRevision": before_revision,
+        "afterRevision": session.revision,
         "createdAt": now_millis()
     });
     let _ = write_trace_file(session, project, plan_id, "report.json", &report);

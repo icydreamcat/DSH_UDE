@@ -79,8 +79,20 @@ status
 PM reviews this summary, not the live document. A negative stage is rejected and
 the plan is changed before another run.
 
-## Current limitation
+## Rollback on rejection
 
-Rejected stages are recorded but the document is not automatically rolled back
-yet. The report/review artifacts make the decision explicit; rollback is the
-next engine step.
+`reference_trace` saves `before.json` (document + revision) before the run. On
+`review rejected`, PM rollback checks `afterRevision`, restores the snapshot, and
+commits a `trace_rejected_rollback` revision. A changed document refuses the
+rollback instead of overwriting newer work.
+
+Measured flow:
+
+```text
+run      7 layers, revision 1
+reject   0 layers, revision 2
+report   status=rejected, rolledBack=true
+```
+
+`reference_trace` owns its transaction; the generic dispatch auto-commit excludes
+it so a run is exactly one revision.

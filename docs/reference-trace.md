@@ -117,7 +117,8 @@ not another full GPU render per trace.
 ## Workflow
 
 `reference_trace` now requires an approved `planId`. The full PM → Lead →
-Executor → PM flow and artifacts are in [trace-workflow.md](trace-workflow.md).
+Executor → PM flow, rejection rollback and artifacts are in
+[trace-workflow.md](trace-workflow.md).
 
 ## Receipt
 
