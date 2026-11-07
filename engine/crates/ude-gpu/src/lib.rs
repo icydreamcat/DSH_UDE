@@ -3301,6 +3301,36 @@ fn path_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
         }
         traveled += length;
     }
+    // Round caps and joins: quads alone leave wedge-shaped gaps at vertices,
+    // which read as "dots" in thin vector line art.
+    if path.fill.is_none() {
+        let mut distance = 0.0f32;
+        for (index, point) in points.iter().enumerate() {
+            let radius = width_at(distance).max(0.2) * 0.5;
+            let segments = 10;
+            for step in 0..segments {
+                let a = std::f32::consts::TAU * step as f32 / segments as f32;
+                let b = std::f32::consts::TAU * (step + 1) as f32 / segments as f32;
+                vertices.push(SolidVertex {
+                    position: [ndc_x(point.0, cw), ndc_y(point.1, ch)],
+                    color,
+                });
+                vertices.push(SolidVertex {
+                    position: [ndc_x(point.0 + a.cos() * radius, cw), ndc_y(point.1 + a.sin() * radius, ch)],
+                    color,
+                });
+                vertices.push(SolidVertex {
+                    position: [ndc_x(point.0 + b.cos() * radius, cw), ndc_y(point.1 + b.sin() * radius, ch)],
+                    color,
+                });
+            }
+            if index + 1 < points.len() {
+                let dx = points[index + 1].0 - point.0;
+                let dy = points[index + 1].1 - point.1;
+                distance += (dx * dx + dy * dy).sqrt();
+            }
+        }
+    }
     Ok(vertices)
 }
 

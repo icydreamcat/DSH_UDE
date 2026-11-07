@@ -45,6 +45,11 @@ pub struct LineArtOutput {
     pub metrics: serde_json::Value,
 }
 
+struct Stroke {
+    points: Vec<(f32, f32)>,
+    radii: Vec<f32>,
+}
+
 pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) -> Result<LineArtOutput> {
     let started = std::time::Instant::now();
     let source = image::open(path)
@@ -93,14 +98,15 @@ pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) ->
     let mask_pixels = mask.iter().filter(|value| **value == 1).count();
     skeletonize(&mut mask, width, height);
     let skeleton_pixels = mask.iter().filter(|value| **value == 1).count();
-    let candidates = trace_skeleton(&mask, width, height, options.min_length * scale as usize);
+    let distances = distance_transform(&mask, width, height);
+    let candidates = trace_skeleton(&mask, width, height, &distances, options.min_length * scale as usize);
     let mut strokes = Vec::new();
     let mut kept = 0usize;
     for stroke in candidates {
         if let Some(base_gray) = &base_gray {
             let mut missing = 0usize;
             let mut total = 0usize;
-            for (x, y) in &stroke {
+            for (x, y) in &stroke.points {
                 let sx = ((*x / scale as f32) / source_w as f32 * base.unwrap().width as f32) as u32;
                 let sy = ((*y / scale as f32) / source_h as f32 * base.unwrap().height as f32) as u32;
                 let bx = sx.min(base.unwrap().width.saturating_sub(1));
@@ -117,10 +123,23 @@ pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) ->
     }
     let mut layers = Vec::new();
     let mut path_count = 0usize;
-    for points in strokes {
+    for stroke in strokes {
         if path_count >= options.max_strokes { break; }
-        let simplified = rdp(&points, 0.9);
+        let simplified = rdp(&stroke.points, 0.9);
         if simplified.len() < 2 { continue; }
+        let max_radius = stroke.radii.iter().copied().fold(0.1f32, f32::max);
+        let base_width = (max_radius * 2.0 / scale as f32).max(0.65);
+        let width_profile: Vec<f32> = simplified.iter().map(|point| {
+            let mut best = 0.0f32;
+            for (index, original) in stroke.points.iter().enumerate() {
+                let dx = point.0 - original.0;
+                let dy = point.1 - original.1;
+                if dx * dx + dy * dy <= 2.0 {
+                    best = best.max(stroke.radii.get(index).copied().unwrap_or(0.0));
+                }
+            }
+            (best / max_radius).clamp(0.25, 1.0)
+        }).collect();
         let (min_x, min_y, max_x, max_y) = bounds(&simplified, scale);
         let w = (max_x - min_x).max(1.0);
         let h = (max_y - min_y).max(1.0);
@@ -153,11 +172,11 @@ pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) ->
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),
             stroke: options.color.clone(),
-            width: options.width,
+            width: options.width.max(base_width),
             closed: false,
             progress: 1.0,
             curves,
-            width_profile: Vec::new(),
+            width_profile,
             dash: Vec::new(),
         });
         layers.push(spec);
@@ -255,46 +274,93 @@ fn skeletonize(mask: &mut [u8], width: u32, height: u32) {
     }
 }
 
-fn trace_skeleton(mask: &[u8], width: u32, height: u32, min_length: usize) -> Vec<Vec<(f32, f32)>> {
-    let mut visited = vec![false; mask.len()];
-    let mut strokes = Vec::new();
+fn distance_transform(mask: &[u8], width: u32, height: u32) -> Vec<f32> {
+    let mut distance = vec![0.0f32; mask.len()];
+    for (index, value) in mask.iter().enumerate() {
+        distance[index] = if *value == 0 { 0.0 } else { 1_000_000.0 };
+    }
+    let w = width as usize;
+    let h = height as usize;
+    let diagonal = std::f32::consts::SQRT_2;
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            if distance[i] == 0.0 { continue; }
+            if x > 0 { distance[i] = distance[i].min(distance[i - 1] + 1.0); }
+            if y > 0 { distance[i] = distance[i].min(distance[i - w] + 1.0); }
+            if x > 0 && y > 0 { distance[i] = distance[i].min(distance[i - w - 1] + diagonal); }
+            if x + 1 < w && y > 0 { distance[i] = distance[i].min(distance[i - w + 1] + diagonal); }
+        }
+    }
+    for y in (0..h).rev() {
+        for x in (0..w).rev() {
+            let i = y * w + x;
+            if distance[i] == 0.0 { continue; }
+            if x + 1 < w { distance[i] = distance[i].min(distance[i + 1] + 1.0); }
+            if y + 1 < h { distance[i] = distance[i].min(distance[i + w] + 1.0); }
+            if x + 1 < w && y + 1 < h { distance[i] = distance[i].min(distance[i + w + 1] + diagonal); }
+            if x > 0 && y + 1 < h { distance[i] = distance[i].min(distance[i + w - 1] + diagonal); }
+        }
+    }
+    distance
+}
+
+fn trace_skeleton(mask: &[u8], width: u32, height: u32, distances: &[f32], min_length: usize) -> Vec<Stroke> {
+    let w = width as usize;
+    let h = height as usize;
     let neighbours = |index: usize| -> Vec<usize> {
-        let x = index % width as usize;
-        let y = index / width as usize;
+        let x = index % w;
+        let y = index / w;
         let mut out = Vec::new();
         for dy in -1i32..=1 {
             for dx in -1i32..=1 {
                 if dx == 0 && dy == 0 { continue; }
                 let nx = x as i32 + dx;
                 let ny = y as i32 + dy;
-                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
-                let ni = ny as usize * width as usize + nx as usize;
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                let ni = ny as usize * w + nx as usize;
                 if mask[ni] == 1 { out.push(ni); }
             }
         }
         out
     };
-    let walk = |start: usize, visited: &mut Vec<bool>, strokes: &mut Vec<Vec<(f32, f32)>>| {
-        let mut path = Vec::new();
-        let mut current = start;
-        visited[current] = true;
+    let mut used_edges = std::collections::HashSet::new();
+    let mut strokes = Vec::new();
+    let walk = |start: usize, first: usize, used: &mut std::collections::HashSet<(usize, usize)>, strokes: &mut Vec<Stroke>| {
+        let mut path = vec![start, first];
+        used.insert((start.min(first), start.max(first)));
+        let mut previous = start;
+        let mut current = first;
         loop {
-            path.push(((current % width as usize) as f32, (current / width as usize) as f32));
-            let next: Vec<usize> = neighbours(current).into_iter().filter(|i| !visited[*i]).collect();
-            if next.len() != 1 { break; }
-            current = next[0];
-            visited[current] = true;
+            let next: Vec<usize> = neighbours(current).into_iter().filter(|n| *n != previous).collect();
+            if neighbours(current).len() != 2 || next.len() != 1 { break; }
+            let next = next[0];
+            used.insert((current.min(next), current.max(next)));
+            path.push(next);
+            previous = current;
+            current = next;
         }
-        if path.len() >= min_length { strokes.push(path); }
+        let points: Vec<(f32, f32)> = path.iter().map(|index| ((*index % w) as f32, (*index / w) as f32)).collect();
+        if points.len() < min_length { return; }
+        let radii = path.iter().map(|index| distances[*index]).collect();
+        strokes.push(Stroke { points, radii });
     };
+    // Branch at every endpoint/junction; an edge is walked exactly once.
     for index in 0..mask.len() {
-        if mask[index] == 1 && !visited[index] && neighbours(index).len() == 1 {
-            walk(index, &mut visited, &mut strokes);
+        if mask[index] == 0 || neighbours(index).len() == 2 { continue; }
+        for next in neighbours(index) {
+            let edge = (index.min(next), index.max(next));
+            if used_edges.contains(&edge) { continue; }
+            walk(index, next, &mut used_edges, &mut strokes);
         }
     }
+    // Remaining closed loops.
     for index in 0..mask.len() {
-        if mask[index] == 1 && !visited[index] {
-            walk(index, &mut visited, &mut strokes);
+        if mask[index] == 0 { continue; }
+        for next in neighbours(index) {
+            let edge = (index.min(next), index.max(next));
+            if used_edges.contains(&edge) { continue; }
+            walk(index, next, &mut used_edges, &mut strokes);
         }
     }
     strokes

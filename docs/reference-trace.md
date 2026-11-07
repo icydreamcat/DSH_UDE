@@ -95,16 +95,21 @@ The next selector must use **base render vs reference residual**, not edges alon
 ridges, thins them with Zhang-Suen, converts skeleton branches to cubic Bezier
 strokes, and inserts a native `lineart` group above the fills.
 
-Measured on the 255×340 reference, with base-render edge gating:
+Measured on the 255×340 reference, with the stroke graph and round joins:
 
 ```text
-base render (first GPU render)   588 ms
-line extraction + gating          40 ms
-line pass total                  630 ms
-candidates kept                  131 / 131
+base render (first GPU render)   653 ms
+line extraction + gating          45 ms
+line pass total                  699 ms
+strokes kept                     138
 mask 104,318 / skeleton 16,581 work pixels
-PSNR 19.21 (base 19.25; -0.04)
+PSNR 19.265 (base 19.25; +0.015)
 ```
+
+The implementation now includes degree-2 chain merging, cubic Bezier fitting,
+distance-transform width profiles and round cap/join vertices.  It is still an
+experimental overlay: the clarity gain is not perceptually meaningful yet and
+the line pass is off by default.
 
 The gating keeps only strokes whose target is darker than the current base, but
 the current strokes still do not beat the semantic base. The pass remains off by
