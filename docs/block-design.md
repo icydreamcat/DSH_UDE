@@ -182,6 +182,50 @@ Block Designer receives only its brief and its own artifact scope.
 The executor's MCP/agent tool schema should expose only this grant list. A tool
 outside the grant is rejected by the tool gate, not by a prompt.
 
+
+## 6.2 Executor micro-adjustment contract
+
+The executor may refine execution, but it may not change the block's structural
+cardinality.
+
+Allowed after materialization:
+
+```text
+position / size / rotation
+fill / stroke / opacity
+text content correction when it does not add/remove a run or layer
+small alignment/spacing fixes inside the allocated block
+layer order inside the block, when the block artifact allows it
+```
+
+Forbidden:
+
+```text
+add a layer that is not declared in BlockDesign
+delete a declared layer
+duplicate a layer
+create/remove groups or precomps
+change block bounds beyond declared overflow
+change global tokens or manifest
+move content into another block
+```
+
+Materialization is the exception: the executor may create exactly the layers
+declared by `BlockDesign.nodes[]` with their stable ids. It may not create extra
+decorative layers "while it is there".
+
+Hard check after execution:
+
+```text
+plannedLayerIds == actualLayerIds
+plannedLayerCount == actualLayerCount
+no layer belongs to another block
+block bounds/tokens unchanged
+structureHash unchanged (micro-adjust only)
+```
+
+A micro-adjust batch that changes the layer-id set is rejected, not warned.
+
 ## 7. Cost model (tokens, same model)
 
 ```text
