@@ -7,6 +7,7 @@
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
 > This document replaces ad-hoc gap lists. Historical analyses stay as history,
 > not as current status.
+| D30 | resolution / supersampling | TESTED：2x trace 22.66 PSNR vs 19.25，但细节被平滑；不是真清晰度 |
 
 ## 0. External reference study
 

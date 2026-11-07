@@ -126,6 +126,27 @@ not another full GPU render per trace.
 and written before the plan with `trace_task action=concepts`. The full flow,
 rejection rollback and artifacts are in [trace-workflow.md](trace-workflow.md).
 
+## Resolution experiment: 2x
+
+The same 255×340 reference was upscaled to 510×680 (Lanczos), traced at that
+size, rendered, then downsampled back to 255×340.
+
+```text
+original trace       19.25 PSNR
+2x trace, downsample 22.66 PSNR
+2x native vs 2x ref  20.97 PSNR
+base                 43 ms
+detail               30 ms
+```
+
+PSNR improves, but the downsampled image visibly softens: eye highlights,
+lace holes and fine stitches are averaged away. The gain is supersampling /
+anti-aliasing, not recovered detail. Resolution alone is not the fix.
+
+The useful direction is to keep the high-resolution anchor/refine geometry and
+render at the higher resolution, or supersample only the line stage while
+preserving the detail layer. Do not blindly downsample the final image.
+
 ## Receipt
 
 ```text
