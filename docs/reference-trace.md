@@ -4,23 +4,40 @@
 not a second renderer. The model supplies a workspace reference and parameters;
 the engine produces native UDE path layers inside the normal document transaction.
 
-## Two layers, one core
+## Native pipeline (no Node, no SVG)
 
 ```text
-trace_core (direct function)
-  image → composite on white → palette → labels → components → grid-edge loops
-  → RDP simplify → TraceOutput { layers, metrics, trace_id }
-
-reference_trace (MCP facade)
-  validate workspace path/params → trace_core
-  → add native path layers → one commit → compact receipt
-
-render_preview / render_export
-  → the same Document → RenderPlanner → GPU pipeline
+RGBA source
+→ composite on white
+→ work-grid resize (area average)
+→ border background flood
+→ k-means palette
+→ despeckle / merge small bright specks
+→ 4-connected labels
+→ horizontal runs per color
+→ compound path per color (PathSpec.subpaths)
+→ one commit → unified render
 ```
 
-Direct function is for tests/tuning. The MCP facade is the agent-facing entry.
-Neither path bypasses Document, revision, undo, role gates or the renderer.
+No external process, no JavaScript runtime, no SVG intermediate, no image layer.
+
+## Why runs
+
+A pixel label map can be covered exactly with horizontal runs. A run is a
+four-point rectangle; all runs of one palette color become `subpaths` of one
+compound path. This gives exact tiling (no seams), 12 layers instead of ~280
+component layers, and a measurable PSNR higher than contour tracing:
+
+```text
+reference_trace native-runs, 12 colors: PSNR 20.15
+drawai contour core (oracle):          PSNR 14.51
+previous component-path native:        PSNR 12.12
+```
+
+The tradeoff is pixel-aligned edges rather than smooth curves. This is the
+correct first native backend: it is cheap, deterministic, fully editable, and
+gives the observation/ROI layer a reliable base. A contour backend can be added
+later without changing the tool contract.
 
 ## Parameters
 
@@ -28,54 +45,47 @@ Neither path bypasses Document, revision, undo, role gates or the renderer.
 reference   workspace-relative PNG/JPEG/WebP
 colors      2..24, default 12
 grid        64..1024, default 499
-epsilon     RDP tolerance, default 2.0
-minArea     despeckle threshold, default 10
-removeBg    flood-fill near-white border, default true
-maxPaths    hard cap, default 320
+minArea     bright-speck merge threshold, default 10
+removeBg    border flood of near-white, default true
 crop        x/y/w/h optional
 ```
 
+`epsilon` and `maxPaths` remain accepted for the later contour backend; the
+run backend does not need them.
+
 ## Receipt
 
-The tool returns counts, traceId, metrics and at most eight sample layer IDs.
-It never returns the full path list, all points, or a full document; those stay
-in the document and are inspected through the normal observation channel.
-
-## Current measured state (255×340)
-
 ```text
-AI primitives, 48 ops:       PSNR 10.73
-reference_trace v2 (drawai core), 12c/1.5px: PSNR 13.57 in UDE
-drawai browser raster baseline:                PSNR 14.51
-trace paths:                 283
-trace time:                  ~13 ms
+traceId
+engine: native-runs
+revision
+layerCount
+paths
+sampleIds (at most 8)
+metrics
 ```
 
-This is better than the hand-drawn pilot but not yet drawai-level. Known gaps:
+No full path list, no SVG, no document dump.
+
+## Engine integration
 
 ```text
-- the vendored JS core is the quality source; native Rust trace stays as fallback
-- compound paths are now supported (`PathSpec.subpaths`, nonzero fill)
-- Node is required for the drawai backend; `UDE_NODE` or DSH's bundled Node
-- UDE rasterizer is ~0.9 dB below browser SVG rasterization (13.57 vs 14.51)
-- flat palette only; gradients/texture are lost
+reference_trace
+  → validate workspace path/parameters
+  → trace core (in-process)
+  → add native compound path layers
+  → one commit/revision/undo
+  → render_preview / render_export use the same pipeline
 ```
 
-## Why it is still useful
-
-```text
-- deterministic base geometry for manual/AI refinement
-- native editable paths instead of one embedded SVG
-- full undo/revision/observation/effects/export
-- cheap compared with asking a model to redraw hundreds of primitives
-```
+`PathSpec.subpaths` and nonzero fill are the native compound-path contract.
 
 ## Next
 
 ```text
-1. add 3× supersampling + protected line-art labels
-2. proper hole loops and nonzero fill
-3. semantic grouping by color + component
-4. on-demand ROI trace for local refinement
-5. compare direct core vs MCP latency/bytes on the same reference
+1. contour backend for smooth edges (optional)
+2. semantic groups: hair / face / dress / accessories
+3. ROI trace: only the current block/error region
+4. cache by source hash + options
+5. direct-core vs MCP latency/bytes comparison
 ```

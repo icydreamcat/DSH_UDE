@@ -250,74 +250,43 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
         }
     }
 
-    let mut components: Vec<(usize, usize, Vec<(u32, u32)>)> = Vec::new();
-    let mut component_count = 0u32;
-    let mut visited = vec![false; (width * height) as usize];
+    let component_count = 0u32;
+    let mut by_color: Vec<Vec<Vec<[f32; 2]>>> = vec![Vec::new(); palette.len()];
     for y in 0..height {
-        for x in 0..width {
-            let index = (y * width + x) as usize;
-            if visited[index] || labels[index] == usize::MAX { continue; }
-            let label = labels[index];
-            let mut component = Vec::new();
-            let mut stack = vec![(x, y)];
-            visited[index] = true;
-            while let Some((cx, cy)) = stack.pop() {
-                component.push((cx, cy));
-                for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-                    let nx = cx as i32 + dx;
-                    let ny = cy as i32 + dy;
-                    if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
-                    let ni = (ny as u32 * width + nx as u32) as usize;
-                    if !visited[ni] && labels[ni] == label {
-                        visited[ni] = true;
-                        stack.push((nx as u32, ny as u32));
-                    }
-                }
-            }
-            component_count += 1;
-            if component.len() >= min_area {
-                components.push((component.len(), label, component));
-            }
+        let mut x = 0u32;
+        while x < width {
+            let label = labels[(y * width + x) as usize];
+            let start = x;
+            while x < width && labels[(y * width + x) as usize] == label { x += 1; }
+            if label == usize::MAX { continue; }
+            let x0 = start as f32 / width as f32;
+            let x1 = x as f32 / width as f32;
+            let y0 = y as f32 / height as f32;
+            let y1 = (y + 1) as f32 / height as f32;
+            by_color[label].push(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
         }
     }
-    // Largest regions first; small details are painted later on top.
-    components.sort_by(|a, b| b.0.cmp(&a.0));
-
+    let mut colors: Vec<(usize, usize)> = by_color.iter().enumerate()
+        .filter(|(_, runs)| !runs.is_empty())
+        .map(|(index, runs)| (runs.len(), index))
+        .collect();
+    colors.sort_by(|a, b| b.0.cmp(&a.0));
     let mut layers = Vec::new();
-    let mut path_count = 0u32;
-    for (_, label, component) in components.into_iter().take(options.max_paths as usize) {
-        let Some((outer, holes)) = boundary_loops(&component) else { continue; };
-        let simplified = simplify(&outer, options.epsilon.max(0.25));
-        if simplified.len() < 3 { continue; }
-        let min_x = simplified.iter().map(|p| p.0).fold(f32::MAX, f32::min);
-        let min_y = simplified.iter().map(|p| p.1).fold(f32::MAX, f32::min);
-        let max_x = simplified.iter().map(|p| p.0).fold(f32::MIN, f32::max);
-        let max_y = simplified.iter().map(|p| p.1).fold(f32::MIN, f32::max);
-        let normalized_holes: Vec<Vec<[f32; 2]>> = holes.into_iter().filter_map(|hole| {
-            let simplified = simplify(&hole, options.epsilon.max(0.25));
-            if simplified.len() < 3 { return None; }
-            Some(simplified.iter().map(|(px, py)| {
-                [((px - min_x) / (max_x - min_x).max(1.0)).clamp(0.0, 1.0),
-                 ((py - min_y) / (max_y - min_y).max(1.0)).clamp(0.0, 1.0)]
-            }).collect())
-        }).collect();
-        let box_w = (max_x - min_x).max(1.0);
-        let box_h = (max_y - min_y).max(1.0);
-        let normalized: Vec<[f32; 2]> = simplified.iter().map(|(px, py)| {
-            [((px - min_x) / box_w).clamp(0.0, 1.0), ((py - min_y) / box_h).clamp(0.0, 1.0)]
-        }).collect();
+    for (_, label) in colors {
+        let runs = std::mem::take(&mut by_color[label]);
+        let Some(first) = runs.first() else { continue; };
         let color = palette[label].hex();
-        let mut spec = LayerSpec::new(LayerKind::Path, min_x, min_y, box_w, box_h);
-        spec.id = Some(format!("trace-{:03}-{:03}", label, path_count));
-        spec.name = Some(format!("trace/{color}/{:03}", path_count));
+        let mut spec = LayerSpec::new(LayerKind::Path, 0.0, 0.0, width as f32, height as f32);
+        spec.id = Some(format!("trace-{:03}", label));
+        spec.name = Some(format!("trace/{color}"));
         spec.path = Some(PathSpec {
-            points: normalized,
-            subpaths: Vec::new(),
+            points: first.clone(),
+            subpaths: runs.into_iter().skip(1).collect(),
             fill: Some(color.clone()),
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),
-            stroke: color.clone(),
-            width: 2.0,
+            stroke: "#00000000".to_string(),
+            width: 0.01,
             closed: true,
             progress: 1.0,
             curves: Vec::new(),
@@ -325,11 +294,11 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
             dash: Vec::new(),
         });
         layers.push(spec);
-        path_count += 1;
     }
     if layers.is_empty() {
         return Err(UdeError::InvalidDocument("trace produced no paths".to_string()));
     }
+    let path_count = layers.len() as u32;
     let mut hash = hash_bytes(format!("{:?}", options).as_bytes());
     let path_text = std::fs::read(path).unwrap_or_default();
     hash.push_str(&hash_bytes(&path_text));

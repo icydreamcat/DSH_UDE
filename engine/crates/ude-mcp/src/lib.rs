@@ -7,7 +7,6 @@
 #![recursion_limit = "512"]
 
 mod trace;
-mod drawai;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -5133,35 +5132,19 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         h: args.get("h").and_then(Value::as_u64).map(|v| v as u32),
         max_paths: args.get("maxPaths").and_then(Value::as_u64).unwrap_or(320) as u32,
     };
-    let drawai_options = json!({
-        "preset": args.get("preset").and_then(Value::as_str).unwrap_or("lineart"),
-        "colors": options.colors,
-        "colorsDark": args.get("colorsDark").and_then(Value::as_u64).unwrap_or(4),
-        "grid": options.grid,
-        "epsilon": options.epsilon,
-        "minArea": options.min_area,
-        "removeBg": options.remove_bg,
-        "maxBytes": args.get("maxBytes").and_then(Value::as_u64).unwrap_or(120000)
-    });
-    let (output_layers, output_metrics, trace_id, engine) = match drawai::trace(&path, &drawai_options) {
-        Ok(output) => (output.layers, output.metrics, output.trace_id, "drawai"),
-        Err(_) => {
-            let output = trace::trace_raster(&path, &options)?;
-            (output.layers, output.metrics, output.trace_id, "native")
-        }
-    };
+    let output = trace::trace_raster(&path, &options)?;
     let before = session.snapshot();
     let before_count = session.require_doc()?.layers().len();
-    if before_count + output_layers.len() > 500 {
+    if before_count + output.layers.len() > 500 {
         return Err(UdeError::InvalidDocument(format!(
             "reference_trace would exceed the 500 layer limit ({before_count} + {})",
-            output_layers.len()
+            output.layers.len()
         )));
     }
     let (ids, layer_count) = {
         let document = session.require_doc_mut()?;
         let mut ids = Vec::new();
-        for spec in output_layers {
+        for spec in output.layers {
             let layer = document.add_layer(spec)?.clone();
             ids.push(layer.id);
         }
@@ -5171,13 +5154,13 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     Ok(text_result(json!({
         "ok": true,
         "action": "run",
-        "traceId": trace_id,
-        "engine": engine,
+        "traceId": output.trace_id,
+        "engine": "native-runs",
         "revision": session.revision,
         "layerCount": layer_count,
         "paths": ids.len(),
         "sampleIds": ids.iter().take(8).cloned().collect::<Vec<_>>(),
-        "metrics": output_metrics,
+        "metrics": output.metrics,
         "note": "native path layers; render with render_preview"
     })))
 }
