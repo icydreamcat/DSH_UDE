@@ -10,7 +10,7 @@ use std::path::Path;
 use image::{GenericImageView, RgbaImage};
 use serde_json::{Value, json};
 
-use ude_core::{LayerKind, LayerSpec, PathSpec, Result, UdeError};
+use ude_core::{EffectEntry, GradientSpec, LayerEffect, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 
 #[derive(Debug, Clone)]
 pub struct TraceOptions {
@@ -266,23 +266,69 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
             by_color[label].push(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
         }
     }
-    let mut colors: Vec<(usize, usize)> = by_color.iter().enumerate()
-        .filter(|(_, runs)| !runs.is_empty())
-        .map(|(index, runs)| (runs.len(), index))
-        .collect();
-    colors.sort_by(|a, b| b.0.cmp(&a.0));
+    // Semantic families: merge palette entries whose colours are close.  The base
+    // family gets one compound path and a gradient; only materially different
+    // members survive as detail overlays.
+    let mut families: Vec<Vec<usize>> = Vec::new();
+    for index in 0..palette.len() {
+        if by_color[index].is_empty() { continue; }
+        let color = palette[index];
+        let luma = 0.299 * color.r as f32 + 0.587 * color.g as f32 + 0.114 * color.b as f32;
+        let mut placed = false;
+        for family in &mut families {
+            let base = palette[family[0]];
+            let dr = color.r as f32 - base.r as f32;
+            let dg = color.g as f32 - base.g as f32;
+            let db = color.b as f32 - base.b as f32;
+            let distance = (dr * dr + dg * dg + db * db).sqrt();
+            let base_luma = 0.299 * base.r as f32 + 0.587 * base.g as f32 + 0.114 * base.b as f32;
+            if distance < 78.0 || (luma < 75.0 && base_luma < 75.0) {
+                family.push(index);
+                placed = true;
+                break;
+            }
+        }
+        if !placed { families.push(vec![index]); }
+    }
+    families.sort_by(|a, b| {
+        let area = |family: &Vec<usize>| family.iter().map(|index| by_color[*index].len()).sum::<usize>();
+        area(b).cmp(&area(a))
+    });
     let mut layers = Vec::new();
-    for (_, label) in colors {
-        let runs = std::mem::take(&mut by_color[label]);
-        let Some(first) = runs.first() else { continue; };
-        let color = palette[label].hex();
+    let mut detail_count = 0usize;
+    for family in families {
+        let mut runs: Vec<Vec<[f32; 2]>> = Vec::new();
+        let mut weight = 0usize;
+        let mut sum = [0u64; 3];
+        let mut lightest = palette[family[0]];
+        let mut darkest = palette[family[0]];
+        for index in &family {
+            runs.extend(by_color[*index].clone());
+            weight += by_color[*index].len();
+            sum[0] += palette[*index].r as u64 * by_color[*index].len() as u64;
+            sum[1] += palette[*index].g as u64 * by_color[*index].len() as u64;
+            sum[2] += palette[*index].b as u64 * by_color[*index].len() as u64;
+            let luma = |c: Rgb| 0.299 * c.r as f32 + 0.587 * c.g as f32 + 0.114 * c.b as f32;
+            if luma(palette[*index]) > luma(lightest) { lightest = palette[*index]; }
+            if luma(palette[*index]) < luma(darkest) { darkest = palette[*index]; }
+        }
+        if runs.is_empty() { continue; }
+        let base = Rgb {
+            r: (sum[0] / weight.max(1) as u64) as u8,
+            g: (sum[1] / weight.max(1) as u64) as u8,
+            b: (sum[2] / weight.max(1) as u64) as u8,
+        };
+        let is_line = family.iter().all(|index| {
+            let c = palette[*index];
+            (0.299 * c.r as f32 + 0.587 * c.g as f32 + 0.114 * c.b as f32) < 75.0
+        });
         let mut spec = LayerSpec::new(LayerKind::Path, 0.0, 0.0, width as f32, height as f32);
-        spec.id = Some(format!("trace-{:03}", label));
-        spec.name = Some(format!("trace/{color}"));
+        spec.id = Some(format!("family-{:02}", layers.len()));
+        spec.name = Some(if is_line { "lineart".to_string() } else { format!("family/{}", base.hex()) });
         spec.path = Some(PathSpec {
-            points: first.clone(),
+            points: runs[0].clone(),
             subpaths: runs.into_iter().skip(1).collect(),
-            fill: Some(color.clone()),
+            fill: Some(base.hex()),
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),
             stroke: "#00000000".to_string(),
@@ -293,12 +339,59 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
             width_profile: Vec::new(),
             dash: Vec::new(),
         });
+        if !is_line && lightest.hex() != darkest.hex() {
+            spec.effects.push(EffectEntry::Plain(LayerEffect::GradientOverlay {
+                gradient: GradientSpec {
+                    angle: 90.0,
+                    stops: vec![lightest.hex(), darkest.hex()],
+                    scale: 1.0,
+                    reverse: false,
+                },
+                opacity: 0.28,
+                blend: ude_core::BlendMode::Overlay,
+            }));
+        }
         layers.push(spec);
+        // Keep only materially different members as detail overlays; merge the rest
+        // into the family gradient/base colour.
+        if !is_line {
+            for index in family {
+                if by_color[index].is_empty() { continue; }
+                let color = palette[index];
+                let delta = ((color.r as f32 - base.r as f32).abs()
+                    + (color.g as f32 - base.g as f32).abs()
+                    + (color.b as f32 - base.b as f32).abs()) / 3.0;
+                if delta < 28.0 || detail_count >= 32 { continue; }
+                let runs = std::mem::take(&mut by_color[index]);
+                let Some(first) = runs.first() else { continue; };
+                let mut detail = LayerSpec::new(LayerKind::Path, 0.0, 0.0, width as f32, height as f32);
+                detail.id = Some(format!("detail-{:03}", detail_count));
+                detail.name = Some(format!("detail/{}", color.hex()));
+                detail.opacity = 0.55;
+                detail.path = Some(PathSpec {
+                    points: first.clone(),
+                    subpaths: runs.into_iter().skip(1).collect(),
+                    fill: Some(color.hex()),
+                    holes: Vec::new(),
+                    fill_rule: "nonzero".to_string(),
+                    stroke: "#00000000".to_string(),
+                    width: 0.01,
+                    closed: true,
+                    progress: 1.0,
+                    curves: Vec::new(),
+                    width_profile: Vec::new(),
+                    dash: Vec::new(),
+                });
+                layers.push(detail);
+                detail_count += 1;
+            }
+        }
     }
     if layers.is_empty() {
         return Err(UdeError::InvalidDocument("trace produced no paths".to_string()));
     }
     let path_count = layers.len() as u32;
+    let family_count = layers.iter().filter(|layer| layer.name.as_deref().is_some_and(|name| name.starts_with("family/"))).count();
     let mut hash = hash_bytes(format!("{:?}", options).as_bytes());
     let path_text = std::fs::read(path).unwrap_or_default();
     hash.push_str(&hash_bytes(&path_text));
@@ -315,6 +408,8 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
             "colors": palette.len(),
             "components": component_count,
             "paths": path_count,
+            "families": family_count,
+            "details": detail_count,
             "elapsedMs": elapsed,
         }),
     })
