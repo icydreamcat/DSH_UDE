@@ -6,6 +6,8 @@
 
 #![recursion_limit = "512"]
 
+mod trace;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -669,6 +671,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "design_mode"
             | "design_manifest"
             | "design_block"
+            | "reference_trace"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1464,6 +1467,25 @@ fn all_tools() -> Value {
                     "region": { "type": "object", "additionalProperties": true }
                 }),
                 vec!["action"]
+            ),
+            tool(
+                "reference_trace",
+                "Vectorize a workspace reference image into native UDE path layers through the unified document pipeline.",
+                json!({
+                    "action": { "type": "string", "enum": ["run", "status"] },
+                    "reference": { "type": "string", "description": "Workspace-relative PNG/JPEG/WebP path" },
+                    "x": { "type": "integer", "minimum": 0 },
+                    "y": { "type": "integer", "minimum": 0 },
+                    "w": { "type": "integer", "minimum": 1 },
+                    "h": { "type": "integer", "minimum": 1 },
+                    "colors": { "type": "integer", "minimum": 2, "maximum": 24, "default": 12 },
+                    "grid": { "type": "integer", "minimum": 64, "maximum": 1024, "default": 499 },
+                    "epsilon": { "type": "number", "minimum": 0.25, "maximum": 8, "default": 2.0 },
+                    "minArea": { "type": "integer", "minimum": 1, "maximum": 500, "default": 10 },
+                    "removeBg": { "type": "boolean", "default": true },
+                    "maxPaths": { "type": "integer", "minimum": 1, "maximum": 400, "default": 320 }
+                }),
+                vec!["action", "reference"]
             ),
             tool(
                 "design_block",
@@ -2439,6 +2461,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "design_apply"
             | "shot_compose"
             | "project_checkout"
+            | "reference_trace"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2635,6 +2658,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "design_mode" => tool_design_mode(session, &args),
         "design_manifest" => tool_design_manifest(session, &args),
         "design_block" => tool_design_block(session, &args),
+        "reference_trace" => tool_reference_trace(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5078,6 +5102,65 @@ fn tool_project_checkout(session: &mut Session, args: &Value) -> Result<Value> {
         "layers": document.layers().len(),
         "fromSnapshot": from_snapshot,
         "warnings": warnings
+    })))
+}
+
+fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
+    if args.get("action").and_then(Value::as_str).unwrap_or("run") == "status" {
+        return Ok(text_result(json!({
+            "ok": true,
+            "action": "status",
+            "tool": "reference_trace",
+            "output": "native path layers",
+            "note": "run accepts a workspace reference image and trace parameters"
+        })));
+    }
+    let reference = string_arg(args, "reference", "reference_trace")?;
+    let path = session.resolve_workspace_path(Some(&reference), &reference)?;
+    if !path.is_file() {
+        return Err(UdeError::InvalidDocument(format!("reference not found: {reference}")));
+    }
+    let options = trace::TraceOptions {
+        colors: args.get("colors").and_then(Value::as_u64).unwrap_or(12) as u32,
+        grid: args.get("grid").and_then(Value::as_u64).unwrap_or(499) as u32,
+        epsilon: args.get("epsilon").and_then(Value::as_f64).unwrap_or(2.0) as f32,
+        min_area: args.get("minArea").and_then(Value::as_u64).unwrap_or(10) as u32,
+        remove_bg: args.get("removeBg").and_then(Value::as_bool).unwrap_or(true),
+        x: args.get("x").and_then(Value::as_u64).map(|v| v as u32),
+        y: args.get("y").and_then(Value::as_u64).map(|v| v as u32),
+        w: args.get("w").and_then(Value::as_u64).map(|v| v as u32),
+        h: args.get("h").and_then(Value::as_u64).map(|v| v as u32),
+        max_paths: args.get("maxPaths").and_then(Value::as_u64).unwrap_or(320) as u32,
+    };
+    let output = trace::trace_raster(&path, &options)?;
+    let before = session.snapshot();
+    let before_count = session.require_doc()?.layers().len();
+    if before_count + output.layers.len() > 500 {
+        return Err(UdeError::InvalidDocument(format!(
+            "reference_trace would exceed the 500 layer limit ({before_count} + {})",
+            output.layers.len()
+        )));
+    }
+    let (ids, layer_count) = {
+        let document = session.require_doc_mut()?;
+        let mut ids = Vec::new();
+        for spec in output.layers {
+            let layer = document.add_layer(spec)?.clone();
+            ids.push(layer.id);
+        }
+        (ids, document.layers().len())
+    };
+    session.commit("reference_trace", before);
+    Ok(text_result(json!({
+        "ok": true,
+        "action": "run",
+        "traceId": output.trace_id,
+        "revision": session.revision,
+        "layerCount": layer_count,
+        "paths": ids.len(),
+        "sampleIds": ids.iter().take(8).cloned().collect::<Vec<_>>(),
+        "metrics": output.metrics,
+        "note": "native path layers; render with render_preview"
     })))
 }
 
@@ -8957,7 +9040,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 102);
+        assert_eq!(tools.len(), 103);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -11593,6 +11676,33 @@ mod tests {
         )
         .expect("wrong scope");
         assert_eq!(wrong["result"]["isError"], true, "{wrong}");
+    }
+
+
+    #[test]
+    fn reference_trace_creates_native_paths() {
+        let workspace = temp_workspace("trace-native");
+        let mut image = image::RgbaImage::from_pixel(32, 32, image::Rgba([255, 255, 255, 255]));
+        for y in 6..26 {
+            for x in 6..26 {
+                image.put_pixel(x, y, image::Rgba([210, 40, 40, 255]));
+            }
+        }
+        image.save(workspace.join("ref.png")).expect("png");
+        let mut session = Session::with_workspace(workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 32, "height": 32, "background": "#FFFFFF" }));
+        call_json(&mut session, 2, "design_mode", json!({ "mode": "free", "planLock": false }));
+        let traced = call_json(&mut session, 3, "reference_trace", json!({
+            "action": "run",
+            "reference": "ref.png",
+            "colors": 4,
+            "grid": 64,
+            "removeBg": true,
+            "minArea": 4
+        }));
+        assert_eq!(traced["ok"], true, "{traced}");
+        assert!(traced["paths"].as_u64().unwrap_or(0) > 0);
+        assert!(session.doc.as_ref().map(|doc| doc.layers().len()).unwrap_or(0) > 0);
     }
 
 }
