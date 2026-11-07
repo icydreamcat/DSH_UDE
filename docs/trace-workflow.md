@@ -95,7 +95,9 @@ trace_line_candidates { planId }
 Use `lineArt:false` in the base TracePlan so the base run does not auto-apply all
 lines; `trace_line_candidates` still reads the line options from the plan.
 Candidate groups are spatial 64px tiles; the model chooses groups, not 100+
-individual strokes. This is visual review, not threshold selection.
+individual strokes. The base panel is alpha-composited on white before it is
+shown; an uncomposited RGBA base made the contact sheet look black and poisoned
+the visual review.
 
 ## Rollback on rejection
 

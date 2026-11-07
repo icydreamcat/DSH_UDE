@@ -55,8 +55,13 @@ pub fn build(
             for xx in 0..w {
                 let index = (((yy + y) * base.width + xx + x) * 4) as usize;
                 if index + 3 < base.rgba.len() {
+                    let a = base.rgba[index + 3] as f32 / 255.0;
+                    let inv = 1.0 - a;
                     base_crop.put_pixel(xx, yy, image::Rgba([
-                        base.rgba[index], base.rgba[index + 1], base.rgba[index + 2], 255,
+                        (base.rgba[index] as f32 * a + 255.0 * inv).round() as u8,
+                        (base.rgba[index + 1] as f32 * a + 255.0 * inv).round() as u8,
+                        (base.rgba[index + 2] as f32 * a + 255.0 * inv).round() as u8,
+                        255,
                     ]));
                 }
             }
