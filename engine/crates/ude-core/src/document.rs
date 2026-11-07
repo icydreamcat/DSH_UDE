@@ -375,6 +375,9 @@ fn default_particle_alpha_max() -> f32 {
 pub struct PathSpec {
     /// Normalized points in the layer box, 0..=1.
     pub points: Vec<[f32; 2]>,
+    /// Additional normalized contours for compound paths (nonzero fill).
+    #[serde(default)]
+    pub subpaths: Vec<Vec<[f32; 2]>>,
     /// Optional closed fill colour; none = stroke only.
     #[serde(default)]
     pub fill: Option<String>,
@@ -463,6 +466,18 @@ impl PathSpec {
             return Err(UdeError::InvalidDocument(
                 "path fill_rule must be evenodd or nonzero".to_string(),
             ));
+        }
+        for subpath in &self.subpaths {
+            if subpath.len() < 3 || subpath.len() > 4096 {
+                return Err(UdeError::InvalidDocument(
+                    "path subpath needs 3..=4096 points".to_string(),
+                ));
+            }
+            for point in subpath {
+                if !point[0].is_finite() || !point[1].is_finite() || !(0.0..=1.0).contains(&point[0]) || !(0.0..=1.0).contains(&point[1]) {
+                    return Err(UdeError::InvalidDocument("path subpath points must be normalized 0..=1".to_string()));
+                }
+            }
         }
         for hole in &self.holes {
             if hole.len() < 3 || hole.len() > 4096 {

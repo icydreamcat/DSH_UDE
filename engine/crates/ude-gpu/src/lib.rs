@@ -3047,6 +3047,23 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
         return Ok(Vec::new());
     }
     let mut contours: Vec<Vec<(f32, f32)>> = vec![path_doc_points(layer, path)];
+    for subpath in &path.subpaths {
+        if subpath.len() < 3 {
+            continue;
+        }
+        contours.push(
+            subpath
+                .iter()
+                .map(|point| {
+                    transform_point(
+                        layer,
+                        layer.x + point[0] * layer.w,
+                        layer.y + point[1] * layer.h,
+                    )
+                })
+                .collect(),
+        );
+    }
     for hole in &path.holes {
         if hole.len() < 3 {
             continue;

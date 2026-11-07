@@ -45,7 +45,8 @@ in the document and are inspected through the normal observation channel.
 
 ```text
 AI primitives, 48 ops:       PSNR 10.73
-reference_trace v1.1, 12c/2px: PSNR 12.12
+reference_trace v2 (drawai core), 12c/1.5px: PSNR 13.57 in UDE
+drawai browser raster baseline:                PSNR 14.51
 trace paths:                 283
 trace time:                  ~13 ms
 ```
@@ -53,11 +54,11 @@ trace time:                  ~13 ms
 This is better than the hand-drawn pilot but not yet drawai-level. Known gaps:
 
 ```text
-- no 3× supersampling/conditional mode filter yet
-- small bright specks are merged, but dark line protection is still coarse
-- holes are not emitted yet; 2px same-color stroke closes anti-alias seams
+- the vendored JS core is the quality source; native Rust trace stays as fallback
+- compound paths are now supported (`PathSpec.subpaths`, nonzero fill)
+- Node is required for the drawai backend; `UDE_NODE` or DSH's bundled Node
+- UDE rasterizer is ~0.9 dB below browser SVG rasterization (13.57 vs 14.51)
 - flat palette only; gradients/texture are lost
-- color quantization ceiling is ~19.8 dB; current contour/order loss is the gap
 ```
 
 ## Why it is still useful

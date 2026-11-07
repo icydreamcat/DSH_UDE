@@ -312,6 +312,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
         spec.name = Some(format!("trace/{color}/{:03}", path_count));
         spec.path = Some(PathSpec {
             points: normalized,
+            subpaths: Vec::new(),
             fill: Some(color.clone()),
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),
