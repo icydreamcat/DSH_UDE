@@ -114,6 +114,11 @@ The next selector must compare **edge error after actually compositing each
 stroke**, not just sample target-vs-base luma. That requires a cheap edge buffer,
 not another full GPU render per trace.
 
+## Workflow
+
+`reference_trace` now requires an approved `planId`. The full PM → Lead →
+Executor → PM flow and artifacts are in [trace-workflow.md](trace-workflow.md).
+
 ## Receipt
 
 ```text

@@ -673,6 +673,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "design_manifest"
             | "design_block"
             | "reference_trace"
+            | "trace_task"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -726,7 +727,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
 
 fn role_tool_visible(role: &str, name: &str) -> bool {
     if role == "executor" {
-        return !matches!(name, "design_mode" | "design_manifest" | "skill_approval")
+        return !matches!(name, "design_mode" | "design_manifest" | "skill_approval" | "trace_task")
             && !name.starts_with("project_");
     }
     if matches!(role, "design-lead" | "block-designer") {
@@ -1470,10 +1471,26 @@ fn all_tools() -> Value {
                 vec!["action"]
             ),
             tool(
+                "trace_task",
+                "PM/Lead trace workflow: write TraceBrief, TracePlan, approve, and review the TraceReport.",
+                json!({
+                    "action": { "type": "string", "enum": ["brief", "plan", "approve", "review", "status", "get"] },
+                    "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/trace" },
+                    "traceId": { "type": "string" },
+                    "brief": { "type": "object", "additionalProperties": true },
+                    "plan": { "type": "object", "additionalProperties": true },
+                    "decision": { "type": "string", "enum": ["accepted", "rejected"] },
+                    "notes": { "type": "string" }
+                }),
+                vec!["action"]
+            ),
+            tool(
                 "reference_trace",
                 "Vectorize a workspace reference image into native UDE path layers through the unified document pipeline.",
                 json!({
                     "action": { "type": "string", "enum": ["run", "status"] },
+                    "planId": { "type": "string", "description": "Approved TracePlan id; required for run" },
+                    "project": { "type": "string" },
                     "reference": { "type": "string", "description": "Workspace-relative PNG/JPEG/WebP path" },
                     "x": { "type": "integer", "minimum": 0 },
                     "y": { "type": "integer", "minimum": 0 },
@@ -2611,7 +2628,9 @@ fn is_executor_mutation(name: &str) -> bool {
 
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     if session.actor_role == "executor" {
-        if is_executor_mutation(name) && !session.recipe_active {
+        let approved_trace = name == "reference_trace"
+            && args.get("planId").and_then(Value::as_str).is_some();
+        if is_executor_mutation(name) && !session.recipe_active && !approved_trace {
             return Err(UdeError::Unsupported(
                 "execution_recipe: executor mutations must run inside execution_recipe.run"
                     .to_string(),
@@ -2670,6 +2689,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "design_manifest" => tool_design_manifest(session, &args),
         "design_block" => tool_design_block(session, &args),
         "reference_trace" => tool_reference_trace(session, &args),
+        "trace_task" => tool_trace_task(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5116,6 +5136,138 @@ fn tool_project_checkout(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+fn trace_dir(session: &Session, project: &str, trace_id: &str) -> Result<PathBuf> {
+    let safe: String = trace_id.chars().map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '-' }).collect();
+    Ok(design_artifact_path(session, project)?
+        .parent()
+        .ok_or_else(|| UdeError::WorkspaceNotSet)?
+        .join("trace")
+        .join(safe))
+}
+
+fn read_trace_file(session: &Session, project: &str, trace_id: &str, name: &str) -> Result<Value> {
+    let path = trace_dir(session, project, trace_id)?.join(name);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| UdeError::InvalidDocument(format!("cannot read {}: {error}", path.display())))?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn write_trace_file(session: &Session, project: &str, trace_id: &str, name: &str, value: &Value) -> Result<PathBuf> {
+    let dir = trace_dir(session, project, trace_id)?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(name);
+    std::fs::write(&path, serde_json::to_string_pretty(value)?)?;
+    Ok(path)
+}
+
+fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let trace_id = args.get("traceId").and_then(Value::as_str).unwrap_or("trace");
+    match action {
+        "brief" => {
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported("trace_task: only PM/main writes a TraceBrief".to_string()));
+            }
+            let brief = args.get("brief").and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("trace_task brief needs brief{}".to_string()))?;
+            let reference = brief.get("reference").and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("TraceBrief needs reference".to_string()))?;
+            let value = json!({
+                "traceId": trace_id,
+                "brief": Value::Object(brief.clone()),
+                "reference": reference,
+                "briefHash": manifest_hash(&Value::Object(brief.clone())),
+                "createdAt": now_millis()
+            });
+            let path = write_trace_file(session, project, trace_id, "brief.json", &value)?;
+            Ok(text_result(json!({"ok": true, "action": "brief", "path": path.display().to_string(), "traceId": trace_id})))
+        }
+        "plan" => {
+            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+                return Err(UdeError::Unsupported("trace_task: only Design Lead/main writes a TracePlan".to_string()));
+            }
+            let brief = read_trace_file(session, project, trace_id, "brief.json")?;
+            let plan = args.get("plan").and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("trace_task plan needs plan{}".to_string()))?;
+            if plan.get("reference").and_then(Value::as_str) != brief.get("reference").and_then(Value::as_str) {
+                return Err(UdeError::InvalidDocument("TracePlan reference must match TraceBrief".to_string()));
+            }
+            let value = json!({
+                "traceId": trace_id,
+                "briefHash": brief.get("briefHash"),
+                "approved": false,
+                "plan": Value::Object(plan.clone()),
+                "createdAt": now_millis()
+            });
+            let path = write_trace_file(session, project, trace_id, "plan.json", &value)?;
+            Ok(text_result(json!({"ok": true, "action": "plan", "path": path.display().to_string(), "approved": false})))
+        }
+        "approve" => {
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported("trace_task: only PM/main approves a TracePlan".to_string()));
+            }
+            let mut value = read_trace_file(session, project, trace_id, "plan.json")?;
+            value["approved"] = json!(true);
+            value["approvedAt"] = json!(now_millis());
+            let path = write_trace_file(session, project, trace_id, "plan.json", &value)?;
+            Ok(text_result(json!({"ok": true, "action": "approve", "path": path.display().to_string(), "approved": true})))
+        }
+        "review" => {
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported("trace_task: only PM/main reviews a TraceReport".to_string()));
+            }
+            let report = read_trace_file(session, project, trace_id, "report.json")?;
+            let decision = args.get("decision").and_then(Value::as_str).unwrap_or("accepted");
+            if !matches!(decision, "accepted" | "rejected") {
+                return Err(UdeError::InvalidDocument("trace review decision must be accepted/rejected".to_string()));
+            }
+            let notes = args.get("notes").and_then(Value::as_str).unwrap_or("");
+            if decision == "rejected" && notes.trim().is_empty() {
+                return Err(UdeError::InvalidDocument("trace review rejected needs notes".to_string()));
+            }
+            let value = json!({
+                "traceId": trace_id, "decision": decision, "notes": notes,
+                "reportHash": manifest_hash(&report), "reviewedAt": now_millis()
+            });
+            let mut accepted_report = report.clone();
+            accepted_report["status"] = json!(decision);
+            accepted_report["reviewedAt"] = value["reviewedAt"].clone();
+            write_trace_file(session, project, trace_id, "report.json", &accepted_report)?;
+            let path = write_trace_file(session, project, trace_id, "review.json", &value)?;
+            Ok(text_result(json!({"ok": true, "action": "review", "path": path.display().to_string(), "decision": decision})))
+        }
+        "get" => {
+            let brief = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("brief.json")).ok();
+            let plan = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("plan.json")).ok();
+            let report = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("report.json")).ok();
+            let review = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("review.json")).ok();
+            Ok(text_result(json!({
+                "ok": true, "traceId": trace_id,
+                "brief": brief.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
+                "plan": plan.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
+                "report": report.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
+                "review": review.and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            })))
+        }
+        _ => {
+            let dir = trace_dir(session, project, trace_id)?.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
+            let mut traces = Vec::new();
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    if entry.path().is_dir() { traces.push(entry.file_name().to_string_lossy().to_string()); }
+                }
+            }
+            traces.sort();
+            Ok(text_result(json!({"ok": true, "action": "status", "traces": traces})))
+        }
+    }
+}
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
     let started = std::time::Instant::now();
     let document = session.require_doc()?.clone();
@@ -5152,6 +5304,15 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             "note": "run accepts a workspace reference image, base trace and optional detail ROI pass"
         })));
     }
+    let plan_id = args.get("planId").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::Unsupported("hard_workflow: trace requires an approved TracePlan; call trace_task brief/plan/approve first".to_string()))?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let effective_args = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let args = &effective_args;
     let reference = string_arg(args, "reference", "reference_trace")?;
     let path = session.resolve_workspace_path(Some(&reference), &reference)?;
     if !path.is_file() {
@@ -5288,10 +5449,29 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         layer_count = session.require_doc()?.layers().len();
     }
     session.commit("reference_trace", before);
+    let report = json!({
+        "traceId": plan_id,
+        "planId": plan_id,
+        "engine": "native-runs",
+        "layerCount": layer_count,
+        "basePaths": ids.len(),
+        "detailPaths": detail_report.get("paths").and_then(Value::as_u64).unwrap_or(0),
+        "metrics": output.metrics,
+        "cost": {
+            "baseMs": base_ms,
+            "detail": detail_report,
+            "lineart": line_report,
+            "totalMs": base_ms as u64 + detail_report.get("ms").and_then(Value::as_u64).unwrap_or(0) + line_report.get("ms").and_then(Value::as_u64).unwrap_or(0)
+        },
+        "status": "pending_review",
+        "createdAt": now_millis()
+    });
+    let _ = write_trace_file(session, project, plan_id, "report.json", &report);
     Ok(text_result(json!({
         "ok": true,
         "action": "run",
         "traceId": output.trace_id,
+        "planId": plan_id,
         "engine": "native-runs",
         "revision": session.revision,
         "layerCount": layer_count,
@@ -9188,7 +9368,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 103);
+        assert_eq!(tools.len(), 104);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -11840,13 +12020,18 @@ mod tests {
         let mut session = Session::with_workspace(workspace);
         call_json(&mut session, 1, "doc_create", json!({ "width": 32, "height": 32, "background": "#FFFFFF" }));
         call_json(&mut session, 2, "design_mode", json!({ "mode": "free", "planLock": false }));
-        let traced = call_json(&mut session, 3, "reference_trace", json!({
+        call_json(&mut session, 3, "trace_task", json!({
+            "action": "brief", "traceId": "t1",
+            "brief": { "reference": "ref.png", "purpose": "native trace test", "acceptance": { "paths": ">0" } }
+        }));
+        call_json(&mut session, 4, "trace_task", json!({
+            "action": "plan", "traceId": "t1",
+            "plan": { "reference": "ref.png", "colors": 4, "grid": 64, "removeBg": true, "minArea": 4 }
+        }));
+        call_json(&mut session, 5, "trace_task", json!({ "action": "approve", "traceId": "t1" }));
+        let traced = call_json(&mut session, 6, "reference_trace", json!({
             "action": "run",
-            "reference": "ref.png",
-            "colors": 4,
-            "grid": 64,
-            "removeBg": true,
-            "minArea": 4
+            "planId": "t1"
         }));
         assert_eq!(traced["ok"], true, "{traced}");
         assert!(traced["paths"].as_u64().unwrap_or(0) > 0);

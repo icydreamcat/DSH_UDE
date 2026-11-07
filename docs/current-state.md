@@ -6,7 +6,7 @@
 ## 已经能跑
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
-- MCP stdio：**103 tools / 12 resources / 157 tests / jobs**；`mcp-ude` active。
+- MCP stdio：**104 tools / 12 resources / 157 tests / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
