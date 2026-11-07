@@ -79,46 +79,52 @@ status
 PM reviews this summary, not the live document. A negative stage is rejected and
 the plan is changed before another run.
 
+## Anchor → refine → color
+
+The mechanical line pass is not the final line art. It is a scaffold with one
+layer per stroke.
+
+```text
+1. trace_anchor
+   mechanical line layers, noisy allowed
+   anchor.json: strokeId, layerId, bbox per stroke
+
+2. PM / Lead
+   read reference + anchor + concepts
+   decide which strokes are eye / hair / seam / noise
+
+3. trace_refine
+   operations on strokeIds:
+     delete
+     replace
+     merge
+     keep
+   refined curves are new native path layers
+
+4. trace_color
+   add color families BELOW the refined lines
+   plan must use lineArt=false
+```
+
+The anchor gives spatial priors and layer separation. The model gives semantics
+and continuity. Color is last, using the refined line art as boundary.
+
+Measured smoke test:
+
+```text
+anchor   120 strokes, revision 1
+refine   delete 1 + merge 2 → 1 refined curve, revision 2
+color    125 layers, revision 3
+```
+
+Visual concepts are still PM-generated per task; anchor stroke ids are the
+spatial vocabulary, concept text is the semantic vocabulary.
+
 ## PM analysis before plan
 
 `trace_task plan` is refused until `trace_task concepts` exists. The PM must
 inspect the reference and name what is actually there; the Design Lead cannot
 plan against an empty or pre-baked concept list.
-
-Tile candidate groups were removed. They cut an eye across buckets and gave the
-executor coordinates instead of meaning.
-
-```text
-PM writes VisualConcept[] after looking at the reference:
-  id, semantic, description, continuity, width, colorRole, zOrder, acceptance
-
-Concept ids are generated for THIS task. There is no fixed taxonomy: an eye, a
-lace scallop, a stitch row, a hair strand and a gold filigree are named because
-the PM saw them, not because a registry contains them. `eye-upper-lid` in the
-examples below is illustrative only.
-
-Executor:
-  reads the concept text
-  opens reference/base crops
-  draws continuous strokes with trace_brush
-  reports per-concept
-
-PM:
-  reviews the final image and the concept checklist
-```
-
-Illustrative concepts (names are task-local, not a fixed enum):
-
-```text
-eye-upper-lid   continuous, dark, tapered, no gaps
-eye-lower-lid   continuous, thinner
-apron-stitch    short evenly spaced stitches, low contrast
-lace-scallop    repeated arcs, not a wavy polyline
-gold-filigree   thin, continuous decorative line
-```
-
-`trace_brush { planId, conceptId, strokes[] }` writes native path strokes under
-`concept/<id>`, one concept group. It does not accept tile group IDs.
 
 ## Rollback on rejection
 
