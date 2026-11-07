@@ -1469,13 +1469,13 @@ fn all_tools() -> Value {
                 "design_block",
                 "Write or inspect BlockBrief/BlockDesign artifacts; does not mutate the live document.",
                 json!({
-                    "action": { "type": "string", "enum": ["brief", "design", "get", "list", "status"] },
+                    "action": { "type": "string", "enum": ["brief", "design", "summary", "review", "get", "list", "status"] },
                     "project": { "type": "string", "description": "Project id; blocks live under projects/<id>/artifacts/design/blocks" },
                     "blockId": { "type": "string" },
                     "brief": { "type": "object", "additionalProperties": true },
                     "design": { "type": "object", "additionalProperties": true },
                     "briefHash": { "type": "string" },
-                    "kind": { "type": "string", "enum": ["brief", "design", "both"] }
+                    "kind": { "type": "string", "enum": ["brief", "design", "summary", "review", "both", "all"] }
                 }),
                 vec!["action"]
             ),
@@ -3881,6 +3881,94 @@ fn tool_design_block(session: &mut Session, args: &Value) -> Result<Value> {
                 "briefHash": brief_hash, "path": file.display().to_string()
             })))
         }
+        "summary" => {
+            if !matches!(session.actor_role.as_str(), "main" | "block-designer") {
+                return Err(UdeError::Unsupported(
+                    "design_block: only Block Designer/main writes summaries".to_string(),
+                ));
+            }
+            let block_id = args
+                .get("blockId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block summary needs blockId".to_string()))?;
+            ensure_block_scope(session, block_id)?;
+            let design_file = block_file(session, project, "design", block_id)?;
+            let design_text = std::fs::read_to_string(&design_file).map_err(|error| {
+                UdeError::InvalidDocument(format!("design_block: design missing for {block_id}: {error}"))
+            })?;
+            let design: Value = serde_json::from_str(&design_text)?;
+            let design_hash = manifest_hash(&design);
+            let summary = args
+                .get("summary")
+                .and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block summary needs summary{}".to_string()))?;
+            let value = json!({
+                "schemaVersion": 1,
+                "blockId": block_id,
+                "briefHash": design.get("briefHash").cloned().unwrap_or(Value::Null),
+                "designHash": design_hash,
+                "summary": Value::Object(summary.clone())
+            });
+            let file = block_file(session, project, "summary", block_id)?;
+            if let Some(parent) = file.parent() { std::fs::create_dir_all(parent)?; }
+            std::fs::write(&file, serde_json::to_string_pretty(&value)?)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "summary", "blockId": block_id,
+                "designHash": design_hash, "path": file.display().to_string()
+            })))
+        }
+        "review" => {
+            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+                return Err(UdeError::Unsupported(
+                    "design_block: only Design Lead/main reviews blocks".to_string(),
+                ));
+            }
+            let block_id = args
+                .get("blockId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block review needs blockId".to_string()))?;
+            let summary_file = block_file(session, project, "summary", block_id)?;
+            let summary_text = std::fs::read_to_string(&summary_file).map_err(|error| {
+                UdeError::InvalidDocument(format!("design_block: summary missing for {block_id}: {error}"))
+            })?;
+            let summary: Value = serde_json::from_str(&summary_text)?;
+            let decision = args
+                .get("decision")
+                .and_then(Value::as_str)
+                .unwrap_or("approved");
+            if !matches!(decision, "approved" | "revision") {
+                return Err(UdeError::InvalidDocument(
+                    "design_block review decision must be approved/revision".to_string(),
+                ));
+            }
+            let notes = args.get("notes").and_then(Value::as_str).unwrap_or("");
+            if decision == "revision" && notes.trim().is_empty() {
+                return Err(UdeError::InvalidDocument(
+                    "design_block review needs notes when decision=revision".to_string(),
+                ));
+            }
+            let request_detail = args
+                .get("requestDetail")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let review = json!({
+                "schemaVersion": 1,
+                "blockId": block_id,
+                "decision": decision,
+                "notes": notes,
+                "requestDetail": request_detail,
+                "summaryHash": manifest_hash(&summary),
+                "designHash": summary.get("designHash").cloned().unwrap_or(Value::Null)
+            });
+            let file = block_file(session, project, "review", block_id)?;
+            if let Some(parent) = file.parent() { std::fs::create_dir_all(parent)?; }
+            std::fs::write(&file, serde_json::to_string_pretty(&review)?)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "review", "blockId": block_id,
+                "decision": decision, "requestDetail": request_detail,
+                "path": file.display().to_string()
+            })))
+        }
         "get" => {
             let block_id = args
                 .get("blockId")
@@ -3891,13 +3979,21 @@ fn tool_design_block(session: &mut Session, args: &Value) -> Result<Value> {
             let mut out = serde_json::Map::new();
             out.insert("ok".to_string(), json!(true));
             out.insert("blockId".to_string(), json!(block_id));
-            if matches!(kind, "brief" | "both") {
+            if matches!(kind, "brief" | "both" | "all") {
                 let file = block_file(session, project, "brief", block_id)?;
                 out.insert("brief".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
             }
-            if matches!(kind, "design" | "both") {
+            if matches!(kind, "design" | "both" | "all") {
                 let file = block_file(session, project, "design", block_id)?;
                 out.insert("design".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
+            }
+            if matches!(kind, "summary" | "all") {
+                let file = block_file(session, project, "summary", block_id)?;
+                out.insert("summary".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
+            }
+            if matches!(kind, "review" | "all") {
+                let file = block_file(session, project, "review", block_id)?;
+                out.insert("review".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
             }
             Ok(text_result(Value::Object(out)))
         }
@@ -11459,17 +11555,36 @@ mod tests {
             }
         }));
 
+        call_json(&mut block, 3, "design_block", json!({
+            "action": "summary",
+            "blockId": "hero",
+            "summary": {
+                "hierarchy": ["title-primary"],
+                "relations": ["title → rule"],
+                "density": { "nodes": 1, "layers": 1 },
+                "qa": ["inside bounds"]
+            }
+        }));
+        call_json(&mut lead, 4, "design_block", json!({
+            "action": "review",
+            "blockId": "hero",
+            "decision": "approved",
+            "notes": "summary passes"
+        }));
+
         let mut executor = Session::with_workspace(workspace);
         executor.actor_role = "executor".to_string();
-        let got = call_json(&mut executor, 3, "design_block", json!({
-            "action": "get", "blockId": "hero", "kind": "both"
+        let got = call_json(&mut executor, 5, "design_block", json!({
+            "action": "get", "blockId": "hero", "kind": "all"
         }));
         assert_eq!(got["brief"]["blockId"], "hero");
         assert_eq!(got["design"]["briefHash"], brief_hash);
+        assert_eq!(got["summary"]["summary"]["hierarchy"][0], "title-primary");
+        assert_eq!(got["review"]["decision"], "approved");
 
         let wrong = handle_message(
             &mut block,
-            request(4, "tools/call", json!({
+            request(6, "tools/call", json!({
                 "name": "design_block",
                 "arguments": {
                     "action": "get", "blockId": "footer"

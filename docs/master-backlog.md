@@ -242,7 +242,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
 | D24 | design strategy A/B settings | PARTIAL | Settings fields + snapshot; UI installed; role pipeline not yet enforced |
-| D25 | PM / Design Lead / Block Designer / Executor role gates | PARTIAL：execution_recipe + BlockBrief/BlockDesign artifacts；摘要审查待接 |
+| D25 | PM / Design Lead / Block Designer / Executor role gates | PARTIAL：execution_recipe + BlockBrief/BlockDesign/summary/review artifacts；常驻池待接 |
 | D26 | role-scoped tool visibility / recipe | PARTIAL：executor hides management；block-designer scope；design-role visibility TODO |
 | D27 | design_read / design_apply for UDE IR | MISSING | selection, revision, structured created/changed/removed |
 | D21 | rules manifest: global → regions → merge; main accepts; regions independently revisable | PARTIAL：artifact persistence/load + revise_region；面板未接 |

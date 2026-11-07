@@ -133,18 +133,25 @@ DesignManifest
 ```text
 brief-<blockId>.json
 design-<blockId>.json
+summary-<blockId>.json
+review-<blockId>.json
 ```
 
 Roles:
 
 ```text
-brief   main / design-lead
-design  main / block-designer (scope: UDE_BLOCK_ID)
-get     all roles (block-designer is scoped to its block)
-list    all roles
+brief    main / design-lead
+design   main / block-designer (scope: UDE_BLOCK_ID)
+summary  main / block-designer (scope: UDE_BLOCK_ID)
+review   main / design-lead
+get      all roles (block-designer is scoped to its block)
+list     all roles
 ```
 
-A design write requires the brief to exist and its `briefHash` to match.
+A design write requires the brief to exist and its `briefHash` to match. A summary
+requires the design and records its `designHash`. Review reads the summary first;
+`requestDetail` records that detail was requested, and `decision=revision` requires
+notes. The review never mutates the live document.
 
 A `BlockBrief` must state:
 
