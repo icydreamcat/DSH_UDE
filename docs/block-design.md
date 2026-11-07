@@ -128,6 +128,24 @@ ExecutionRecipe
 DesignManifest
 ```
 
+`design_block` writes these under `projects/<project>/artifacts/design/blocks/`:
+
+```text
+brief-<blockId>.json
+design-<blockId>.json
+```
+
+Roles:
+
+```text
+brief   main / design-lead
+design  main / block-designer (scope: UDE_BLOCK_ID)
+get     all roles (block-designer is scoped to its block)
+list    all roles
+```
+
+A design write requires the brief to exist and its `briefHash` to match.
+
 A `BlockBrief` must state:
 
 ```text

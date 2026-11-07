@@ -202,6 +202,7 @@ pub struct Session {
     workspace_settings: Option<Value>,
     execution_recipe: Option<Value>,
     recipe_active: bool,
+    block_scope: Option<String>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -244,6 +245,7 @@ impl Session {
             workspace_settings: None,
             execution_recipe: None,
             recipe_active: false,
+            block_scope: std::env::var("UDE_BLOCK_ID").ok(),
         };
         session.load_workspace_settings();
         session
@@ -281,6 +283,7 @@ impl Session {
             workspace_settings: None,
             execution_recipe: None,
             recipe_active: false,
+            block_scope: std::env::var("UDE_BLOCK_ID").ok(),
         };
         session.load_workspace_settings();
         session
@@ -665,6 +668,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "selection_set"
             | "design_mode"
             | "design_manifest"
+            | "design_block"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1458,6 +1462,20 @@ fn all_tools() -> Value {
                     "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/design" },
                     "global": { "type": "object", "additionalProperties": true },
                     "region": { "type": "object", "additionalProperties": true }
+                }),
+                vec!["action"]
+            ),
+            tool(
+                "design_block",
+                "Write or inspect BlockBrief/BlockDesign artifacts; does not mutate the live document.",
+                json!({
+                    "action": { "type": "string", "enum": ["brief", "design", "get", "list", "status"] },
+                    "project": { "type": "string", "description": "Project id; blocks live under projects/<id>/artifacts/design/blocks" },
+                    "blockId": { "type": "string" },
+                    "brief": { "type": "object", "additionalProperties": true },
+                    "design": { "type": "object", "additionalProperties": true },
+                    "briefHash": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["brief", "design", "both"] }
                 }),
                 vec!["action"]
             ),
@@ -2616,6 +2634,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "skill_approval" => tool_skill_approval(session, &args),
         "design_mode" => tool_design_mode(session, &args),
         "design_manifest" => tool_design_manifest(session, &args),
+        "design_block" => tool_design_block(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -3728,6 +3747,175 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     session.manifest_accepted_revision = 0;
     clear_design_manifest_binding(session);
     Ok(())
+}
+
+fn block_dir(session: &Session, project: &str) -> Result<PathBuf> {
+    Ok(design_artifact_path(session, project)?
+        .parent()
+        .ok_or_else(|| UdeError::WorkspaceNotSet)?
+        .join("blocks"))
+}
+
+fn block_file(session: &Session, project: &str, kind: &str, block_id: &str) -> Result<PathBuf> {
+    let safe: String = block_id
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '-' })
+        .collect();
+    Ok(block_dir(session, project)?.join(format!("{kind}-{safe}.json")))
+}
+
+fn ensure_block_scope(session: &Session, block_id: &str) -> Result<()> {
+    if session.actor_role == "block-designer" {
+        if let Some(scope) = &session.block_scope {
+            if scope != block_id {
+                return Err(UdeError::Unsupported(format!(
+                    "design_block: block scope is \"{scope}\", not \"{block_id}\""
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn tool_design_block(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("status");
+    let project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+    match action {
+        "brief" => {
+            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+                return Err(UdeError::Unsupported(
+                    "design_block: only Design Lead/main writes briefs".to_string(),
+                ));
+            }
+            let brief = args
+                .get("brief")
+                .and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block brief needs brief{}".to_string()))?;
+            let block_id = args
+                .get("blockId")
+                .or_else(|| brief.get("blockId"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block brief needs blockId".to_string()))?;
+            let intent = brief.get("intent").and_then(Value::as_str).unwrap_or("").trim();
+            if intent.is_empty() {
+                return Err(UdeError::InvalidDocument("design_block brief needs intent".to_string()));
+            }
+            let bounds = brief
+                .get("bounds")
+                .and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block brief needs bounds{}".to_string()))?;
+            for key in ["x", "y", "w", "h"] {
+                if !bounds.get(key).and_then(Value::as_f64).is_some() {
+                    return Err(UdeError::InvalidDocument(format!("design_block brief bounds.{key} required")));
+                }
+            }
+            if bounds.get("w").and_then(Value::as_f64).unwrap_or(0.0) <= 0.0
+                || bounds.get("h").and_then(Value::as_f64).unwrap_or(0.0) <= 0.0
+            {
+                return Err(UdeError::InvalidDocument("design_block brief bounds must be positive".to_string()));
+            }
+            let brief_value = Value::Object(brief.clone());
+            let hash = manifest_hash(&brief_value);
+            let file = block_file(session, project, "brief", block_id)?;
+            if let Some(parent) = file.parent() { std::fs::create_dir_all(parent)?; }
+            let value = json!({
+                "schemaVersion": 1,
+                "blockId": block_id,
+                "briefHash": hash,
+                "brief": brief_value
+            });
+            std::fs::write(&file, serde_json::to_string_pretty(&value)?)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "brief", "blockId": block_id,
+                "briefHash": hash, "path": file.display().to_string()
+            })))
+        }
+        "design" => {
+            if !matches!(session.actor_role.as_str(), "main" | "block-designer") {
+                return Err(UdeError::Unsupported(
+                    "design_block: only Block Designer/main writes designs".to_string(),
+                ));
+            }
+            let design = args
+                .get("design")
+                .and_then(Value::as_object)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block design needs design{}".to_string()))?;
+            let block_id = args
+                .get("blockId")
+                .or_else(|| design.get("blockId"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block design needs blockId".to_string()))?;
+            ensure_block_scope(session, block_id)?;
+            let brief_file = block_file(session, project, "brief", block_id)?;
+            let brief_text = std::fs::read_to_string(&brief_file).map_err(|error| {
+                UdeError::InvalidDocument(format!("design_block: brief missing for {block_id}: {error}"))
+            })?;
+            let brief: Value = serde_json::from_str(&brief_text)?;
+            let brief_hash = brief.get("briefHash").and_then(Value::as_str).unwrap_or("");
+            if let Some(requested) = args.get("briefHash").and_then(Value::as_str) {
+                if requested != brief_hash {
+                    return Err(UdeError::Unsupported("design_block: briefHash mismatch".to_string()));
+                }
+            }
+            let nodes = design.get("nodes").and_then(Value::as_array);
+            if !nodes.is_some_and(|nodes| !nodes.is_empty()) {
+                return Err(UdeError::InvalidDocument("design_block design needs nodes[]".to_string()));
+            }
+            let value = json!({
+                "schemaVersion": 1,
+                "blockId": block_id,
+                "briefHash": brief_hash,
+                "design": Value::Object(design.clone())
+            });
+            let file = block_file(session, project, "design", block_id)?;
+            if let Some(parent) = file.parent() { std::fs::create_dir_all(parent)?; }
+            std::fs::write(&file, serde_json::to_string_pretty(&value)?)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "design", "blockId": block_id,
+                "briefHash": brief_hash, "path": file.display().to_string()
+            })))
+        }
+        "get" => {
+            let block_id = args
+                .get("blockId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("design_block get needs blockId".to_string()))?;
+            ensure_block_scope(session, block_id)?;
+            let kind = args.get("kind").and_then(Value::as_str).unwrap_or("both");
+            let mut out = serde_json::Map::new();
+            out.insert("ok".to_string(), json!(true));
+            out.insert("blockId".to_string(), json!(block_id));
+            if matches!(kind, "brief" | "both") {
+                let file = block_file(session, project, "brief", block_id)?;
+                out.insert("brief".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
+            }
+            if matches!(kind, "design" | "both") {
+                let file = block_file(session, project, "design", block_id)?;
+                out.insert("design".to_string(), serde_json::from_str(&std::fs::read_to_string(&file)?)?);
+            }
+            Ok(text_result(Value::Object(out)))
+        }
+        _ => {
+            let dir = block_dir(session, project)?;
+            let mut blocks = Vec::new();
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.ends_with(".json") { blocks.push(name); }
+                }
+            }
+            blocks.sort();
+            Ok(text_result(json!({
+                "ok": true, "action": "status", "dir": dir.display().to_string(), "blocks": blocks
+            })))
+        }
+    }
 }
 
 fn recipe_path(session: &Session, project: &str, recipe_id: &str) -> Result<PathBuf> {
@@ -8673,7 +8861,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 101);
+        assert_eq!(tools.len(), 102);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -11239,6 +11427,57 @@ mod tests {
         assert!(names.contains(&"execution_recipe"));
         assert!(!names.contains(&"design_manifest"));
         assert!(!names.contains(&"design_mode"));
+    }
+
+
+    #[test]
+    fn block_brief_and_design_artifacts() {
+        let workspace = temp_workspace("block-artifacts");
+        let mut lead = Session::with_workspace(workspace.clone());
+        lead.actor_role = "design-lead".to_string();
+        let brief = call_json(&mut lead, 1, "design_block", json!({
+            "action": "brief",
+            "blockId": "hero",
+            "brief": {
+                "blockId": "hero",
+                "intent": "title dominates",
+                "bounds": { "x": 0, "y": 0, "w": 100, "h": 50 }
+            }
+        }));
+        let brief_hash = brief["briefHash"].as_str().expect("hash").to_string();
+
+        let mut block = Session::with_workspace(workspace.clone());
+        block.actor_role = "block-designer".to_string();
+        block.block_scope = Some("hero".to_string());
+        call_json(&mut block, 2, "design_block", json!({
+            "action": "design",
+            "blockId": "hero",
+            "briefHash": brief_hash,
+            "design": {
+                "blockId": "hero",
+                "nodes": [{ "id": "hero-title", "kind": "text", "role": "primary" }]
+            }
+        }));
+
+        let mut executor = Session::with_workspace(workspace);
+        executor.actor_role = "executor".to_string();
+        let got = call_json(&mut executor, 3, "design_block", json!({
+            "action": "get", "blockId": "hero", "kind": "both"
+        }));
+        assert_eq!(got["brief"]["blockId"], "hero");
+        assert_eq!(got["design"]["briefHash"], brief_hash);
+
+        let wrong = handle_message(
+            &mut block,
+            request(4, "tools/call", json!({
+                "name": "design_block",
+                "arguments": {
+                    "action": "get", "blockId": "footer"
+                }
+            })),
+        )
+        .expect("wrong scope");
+        assert_eq!(wrong["result"]["isError"], true, "{wrong}");
     }
 
 }
