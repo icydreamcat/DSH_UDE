@@ -122,16 +122,18 @@ gold-filigree   thin, continuous decorative line
 
 ## Rollback on rejection
 
-`reference_trace` saves `before.json` (document + revision) before the run. On
-`review rejected`, PM rollback checks `afterRevision`, restores the snapshot, and
-commits a `trace_rejected_rollback` revision. A changed document refuses the
-rollback instead of overwriting newer work.
+`reference_trace` saves `before.json` (document + revision) before the run.
+The first `trace_brush` saves `before_lines.json` at the base revision. On
+`review rejected`, PM rollback checks `afterRevision` and restores the latest
+stage snapshot: `before_lines.json` if brush ran, otherwise `before.json`. A
+changed document refuses the rollback instead of overwriting newer work.
 
 Measured flow:
 
 ```text
 run      7 layers, revision 1
-reject   0 layers, revision 2
+brush    8 layers, revision 2
+reject   7 layers, revision 3
 report   status=rejected, rolledBack=true
 ```
 

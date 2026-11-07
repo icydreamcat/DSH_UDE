@@ -5302,7 +5302,9 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
                         session.revision, after
                     )));
                 }
-                let snapshot = read_trace_file(session, project, trace_id, "before.json")?;
+                let before_lines = trace_dir(session, project, trace_id)?.join("before_lines.json").exists();
+                let snapshot_name = if before_lines { "before_lines.json" } else { "before.json" };
+                let snapshot = read_trace_file(session, project, trace_id, snapshot_name)?;
                 let document: Document = serde_json::from_value(snapshot.get("document").cloned().unwrap_or(Value::Null))
                     .map_err(|error| UdeError::InvalidDocument(format!("cannot restore trace snapshot: {error}")))?;
                 let after_doc = session.snapshot();
@@ -5422,7 +5424,20 @@ fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
         }
         document.group_layers(&added, Some(format!("concept-{concept_id}")), Some(format!("concept/{concept_id}")))?;
     }
+    if let Some(document) = &before {
+        let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
+        if !lines_path.exists() {
+            let snapshot = json!({ "revision": session.revision, "document": document });
+            let _ = write_trace_file(session, project, &plan_id, "before_lines.json", &snapshot);
+        }
+    }
     session.commit("trace_brush", before);
+    if let Ok(mut report) = read_trace_file(session, project, &plan_id, "report.json") {
+        report["afterRevision"] = json!(session.revision);
+        report["brushRevision"] = json!(session.revision);
+        report["status"] = json!("pending_review");
+        let _ = write_trace_file(session, project, &plan_id, "report.json", &report);
+    }
     Ok(text_result(json!({
         "ok": true,
         "action": "run",
