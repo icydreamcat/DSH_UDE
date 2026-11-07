@@ -79,6 +79,24 @@ status
 PM reviews this summary, not the live document. A negative stage is rejected and
 the plan is changed before another run.
 
+## Visual line review
+
+Mechanical stroke selection is not the PM path. After the base trace is in the
+document, the executor generates candidate groups:
+
+```text
+trace_line_candidates { planId }
+  → groups g00..gNN
+  → each group writes reference | base | overlay contact sheet
+  → executor opens the sheets with read_image
+  → trace_apply_lines { planId, groupIds }
+```
+
+Use `lineArt:false` in the base TracePlan so the base run does not auto-apply all
+lines; `trace_line_candidates` still reads the line options from the plan.
+Candidate groups are spatial 64px tiles; the model chooses groups, not 100+
+individual strokes. This is visual review, not threshold selection.
+
 ## Rollback on rejection
 
 `reference_trace` saves `before.json` (document + revision) before the run. On

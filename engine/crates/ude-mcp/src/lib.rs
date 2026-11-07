@@ -8,6 +8,7 @@
 
 mod trace;
 mod lineart;
+mod line_review;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -674,6 +675,8 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "design_block"
             | "reference_trace"
             | "trace_task"
+            | "trace_line_candidates"
+            | "trace_apply_lines"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1483,6 +1486,27 @@ fn all_tools() -> Value {
                     "notes": { "type": "string" }
                 }),
                 vec!["action"]
+            ),
+            tool(
+                "trace_line_candidates",
+                "Generate visual line-art candidate groups and three-panel contact sheets for model review.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" }
+                }),
+                vec!["action", "planId"]
+            ),
+            tool(
+                "trace_apply_lines",
+                "Apply selected line-art candidate groups from an approved TracePlan.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "groupIds": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                }),
+                vec!["action", "planId", "groupIds"]
             ),
             tool(
                 "reference_trace",
@@ -2490,6 +2514,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "shot_compose"
             | "project_checkout"
             | "reference_trace"
+            | "trace_apply_lines"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2593,7 +2618,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_apply_lines");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2629,7 +2654,7 @@ fn is_executor_mutation(name: &str) -> bool {
 
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     if session.actor_role == "executor" {
-        let approved_trace = name == "reference_trace"
+        let approved_trace = matches!(name, "reference_trace" | "trace_apply_lines")
             && args.get("planId").and_then(Value::as_str).is_some();
         if is_executor_mutation(name) && !session.recipe_active && !approved_trace {
             return Err(UdeError::Unsupported(
@@ -2691,6 +2716,8 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "design_block" => tool_design_block(session, &args),
         "reference_trace" => tool_reference_trace(session, &args),
         "trace_task" => tool_trace_task(session, &args),
+        "trace_line_candidates" => tool_trace_line_candidates(session, &args),
+        "trace_apply_lines" => tool_trace_apply_lines(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5289,6 +5316,110 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
 
 fn now_millis() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn load_approved_trace_plan(session: &Session, plan_id: &str, project: &str) -> Result<Value> {
+    let plan_doc = read_trace_file(session, project, plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    Ok(plan_doc.get("plan").cloned().unwrap_or_else(|| json!({})))
+}
+
+fn line_options_from_plan(plan: &Value) -> lineart::LineArtOptions {
+    lineart::LineArtOptions {
+        scale: plan.get("lineScale").and_then(Value::as_u64).unwrap_or(2) as u32,
+        threshold: plan.get("lineThreshold").and_then(Value::as_u64).unwrap_or(14) as u8,
+        max_strokes: plan.get("lineMaxStrokes").and_then(Value::as_u64).unwrap_or(180) as usize,
+        width: plan.get("lineWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+        ..Default::default()
+    }
+}
+
+fn build_line_candidates(
+    session: &mut Session,
+    plan_id: &str,
+    project: &str,
+    plan: &Value,
+) -> Result<(Vec<line_review::Group>, lineart::LineArtOutput)> {
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let path = session.resolve_workspace_path(Some(reference), reference)?;
+    let (base, _) = render_base_for_trace(session)?;
+    let output = lineart::trace(&path, Some(&base), &line_options_from_plan(plan))?;
+    let out_dir = trace_dir(session, project, plan_id)?.join("candidates");
+    let groups = line_review::build(&path, &base, &output.layers, &out_dir)?;
+    Ok((groups, output))
+}
+
+fn tool_trace_line_candidates(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_line_candidates")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan = load_approved_trace_plan(session, &plan_id, project)?;
+    let (groups, output) = build_line_candidates(session, &plan_id, project, &plan)?;
+    Ok(text_result(json!({
+        "ok": true,
+        "action": "run",
+        "planId": plan_id,
+        "groups": groups.iter().map(|group| json!({
+            "groupId": group.id,
+            "bounds": group.bounds,
+            "image": group.image,
+            "strokes": group.strokes,
+            "layerIds": group.layer_ids
+        })).collect::<Vec<_>>(),
+        "metrics": output.metrics,
+        "note": "Open each contact sheet with read_image: reference | base | line overlay. Select groups for trace_apply_lines."
+    })))
+}
+
+fn tool_trace_apply_lines(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_apply_lines")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan = load_approved_trace_plan(session, &plan_id, project)?;
+    let selected: Vec<String> = args.get("groupIds").and_then(Value::as_array)
+        .map(|values| values.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    if selected.is_empty() {
+        return Err(UdeError::InvalidDocument("trace_apply_lines needs groupIds[]".to_string()));
+    }
+    let (groups, _output) = build_line_candidates(session, &plan_id, project, &plan)?;
+    let chosen_ids: std::collections::HashSet<String> = groups.iter()
+        .filter(|group| selected.iter().any(|id| id == &group.id))
+        .flat_map(|group| group.layer_ids.iter().cloned())
+        .collect();
+    if chosen_ids.is_empty() {
+        return Err(UdeError::InvalidDocument("no matching line candidate groups".to_string()));
+    }
+    let before = session.snapshot();
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let path = session.resolve_workspace_path(Some(reference), reference)?;
+    let (base, _) = render_base_for_trace(session)?;
+    let output = lineart::trace(&path, Some(&base), &line_options_from_plan(&plan))?;
+    let mut added = Vec::new();
+    {
+        let document = session.require_doc_mut()?;
+        for spec in output.layers {
+            if spec.id.as_ref().is_some_and(|id| chosen_ids.contains(id)) {
+                let layer = document.add_layer(spec)?.clone();
+                added.push(layer.id);
+            }
+        }
+        if !added.is_empty() {
+            document.group_layers(&added, Some("lineart".to_string()), Some("lineart".to_string()))?;
+        }
+    }
+    session.commit("trace_apply_lines", before);
+    Ok(text_result(json!({
+        "ok": true,
+        "action": "run",
+        "planId": plan_id,
+        "groups": selected,
+        "paths": added.len(),
+        "revision": session.revision,
+        "layerCount": session.require_doc()?.layers().len()
+    })))
 }
 
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
@@ -9398,7 +9529,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 104);
+        assert_eq!(tools.len(), 106);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
