@@ -10,6 +10,12 @@ use std::path::Path;
 use image::GenericImageView;
 use ude_core::{LayerKind, LayerSpec, PathSpec, Result, UdeError};
 
+pub struct BaseImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 pub struct LineArtOptions {
     pub scale: u32,
     pub threshold: u8,
@@ -17,6 +23,7 @@ pub struct LineArtOptions {
     pub max_strokes: usize,
     pub width: f32,
     pub color: String,
+    pub min_missing_ratio: f32,
 }
 
 impl Default for LineArtOptions {
@@ -28,6 +35,7 @@ impl Default for LineArtOptions {
             max_strokes: 120,
             width: 1.15,
             color: "#17161A".to_string(),
+            min_missing_ratio: 0.18,
         }
     }
 }
@@ -37,7 +45,7 @@ pub struct LineArtOutput {
     pub metrics: serde_json::Value,
 }
 
-pub fn trace(path: &Path, options: &LineArtOptions) -> Result<LineArtOutput> {
+pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) -> Result<LineArtOutput> {
     let started = std::time::Instant::now();
     let source = image::open(path)
         .map_err(|error| UdeError::InvalidDocument(format!("cannot open reference image: {error}")))?
@@ -59,6 +67,18 @@ pub fn trace(path: &Path, options: &LineArtOptions) -> Result<LineArtOutput> {
 
     // Black-hat: closing minus source.  It keeps thin dark lines and rejects
     // large dark masses (hair/dress), which is exactly what fills already own.
+    let base_gray = base.map(|image| {
+        let mut out = vec![0u8; (image.width * image.height) as usize];
+        for y in 0..image.height {
+            for x in 0..image.width {
+                let i = ((y * image.width + x) * 4) as usize;
+                out[(y * image.width + x) as usize] =
+                    (0.299 * image.rgba[i] as f32 + 0.587 * image.rgba[i + 1] as f32 + 0.114 * image.rgba[i + 2] as f32) as u8;
+            }
+        }
+        out
+    });
+
     // Local contrast is more reliable than a hand-rolled black-hat on thin,
     // anti-aliased anime lines: dark line + bright neighbours gives a ridge.
     let radius = (1 * scale as usize).max(2);
@@ -73,7 +93,28 @@ pub fn trace(path: &Path, options: &LineArtOptions) -> Result<LineArtOutput> {
     let mask_pixels = mask.iter().filter(|value| **value == 1).count();
     skeletonize(&mut mask, width, height);
     let skeleton_pixels = mask.iter().filter(|value| **value == 1).count();
-    let strokes = trace_skeleton(&mask, width, height, options.min_length * scale as usize);
+    let candidates = trace_skeleton(&mask, width, height, options.min_length * scale as usize);
+    let mut strokes = Vec::new();
+    let mut kept = 0usize;
+    for stroke in candidates {
+        if let Some(base_gray) = &base_gray {
+            let mut missing = 0usize;
+            let mut total = 0usize;
+            for (x, y) in &stroke {
+                let sx = ((*x / scale as f32) / source_w as f32 * base.unwrap().width as f32) as u32;
+                let sy = ((*y / scale as f32) / source_h as f32 * base.unwrap().height as f32) as u32;
+                let bx = sx.min(base.unwrap().width.saturating_sub(1));
+                let by = sy.min(base.unwrap().height.saturating_sub(1));
+                let target = gray[(*y as u32 * width + *x as u32) as usize];
+                let base_value = base_gray[(by * base.unwrap().width + bx) as usize];
+                if target.saturating_add(10) < base_value { missing += 1; }
+                total += 1;
+            }
+            if total > 0 && (missing as f32 / total as f32) < options.min_missing_ratio { continue; }
+        }
+        kept += 1;
+        strokes.push(stroke);
+    }
     let mut layers = Vec::new();
     let mut path_count = 0usize;
     for points in strokes {
@@ -129,6 +170,7 @@ pub fn trace(path: &Path, options: &LineArtOptions) -> Result<LineArtOutput> {
             "scale": scale,
             "threshold": options.threshold,
             "strokes": path_count,
+            "candidates": kept,
             "maskPixels": mask_pixels,
             "skeletonPixels": skeleton_pixels,
             "workWidth": width,

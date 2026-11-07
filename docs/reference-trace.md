@@ -95,20 +95,24 @@ The next selector must use **base render vs reference residual**, not edges alon
 ridges, thins them with Zhang-Suen, converts skeleton branches to cubic Bezier
 strokes, and inserts a native `lineart` group above the fills.
 
-Measured on the 255×340 reference:
+Measured on the 255×340 reference, with base-render edge gating:
 
 ```text
-lineScale 2 / threshold 14
-47 ms
-138 strokes
+base render (first GPU render)   588 ms
+line extraction + gating          40 ms
+line pass total                  630 ms
+candidates kept                  131 / 131
 mask 104,318 / skeleton 16,581 work pixels
-PSNR 19.19 (base 19.25; -0.06)
+PSNR 19.21 (base 19.25; -0.04)
 ```
 
-The current line pass is an experimental overlay, not yet a quality win. It is
-off by default; enable it explicitly when testing line quality. The next step is
-to select only lines that improve the render-vs-reference edge error, instead of
-drawing every contrast ridge.
+The gating keeps only strokes whose target is darker than the current base, but
+the current strokes still do not beat the semantic base. The pass remains off by
+default and is an experiment, not a production quality win.
+
+The next selector must compare **edge error after actually compositing each
+stroke**, not just sample target-vs-base luma. That requires a cheap edge buffer,
+not another full GPU render per trace.
 
 ## Receipt
 

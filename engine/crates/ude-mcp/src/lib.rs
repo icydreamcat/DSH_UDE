@@ -35,7 +35,7 @@ use ude_project::{
     verify_assets,
 };
 use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
-use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService};
+use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 
 #[derive(Debug, Clone)]
 struct CommandRecord {
@@ -5116,6 +5116,32 @@ fn tool_project_checkout(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
+    let started = std::time::Instant::now();
+    let document = session.require_doc()?.clone();
+    let workspace = session.workspace()?;
+    if session.renderer.is_none() {
+        session.renderer = Some(RenderService::new()?);
+    }
+    let renderer = session
+        .renderer
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+    let output = renderer.render_document(
+        &document,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale: 1.0,
+            stage: RenderStage::Review,
+        },
+        &workspace,
+    )?;
+    Ok((
+        lineart::BaseImage { width: output.width, height: output.height, rgba: output.rgba },
+        started.elapsed().as_millis(),
+    ))
+}
+
 fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     if args.get("action").and_then(Value::as_str).unwrap_or("run") == "status" {
         return Ok(text_result(json!({
@@ -5227,6 +5253,10 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     let mut line_report = json!({"enabled": false});
     if args.get("lineArt").and_then(Value::as_bool).unwrap_or(false) {
         let line_started = std::time::Instant::now();
+        let (base_image, base_render_ms) = match render_base_for_trace(session) {
+            Ok(value) => (Some(value.0), value.1),
+            Err(_) => (None, 0),
+        };
         let line_options = lineart::LineArtOptions {
             scale: args.get("lineScale").and_then(Value::as_u64).unwrap_or(2) as u32,
             threshold: args.get("lineThreshold").and_then(Value::as_u64).unwrap_or(18) as u8,
@@ -5234,7 +5264,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             width: args.get("lineWidth").and_then(Value::as_f64).unwrap_or(1.15) as f32,
             ..Default::default()
         };
-        match lineart::trace(&path, &line_options) {
+        match lineart::trace(&path, base_image.as_ref(), &line_options) {
             Ok(line) => {
                 let mut ids = Vec::new();
                 let document = session.require_doc_mut()?;
@@ -5248,6 +5278,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
                 line_report = json!({
                     "enabled": true,
                     "ms": line_started.elapsed().as_millis(),
+                    "baseRenderMs": base_render_ms,
                     "strokes": ids.len(),
                     "metrics": line.metrics
                 });
