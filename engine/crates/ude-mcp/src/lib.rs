@@ -200,6 +200,8 @@ pub struct Session {
     canvas_preset: String,
     settings_source: Option<String>,
     workspace_settings: Option<Value>,
+    execution_grant: Option<Value>,
+    execution_used: u32,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -240,6 +242,8 @@ impl Session {
             canvas_preset: "1080p".to_string(),
             settings_source: None,
             workspace_settings: None,
+            execution_grant: None,
+            execution_used: 0,
         }; session.load_workspace_settings(); session
     }
 
@@ -273,6 +277,8 @@ impl Session {
             canvas_preset: "1080p".to_string(),
             settings_source: None,
             workspace_settings: None,
+            execution_grant: None,
+            execution_used: 0,
         }; session.load_workspace_settings(); session
     }
 
@@ -1407,7 +1413,7 @@ fn all_tools() -> Value {
                 "design_manifest",
                 "Hard rules-mode manifest pipeline: set global/regions, merge, accept, inspect.",
                 json!({
-                    "action": { "type": "string", "enum": ["status", "get", "load", "set_global", "set_region", "revise_region", "merge", "accept", "reset"] },
+                    "action": { "type": "string", "enum": ["status", "get", "load", "set_global", "set_region", "revise_region", "merge", "accept", "issue_grant", "load_grant", "reset"] },
                     "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/design" },
                     "global": { "type": "object", "additionalProperties": true },
                     "region": { "type": "object", "additionalProperties": true }
@@ -2311,8 +2317,38 @@ fn is_actor_mutation(name: &str) -> bool {
     is_protected_mutation(name) || name == "doc_create"
 }
 
+fn is_executor_mutation(name: &str) -> bool {
+    is_actor_mutation(name)
+}
+
+fn executor_allowed(session: &Session, name: &str) -> Result<()> {
+    let grant = session
+        .execution_grant
+        .as_ref()
+        .ok_or_else(|| UdeError::Unsupported("execution_grant: no grant loaded".to_string()))?;
+    let allowed = grant
+        .get("allowedTools")
+        .and_then(Value::as_array)
+        .map(|tools| tools.iter().any(|tool| tool.as_str() == Some(name)))
+        .unwrap_or(false);
+    if !allowed {
+        return Err(UdeError::Unsupported(format!(
+            "execution_grant: tool \"{name}\" is outside the grant"
+        )));
+    }
+    let max = grant.get("maxOperations").and_then(Value::as_u64).unwrap_or(0) as u32;
+    if max > 0 && session.execution_used >= max {
+        return Err(UdeError::Unsupported(
+            "execution_grant: operation budget exhausted".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
-    if session.actor_role != "main" && is_actor_mutation(name) {
+    if session.actor_role == "executor" && is_executor_mutation(name) {
+        executor_allowed(session, name)?;
+    } else if session.actor_role != "main" && is_actor_mutation(name) {
         return Err(UdeError::Unsupported(format!(
             "hard_workflow: actor role \"{}\" is read-only for document mutations",
             session.actor_role
@@ -2326,7 +2362,8 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
             "hard_workflow: only the main producing agent can accept a manifest".to_string(),
         ));
     }
-    if session.architecture_required
+    if session.actor_role != "executor"
+        && session.architecture_required
         && session.manifest_global.is_none()
         && is_protected_mutation(name)
     {
@@ -2334,7 +2371,11 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
             "hard_workflow: architecture is required; set design_manifest global before mutating".to_string(),
         ));
     }
-    if session.plan_lock && !session.manifest_accepted && is_protected_mutation(name) {
+    if session.actor_role != "executor"
+        && session.plan_lock
+        && !session.manifest_accepted
+        && is_protected_mutation(name)
+    {
         return Err(UdeError::Unsupported(
             "hard_workflow: planLock is on; merge and accept design_manifest before mutating".to_string(),
         ));
@@ -2441,7 +2482,9 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "job_resume" => tool_job_resume(session, &args),
         other => Err(UdeError::Unsupported(format!("unknown tool \"{other}\""))),
     };
-
+    if result.is_ok() && session.actor_role == "executor" && is_executor_mutation(name) {
+        session.execution_used = session.execution_used.saturating_add(1);
+    }
     result
 }
 
@@ -3250,6 +3293,13 @@ fn design_artifact_path(session: &Session, project: &str) -> Result<PathBuf> {
         .join("manifest.json"))
 }
 
+fn execution_grant_path(session: &Session, project: &str) -> Result<PathBuf> {
+    Ok(design_artifact_path(session, project)?
+        .parent()
+        .ok_or_else(|| UdeError::WorkspaceNotSet)?
+        .join("execution-grant.json"))
+}
+
 fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
     let path = design_artifact_path(session, project)?;
     if let Some(parent) = path.parent() {
@@ -3367,6 +3417,8 @@ fn bind_design_manifest_to_document(session: &mut Session) {
         json!({
             "manifestHash": session.manifest_hash,
             "acceptedRevision": session.manifest_accepted_revision,
+            "executionGrant": session.execution_grant,
+            "executionUsed": session.execution_used,
             "regions": regions
         }),
     );
@@ -3428,6 +3480,8 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "canvasPreset": session.canvas_preset,
             "settingsSource": session.settings_source,
             "recordingDefaults": session.workspace_settings.as_ref().and_then(|value| value.get("recording")).cloned(),
+            "executionGrant": session.execution_grant,
+            "executionUsed": session.execution_used,
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -3461,6 +3515,66 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted_revision = 0;
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({ "ok": true, "action": "set_region", "region": id, "accepted": false })))
+        }
+        "issue_grant" => {
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported(
+                    "hard_workflow: only PM/main can issue an execution grant".to_string(),
+                ));
+            }
+            if !session.manifest_accepted {
+                return Err(UdeError::Unsupported(
+                    "hard_workflow: accept the manifest before issuing a grant".to_string(),
+                ));
+            }
+            let allowed = args
+                .get("allowedTools")
+                .and_then(Value::as_array)
+                .map(|tools| tools.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>())
+                .unwrap_or_default();
+            if allowed.is_empty() {
+                return Err(UdeError::InvalidDocument("issue_grant needs allowedTools[]".to_string()));
+            }
+            let max = args
+                .get("maxOperations")
+                .and_then(Value::as_u64)
+                .unwrap_or(64)
+                .min(10_000);
+            let grant = json!({
+                "manifestHash": session.manifest_hash,
+                "acceptedRevision": session.manifest_accepted_revision,
+                "allowedTools": allowed,
+                "maxOperations": max,
+                "issuedAt": std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_millis())
+                    .unwrap_or(0)
+            });
+            let path = execution_grant_path(session, &project)?;
+            if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+            std::fs::write(&path, serde_json::to_string_pretty(&grant)?)?;
+            session.execution_grant = Some(grant);
+            session.execution_used = 0;
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "issue_grant",
+                "path": path.display().to_string(),
+                "grant": session.execution_grant
+            })))
+        }
+        "load_grant" => {
+            let path = execution_grant_path(session, &project)?;
+            let text = std::fs::read_to_string(&path)
+                .map_err(|error| UdeError::InvalidDocument(format!("cannot load execution grant: {error}")))?;
+            let grant: Value = serde_json::from_str(&text)?;
+            session.execution_grant = Some(grant);
+            session.execution_used = 0;
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "load_grant",
+                "path": path.display().to_string(),
+                "grant": session.execution_grant
+            })))
         }
         "merge" => {
             rebuild_manifest(session)?;
@@ -10200,6 +10314,53 @@ mod tests {
         let created = call_json(&mut session, 1, "doc_create", json!({ "background": "#111" }));
         assert_eq!(created["canvas"]["width"], 3840);
         assert_eq!(created["canvas"]["height"], 2160);
+    }
+
+    #[test]
+    fn executor_needs_grant_and_budget() {
+        let workspace = temp_workspace("execution-grant");
+        let mut main = Session::with_workspace(workspace.clone());
+        call_json(&mut main, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
+        call_json(&mut main, 2, "design_mode", json!({ "mode": "rules" }));
+        call_json(&mut main, 3, "design_manifest", json!({
+            "action": "set_global",
+            "global": { "id": "global", "regions": [{ "id": "hero" }] }
+        }));
+        call_json(&mut main, 4, "design_manifest", json!({
+            "action": "set_region",
+            "region": { "id": "hero", "parent": "root", "kind": "region" }
+        }));
+        call_json(&mut main, 5, "design_manifest", json!({ "action": "merge" }));
+        call_json(&mut main, 6, "design_manifest", json!({ "action": "accept" }));
+        call_json(&mut main, 7, "design_manifest", json!({
+            "action": "issue_grant",
+            "allowedTools": ["layer_add"],
+            "maxOperations": 1
+        }));
+
+        let mut executor = Session::with_workspace(workspace);
+        executor.actor_role = "executor".to_string();
+        executor.doc = main.doc.clone();
+        call_json(&mut executor, 8, "design_manifest", json!({ "action": "load_grant" }));
+        call_json(&mut executor, 9, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
+        let exhausted = handle_message(
+            &mut executor,
+            request(10, "tools/call", json!({
+                "name": "layer_add",
+                "arguments": { "x": 2, "y": 2, "w": 10, "h": 10, "fill": "#0F0" }
+            })),
+        )
+        .expect("exhausted");
+        assert_eq!(exhausted["result"]["isError"], true, "{exhausted}");
+        let outside = handle_message(
+            &mut executor,
+            request(11, "tools/call", json!({
+                "name": "effect_add",
+                "arguments": { "layer_id": "layer-1", "type": "dropShadow" }
+            })),
+        )
+        .expect("outside");
+        assert_eq!(outside["result"]["isError"], true, "{outside}");
     }
 
 }

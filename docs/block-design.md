@@ -168,7 +168,16 @@ Design Lead designs; it does not mutate the live document.
 Block Designer receives only its brief and its own artifact scope.
 ```
 
-`execution_grant` narrows the executor further:
+`execution_grant` is implemented as a project artifact:
+
+```text
+design_manifest issue_grant  (PM only, after accept)
+design_manifest load_grant   (executor)
+execution-grant.json
+allowedTools[] + maxOperations
+```
+
+It narrows the executor further:
 
 ```json
 {
