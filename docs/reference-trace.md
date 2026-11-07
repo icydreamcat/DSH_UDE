@@ -45,7 +45,7 @@ in the document and are inspected through the normal observation channel.
 
 ```text
 AI primitives, 48 ops:       PSNR 10.73
-reference_trace v1, 12c/2px: PSNR 11.45
+reference_trace v1.1, 12c/2px: PSNR 12.12
 trace paths:                 283
 trace time:                  ~13 ms
 ```
@@ -54,9 +54,10 @@ This is better than the hand-drawn pilot but not yet drawai-level. Known gaps:
 
 ```text
 - no 3× supersampling/conditional mode filter yet
-- no dark-line protection or conditional despeckle
-- holes are not emitted yet; stroke is used to close anti-alias seams
+- small bright specks are merged, but dark line protection is still coarse
+- holes are not emitted yet; 2px same-color stroke closes anti-alias seams
 - flat palette only; gradients/texture are lost
+- color quantization ceiling is ~19.8 dB; current contour/order loss is the gap
 ```
 
 ## Why it is still useful

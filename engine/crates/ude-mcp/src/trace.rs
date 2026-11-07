@@ -195,9 +195,63 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
         }
     }
 
+    let min_area = options.min_area.max(1) as usize;
+    // Merge small bright specks into their dominant neighbour before contouring.
+    // Dark line-art components are protected: they carry the drawing.
+    for _ in 0..2 {
+        let mut seen = vec![false; (width * height) as usize];
+        let mut updates: Vec<(Vec<(u32, u32)>, usize)> = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                let index = (y * width + x) as usize;
+                if seen[index] || labels[index] == usize::MAX { continue; }
+                let label = labels[index];
+                let mut component = Vec::new();
+                let mut stack = vec![(x, y)];
+                seen[index] = true;
+                while let Some((cx, cy)) = stack.pop() {
+                    component.push((cx, cy));
+                    for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                        let nx = cx as i32 + dx;
+                        let ny = cy as i32 + dy;
+                        if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                        let ni = (ny as u32 * width + nx as u32) as usize;
+                        if !seen[ni] && labels[ni] == label {
+                            seen[ni] = true;
+                            stack.push((nx as u32, ny as u32));
+                        }
+                    }
+                }
+                let color = palette[label];
+                let luma = 0.299 * color.r as f32 + 0.587 * color.g as f32 + 0.114 * color.b as f32;
+                let threshold = if luma > 200.0 { min_area.max(60) } else { min_area };
+                if component.len() >= threshold { continue; }
+                if luma <= 110.0 { continue; }
+                let mut counts: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+                for (cx, cy) in &component {
+                    for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                        let nx = *cx as i32 + dx;
+                        let ny = *cy as i32 + dy;
+                        if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                        let neighbour = labels[(ny as u32 * width + nx as u32) as usize];
+                        if neighbour != label { *counts.entry(neighbour).or_insert(0) += 1; }
+                    }
+                }
+                if let Some((replacement, _)) = counts.into_iter().max_by_key(|(_, count)| *count) {
+                    updates.push((component, replacement));
+                }
+            }
+        }
+        if updates.is_empty() { break; }
+        for (component, replacement) in updates {
+            for (x, y) in component {
+                labels[(y * width + x) as usize] = replacement;
+            }
+        }
+    }
+
     let mut components: Vec<(usize, usize, Vec<(u32, u32)>)> = Vec::new();
     let mut component_count = 0u32;
-    let min_area = options.min_area.max(1) as usize;
     let mut visited = vec![false; (width * height) as usize];
     for y in 0..height {
         for x in 0..width {
