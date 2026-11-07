@@ -121,10 +121,12 @@ not another full GPU render per trace.
 
 ## Workflow
 
-`reference_trace` now requires an approved `planId`. The line workflow is `trace_anchor` (mechanical scaffold) → `trace_refine`
-(strokeId operations) → `trace_color`. Visual concepts are PM-generated per task
-and written before the plan with `trace_task action=concepts`. The full flow,
-rejection rollback and artifacts are in [trace-workflow.md](trace-workflow.md).
+`reference_trace` now requires an approved `planId`. `reference_trace` has `mode=fast|line|full`. `fast` is base/detail only and is
+the default; `line/full` adds an anchor scaffold for `trace_refine`. Color comes
+from the base trace; there is no separate `trace_color` pass. Visual concepts are
+PM-generated per task and written before the plan with
+`trace_task action=concepts`. The full flow, rejection rollback and artifacts are
+in [trace-workflow.md](trace-workflow.md).
 
 ## Resolution experiment: 2x
 

@@ -101,9 +101,9 @@ layer per stroke.
      keep
    refined curves are new native path layers
 
-4. trace_color
-   add color families BELOW the refined lines
-   plan must use lineArt=false
+4. color
+   the base trace already carries color; no separate trace_color pass
+   the refined lines sit above the base families
 ```
 
 The anchor gives spatial priors and layer separation. The model gives semantics
@@ -119,6 +119,23 @@ color    125 layers, revision 3
 
 Visual concepts are still PM-generated per task; anchor stroke ids are the
 spatial vocabulary, concept text is the semantic vocabulary.
+
+## One entry, three modes
+
+`reference_trace { mode }` is the only trace entry:
+
+```text
+fast   base + detail only; default
+line   base + anchor scaffold; executor refines by strokeId
+full   same pipeline as line, reserved for multi-stage work
+```
+
+`fast` never auto-applies raw line art. `line/full` never auto-applies noisy
+final lines either; they return an anchor scaffold. `trace_anchor` remains a
+low-level tool for explicit anchor regeneration.
+
+`trace_color` was removed as a separate stage: the base trace already produces
+the color families, and a second color pass was redundant.
 
 ## PM analysis before plan
 

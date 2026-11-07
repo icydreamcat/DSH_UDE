@@ -677,7 +677,6 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_brush"
             | "trace_anchor"
             | "trace_refine"
-            | "trace_color"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1549,21 +1548,12 @@ fn all_tools() -> Value {
                 vec!["action", "planId", "operations"]
             ),
             tool(
-                "trace_color",
-                "Stage 3: add color families below the refined line art. Plan must have lineArt=false.",
-                json!({
-                    "action": { "type": "string", "enum": ["run"] },
-                    "planId": { "type": "string" },
-                    "project": { "type": "string" }
-                }),
-                vec!["action", "planId"]
-            ),
-            tool(
                 "reference_trace",
                 "Vectorize a workspace reference image into native UDE path layers through the unified document pipeline.",
                 json!({
                     "action": { "type": "string", "enum": ["run", "status"] },
                     "planId": { "type": "string", "description": "Approved TracePlan id; required for run" },
+                    "mode": { "type": "string", "enum": ["fast", "line", "full"], "description": "fast=base only; line/full=base plus anchor scaffold" },
                     "project": { "type": "string" },
                     "reference": { "type": "string", "description": "Workspace-relative PNG/JPEG/WebP path" },
                     "x": { "type": "integer", "minimum": 0 },
@@ -2567,7 +2557,6 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_brush"
             | "trace_anchor"
             | "trace_refine"
-            | "trace_color"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2671,7 +2660,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_color");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2772,7 +2761,6 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_brush" => tool_trace_brush(session, &args),
         "trace_anchor" => tool_trace_anchor(session, &args),
         "trace_refine" => tool_trace_refine(session, &args),
-        "trace_color" => tool_trace_color(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5577,7 +5565,20 @@ fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<Value> {
             document.group_layers(&ids, Some("anchor".to_string()), Some("anchor".to_string()))?;
         }
     }
+    if let Some(document) = &before {
+        let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
+        if !lines_path.exists() {
+            let snapshot = json!({ "revision": session.revision, "document": document });
+            let _ = write_trace_file(session, project, &plan_id, "before_lines.json", &snapshot);
+        }
+    }
     session.commit("trace_anchor", before);
+    if let Ok(mut report) = read_trace_file(session, project, &plan_id, "report.json") {
+        report["afterRevision"] = json!(session.revision);
+        report["anchorRevision"] = json!(session.revision);
+        report["status"] = json!("pending_review");
+        let _ = write_trace_file(session, project, &plan_id, "report.json", &report);
+    }
     let value = json!({
         "traceId": plan_id,
         "planId": plan_id,
@@ -5680,21 +5681,6 @@ fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
-fn tool_trace_color(session: &mut Session, args: &Value) -> Result<Value> {
-    let plan_id = string_arg(args, "planId", "trace_color")?;
-    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
-    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
-    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
-    }
-    let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
-    if plan.get("lineArt").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(UdeError::InvalidDocument("trace_color needs lineArt=false; lines already exist".to_string()));
-    }
-    let result = tool_reference_trace(session, &json!({ "action": "run", "planId": plan_id, "project": project }))?;
-    Ok(result)
-}
-
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
     let started = std::time::Instant::now();
     let document = session.require_doc()?.clone();
@@ -5734,11 +5720,18 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     let plan_id = args.get("planId").and_then(Value::as_str)
         .ok_or_else(|| UdeError::Unsupported("hard_workflow: trace requires an approved TracePlan; call trace_task brief/plan/approve first".to_string()))?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let mode = args.get("mode").and_then(Value::as_str).unwrap_or("fast");
+    if !matches!(mode, "fast" | "line" | "full") {
+        return Err(UdeError::InvalidDocument("reference_trace mode must be fast|line|full".to_string()));
+    }
     let plan_doc = read_trace_file(session, project, plan_id, "plan.json")?;
     if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
         return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
     }
-    let effective_args = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let mut effective_args = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    // The product path never auto-applies raw noisy line art. line/full adds
+    // an anchor scaffold after the base; refinement remains explicit.
+    effective_args["lineArt"] = json!(false);
     let args = &effective_args;
     let reference = string_arg(args, "reference", "reference_trace")?;
     let path = session.resolve_workspace_path(Some(&reference), &reference)?;
@@ -5901,17 +5894,27 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         "createdAt": now_millis()
     });
     let _ = write_trace_file(session, project, plan_id, "report.json", &report);
+    let mut anchor_report = Value::Null;
+    let mut final_layer_count = layer_count;
+    if matches!(mode, "line" | "full") {
+        anchor_report = tool_trace_anchor(session, &json!({
+            "action": "run", "planId": plan_id, "project": project
+        }))?;
+        final_layer_count = session.require_doc()?.layers().len();
+    }
     Ok(text_result(json!({
         "ok": true,
         "action": "run",
         "traceId": output.trace_id,
+        "mode": mode,
+        "anchor": anchor_report,
         "planId": plan_id,
         "engine": "native-runs",
         "revision": session.revision,
-        "layerCount": layer_count,
+        "layerCount": final_layer_count,
         "basePaths": ids.len(),
         "detailPaths": detail_report.get("paths").and_then(Value::as_u64).unwrap_or(0),
-        "paths": layer_count,
+        "paths": final_layer_count,
         "linePaths": line_report.get("strokes").and_then(Value::as_u64).unwrap_or(0),
         "sampleIds": ids.iter().take(8).cloned().collect::<Vec<_>>(),
         "metrics": output.metrics,
@@ -9802,7 +9805,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 108);
+        assert_eq!(tools.len(), 107);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
