@@ -79,25 +79,37 @@ status
 PM reviews this summary, not the live document. A negative stage is rejected and
 the plan is changed before another run.
 
-## Visual line review
+## Visual concepts, not tile groups
 
-Mechanical stroke selection is not the PM path. After the base trace is in the
-document, the executor generates candidate groups:
+Tile candidate groups were removed. They cut an eye across buckets and gave the
+executor coordinates instead of meaning.
 
 ```text
-trace_line_candidates { planId }
-  → groups g00..gNN
-  → each group writes reference | base | overlay contact sheet
-  → executor opens the sheets with read_image
-  → trace_apply_lines { planId, groupIds }
+PM/Lead writes VisualConcept[]:
+  id, semantic, description, continuity, width, colorRole, zOrder, acceptance
+
+Executor:
+  reads the concept text
+  opens reference/base crops
+  draws continuous strokes with trace_brush
+  reports per-concept
+
+PM:
+  reviews the final image and the concept checklist
 ```
 
-Use `lineArt:false` in the base TracePlan so the base run does not auto-apply all
-lines; `trace_line_candidates` still reads the line options from the plan.
-Candidate groups are spatial 64px tiles; the model chooses groups, not 100+
-individual strokes. The base panel is alpha-composited on white before it is
-shown; an uncomposited RGBA base made the contact sheet look black and poisoned
-the visual review.
+Example concepts:
+
+```text
+eye-upper-lid   continuous, dark, tapered, no gaps
+eye-lower-lid   continuous, thinner
+apron-stitch    short evenly spaced stitches, low contrast
+lace-scallop    repeated arcs, not a wavy polyline
+gold-filigree   thin, continuous decorative line
+```
+
+`trace_brush { planId, conceptId, strokes[] }` writes native path strokes under
+`concept/<id>`, one concept group. It does not accept tile group IDs.
 
 ## Rollback on rejection
 

@@ -121,8 +121,8 @@ not another full GPU render per trace.
 
 ## Workflow
 
-`reference_trace` now requires an approved `planId`. Visual line candidates are
-`trace_line_candidates` + `trace_apply_lines`; the full flow, rejection rollback
+`reference_trace` now requires an approved `planId`. Visual concepts are
+`trace_task action=concepts` + `trace_brush`; the full flow, rejection rollback
 and artifacts are in [trace-workflow.md](trace-workflow.md).
 
 ## Receipt
