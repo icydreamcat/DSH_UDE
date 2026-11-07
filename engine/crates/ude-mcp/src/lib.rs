@@ -26,13 +26,13 @@ use ude_core::{
 };
 use ude_encode::psd::{PsdLayerInput, write_psd};
 use ude_encode::{ImageFormat, encode_image};
-use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService};
 use ude_project::{
     PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
     missing_assets, relink_asset, replace_shot_src, scan_assets, upgrade_asset_hashes,
     verify_assets,
 };
 use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
+use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService};
 
 #[derive(Debug, Clone)]
 struct CommandRecord {
@@ -200,8 +200,8 @@ pub struct Session {
     canvas_preset: String,
     settings_source: Option<String>,
     workspace_settings: Option<Value>,
-    execution_grant: Option<Value>,
-    execution_used: u32,
+    execution_recipe: Option<Value>,
+    recipe_active: bool,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -242,9 +242,11 @@ impl Session {
             canvas_preset: "1080p".to_string(),
             settings_source: None,
             workspace_settings: None,
-            execution_grant: None,
-            execution_used: 0,
-        }; session.load_workspace_settings(); session
+            execution_recipe: None,
+            recipe_active: false,
+        };
+        session.load_workspace_settings();
+        session
     }
 
     /// Test/embedding hook: use an explicit workspace instead of the env var.
@@ -277,20 +279,30 @@ impl Session {
             canvas_preset: "1080p".to_string(),
             settings_source: None,
             workspace_settings: None,
-            execution_grant: None,
-            execution_used: 0,
-        }; session.load_workspace_settings(); session
+            execution_recipe: None,
+            recipe_active: false,
+        };
+        session.load_workspace_settings();
+        session
     }
 
     fn load_workspace_settings(&mut self) {
-        let Ok(workspace) = self.workspace() else { return; };
+        let Ok(workspace) = self.workspace() else {
+            return;
+        };
         let mut candidates = vec![workspace.join("cache").join("ude-settings.json")];
         if let Some(parent) = workspace.parent() {
             candidates.push(parent.join("cache").join("ude-settings.json"));
         }
-        let Some(path) = candidates.into_iter().find(|path| path.is_file()) else { return; };
-        let Ok(text) = std::fs::read_to_string(&path) else { return; };
-        let Ok(value) = serde_json::from_str::<Value>(&text) else { return; };
+        let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(&text) else {
+            return;
+        };
         self.workspace_settings = Some(value.clone());
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
             if matches!(mode, "rules" | "free") {
@@ -307,11 +319,15 @@ impl Session {
         if let Some(cores) = value.get("cpuCores").and_then(Value::as_u64) {
             if (1..=256).contains(&cores) {
                 // Set before the first Rayon pool is initialized.
-                unsafe { std::env::set_var("RAYON_NUM_THREADS", cores.to_string()); }
+                unsafe {
+                    std::env::set_var("RAYON_NUM_THREADS", cores.to_string());
+                }
             }
         }
         if let Some(gpu) = value.get("gpuMode").and_then(Value::as_str) {
-            unsafe { std::env::set_var("UDE_GPU_MODE", gpu); }
+            unsafe {
+                std::env::set_var("UDE_GPU_MODE", gpu);
+            }
         }
         self.settings_source = Some(path.display().to_string());
     }
@@ -483,7 +499,15 @@ pub fn render_frame_file(
     document.ensure_ids();
     let evaluated = document.evaluate(frame)?;
     let renderer = RenderService::new()?;
-    let output = renderer.render_document(&evaluated, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Final }, base_dir)?;
+    let output = renderer.render_document(
+        &evaluated,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale,
+            stage: ude_service::RenderStage::Final,
+        },
+        base_dir,
+    )?;
     let bytes = encode_image(
         ImageFormat::Png,
         output.width,
@@ -617,7 +641,10 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
         return true;
     }
     if toolset == "scene3d" {
-        return matches!(name, "scene3d_preview" | "scene3d_vulkan_preview" | "scene3d_vulkan_add");
+        return matches!(
+            name,
+            "scene3d_preview" | "scene3d_vulkan_preview" | "scene3d_vulkan_add"
+        );
     }
     let project = name.starts_with("project_");
     let design_verbs = matches!(
@@ -638,6 +665,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "selection_set"
             | "design_mode"
             | "design_manifest"
+            | "execution_recipe"
             | "skill_approval"
     );
     let content = matches!(
@@ -1413,10 +1441,36 @@ fn all_tools() -> Value {
                 "design_manifest",
                 "Hard rules-mode manifest pipeline: set global/regions, merge, accept, inspect.",
                 json!({
-                    "action": { "type": "string", "enum": ["status", "get", "load", "set_global", "set_region", "revise_region", "merge", "accept", "issue_grant", "load_grant", "reset"] },
+                    "action": { "type": "string", "enum": ["status", "get", "load", "set_global", "set_region", "revise_region", "merge", "accept", "reset"] },
                     "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/design" },
                     "global": { "type": "object", "additionalProperties": true },
                     "region": { "type": "object", "additionalProperties": true }
+                }),
+                vec!["action"]
+            ),
+            tool(
+                "execution_recipe",
+                "Compile a design into an executable tool recipe, load it, or run its steps.",
+                json!({
+                    "action": { "type": "string", "enum": ["compile", "load", "run", "status"] },
+                    "project": { "type": "string", "description": "Project id; recipes live under projects/<id>/artifacts/design/recipes" },
+                    "recipeId": { "type": "string", "description": "Recipe id; defaults to blockId" },
+                    "blockId": { "type": "string" },
+                    "manifestHash": { "type": "string" },
+                    "steps": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": { "type": "string" },
+                                "name": { "type": "string" },
+                                "arguments": { "type": "object", "additionalProperties": true },
+                                "args": { "type": "object", "additionalProperties": true }
+                            }
+                        }
+                    },
+                    "checks": { "type": "array", "items": { "type": "string" } }
                 }),
                 vec!["action"]
             ),
@@ -1942,7 +1996,12 @@ fn tool(name: &str, description: &str, properties: Value, required: Vec<&str>) -
 }
 
 fn result_receipt(value: &Value) -> Option<Value> {
-    let text = value.get("content")?.as_array()?.first()?.get("text")?.as_str()?;
+    let text = value
+        .get("content")?
+        .as_array()?
+        .first()?
+        .get("text")?
+        .as_str()?;
     let parsed: Value = serde_json::from_str(text).ok()?;
     Some(json!({
         "frameId": parsed.get("frameId").cloned().unwrap_or(Value::Null),
@@ -1952,12 +2011,17 @@ fn result_receipt(value: &Value) -> Option<Value> {
 }
 
 fn skill_approval_path(session: &Session) -> Result<PathBuf> {
-    Ok(session.workspace()?.join("cache").join("skill-approvals.json"))
+    Ok(session
+        .workspace()?
+        .join("cache")
+        .join("skill-approvals.json"))
 }
 
 fn load_skill_approvals(session: &Session) -> Result<Vec<Value>> {
     let path = skill_approval_path(session)?;
-    let Ok(text) = std::fs::read_to_string(path) else { return Ok(Vec::new()); };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(Vec::new());
+    };
     let value: Value = serde_json::from_str(&text)?;
     Ok(value
         .get("approvals")
@@ -1971,7 +2035,10 @@ fn save_skill_approvals(session: &Session, approvals: &[Value]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, serde_json::to_string_pretty(&json!({ "approvals": approvals }))?)?;
+    std::fs::write(
+        path,
+        serde_json::to_string_pretty(&json!({ "approvals": approvals }))?,
+    )?;
     Ok(())
 }
 
@@ -1985,9 +2052,18 @@ fn skill_is_approved(session: &Session, id: &str, version: &str, hash: &str) -> 
 
 fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     if let Some(skill) = args.get("skill") {
-        let id = skill.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.id required".to_string()))?;
-        let version = skill.get("version").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.version required".to_string()))?;
-        let hash = skill.get("hash").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("skill.hash required".to_string()))?;
+        let id = skill
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| UdeError::InvalidDocument("skill.id required".to_string()))?;
+        let version = skill
+            .get("version")
+            .and_then(Value::as_str)
+            .ok_or_else(|| UdeError::InvalidDocument("skill.version required".to_string()))?;
+        let hash = skill
+            .get("hash")
+            .and_then(Value::as_str)
+            .ok_or_else(|| UdeError::InvalidDocument("skill.hash required".to_string()))?;
         if !skill_is_approved(session, id, version, hash)? {
             return Err(UdeError::Unsupported(format!(
                 "skill_not_approved: {id}@{version} hash {hash}"
@@ -1999,7 +2075,9 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
         .and_then(Value::as_array)
         .ok_or_else(|| UdeError::InvalidDocument("engine_batch needs operations[]".to_string()))?;
     if operations.is_empty() || operations.len() > 64 {
-        return Err(UdeError::InvalidDocument("engine_batch needs 1..=64 operations".to_string()));
+        return Err(UdeError::InvalidDocument(
+            "engine_batch needs 1..=64 operations".to_string(),
+        ));
     }
     let atomic = args.get("atomic").and_then(Value::as_bool).unwrap_or(true);
     let before = session.snapshot();
@@ -2014,7 +2092,10 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
     let mut failed = false;
     for operation in operations {
         let name = operation.get("name").and_then(Value::as_str).unwrap_or("");
-        let op_args = operation.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        let op_args = operation
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
         has_edit |= is_edit_tool(name);
         if let Some(id) = op_args
             .get("id")
@@ -2075,8 +2156,12 @@ fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
 }
 
 fn effect_template_map(document: &Document) -> serde_json::Map<String, Value> {
-    document.extensions.get("ude.effect_templates")
-        .and_then(Value::as_object).cloned().unwrap_or_default()
+    document
+        .extensions
+        .get("ude.effect_templates")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn tool_effect_template(session: &mut Session, args: &Value) -> Result<Value> {
@@ -2096,117 +2181,234 @@ fn tool_effect_template(session: &mut Session, args: &Value) -> Result<Value> {
             let document = session.require_doc_mut()?;
             let mut map = effect_template_map(document);
             if map.remove(name.as_str()).is_none() {
-                return Err(UdeError::InvalidDocument(format!("unknown effect template \"{name}\"")));
+                return Err(UdeError::InvalidDocument(format!(
+                    "unknown effect template \"{name}\""
+                )));
             }
-            document.extensions.insert(KEY.to_string(), Value::Object(map));
+            document
+                .extensions
+                .insert(KEY.to_string(), Value::Object(map));
             Ok(text_result(json!({ "ok": true, "removed": name })))
         }
         "save" => {
             let name = string_arg(args, "name", "effect_template")?;
             let from = string_arg(args, "from_layer", "effect_template")?;
-            let selected: Option<Vec<String>> = args.get("effect_ids").and_then(Value::as_array)
-                .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect());
+            let selected: Option<Vec<String>> = args
+                .get("effect_ids")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                });
             let document = session.require_doc_mut()?;
-            let layer = document.layers().iter().find(|layer| layer.id == from)
-                .ok_or_else(|| UdeError::InvalidDocument(format!("unknown source layer \"{from}\"")))?;
-            let entries = layer.effects.iter().filter(|entry| selected.as_ref().is_none_or(|ids| {
-                entry.id().is_some_and(|id| ids.iter().any(|item| item == id))
-            })).cloned().collect::<Vec<_>>();
+            let layer = document
+                .layers()
+                .iter()
+                .find(|layer| layer.id == from)
+                .ok_or_else(|| {
+                    UdeError::InvalidDocument(format!("unknown source layer \"{from}\""))
+                })?;
+            let entries = layer
+                .effects
+                .iter()
+                .filter(|entry| {
+                    selected.as_ref().is_none_or(|ids| {
+                        entry
+                            .id()
+                            .is_some_and(|id| ids.iter().any(|item| item == id))
+                    })
+                })
+                .cloned()
+                .collect::<Vec<_>>();
             if entries.is_empty() {
-                return Err(UdeError::InvalidDocument("effect_template: no matching effects".to_string()));
+                return Err(UdeError::InvalidDocument(
+                    "effect_template: no matching effects".to_string(),
+                ));
             }
             let count = entries.len();
-            let value = serde_json::to_value(entries).map_err(|error| UdeError::InvalidDocument(error.to_string()))?;
+            let value = serde_json::to_value(entries)
+                .map_err(|error| UdeError::InvalidDocument(error.to_string()))?;
             let mut map = effect_template_map(document);
             map.insert(name.to_string(), value);
-            document.extensions.insert(KEY.to_string(), Value::Object(map));
-            Ok(text_result(json!({ "ok": true, "name": name, "effects": count })))
+            document
+                .extensions
+                .insert(KEY.to_string(), Value::Object(map));
+            Ok(text_result(
+                json!({ "ok": true, "name": name, "effects": count }),
+            ))
         }
         "apply" => {
             let name = string_arg(args, "name", "effect_template")?;
-            let targets = args.get("to_layers").and_then(Value::as_array)
-                .ok_or_else(|| UdeError::InvalidDocument("effect_template apply needs to_layers[]".to_string()))?;
-            let copy_scope = args.get("copy_scope").and_then(Value::as_bool).unwrap_or(true);
+            let targets = args
+                .get("to_layers")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    UdeError::InvalidDocument("effect_template apply needs to_layers[]".to_string())
+                })?;
+            let copy_scope = args
+                .get("copy_scope")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
             let document = session.require_doc_mut()?;
             let templates = effect_template_map(document);
-            let value = templates.get(name.as_str()).ok_or_else(|| {
-                UdeError::InvalidDocument(format!("unknown effect template \"{name}\""))
-            })?.clone();
-            let entries: Vec<ude_core::EffectEntry> = serde_json::from_value(value)
-                .map_err(|error| UdeError::InvalidDocument(format!("invalid effect template: {error}")))?;
+            let value = templates
+                .get(name.as_str())
+                .ok_or_else(|| {
+                    UdeError::InvalidDocument(format!("unknown effect template \"{name}\""))
+                })?
+                .clone();
+            let entries: Vec<ude_core::EffectEntry> =
+                serde_json::from_value(value).map_err(|error| {
+                    UdeError::InvalidDocument(format!("invalid effect template: {error}"))
+                })?;
             let mut copied = 0usize;
             for target in targets.iter().filter_map(Value::as_str) {
                 for entry in &entries {
                     let fresh = match entry {
-                        ude_core::EffectEntry::Scoped { effect, scope, .. } => ude_core::EffectEntry::Scoped {
-                            id: None,
-                            effect: effect.clone(),
-                            scope: if copy_scope { scope.clone() } else { None },
-                        },
-                        ude_core::EffectEntry::Plain(effect) => ude_core::EffectEntry::Plain(effect.clone()),
+                        ude_core::EffectEntry::Scoped { effect, scope, .. } => {
+                            ude_core::EffectEntry::Scoped {
+                                id: None,
+                                effect: effect.clone(),
+                                scope: if copy_scope { scope.clone() } else { None },
+                            }
+                        }
+                        ude_core::EffectEntry::Plain(effect) => {
+                            ude_core::EffectEntry::Plain(effect.clone())
+                        }
                     };
                     document.add_effect(target, fresh)?;
                     copied += 1;
                 }
             }
-            Ok(text_result(json!({ "ok": true, "name": name, "copied": copied, "targets": targets.len() })))
+            Ok(text_result(
+                json!({ "ok": true, "name": name, "copied": copied, "targets": targets.len() }),
+            ))
         }
-        other => Err(UdeError::InvalidDocument(format!("effect_template unknown action \"{other}\""))),
+        other => Err(UdeError::InvalidDocument(format!(
+            "effect_template unknown action \"{other}\""
+        ))),
     }
 }
 
 fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Value> {
     let from = string_arg(args, "from_layer", "effect_copy")?;
-    let targets = args.get("to_layers").and_then(Value::as_array)
+    let targets = args
+        .get("to_layers")
+        .and_then(Value::as_array)
         .ok_or_else(|| UdeError::InvalidDocument("effect_copy needs to_layers[]".to_string()))?;
-    let selected: Option<Vec<String>> = args.get("effect_ids").and_then(Value::as_array).map(|items| {
-        items.iter().filter_map(Value::as_str).map(str::to_string).collect()
-    });
-    let copy_scope = args.get("copy_scope").and_then(Value::as_bool).unwrap_or(true);
+    let selected: Option<Vec<String>> =
+        args.get("effect_ids")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            });
+    let copy_scope = args
+        .get("copy_scope")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let effects = {
         let document = session.require_doc()?;
-        let layer = document.layers().iter().find(|layer| layer.id == from)
+        let layer = document
+            .layers()
+            .iter()
+            .find(|layer| layer.id == from)
             .ok_or_else(|| UdeError::InvalidDocument(format!("unknown source layer \"{from}\"")))?;
-        layer.effects.iter().filter(|entry| selected.as_ref().is_none_or(|ids| {
-            entry.id().is_some_and(|id| ids.iter().any(|item| item == id))
-        })).cloned().collect::<Vec<_>>()
+        layer
+            .effects
+            .iter()
+            .filter(|entry| {
+                selected.as_ref().is_none_or(|ids| {
+                    entry
+                        .id()
+                        .is_some_and(|id| ids.iter().any(|item| item == id))
+                })
+            })
+            .cloned()
+            .collect::<Vec<_>>()
     };
     if effects.is_empty() {
-        return Err(UdeError::InvalidDocument("effect_copy: source has no matching effects".to_string()));
+        return Err(UdeError::InvalidDocument(
+            "effect_copy: source has no matching effects".to_string(),
+        ));
     }
     let mut copied = 0usize;
     let document = session.require_doc_mut()?;
     for target in targets.iter().filter_map(Value::as_str) {
         for entry in &effects {
             let fresh = match entry {
-                ude_core::EffectEntry::Scoped { effect, scope, .. } => ude_core::EffectEntry::Scoped {
-                    id: None,
-                    effect: effect.clone(),
-                    scope: if copy_scope { scope.clone() } else { None },
-                },
-                ude_core::EffectEntry::Plain(effect) => ude_core::EffectEntry::Plain(effect.clone()),
+                ude_core::EffectEntry::Scoped { effect, scope, .. } => {
+                    ude_core::EffectEntry::Scoped {
+                        id: None,
+                        effect: effect.clone(),
+                        scope: if copy_scope { scope.clone() } else { None },
+                    }
+                }
+                ude_core::EffectEntry::Plain(effect) => {
+                    ude_core::EffectEntry::Plain(effect.clone())
+                }
             };
             document.add_effect(target, fresh)?;
             copied += 1;
         }
     }
-    Ok(text_result(json!({ "ok": true, "copied": copied, "targets": targets.len() })))
+    Ok(text_result(
+        json!({ "ok": true, "copied": copied, "targets": targets.len() }),
+    ))
 }
 
 fn is_edit_tool(name: &str) -> bool {
     matches!(
         name,
-        "layer_add" | "layer_update" | "layer_delete" | "layer_reorder" | "layer_duplicate"
-            | "group_add" | "group_ungroup" | "precomp_add" | "precomp_ungroup"
-            | "ellipse_add" | "particle_add" | "path_add" | "image_add" | "video_add"
-            | "text_add" | "text_split" | "text_reflow"
-            | "effect_add" | "effect_update" | "effect_remove" | "effect_reorder"
-            | "effect_copy" | "effect_template"
-            | "filter_add" | "filter_update" | "filter_remove" | "filter_reorder"
-            | "mask_set" | "transform_set" | "layer_timing_set"
-            | "audio_set" | "audio_clear" | "audio_add" | "audio_update" | "audio_remove"
-            | "timeline_set_duration" | "keyframe_set" | "keyframe_remove"
-            | "design_apply" | "shot_compose" | "project_checkout" | "engine_batch" | "engine_apply"
+        "layer_add"
+            | "layer_update"
+            | "layer_delete"
+            | "layer_reorder"
+            | "layer_duplicate"
+            | "group_add"
+            | "group_ungroup"
+            | "precomp_add"
+            | "precomp_ungroup"
+            | "ellipse_add"
+            | "particle_add"
+            | "path_add"
+            | "image_add"
+            | "video_add"
+            | "text_add"
+            | "text_split"
+            | "text_reflow"
+            | "effect_add"
+            | "effect_update"
+            | "effect_remove"
+            | "effect_reorder"
+            | "effect_copy"
+            | "effect_template"
+            | "filter_add"
+            | "filter_update"
+            | "filter_remove"
+            | "filter_reorder"
+            | "mask_set"
+            | "transform_set"
+            | "layer_timing_set"
+            | "audio_set"
+            | "audio_clear"
+            | "audio_add"
+            | "audio_update"
+            | "audio_remove"
+            | "timeline_set_duration"
+            | "keyframe_set"
+            | "keyframe_remove"
+            | "design_apply"
+            | "shot_compose"
+            | "project_checkout"
+            | "engine_batch"
+            | "engine_apply"
     )
 }
 
@@ -2218,11 +2420,15 @@ pub struct EngineService {
 
 impl EngineService {
     pub fn new() -> Self {
-        Self { session: Session::new() }
+        Self {
+            session: Session::new(),
+        }
     }
 
     pub fn with_workspace(path: impl Into<PathBuf>) -> Self {
-        Self { session: Session::with_workspace(path) }
+        Self {
+            session: Session::with_workspace(path),
+        }
     }
 
     pub fn session(&self) -> &Session {
@@ -2258,12 +2464,25 @@ pub struct RenderToolRequest {
 
 impl RenderToolRequest {
     pub fn from_value(value: &Value) -> Result<Self> {
-        let kind = value.get("kind").and_then(Value::as_str).unwrap_or("preview").to_string();
+        let kind = value
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("preview")
+            .to_string();
         let width = value.get("width").and_then(Value::as_u64).unwrap_or(1280) as u32;
         let height = value.get("height").and_then(Value::as_u64).unwrap_or(720) as u32;
         let scale = value.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-        let path = value.get("path").and_then(Value::as_str).map(str::to_string);
-        Ok(Self { kind, width, height, scale, path })
+        let path = value
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        Ok(Self {
+            kind,
+            width,
+            height,
+            scale,
+            path,
+        })
     }
 }
 
@@ -2301,7 +2520,10 @@ fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result
 
 fn call_tool(session: &mut Session, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     let result = execute_on_session(session, name, &args);
     match result {
         Ok(value) => value,
@@ -2321,33 +2543,14 @@ fn is_executor_mutation(name: &str) -> bool {
     is_actor_mutation(name)
 }
 
-fn executor_allowed(session: &Session, name: &str) -> Result<()> {
-    let grant = session
-        .execution_grant
-        .as_ref()
-        .ok_or_else(|| UdeError::Unsupported("execution_grant: no grant loaded".to_string()))?;
-    let allowed = grant
-        .get("allowedTools")
-        .and_then(Value::as_array)
-        .map(|tools| tools.iter().any(|tool| tool.as_str() == Some(name)))
-        .unwrap_or(false);
-    if !allowed {
-        return Err(UdeError::Unsupported(format!(
-            "execution_grant: tool \"{name}\" is outside the grant"
-        )));
-    }
-    let max = grant.get("maxOperations").and_then(Value::as_u64).unwrap_or(0) as u32;
-    if max > 0 && session.execution_used >= max {
-        return Err(UdeError::Unsupported(
-            "execution_grant: operation budget exhausted".to_string(),
-        ));
-    }
-    Ok(())
-}
-
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
-    if session.actor_role == "executor" && is_executor_mutation(name) {
-        executor_allowed(session, name)?;
+    if session.actor_role == "executor" {
+        if is_executor_mutation(name) && !session.recipe_active {
+            return Err(UdeError::Unsupported(
+                "execution_recipe: executor mutations must run inside execution_recipe.run"
+                    .to_string(),
+            ));
+        }
     } else if session.actor_role != "main" && is_actor_mutation(name) {
         return Err(UdeError::Unsupported(format!(
             "hard_workflow: actor role \"{}\" is read-only for document mutations",
@@ -2368,7 +2571,8 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         && is_protected_mutation(name)
     {
         return Err(UdeError::Unsupported(
-            "hard_workflow: architecture is required; set design_manifest global before mutating".to_string(),
+            "hard_workflow: architecture is required; set design_manifest global before mutating"
+                .to_string(),
         ));
     }
     if session.actor_role != "executor"
@@ -2377,7 +2581,8 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         && is_protected_mutation(name)
     {
         return Err(UdeError::Unsupported(
-            "hard_workflow: planLock is on; merge and accept design_manifest before mutating".to_string(),
+            "hard_workflow: planLock is on; merge and accept design_manifest before mutating"
+                .to_string(),
         ));
     }
     let result: Result<Value> = match name {
@@ -2397,6 +2602,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "skill_approval" => tool_skill_approval(session, &args),
         "design_mode" => tool_design_mode(session, &args),
         "design_manifest" => tool_design_manifest(session, &args),
+        "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
         "project_index" => tool_project_index(session, &args),
@@ -2482,9 +2688,6 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "job_resume" => tool_job_resume(session, &args),
         other => Err(UdeError::Unsupported(format!("unknown tool \"{other}\""))),
     };
-    if result.is_ok() && session.actor_role == "executor" && is_executor_mutation(name) {
-        session.execution_used = session.execution_used.saturating_add(1);
-    }
     result
 }
 
@@ -2542,7 +2745,11 @@ fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Value> {
             let (width, height) = session.canvas_dimensions();
             (u64::from(width), u64::from(height))
         }
-        _ => return Err(UdeError::InvalidDocument("doc_create needs both width and height, or neither".to_string())),
+        _ => {
+            return Err(UdeError::InvalidDocument(
+                "doc_create needs both width and height, or neither".to_string(),
+            ));
+        }
     };
     let background = args
         .get("background")
@@ -3131,7 +3338,9 @@ fn tool_design_apply(session: &mut Session, args: &Value) -> Result<Value> {
         session.autosave();
     }
     session.design_plan = Some(plan.clone());
-    if let Some(concept) = plan.get("concept") { session.design_concept = Some(concept.clone()); }
+    if let Some(concept) = plan.get("concept") {
+        session.design_concept = Some(concept.clone());
+    }
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,
@@ -3271,13 +3480,18 @@ fn manifest_hash(value: &Value) -> String {
 }
 
 fn design_project(session: &Session, args: &Value) -> Result<String> {
-    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
     if project.is_empty()
         || project.contains(['/', '\\'])
         || project == ".."
         || project.contains("..")
     {
-        return Err(UdeError::InvalidDocument("invalid artifact project id".to_string()));
+        return Err(UdeError::InvalidDocument(
+            "invalid artifact project id".to_string(),
+        ));
     }
     let _ = session;
     Ok(project.to_string())
@@ -3291,13 +3505,6 @@ fn design_artifact_path(session: &Session, project: &str) -> Result<PathBuf> {
         .join("artifacts")
         .join("design")
         .join("manifest.json"))
-}
-
-fn execution_grant_path(session: &Session, project: &str) -> Result<PathBuf> {
-    Ok(design_artifact_path(session, project)?
-        .parent()
-        .ok_or_else(|| UdeError::WorkspaceNotSet)?
-        .join("execution-grant.json"))
 }
 
 fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
@@ -3324,19 +3531,43 @@ fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
 fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> {
     let path = design_artifact_path(session, project)?;
     let text = std::fs::read_to_string(&path).map_err(|error| {
-        UdeError::InvalidDocument(format!("cannot load manifest artifacts {}: {error}", path.display()))
+        UdeError::InvalidDocument(format!(
+            "cannot load manifest artifacts {}: {error}",
+            path.display()
+        ))
     })?;
     let value: Value = serde_json::from_str(&text)?;
-    session.manifest_global = value.get("global").cloned().filter(|value| !value.is_null());
+    session.manifest_global = value
+        .get("global")
+        .cloned()
+        .filter(|value| !value.is_null());
     session.manifest_regions = value
         .get("regions")
         .and_then(Value::as_object)
-        .map(|regions| regions.iter().map(|(key, value)| (key.clone(), value.clone())).collect())
+        .map(|regions| {
+            regions
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
         .unwrap_or_default();
-    session.manifest = value.get("manifest").cloned().filter(|value| !value.is_null());
-    session.manifest_hash = value.get("manifestHash").and_then(Value::as_str).unwrap_or("").to_string();
-    session.manifest_accepted = value.get("accepted").and_then(Value::as_bool).unwrap_or(false);
-    session.manifest_accepted_revision = value.get("acceptedRevision").and_then(Value::as_u64).unwrap_or(0);
+    session.manifest = value
+        .get("manifest")
+        .cloned()
+        .filter(|value| !value.is_null());
+    session.manifest_hash = value
+        .get("manifestHash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    session.manifest_accepted = value
+        .get("accepted")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    session.manifest_accepted_revision = value
+        .get("acceptedRevision")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     Ok(json!({
         "ok": true,
         "action": "load",
@@ -3348,16 +3579,29 @@ fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> 
     }))
 }
 
-fn validate_manifest_node(node: &Value, seen: &mut HashSet<String>, parent: Option<&str>) -> Result<()> {
-    let object = node.as_object().ok_or_else(|| UdeError::InvalidDocument("manifest node must be an object".to_string()))?;
-    let id = object.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("manifest node needs id".to_string()))?;
+fn validate_manifest_node(
+    node: &Value,
+    seen: &mut HashSet<String>,
+    parent: Option<&str>,
+) -> Result<()> {
+    let object = node
+        .as_object()
+        .ok_or_else(|| UdeError::InvalidDocument("manifest node must be an object".to_string()))?;
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("manifest node needs id".to_string()))?;
     if id.is_empty() || !seen.insert(id.to_string()) {
-        return Err(UdeError::InvalidDocument(format!("duplicate or empty manifest id \"{id}\"")));
+        return Err(UdeError::InvalidDocument(format!(
+            "duplicate or empty manifest id \"{id}\""
+        )));
     }
     if let Some(declared) = object.get("parent").and_then(Value::as_str) {
         if let Some(parent) = parent {
             if declared != parent {
-                return Err(UdeError::InvalidDocument(format!("node \"{id}\" parent mismatch")));
+                return Err(UdeError::InvalidDocument(format!(
+                    "node \"{id}\" parent mismatch"
+                )));
             }
         }
     }
@@ -3372,7 +3616,9 @@ fn validate_manifest_node(node: &Value, seen: &mut HashSet<String>, parent: Opti
 fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
         if !matches!(mode, "rules" | "free") {
-            return Err(UdeError::InvalidDocument("mode must be rules or free".to_string()));
+            return Err(UdeError::InvalidDocument(
+                "mode must be rules or free".to_string(),
+            ));
         }
         if session.design_mode != mode || mode != "free" {
             session.manifest_accepted = false;
@@ -3410,15 +3656,17 @@ fn clear_design_manifest_binding(session: &mut Session) {
 }
 
 fn bind_design_manifest_to_document(session: &mut Session) {
-    let Some(doc) = session.doc.as_mut() else { return; };
+    let Some(doc) = session.doc.as_mut() else {
+        return;
+    };
     let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
     doc.extensions.insert(
         "ude.design_manifest".to_string(),
         json!({
             "manifestHash": session.manifest_hash,
             "acceptedRevision": session.manifest_accepted_revision,
-            "executionGrant": session.execution_grant,
-            "executionUsed": session.execution_used,
+            "executionRecipe": session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned(),
+            "recipeActive": session.recipe_active,
             "regions": regions
         }),
     );
@@ -3440,7 +3688,9 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
         })
         .unwrap_or_default();
     if declared.is_empty() {
-        return Err(UdeError::InvalidDocument("global architecture needs regions[]".to_string()));
+        return Err(UdeError::InvalidDocument(
+            "global architecture needs regions[]".to_string(),
+        ));
     }
     let mut children = Vec::new();
     for id in &declared {
@@ -3466,8 +3716,190 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     Ok(())
 }
 
+fn recipe_path(session: &Session, project: &str, recipe_id: &str) -> Result<PathBuf> {
+    let safe: String = recipe_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    Ok(design_artifact_path(session, project)?
+        .parent()
+        .ok_or_else(|| UdeError::WorkspaceNotSet)?
+        .join("recipes")
+        .join(format!("{safe}.json")))
+}
+
+fn normalize_recipe_steps(value: &Value) -> Result<Vec<Value>> {
+    let steps = value
+        .get("steps")
+        .and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("execution_recipe needs steps[]".to_string()))?;
+    if steps.is_empty() {
+        return Err(UdeError::InvalidDocument(
+            "execution_recipe steps[] is empty".to_string(),
+        ));
+    }
+    let mut normalized = Vec::with_capacity(steps.len());
+    for step in steps {
+        let name = step
+            .get("tool")
+            .or_else(|| step.get("name"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| UdeError::InvalidDocument("recipe step needs tool/name".to_string()))?;
+        if matches!(
+            name,
+            "execution_recipe" | "design_manifest" | "design_mode" | "skill_approval"
+        ) {
+            return Err(UdeError::Unsupported(format!(
+                "recipe step \"{name}\" is a control tool"
+            )));
+        }
+        let args = step
+            .get("arguments")
+            .or_else(|| step.get("args"))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        normalized.push(json!({ "name": name, "arguments": args }));
+    }
+    Ok(normalized)
+}
+
+fn tool_execution_recipe(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("status");
+    let project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+    match action {
+        "compile" => {
+            if !matches!(session.actor_role.as_str(), "executor" | "main") {
+                return Err(UdeError::Unsupported(
+                    "execution_recipe: only executor (or main in a test) compiles recipes"
+                        .to_string(),
+                ));
+            }
+            let block_id = args
+                .get("blockId")
+                .and_then(Value::as_str)
+                .unwrap_or("main");
+            let recipe_id = args
+                .get("recipeId")
+                .and_then(Value::as_str)
+                .unwrap_or(block_id);
+            let steps = normalize_recipe_steps(args)?;
+            let recipe = json!({
+                "schemaVersion": 1,
+                "recipeId": recipe_id,
+                "blockId": block_id,
+                "manifestHash": args.get("manifestHash").cloned().unwrap_or(Value::Null),
+                "baseRevision": args.get("baseRevision").cloned().unwrap_or(Value::Null),
+                "steps": steps,
+                "checks": args.get("checks").cloned().unwrap_or_else(|| json!([]))
+            });
+            let path = recipe_path(session, project, recipe_id)?;
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&path, serde_json::to_string_pretty(&recipe)?)?;
+            session.execution_recipe = Some(recipe.clone());
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "compile",
+                "path": path.display().to_string(),
+                "recipe": recipe
+            })))
+        }
+        "load" => {
+            let recipe_id = args
+                .get("recipeId")
+                .or_else(|| args.get("blockId"))
+                .and_then(Value::as_str)
+                .unwrap_or("main");
+            let path = recipe_path(session, project, recipe_id)?;
+            let text = std::fs::read_to_string(&path).map_err(|error| {
+                UdeError::InvalidDocument(format!("cannot load recipe: {error}"))
+            })?;
+            let recipe: Value = serde_json::from_str(&text)?;
+            session.execution_recipe = Some(recipe.clone());
+            Ok(text_result(json!({
+                "ok": true,
+                "action": "load",
+                "path": path.display().to_string(),
+                "recipe": recipe
+            })))
+        }
+        "run" => {
+            if session.actor_role != "executor" && session.actor_role != "main" {
+                return Err(UdeError::Unsupported(
+                    "execution_recipe: only the executor runs recipes".to_string(),
+                ));
+            }
+            let recipe = session.execution_recipe.clone().ok_or_else(|| {
+                UdeError::Unsupported(
+                    "execution_recipe: load or compile a recipe first".to_string(),
+                )
+            })?;
+            let steps = normalize_recipe_steps(&recipe)?;
+            let before = session.snapshot();
+            let before_plan = session.design_plan.clone();
+            let before_concept = session.design_concept.clone();
+            let before_revision = session.revision;
+            session.recipe_active = true;
+            let mut results = Vec::new();
+            let mut failed = false;
+            for step in &steps {
+                let name = step.get("name").and_then(Value::as_str).unwrap_or("");
+                let step_args = step.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                match dispatch_tool(session, name, &step_args) {
+                    Ok(value) => results.push(json!({ "tool": name, "ok": true, "result": value })),
+                    Err(error) => {
+                        results
+                            .push(json!({ "tool": name, "ok": false, "error": error.to_string() }));
+                        failed = true;
+                        break;
+                    }
+                }
+            }
+            session.recipe_active = false;
+            if failed {
+                session.doc = before;
+                session.design_plan = before_plan;
+                session.design_concept = before_concept;
+                session.revision = before_revision;
+            } else if session.revision == before_revision {
+                session.commit("execution_recipe", before);
+            }
+            Ok(text_result(json!({
+                "ok": !failed,
+                "action": "run",
+                "recipeId": recipe.get("recipeId"),
+                "failed": failed,
+                "revision": session.revision,
+                "results": results
+            })))
+        }
+        _ => Ok(text_result(json!({
+            "ok": true,
+            "action": "status",
+            "recipe": session.execution_recipe,
+            "active": session.recipe_active
+        }))),
+    }
+}
+
 fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
-    let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("status");
     let project = design_project(session, args)?;
     match action {
         "load" => Ok(text_result(load_design_artifacts(session, &project)?)),
@@ -3480,8 +3912,8 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "canvasPreset": session.canvas_preset,
             "settingsSource": session.settings_source,
             "recordingDefaults": session.workspace_settings.as_ref().and_then(|value| value.get("recording")).cloned(),
-            "executionGrant": session.execution_grant,
-            "executionUsed": session.execution_used,
+            "executionRecipe": session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned(),
+            "recipeActive": session.recipe_active,
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -3493,9 +3925,14 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             "manifest": if action == "get" { session.manifest.clone() } else { None }
         }))),
         "set_global" => {
-            let global = args.get("global").cloned().ok_or_else(|| UdeError::InvalidDocument("set_global needs global".to_string()))?;
+            let global = args
+                .get("global")
+                .cloned()
+                .ok_or_else(|| UdeError::InvalidDocument("set_global needs global".to_string()))?;
             if !global.is_object() {
-                return Err(UdeError::InvalidDocument("global must be an object".to_string()));
+                return Err(UdeError::InvalidDocument(
+                    "global must be an object".to_string(),
+                ));
             }
             session.manifest_global = Some(global);
             session.manifest = None;
@@ -3503,78 +3940,29 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
             persist_design_artifacts(session, &project)?;
-            Ok(text_result(json!({ "ok": true, "action": "set_global", "accepted": false })))
+            Ok(text_result(
+                json!({ "ok": true, "action": "set_global", "accepted": false }),
+            ))
         }
         "set_region" => {
-            let region = args.get("region").cloned().ok_or_else(|| UdeError::InvalidDocument("set_region needs region".to_string()))?;
-            let id = region.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?.to_string();
+            let region = args
+                .get("region")
+                .cloned()
+                .ok_or_else(|| UdeError::InvalidDocument("set_region needs region".to_string()))?;
+            let id = region
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?
+                .to_string();
             session.manifest_regions.insert(id.clone(), region);
             session.manifest = None;
             session.manifest_hash.clear();
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
             persist_design_artifacts(session, &project)?;
-            Ok(text_result(json!({ "ok": true, "action": "set_region", "region": id, "accepted": false })))
-        }
-        "issue_grant" => {
-            if session.actor_role != "main" {
-                return Err(UdeError::Unsupported(
-                    "hard_workflow: only PM/main can issue an execution grant".to_string(),
-                ));
-            }
-            if !session.manifest_accepted {
-                return Err(UdeError::Unsupported(
-                    "hard_workflow: accept the manifest before issuing a grant".to_string(),
-                ));
-            }
-            let allowed = args
-                .get("allowedTools")
-                .and_then(Value::as_array)
-                .map(|tools| tools.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>())
-                .unwrap_or_default();
-            if allowed.is_empty() {
-                return Err(UdeError::InvalidDocument("issue_grant needs allowedTools[]".to_string()));
-            }
-            let max = args
-                .get("maxOperations")
-                .and_then(Value::as_u64)
-                .unwrap_or(64)
-                .min(10_000);
-            let grant = json!({
-                "manifestHash": session.manifest_hash,
-                "acceptedRevision": session.manifest_accepted_revision,
-                "allowedTools": allowed,
-                "maxOperations": max,
-                "issuedAt": std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_millis())
-                    .unwrap_or(0)
-            });
-            let path = execution_grant_path(session, &project)?;
-            if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
-            std::fs::write(&path, serde_json::to_string_pretty(&grant)?)?;
-            session.execution_grant = Some(grant);
-            session.execution_used = 0;
-            Ok(text_result(json!({
-                "ok": true,
-                "action": "issue_grant",
-                "path": path.display().to_string(),
-                "grant": session.execution_grant
-            })))
-        }
-        "load_grant" => {
-            let path = execution_grant_path(session, &project)?;
-            let text = std::fs::read_to_string(&path)
-                .map_err(|error| UdeError::InvalidDocument(format!("cannot load execution grant: {error}")))?;
-            let grant: Value = serde_json::from_str(&text)?;
-            session.execution_grant = Some(grant);
-            session.execution_used = 0;
-            Ok(text_result(json!({
-                "ok": true,
-                "action": "load_grant",
-                "path": path.display().to_string(),
-                "grant": session.execution_grant
-            })))
+            Ok(text_result(
+                json!({ "ok": true, "action": "set_region", "region": id, "accepted": false }),
+            ))
         }
         "merge" => {
             rebuild_manifest(session)?;
@@ -3589,16 +3977,22 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
         }
         "revise_region" => {
             if session.manifest.is_none() {
-                return Err(UdeError::InvalidDocument("revise_region needs a merged manifest".to_string()));
+                return Err(UdeError::InvalidDocument(
+                    "revise_region needs a merged manifest".to_string(),
+                ));
             }
-            let region = args.get("region").cloned().ok_or_else(|| UdeError::InvalidDocument("revise_region needs region".to_string()))?;
+            let region = args.get("region").cloned().ok_or_else(|| {
+                UdeError::InvalidDocument("revise_region needs region".to_string())
+            })?;
             let id = region
                 .get("id")
                 .and_then(Value::as_str)
                 .ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?
                 .to_string();
             if !session.manifest_regions.contains_key(&id) {
-                return Err(UdeError::InvalidDocument(format!("region \"{id}\" is not part of the global architecture")));
+                return Err(UdeError::InvalidDocument(format!(
+                    "region \"{id}\" is not part of the global architecture"
+                )));
             }
             let before = session.manifest_hash.clone();
             session.manifest_regions.insert(id.clone(), region);
@@ -3614,7 +4008,9 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             })))
         }
         "accept" => {
-            let manifest = session.manifest.clone().ok_or_else(|| UdeError::InvalidDocument("accept needs a merged manifest".to_string()))?;
+            let manifest = session.manifest.clone().ok_or_else(|| {
+                UdeError::InvalidDocument("accept needs a merged manifest".to_string())
+            })?;
             let mut seen = HashSet::new();
             validate_manifest_node(&manifest, &mut seen, Some("root"))?;
             session.manifest_hash = manifest_hash(&manifest);
@@ -3640,9 +4036,13 @@ fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
             persist_design_artifacts(session, &project)?;
-            Ok(text_result(json!({ "ok": true, "action": "reset", "accepted": false })))
+            Ok(text_result(
+                json!({ "ok": true, "action": "reset", "accepted": false }),
+            ))
         }
-        other => Err(UdeError::InvalidDocument(format!("unknown design_manifest action \"{other}\""))),
+        other => Err(UdeError::InvalidDocument(format!(
+            "unknown design_manifest action \"{other}\""
+        ))),
     }
 }
 
@@ -5210,18 +5610,19 @@ fn tool_material_layer_add(session: &mut Session, args: &Value) -> Result<Value>
         .to_string();
     let safe_id: String = id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     let default_path = format!("cache/material-{safe_id}.png");
     let requested = args.get("path").and_then(Value::as_str);
     let relative = requested.unwrap_or(&default_path).to_string();
     let path = session.resolve_workspace_path(Some(&relative), &default_path)?;
-    let rgba = ude_service::MaterialService::swatch(
-        &graph,
-        width,
-        height,
-        &session.workspace()?,
-    )?;
+    let rgba = ude_service::MaterialService::swatch(&graph, width, height, &session.workspace()?)?;
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -5263,7 +5664,9 @@ fn image_metrics(a: &[u8], b: &[u8]) -> Value {
     let mut squared = 0.0f64;
     let mut count = 0u64;
     for index in 0..length {
-        if index % 4 == 3 { continue; }
+        if index % 4 == 3 {
+            continue;
+        }
         let delta = a[index] as f64 - b[index] as f64;
         sum += delta.abs();
         squared += delta * delta;
@@ -5271,7 +5674,11 @@ fn image_metrics(a: &[u8], b: &[u8]) -> Value {
     }
     let mae = sum / count.max(1) as f64;
     let mse = squared / count.max(1) as f64;
-    let psnr = if mse <= 1e-9 { 99.0 } else { 10.0 * (255.0f64 * 255.0 / mse).log10() };
+    let psnr = if mse <= 1e-9 {
+        99.0
+    } else {
+        10.0 * (255.0f64 * 255.0 / mse).log10()
+    };
     json!({
         "identical": mae == 0.0,
         "mae": mae,
@@ -5318,7 +5725,12 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
     let compared = ude_service::MaterialService::compare_all(
-        &scene, width, height, renderer, vulkan_bridge, &workspace,
+        &scene,
+        width,
+        height,
+        renderer,
+        vulkan_bridge,
+        &workspace,
     )?;
     let cpu = compared.cpu;
     let native = compared.wgpu;
@@ -5330,10 +5742,14 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
             Some(&format!("{prefix}-{name}.png")),
             "cache/material-compare.png",
         )?;
-        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         let bytes = encode_image(ImageFormat::Png, width, height, rgba, None)?;
         std::fs::write(&path, &bytes)?;
-        paths.push(json!({ "backend": name, "path": path.display().to_string(), "bytes": bytes.len() }));
+        paths.push(
+            json!({ "backend": name, "path": path.display().to_string(), "bytes": bytes.len() }),
+        );
     }
 
     let cpu_wgpu = json!({
@@ -5367,7 +5783,9 @@ fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
         },
         "note": "CPU is the reference; wgpu/Vulkan differences include sampling, denoise and tonemap."
     })).unwrap_or_else(|_| "{}".to_string());
-    Ok(text_result(serde_json::from_str(&text).unwrap_or_else(|_| json!({}))))
+    Ok(text_result(
+        serde_json::from_str(&text).unwrap_or_else(|_| json!({})),
+    ))
 }
 
 fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Value> {
@@ -5546,7 +5964,9 @@ fn ensure_vulkan(session: &mut Session, width: u32, height: u32) -> Result<()> {
         .unwrap_or(true);
     if resize {
         session.vulkan = None;
-        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
+            width, height, &workspace,
+        )?);
     }
     Ok(())
 }
@@ -5565,7 +5985,9 @@ fn vulkan_render(
         .unwrap_or(true);
     if resize {
         session.vulkan = None;
-        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
+            width, height, &workspace,
+        )?);
     }
     session
         .vulkan
@@ -5608,7 +6030,13 @@ fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Result<Value>
         .to_string();
     let safe_id: String = id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     let default_path = format!("cache/scene3d-vulkan-{safe_id}.png");
     let requested = args.get("path").and_then(Value::as_str);
@@ -5671,7 +6099,9 @@ fn tool_scene3d_vulkan_preview(session: &mut Session, args: &Value) -> Result<Va
         .unwrap_or(true);
     if resize {
         session.vulkan = None;
-        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(width, height, &workspace)?);
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
+            width, height, &workspace,
+        )?);
     }
     let (rgba, backend) = (
         session
@@ -6504,11 +6934,22 @@ fn tool_skill_approval(session: &mut Session, args: &Value) -> Result<Value> {
             })))
         }
         "approve" => {
-            let id = args.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs id".to_string()))?;
-            let version = args.get("version").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs version".to_string()))?;
-            let hash = args.get("hash").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("approve needs hash".to_string()))?;
+            let id = args
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("approve needs id".to_string()))?;
+            let version = args
+                .get("version")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("approve needs version".to_string()))?;
+            let hash = args
+                .get("hash")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("approve needs hash".to_string()))?;
             if id.is_empty() || version.is_empty() || hash.is_empty() {
-                return Err(UdeError::InvalidDocument("id/version/hash must be non-empty".to_string()));
+                return Err(UdeError::InvalidDocument(
+                    "id/version/hash must be non-empty".to_string(),
+                ));
             }
             let mut approvals = load_skill_approvals(session)?;
             approvals.retain(|entry| {
@@ -6524,23 +6965,32 @@ fn tool_skill_approval(session: &mut Session, args: &Value) -> Result<Value> {
                 "approvedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
             }));
             save_skill_approvals(session, &approvals)?;
-            Ok(text_result(json!({ "ok": true, "approved": true, "id": id, "version": version, "hash": hash })))
+            Ok(text_result(
+                json!({ "ok": true, "approved": true, "id": id, "version": version, "hash": hash }),
+            ))
         }
         "revoke" => {
-            let id = args.get("id").and_then(Value::as_str).ok_or_else(|| UdeError::InvalidDocument("revoke needs id".to_string()))?;
+            let id = args
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("revoke needs id".to_string()))?;
             let version = args.get("version").and_then(Value::as_str);
             let mut approvals = load_skill_approvals(session)?;
             let before = approvals.len();
             approvals.retain(|entry| {
                 let same_id = entry.get("id").and_then(Value::as_str) == Some(id);
-                let same_version = version.is_none()
-                    || entry.get("version").and_then(Value::as_str) == version;
+                let same_version =
+                    version.is_none() || entry.get("version").and_then(Value::as_str) == version;
                 !(same_id && same_version)
             });
             save_skill_approvals(session, &approvals)?;
-            Ok(text_result(json!({ "ok": true, "revoked": before - approvals.len() })))
+            Ok(text_result(
+                json!({ "ok": true, "revoked": before - approvals.len() }),
+            ))
         }
-        other => Err(UdeError::InvalidDocument(format!("unknown skill_approval action \"{other}\""))),
+        other => Err(UdeError::InvalidDocument(format!(
+            "unknown skill_approval action \"{other}\""
+        ))),
     }
 }
 
@@ -6548,7 +6998,9 @@ fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
     let kind = args.get("kind").and_then(Value::as_str).unwrap_or("none");
     let ids = args.get("ids").cloned().unwrap_or_else(|| json!([]));
     if !ids.is_array() {
-        return Err(UdeError::InvalidDocument("selection ids must be an array".to_string()));
+        return Err(UdeError::InvalidDocument(
+            "selection ids must be an array".to_string(),
+        ));
     }
     session.selection = json!({
         "kind": kind,
@@ -6565,7 +7017,10 @@ fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
 
 fn recording_ai_allowed(workspace: &Path) -> (bool, String) {
     if let Ok(value) = std::env::var("UDE_RECORDING_AI_ALLOWED") {
-        return (value == "1" || value.eq_ignore_ascii_case("true"), "env".to_string());
+        return (
+            value == "1" || value.eq_ignore_ascii_case("true"),
+            "env".to_string(),
+        );
     }
     let mut candidates = vec![workspace.join("cache").join("recording-policy.json")];
     if let Some(parent) = workspace.parent() {
@@ -6575,7 +7030,10 @@ fn recording_ai_allowed(workspace: &Path) -> (bool, String) {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(value) = serde_json::from_str::<Value>(&text) {
                 return (
-                    value.get("aiAllowed").and_then(Value::as_bool).unwrap_or(false),
+                    value
+                        .get("aiAllowed")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
                     path.display().to_string(),
                 );
             }
@@ -6610,7 +7068,13 @@ fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
         .get("audio")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .or_else(|| recording.get("audio").and_then(Value::as_str).filter(|value| *value != "none").map(str::to_string));
+        .or_else(|| {
+            recording
+                .get("audio")
+                .and_then(Value::as_str)
+                .filter(|value| *value != "none")
+                .map(str::to_string)
+        });
     let fps = args.get("fps").and_then(Value::as_u64).unwrap_or(30) as u32;
     let codec = args
         .get("codec")
@@ -6736,7 +7200,15 @@ fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
         .renderer
         .as_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Review }, &workspace)?;
+    let output = renderer.render_document(
+        &document,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale,
+            stage: ude_service::RenderStage::Review,
+        },
+        &workspace,
+    )?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
 
     if let Some(parent) = path.parent() {
@@ -6893,7 +7365,15 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
                 "PSD export uses document scale 1.0; pass scale 1".to_string(),
             ));
         }
-        let composite = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: ude_service::RenderStage::Review }, &workspace)?;
+        let composite = renderer.render_document(
+            &document,
+            &ServiceRenderRequest {
+                kind: RenderKind::Preview,
+                scale: 1.0,
+                stage: ude_service::RenderStage::Review,
+            },
+            &workspace,
+        )?;
         let mut layers = Vec::new();
         let mut skipped_hidden = 0usize;
         let mut skipped_empty = 0usize;
@@ -6956,7 +7436,15 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
             "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
         ))
     })?;
-    let output = renderer.render_document(&document, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Final }, &workspace)?;
+    let output = renderer.render_document(
+        &document,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale,
+            stage: ude_service::RenderStage::Final,
+        },
+        &workspace,
+    )?;
     let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -7207,9 +7695,16 @@ fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
                                             return;
                                         }
                                     };
-                                    let output = match renderer
-                                        .render_with_cancel(&doc, &ServiceRenderRequest { kind: RenderKind::Preview, scale, stage: ude_service::RenderStage::Review }, &workspace, &cancelled)
-                                    {
+                                    let output = match renderer.render_with_cancel(
+                                        &doc,
+                                        &ServiceRenderRequest {
+                                            kind: RenderKind::Preview,
+                                            scale,
+                                            stage: ude_service::RenderStage::Review,
+                                        },
+                                        &workspace,
+                                        &cancelled,
+                                    ) {
                                         Ok(output) => output,
                                         Err(error) => {
                                             *failure.lock().expect("failure lock") =
@@ -7781,13 +8276,21 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         .and_then(Value::as_str)
         .ok_or_else(|| UdeError::Unsupported("resources/read needs a uri".to_string()))?;
     if let Some(pair) = uri.strip_prefix("ude://diff/") {
-        let (from, to) = pair
-            .split_once('/')
-            .ok_or_else(|| UdeError::Unsupported("diff needs ude://diff/{from}/{to}".to_string()))?;
-        let a = session.frames.get(from).ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{from}\"")))?;
-        let b = session.frames.get(to).ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{to}\"")))?;
+        let (from, to) = pair.split_once('/').ok_or_else(|| {
+            UdeError::Unsupported("diff needs ude://diff/{from}/{to}".to_string())
+        })?;
+        let a = session
+            .frames
+            .get(from)
+            .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{from}\"")))?;
+        let b = session
+            .frames
+            .get(to)
+            .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{to}\"")))?;
         if a.width != b.width || a.height != b.height {
-            return Err(UdeError::Unsupported("diff frames have different sizes".to_string()));
+            return Err(UdeError::Unsupported(
+                "diff frames have different sizes".to_string(),
+            ));
         }
         let mut min_x = b.width;
         let mut min_y = b.height;
@@ -7818,7 +8321,10 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
                     overlay[index + 2] = 40;
                     overlay[index + 3] = 220;
                 } else {
-                    let luma = ((b.rgba[index] as u16 + b.rgba[index + 1] as u16 + b.rgba[index + 2] as u16) / 3) as u8;
+                    let luma = ((b.rgba[index] as u16
+                        + b.rgba[index + 1] as u16
+                        + b.rgba[index + 2] as u16)
+                        / 3) as u8;
                     overlay[index] = luma;
                     overlay[index + 1] = luma;
                     overlay[index + 2] = luma;
@@ -7858,13 +8364,32 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         if let Some(roi) = query_param(query, "roi") {
             if roi == "selection" {
                 if let Some(bounds) = session.selection.get("bounds").and_then(Value::as_object) {
-                    x = bounds.get("x").and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u32;
-                    y = bounds.get("y").and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as u32;
-                    crop_w = bounds.get("w").and_then(Value::as_f64).unwrap_or(cached.width as f64).max(1.0) as u32;
-                    crop_h = bounds.get("h").and_then(Value::as_f64).unwrap_or(cached.height as f64).max(1.0) as u32;
+                    x = bounds
+                        .get("x")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(0.0)
+                        .max(0.0) as u32;
+                    y = bounds
+                        .get("y")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(0.0)
+                        .max(0.0) as u32;
+                    crop_w = bounds
+                        .get("w")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(cached.width as f64)
+                        .max(1.0) as u32;
+                    crop_h = bounds
+                        .get("h")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(cached.height as f64)
+                        .max(1.0) as u32;
                 }
             } else if roi != "full" {
-                let parts: Vec<f64> = roi.split(',').filter_map(|part| part.trim().parse().ok()).collect();
+                let parts: Vec<f64> = roi
+                    .split(',')
+                    .filter_map(|part| part.trim().parse().ok())
+                    .collect();
                 if parts.len() == 4 {
                     x = parts[0].max(0.0) as u32;
                     y = parts[1].max(0.0) as u32;
@@ -7875,9 +8400,25 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         }
         crop_w = crop_w.min(cached.width.saturating_sub(x)).max(1);
         crop_h = crop_h.min(cached.height.saturating_sub(y)).max(1);
-        let max_side = query_param(query, "max").and_then(|value| value.parse::<u32>().ok()).unwrap_or(0);
-        let (out, out_w, out_h) = crop_rgba(&cached.rgba, cached.width, cached.height, x, y, crop_w, crop_h, max_side);
-        let bytes = if x == 0 && y == 0 && crop_w == cached.width && crop_h == cached.height && max_side == 0 {
+        let max_side = query_param(query, "max")
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(0);
+        let (out, out_w, out_h) = crop_rgba(
+            &cached.rgba,
+            cached.width,
+            cached.height,
+            x,
+            y,
+            crop_w,
+            crop_h,
+            max_side,
+        );
+        let bytes = if x == 0
+            && y == 0
+            && crop_w == cached.width
+            && crop_h == cached.height
+            && max_side == 0
+        {
             cached.bytes.clone()
         } else {
             encode_image(ImageFormat::Png, out_w, out_h, &out, None)?
@@ -7922,10 +8463,14 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "source": recording_permission.map(|(_, source)| source).unwrap_or_else(|| "workspace unavailable".to_string()),
             "hint": "set cache/recording-policy.json {\"aiAllowed\":true} or UDE_RECORDING_AI_ALLOWED=1"
         }))?,
-        "ude://recording" => serde_json::to_string_pretty(&recording_status.unwrap_or_else(|| json!({
-            "ok": true,
-            "recording": false
-        })))?,
+        "ude://recording" => {
+            serde_json::to_string_pretty(&recording_status.unwrap_or_else(|| {
+                json!({
+                    "ok": true,
+                    "recording": false
+                })
+            }))?
+        }
         "ude://session" => serde_json::to_string_pretty(&json!({
             "ok": true,
             "revision": session.revision,
@@ -8044,7 +8589,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 100);
+        assert_eq!(tools.len(), 101);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -10004,20 +10549,45 @@ mod tests {
     #[test]
     fn observation_channel_cache_selection_and_frame_resource() {
         let mut session = Session::with_workspace(temp_workspace("observation"));
-        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
-        call_json(&mut session, 2, "layer_add", json!({ "x": 20, "y": 20, "w": 80, "h": 50, "fill": "#F00", "id": "A" }));
-        let first = call_json(&mut session, 3, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-a.png" }));
-        let second = call_json(&mut session, 4, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-b.png" }));
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 320, "height": 180, "background": "#111" }),
+        );
+        call_json(
+            &mut session,
+            2,
+            "layer_add",
+            json!({ "x": 20, "y": 20, "w": 80, "h": 50, "fill": "#F00", "id": "A" }),
+        );
+        let first = call_json(
+            &mut session,
+            3,
+            "render_preview",
+            json!({ "width": 320, "height": 180, "path": "cache/obs-a.png" }),
+        );
+        let second = call_json(
+            &mut session,
+            4,
+            "render_preview",
+            json!({ "width": 320, "height": 180, "path": "cache/obs-b.png" }),
+        );
         assert_eq!(first["cached"], false, "{first}");
         assert_eq!(second["cached"], true, "{second}");
         assert_eq!(first["frameId"], second["frameId"]);
         assert!(first["frameId"].as_str().unwrap().starts_with('f'));
 
-        call_json(&mut session, 5, "selection_set", json!({
-            "kind": "layer",
-            "ids": ["A"],
-            "bounds": { "x": 20, "y": 20, "w": 80, "h": 50 }
-        }));
+        call_json(
+            &mut session,
+            5,
+            "selection_set",
+            json!({
+                "kind": "layer",
+                "ids": ["A"],
+                "bounds": { "x": 20, "y": 20, "w": 80, "h": 50 }
+            }),
+        );
         let selection = read_resource_json(&mut session, "ude://selection");
         assert_eq!(selection["kind"], "layer");
         assert_eq!(selection["ids"][0], "A");
@@ -10032,7 +10602,10 @@ mod tests {
         assert!(frame["contents"][0]["blob"].as_str().unwrap().len() > 100);
         assert_eq!(frame["contents"][0]["mimeType"], "image/png");
 
-        let roi_uri = format!("ude://frame/{}?roi=selection&max=64", first["frameId"].as_str().unwrap());
+        let roi_uri = format!(
+            "ude://frame/{}?roi=selection&max=64",
+            first["frameId"].as_str().unwrap()
+        );
         let roi = read_resource_value(&mut session, &roi_uri);
         assert!(roi["contents"][0]["blob"].as_str().unwrap().len() > 50);
 
@@ -10043,19 +10616,34 @@ mod tests {
             &mut session,
             &format!("ude://diagnostics/{diagnostics_revision}"),
         );
-        let qa: Value = serde_json::from_str(diagnostics["contents"][0]["text"].as_str().unwrap()).unwrap();
+        let qa: Value =
+            serde_json::from_str(diagnostics["contents"][0]["text"].as_str().unwrap()).unwrap();
         assert!(qa["qa"].is_object(), "{qa}");
 
-        call_json(&mut session, 6, "layer_update", json!({ "layer_id": "A", "x": 120 }));
-        let third = call_json(&mut session, 7, "render_preview", json!({ "width": 320, "height": 180, "path": "cache/obs-c.png" }));
+        call_json(
+            &mut session,
+            6,
+            "layer_update",
+            json!({ "layer_id": "A", "x": 120 }),
+        );
+        let third = call_json(
+            &mut session,
+            7,
+            "render_preview",
+            json!({ "width": 320, "height": 180, "path": "cache/obs-c.png" }),
+        );
         let diff_uri = format!(
             "ude://diff/{}/{}",
             first["frameId"].as_str().unwrap(),
             third["frameId"].as_str().unwrap()
         );
         let diff = read_resource_value(&mut session, &diff_uri);
-        let diff_json: Value = serde_json::from_str(diff["contents"][0]["text"].as_str().unwrap()).unwrap();
-        assert!(diff_json["changedPixels"].as_u64().unwrap() > 0, "{diff_json}");
+        let diff_json: Value =
+            serde_json::from_str(diff["contents"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(
+            diff_json["changedPixels"].as_u64().unwrap() > 0,
+            "{diff_json}"
+        );
         assert!(diff_json["bbox"].is_object(), "{diff_json}");
         assert!(diff["contents"][1]["blob"].as_str().unwrap().len() > 100);
     }
@@ -10071,20 +10659,32 @@ mod tests {
 
     fn read_resource_json(session: &mut Session, uri: &str) -> Value {
         let result = read_resource_value(session, uri);
-        let text = result["contents"][0]["text"].as_str().expect("resource text");
+        let text = result["contents"][0]["text"]
+            .as_str()
+            .expect("resource text");
         serde_json::from_str(text).expect("resource json")
     }
 
     #[test]
     fn engine_apply_returns_batch_receipt() {
         let mut session = Session::with_workspace(temp_workspace("apply"));
-        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
-        let applied = call_json(&mut session, 2, "engine_apply", json!({
-            "operations": [
-                { "name": "layer_add", "arguments": { "x": 10, "y": 10, "w": 40, "h": 20, "fill": "#F00", "id": "A" } },
-                { "name": "layer_add", "arguments": { "x": 60, "y": 10, "w": 40, "h": 20, "fill": "#0F0", "id": "B" } }
-            ]
-        }));
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 320, "height": 180, "background": "#111" }),
+        );
+        let applied = call_json(
+            &mut session,
+            2,
+            "engine_apply",
+            json!({
+                "operations": [
+                    { "name": "layer_add", "arguments": { "x": 10, "y": 10, "w": 40, "h": 20, "fill": "#F00", "id": "A" } },
+                    { "name": "layer_add", "arguments": { "x": 60, "y": 10, "w": 40, "h": 20, "fill": "#0F0", "id": "B" } }
+                ]
+            }),
+        );
         assert_eq!(applied["ok"], true, "{applied}");
         assert_eq!(applied["changed"], json!(["A", "B"]));
         assert_eq!(applied["dirty"], true);
@@ -10094,48 +10694,107 @@ mod tests {
     #[test]
     fn hard_workflow_blocks_mutation_until_manifest_accepted() {
         let mut session = Session::with_workspace(temp_workspace("hard-workflow"));
-        call_json(&mut session, 1, "doc_create", json!({ "width": 320, "height": 180, "background": "#111" }));
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 320, "height": 180, "background": "#111" }),
+        );
         let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "rules" }));
         assert_eq!(mode["planLock"], true);
 
         let blocked = handle_message(
             &mut session,
-            request(3, "tools/call", json!({
-                "name": "layer_add",
-                "arguments": { "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }
-            })),
+            request(
+                3,
+                "tools/call",
+                json!({
+                    "name": "layer_add",
+                    "arguments": { "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }
+                }),
+            ),
         )
         .expect("blocked response");
         assert_eq!(blocked["result"]["isError"], true, "{blocked}");
 
-        call_json(&mut session, 4, "design_manifest", json!({
-            "action": "set_global",
-            "global": { "id": "global", "regions": [{ "id": "hero" }, { "id": "body" }] }
-        }));
-        call_json(&mut session, 5, "design_manifest", json!({
-            "action": "set_region",
-            "region": { "id": "hero", "parent": "root", "kind": "region" }
-        }));
-        call_json(&mut session, 6, "design_manifest", json!({
-            "action": "set_region",
-            "region": { "id": "body", "parent": "root", "kind": "region" }
-        }));
-        let merged = call_json(&mut session, 7, "design_manifest", json!({ "action": "merge" }));
+        call_json(
+            &mut session,
+            4,
+            "design_manifest",
+            json!({
+                "action": "set_global",
+                "global": { "id": "global", "regions": [{ "id": "hero" }, { "id": "body" }] }
+            }),
+        );
+        call_json(
+            &mut session,
+            5,
+            "design_manifest",
+            json!({
+                "action": "set_region",
+                "region": { "id": "hero", "parent": "root", "kind": "region" }
+            }),
+        );
+        call_json(
+            &mut session,
+            6,
+            "design_manifest",
+            json!({
+                "action": "set_region",
+                "region": { "id": "body", "parent": "root", "kind": "region" }
+            }),
+        );
+        let merged = call_json(
+            &mut session,
+            7,
+            "design_manifest",
+            json!({ "action": "merge" }),
+        );
         assert_eq!(merged["accepted"], false);
-        let accepted = call_json(&mut session, 8, "design_manifest", json!({ "action": "accept" }));
+        let accepted = call_json(
+            &mut session,
+            8,
+            "design_manifest",
+            json!({ "action": "accept" }),
+        );
         assert_eq!(accepted["accepted"], true);
         assert!(!accepted["manifestHash"].as_str().unwrap().is_empty());
-        let binding = session.doc.as_ref().unwrap().extensions.get("ude.design_manifest").cloned().unwrap();
+        let binding = session
+            .doc
+            .as_ref()
+            .unwrap()
+            .extensions
+            .get("ude.design_manifest")
+            .cloned()
+            .unwrap();
         assert_eq!(binding["manifestHash"], accepted["manifestHash"]);
 
-        let revised = call_json(&mut session, 9, "design_manifest", json!({
-            "action": "revise_region",
-            "region": { "id": "hero", "parent": "root", "kind": "region", "tokens": { "accent": "#F00" } }
-        }));
+        let revised = call_json(
+            &mut session,
+            9,
+            "design_manifest",
+            json!({
+                "action": "revise_region",
+                "region": { "id": "hero", "parent": "root", "kind": "region", "tokens": { "accent": "#F00" } }
+            }),
+        );
         assert_eq!(revised["accepted"], false);
         assert_ne!(revised["previousHash"], revised["manifestHash"]);
-        assert!(session.doc.as_ref().unwrap().extensions.get("ude.design_manifest").is_none());
-        let state = call_json(&mut session, 10, "design_manifest", json!({ "action": "get" }));
+        assert!(
+            session
+                .doc
+                .as_ref()
+                .unwrap()
+                .extensions
+                .get("ude.design_manifest")
+                .is_none()
+        );
+        let state = call_json(
+            &mut session,
+            10,
+            "design_manifest",
+            json!({ "action": "get" }),
+        );
         let ids: Vec<&str> = state["manifest"]["children"]
             .as_array()
             .unwrap()
@@ -10144,9 +10803,19 @@ mod tests {
             .collect();
         assert_eq!(ids, vec!["hero", "body"]);
 
-        let accepted_again = call_json(&mut session, 11, "design_manifest", json!({ "action": "accept" }));
+        let accepted_again = call_json(
+            &mut session,
+            11,
+            "design_manifest",
+            json!({ "action": "accept" }),
+        );
         assert_eq!(accepted_again["accepted"], true);
-        call_json(&mut session, 12, "layer_add", json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }));
+        call_json(
+            &mut session,
+            12,
+            "layer_add",
+            json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }),
+        );
         assert!(session.doc.is_some());
     }
 
@@ -10156,29 +10825,52 @@ mod tests {
         session.actor_role = "architecture".to_string();
         let blocked = handle_message(
             &mut session,
-            request(1, "tools/call", json!({
-                "name": "doc_create",
-                "arguments": { "width": 100, "height": 100, "background": "#111" }
-            })),
+            request(
+                1,
+                "tools/call",
+                json!({
+                    "name": "doc_create",
+                    "arguments": { "width": 100, "height": 100, "background": "#111" }
+                }),
+            ),
         )
         .expect("blocked");
         assert_eq!(blocked["result"]["isError"], true, "{blocked}");
 
-        call_json(&mut session, 2, "design_manifest", json!({
-            "action": "set_global",
-            "global": { "id": "global", "regions": [{ "id": "hero" }] }
-        }));
-        call_json(&mut session, 3, "design_manifest", json!({
-            "action": "set_region",
-            "region": { "id": "hero", "parent": "root", "kind": "region" }
-        }));
-        call_json(&mut session, 4, "design_manifest", json!({ "action": "merge" }));
+        call_json(
+            &mut session,
+            2,
+            "design_manifest",
+            json!({
+                "action": "set_global",
+                "global": { "id": "global", "regions": [{ "id": "hero" }] }
+            }),
+        );
+        call_json(
+            &mut session,
+            3,
+            "design_manifest",
+            json!({
+                "action": "set_region",
+                "region": { "id": "hero", "parent": "root", "kind": "region" }
+            }),
+        );
+        call_json(
+            &mut session,
+            4,
+            "design_manifest",
+            json!({ "action": "merge" }),
+        );
         let accepted = handle_message(
             &mut session,
-            request(5, "tools/call", json!({
-                "name": "design_manifest",
-                "arguments": { "action": "accept" }
-            })),
+            request(
+                5,
+                "tools/call",
+                json!({
+                    "name": "design_manifest",
+                    "arguments": { "action": "accept" }
+                }),
+            ),
         )
         .expect("accept");
         assert_eq!(accepted["result"]["isError"], true, "{accepted}");
@@ -10189,35 +10881,60 @@ mod tests {
         let workspace = temp_workspace("artifact-handoff");
         let mut subagent = Session::with_workspace(workspace.clone());
         subagent.actor_role = "architecture".to_string();
-        call_json(&mut subagent, 1, "design_manifest", json!({
-            "action": "set_global",
-            "project": "demo",
-            "global": { "id": "global", "regions": [{ "id": "hero" }] }
-        }));
-        call_json(&mut subagent, 2, "design_manifest", json!({
-            "action": "set_region",
-            "project": "demo",
-            "region": { "id": "hero", "parent": "root", "kind": "region" }
-        }));
-        call_json(&mut subagent, 3, "design_manifest", json!({
-            "action": "merge",
-            "project": "demo"
-        }));
+        call_json(
+            &mut subagent,
+            1,
+            "design_manifest",
+            json!({
+                "action": "set_global",
+                "project": "demo",
+                "global": { "id": "global", "regions": [{ "id": "hero" }] }
+            }),
+        );
+        call_json(
+            &mut subagent,
+            2,
+            "design_manifest",
+            json!({
+                "action": "set_region",
+                "project": "demo",
+                "region": { "id": "hero", "parent": "root", "kind": "region" }
+            }),
+        );
+        call_json(
+            &mut subagent,
+            3,
+            "design_manifest",
+            json!({
+                "action": "merge",
+                "project": "demo"
+            }),
+        );
         let path = workspace.join("projects/demo/artifacts/design/manifest.json");
         assert!(path.exists(), "artifact file missing: {}", path.display());
 
         let mut main = Session::with_workspace(workspace);
         call_json(&mut main, 4, "design_mode", json!({ "mode": "rules" }));
-        let loaded = call_json(&mut main, 5, "design_manifest", json!({
-            "action": "load",
-            "project": "demo"
-        }));
+        let loaded = call_json(
+            &mut main,
+            5,
+            "design_manifest",
+            json!({
+                "action": "load",
+                "project": "demo"
+            }),
+        );
         assert_eq!(loaded["accepted"], false);
         assert!(loaded["manifestHash"].as_str().unwrap().len() >= 8);
-        let accepted = call_json(&mut main, 6, "design_manifest", json!({
-            "action": "accept",
-            "project": "demo"
-        }));
+        let accepted = call_json(
+            &mut main,
+            6,
+            "design_manifest",
+            json!({
+                "action": "accept",
+                "project": "demo"
+            }),
+        );
         assert_eq!(accepted["accepted"], true);
     }
 
@@ -10227,15 +10944,22 @@ mod tests {
         let mut session = Session::with_workspace(workspace.clone());
         let blocked = handle_message(
             &mut session,
-            request(1, "tools/call", json!({
-                "name": "recording_start",
-                "arguments": { "source": "desktop" }
-            })),
+            request(
+                1,
+                "tools/call",
+                json!({
+                    "name": "recording_start",
+                    "arguments": { "source": "desktop" }
+                }),
+            ),
         )
         .expect("blocked");
         assert_eq!(blocked["result"]["isError"], true, "{blocked}");
         let message = blocked["result"]["content"][0]["text"].as_str().unwrap();
-        assert!(message.contains("recording_permission_required"), "{message}");
+        assert!(
+            message.contains("recording_permission_required"),
+            "{message}"
+        );
 
         std::fs::create_dir_all(workspace.join("cache")).unwrap();
         std::fs::write(
@@ -10250,39 +10974,67 @@ mod tests {
     #[test]
     fn skill_execution_requires_matching_approval() {
         let mut session = Session::with_workspace(temp_workspace("skill-approval"));
-        call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 100, "height": 100, "background": "#111" }),
+        );
         let args = json!({
             "skill": { "id": "rules-mode-pipeline", "version": "0.1.0", "hash": "abc123" },
             "operations": [{ "name": "layer_add", "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" } }]
         });
         let blocked = handle_message(
             &mut session,
-            request(2, "tools/call", json!({ "name": "engine_apply", "arguments": args })),
+            request(
+                2,
+                "tools/call",
+                json!({ "name": "engine_apply", "arguments": args }),
+            ),
         )
         .expect("blocked");
         assert_eq!(blocked["result"]["isError"], true, "{blocked}");
 
-        call_json(&mut session, 3, "skill_approval", json!({
-            "action": "approve",
-            "id": "rules-mode-pipeline",
-            "version": "0.1.0",
-            "hash": "abc123",
-            "approvedBy": "user"
-        }));
-        let applied = call_json(&mut session, 4, "engine_apply", json!({
-            "skill": { "id": "rules-mode-pipeline", "version": "0.1.0", "hash": "abc123" },
-            "operations": [{ "name": "layer_add", "arguments": { "x": 2, "y": 2, "w": 10, "h": 10, "fill": "#0F0" } }]
-        }));
+        call_json(
+            &mut session,
+            3,
+            "skill_approval",
+            json!({
+                "action": "approve",
+                "id": "rules-mode-pipeline",
+                "version": "0.1.0",
+                "hash": "abc123",
+                "approvedBy": "user"
+            }),
+        );
+        let applied = call_json(
+            &mut session,
+            4,
+            "engine_apply",
+            json!({
+                "skill": { "id": "rules-mode-pipeline", "version": "0.1.0", "hash": "abc123" },
+                "operations": [{ "name": "layer_add", "arguments": { "x": 2, "y": 2, "w": 10, "h": 10, "fill": "#0F0" } }]
+            }),
+        );
         assert_eq!(applied["ok"], true, "{applied}");
 
-        call_json(&mut session, 5, "skill_approval", json!({
-            "action": "revoke",
-            "id": "rules-mode-pipeline",
-            "version": "0.1.0"
-        }));
+        call_json(
+            &mut session,
+            5,
+            "skill_approval",
+            json!({
+                "action": "revoke",
+                "id": "rules-mode-pipeline",
+                "version": "0.1.0"
+            }),
+        );
         let blocked_again = handle_message(
             &mut session,
-            request(6, "tools/call", json!({ "name": "engine_apply", "arguments": args })),
+            request(
+                6,
+                "tools/call",
+                json!({ "name": "engine_apply", "arguments": args }),
+            ),
         )
         .expect("blocked again");
         assert_eq!(blocked_again["result"]["isError"], true, "{blocked_again}");
@@ -10291,76 +11043,111 @@ mod tests {
     #[test]
     fn free_mode_unlocked_calls_tools_directly() {
         let mut session = Session::with_workspace(temp_workspace("free-unlocked"));
-        call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
-        let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "free", "planLock": false }));
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 100, "height": 100, "background": "#111" }),
+        );
+        let mode = call_json(
+            &mut session,
+            2,
+            "design_mode",
+            json!({ "mode": "free", "planLock": false }),
+        );
         assert_eq!(mode["architectureRequired"], false);
-        call_json(&mut session, 3, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
+        call_json(
+            &mut session,
+            3,
+            "layer_add",
+            json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }),
+        );
     }
 
     #[test]
     fn workspace_settings_seed_design_and_canvas_defaults() {
         let workspace = temp_workspace("settings-defaults");
         std::fs::create_dir_all(workspace.join("cache")).unwrap();
-        std::fs::write(workspace.join("cache/ude-settings.json"), r#"{
+        std::fs::write(
+            workspace.join("cache/ude-settings.json"),
+            r#"{
             "schemaVersion": 1,
             "designMode": "free",
             "planLock": false,
             "canvasPreset": "4k"
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         let mut session = Session::with_workspace(workspace);
         assert_eq!(session.design_mode, "free");
         assert_eq!(session.plan_lock, false);
         assert_eq!(session.architecture_required, false);
-        let created = call_json(&mut session, 1, "doc_create", json!({ "background": "#111" }));
+        let created = call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "background": "#111" }),
+        );
         assert_eq!(created["canvas"]["width"], 3840);
         assert_eq!(created["canvas"]["height"], 2160);
     }
 
     #[test]
-    fn executor_needs_grant_and_budget() {
-        let workspace = temp_workspace("execution-grant");
+    fn executor_runs_recipe_without_tool_whitelist() {
+        let workspace = temp_workspace("execution-recipe");
         let mut main = Session::with_workspace(workspace.clone());
-        call_json(&mut main, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
-        call_json(&mut main, 2, "design_mode", json!({ "mode": "rules" }));
-        call_json(&mut main, 3, "design_manifest", json!({
-            "action": "set_global",
-            "global": { "id": "global", "regions": [{ "id": "hero" }] }
-        }));
-        call_json(&mut main, 4, "design_manifest", json!({
-            "action": "set_region",
-            "region": { "id": "hero", "parent": "root", "kind": "region" }
-        }));
-        call_json(&mut main, 5, "design_manifest", json!({ "action": "merge" }));
-        call_json(&mut main, 6, "design_manifest", json!({ "action": "accept" }));
-        call_json(&mut main, 7, "design_manifest", json!({
-            "action": "issue_grant",
-            "allowedTools": ["layer_add"],
-            "maxOperations": 1
-        }));
-
+        call_json(
+            &mut main,
+            1,
+            "doc_create",
+            json!({ "width": 100, "height": 100, "background": "#111" }),
+        );
         let mut executor = Session::with_workspace(workspace);
         executor.actor_role = "executor".to_string();
         executor.doc = main.doc.clone();
-        call_json(&mut executor, 8, "design_manifest", json!({ "action": "load_grant" }));
-        call_json(&mut executor, 9, "layer_add", json!({ "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }));
-        let exhausted = handle_message(
-            &mut executor,
-            request(10, "tools/call", json!({
-                "name": "layer_add",
-                "arguments": { "x": 2, "y": 2, "w": 10, "h": 10, "fill": "#0F0" }
-            })),
-        )
-        .expect("exhausted");
-        assert_eq!(exhausted["result"]["isError"], true, "{exhausted}");
-        let outside = handle_message(
-            &mut executor,
-            request(11, "tools/call", json!({
-                "name": "effect_add",
-                "arguments": { "layer_id": "layer-1", "type": "dropShadow" }
-            })),
-        )
-        .expect("outside");
-        assert_eq!(outside["result"]["isError"], true, "{outside}");
-    }
 
+        let direct = handle_message(
+            &mut executor,
+            request(
+                2,
+                "tools/call",
+                json!({
+                    "name": "layer_add",
+                    "arguments": { "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" }
+                }),
+            ),
+        )
+        .expect("direct");
+        assert_eq!(direct["result"]["isError"], true, "{direct}");
+
+        call_json(
+            &mut executor,
+            3,
+            "execution_recipe",
+            json!({
+                "action": "compile",
+                "blockId": "hero",
+                "steps": [
+                    { "tool": "layer_add", "arguments": { "id": "a", "x": 1, "y": 1, "w": 10, "h": 10, "fill": "#F00" } },
+                    { "tool": "layer_add", "arguments": { "id": "b", "x": 12, "y": 1, "w": 10, "h": 10, "fill": "#0F0" } },
+                    { "tool": "layer_add", "arguments": { "id": "c", "x": 23, "y": 1, "w": 10, "h": 10, "fill": "#00F" } }
+                ]
+            }),
+        );
+        let run = call_json(
+            &mut executor,
+            4,
+            "execution_recipe",
+            json!({ "action": "run" }),
+        );
+        assert_eq!(run["ok"], true, "{run}");
+        assert_eq!(run["results"].as_array().map(Vec::len), Some(3));
+        assert_eq!(
+            executor
+                .doc
+                .as_ref()
+                .map(|doc| doc.composition.layers.len()),
+            Some(3)
+        );
+    }
 }

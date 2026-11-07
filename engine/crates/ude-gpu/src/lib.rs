@@ -1,8 +1,8 @@
 //! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
 
 mod effects;
-pub mod frame_graph;
 mod fonts;
+pub mod frame_graph;
 mod text;
 
 pub use fonts::{
@@ -33,7 +33,10 @@ pub fn measure_text_advances(font: &str, size: f32, weight: u16, text: &str) -> 
 
 const SOLID_SHADER: &str = include_str!("rect.wgsl");
 const TEXTURE_SHADER: &str = include_str!("texture.wgsl");
-const SCENE3D_SHADER: &str = concat!(include_str!("scene3d_tonemap.wgsl"), include_str!("scene3d.wgsl"));
+const SCENE3D_SHADER: &str = concat!(
+    include_str!("scene3d_tonemap.wgsl"),
+    include_str!("scene3d.wgsl")
+);
 const SCENE3D_RAY_SHADER: &str = concat!(
     include_str!("scene3d_tonemap.wgsl"),
     include_str!("scene3d_common.wgsl"),
@@ -268,7 +271,9 @@ pub struct RenderGraph {
 
 impl RenderGraph {
     pub fn build(doc: &Document) -> Self {
-        Self { plan: ude_core::RenderPlanner::plan(doc) }
+        Self {
+            plan: ude_core::RenderPlanner::plan(doc),
+        }
     }
 
     pub fn layer_ids(&self) -> Vec<&str> {
@@ -1160,7 +1165,9 @@ impl GpuRenderer {
     }
 
     fn submit_many(&self, buffers: Vec<wgpu::CommandBuffer>) {
-        if buffers.is_empty() { return; }
+        if buffers.is_empty() {
+            return;
+        }
         self.submit_count.set(self.submit_count.get() + 1);
         self.queue.submit(buffers);
     }
@@ -1327,10 +1334,14 @@ impl GpuRenderer {
         let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
         for index in render_plan.filter_indices() {
-            let Some(entry) = doc.filters().get(index) else { continue; };
+            let Some(entry) = doc.filters().get(index) else {
+                continue;
+            };
             if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_glass_filter(source, entry, width, height, &mut glass_submits)? {
+                if let Some(output) =
+                    self.apply_glass_filter(source, entry, width, height, &mut glass_submits)?
+                {
                     glass_texture = Some(output);
                     continue;
                 }
@@ -1445,7 +1456,14 @@ impl GpuRenderer {
             LayerKind::Group => self.group_layer(doc, layer, 1.0, base_dir, width, height)?,
             LayerKind::Precomp => self.precomp_layer(doc, layer, 1.0, base_dir, width, height)?,
         };
-        let (texture, view) = self.apply_effects_if_needed(layer, texture, view, width, height, &(0..layer.effects.len()).collect::<Vec<_>>())?;
+        let (texture, view) = self.apply_effects_if_needed(
+            layer,
+            texture,
+            view,
+            width,
+            height,
+            &(0..layer.effects.len()).collect::<Vec<_>>(),
+        )?;
         let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
@@ -1896,7 +1914,11 @@ impl GpuRenderer {
         });
         self.queue
             .write_buffer(&object_buffer, 0, bytemuck::cast_slice(&objects));
-        let mut bvh = if scene.objects.len() > 8 { bvh } else { Vec::new() };
+        let mut bvh = if scene.objects.len() > 8 {
+            bvh
+        } else {
+            Vec::new()
+        };
         if bvh.is_empty() {
             bvh.push(ude_scene3d::BvhNode {
                 bounds_min: [0.0; 4],
@@ -1930,12 +1952,17 @@ impl GpuRenderer {
         let mut atlas_buffers = Vec::with_capacity(3);
         for (index, data) in arrays.iter().enumerate() {
             let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(match index { 0 => "ude-scene3d-ray-albedo", 1 => "ude-scene3d-ray-data", _ => "ude-scene3d-ray-extra" }),
+                label: Some(match index {
+                    0 => "ude-scene3d-ray-albedo",
+                    1 => "ude-scene3d-ray-data",
+                    _ => "ude-scene3d-ray-extra",
+                }),
                 size: (std::mem::size_of::<f32>() * data.len()) as u64,
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            self.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
+            self.queue
+                .write_buffer(&buffer, 0, bytemuck::cast_slice(data));
             atlas_buffers.push(buffer);
         }
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1964,15 +1991,21 @@ impl GpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::Buffer(atlas_buffers[0].as_entire_buffer_binding()),
+                    resource: wgpu::BindingResource::Buffer(
+                        atlas_buffers[0].as_entire_buffer_binding(),
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::Buffer(atlas_buffers[1].as_entire_buffer_binding()),
+                    resource: wgpu::BindingResource::Buffer(
+                        atlas_buffers[1].as_entire_buffer_binding(),
+                    ),
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
-                    resource: wgpu::BindingResource::Buffer(atlas_buffers[2].as_entire_buffer_binding()),
+                    resource: wgpu::BindingResource::Buffer(
+                        atlas_buffers[2].as_entire_buffer_binding(),
+                    ),
                 },
             ],
         });
@@ -3827,20 +3860,43 @@ fn scene3d_ray_uniform(
             },
             0,
         ],
-        env_sky: [srgb_to_linear(sky.r as f32), srgb_to_linear(sky.g as f32), srgb_to_linear(sky.b as f32), scene.environment.intensity],
-        env_horizon: [srgb_to_linear(horizon.r as f32), srgb_to_linear(horizon.g as f32), srgb_to_linear(horizon.b as f32), 0.0],
-        env_ground: [srgb_to_linear(ground.r as f32), srgb_to_linear(ground.g as f32), srgb_to_linear(ground.b as f32), 0.0],
+        env_sky: [
+            srgb_to_linear(sky.r as f32),
+            srgb_to_linear(sky.g as f32),
+            srgb_to_linear(sky.b as f32),
+            scene.environment.intensity,
+        ],
+        env_horizon: [
+            srgb_to_linear(horizon.r as f32),
+            srgb_to_linear(horizon.g as f32),
+            srgb_to_linear(horizon.b as f32),
+            0.0,
+        ],
+        env_ground: [
+            srgb_to_linear(ground.r as f32),
+            srgb_to_linear(ground.g as f32),
+            srgb_to_linear(ground.b as f32),
+            0.0,
+        ],
     }
 }
 
-fn scene3d_ray_objects(scene: &ude_scene3d::Scene3d, atlas: Option<&ude_scene3d::MaterialAtlasBake>) -> Vec<Scene3dRayObject> {
+fn scene3d_ray_objects(
+    scene: &ude_scene3d::Scene3d,
+    atlas: Option<&ude_scene3d::MaterialAtlasBake>,
+) -> Vec<Scene3dRayObject> {
     scene
         .objects
         .iter()
         .enumerate()
         .map(|(object_index, object)| {
             let atlas_rect = atlas
-                .and_then(|atlas| atlas.objects.get(object_index).and_then(|entry| entry.as_ref()))
+                .and_then(|atlas| {
+                    atlas
+                        .objects
+                        .get(object_index)
+                        .and_then(|entry| entry.as_ref())
+                })
                 .map(|entry| entry.rect)
                 .unwrap_or([0.0; 4]);
             let color = scene3d_color(object.effective_color());

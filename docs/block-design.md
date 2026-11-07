@@ -1,19 +1,19 @@
 # Block design: A/B strategies and role pipeline
 
-> Status: design + Settings v0.1. The role pipeline and execution grant are not
-> implemented yet. Settings already stores the strategy and block limits.
+> Status: design + Settings v0.1. The role pipeline is partially implemented;
+> Settings stores the strategy and block limits. Execution uses `execution_recipe`.
 
 ## 1. Three fixed roles, transient block designers
 
 ```text
 PM (main)
-  translate requirements, route work, accept manifest, issue execution grant
+  translate requirements, route work, accept manifest; no tool allowlist
 
 Design Lead (2号)
   design skills only; global architecture, BlockBrief[], summary-first review
 
 Executor (1号)
-  tool skills only; execute an accepted manifest under an execution grant
+  tool skills only; compile and run an ExecutionRecipe
 ```
 
 Transient:
@@ -124,7 +124,7 @@ BlockBrief[]
 BlockDesign[]
 BlockSummary[]
 DesignReview
-ExecutionGrant
+ExecutionRecipe
 DesignManifest
 ```
 
@@ -138,13 +138,13 @@ childrenAllowed, maxDepth, acceptance, density expectation
 ## 6. Hard gates (to implement)
 
 ```text
-PM        only accepter; issues execution grant
+PM        only accepter; routes and accepts; no tool allowlist
 Lead      writes design artifacts; cannot write live document
 Block     writes only its own BlockDesign; cannot read siblings
-Executor  writes live document only with accepted manifest + grant
+Executor  compiles ExecutionRecipe; writes only while running that recipe
 ```
 
-No grant, no document mutation. No accepted manifest, no grant.
+No recipe, no document mutation. No accepted manifest, no recipe run.
 
 
 ## 6.1 Tool surface by role (keep tools, restrict visibility)
@@ -154,42 +154,47 @@ full tool library.
 
 | role | sees | does not see |
 |---|---|---|
-| PM | manifest accept, execution grant, route/plan, skill approval, jobs/agents, settings/assets management | layer/text/scene authoring, render/export |
-| Design Lead | design_read/design_apply, BlockBrief/BlockDesign review, observation resources | live-document mutation, execution grant, jobs |
+| PM | manifest accept, route/plan, skill approval, jobs/agents, settings/assets management | layer/text/scene authoring, render/export, recipe execution |
+| Design Lead | design_read/design_apply, BlockBrief/BlockDesign review, observation resources | live-document mutation, recipe execution, jobs |
 | Block Designer | design_read (own block), design_apply (own block), design skill | siblings, live document, executor tools |
-| Executor | engine I/O and authoring tools, render/export, QA receipts | manifest accept, grant issuance, design review, skill approval |
+| Executor | execution_recipe compile/run, engine I/O/authoring, render/export, QA receipts | manifest accept, design review, skill approval |
 
 Rules:
 
 ```text
 PM manages; it does not design or execute.
-Executor executes; it does not design, accept, or grant.
+Executor executes; it does not design, accept, or issue recipes to itself without design input.
 Design Lead designs; it does not mutate the live document.
 Block Designer receives only its brief and its own artifact scope.
 ```
 
-`execution_grant` is implemented as a project artifact:
+`execution_recipe` is the executor's translation artifact:
 
 ```text
-design_manifest issue_grant  (PM only, after accept)
-design_manifest load_grant   (executor)
-execution-grant.json
-allowedTools[] + maxOperations
+execution_recipe compile   design → steps[] (executor)
+execution_recipe load      read recipes/<recipeId>.json
+execution_recipe run       execute steps atomically
 ```
-
-It narrows the executor further:
 
 ```json
 {
+  "recipeId": "hero-title-v1",
+  "blockId": "hero-title",
   "manifestHash": "...",
-  "allowedTools": ["layer_add", "text_add", "transform_set", "render_preview"],
-  "maxOperations": 64,
-  "expiresRevision": 12
+  "steps": [
+    { "tool": "text_add", "arguments": { "...": "..." } },
+    { "tool": "layer_add", "arguments": { "...": "..." } }
+  ],
+  "checks": ["plannedLayerIds match", "no extra layers", "text overflow"]
 }
 ```
 
-The executor's MCP/agent tool schema should expose only this grant list. A tool
-outside the grant is rejected by the tool gate, not by a prompt.
+There is no `allowedTools` list and no operation quota. The recipe is the
+complete process; tools appear because the process needs them.
+
+The engine validates the recipe before running: tools exist, parameters are
+valid, dependencies are ordered, declared nodes are covered, no extra nodes,
+block bounds hold, and structure cardinality is preserved.
 
 
 ## 6.2 Executor micro-adjustment contract
@@ -262,7 +267,7 @@ expensive.
 | global architecture | Lead | architecture | none |
 | block design | Block | design detail | none |
 | summary review | Lead | design review | none |
-| execute plan | Executor | UDE tool skills | grant list only |
+| execute plan | Executor | UDE tool skills | any tool the recipe needs |
 | accept manifest | PM | acceptance | design_manifest |
 
 PM may override the table when it has a concrete reason; it must record the reason.

@@ -34,28 +34,46 @@ impl RenderPlan {
     }
 
     pub fn effect_indices(&self, layer_id: &str) -> Vec<usize> {
-        self.passes.iter().filter(|pass| {
-            pass.kind == RenderPassKind::LayerEffect && pass.layer_id.as_deref() == Some(layer_id)
-        }).filter_map(|pass| pass.index).collect()
+        self.passes
+            .iter()
+            .filter(|pass| {
+                pass.kind == RenderPassKind::LayerEffect
+                    && pass.layer_id.as_deref() == Some(layer_id)
+            })
+            .filter_map(|pass| pass.index)
+            .collect()
     }
 
     pub fn filter_indices(&self) -> Vec<usize> {
-        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::CanvasFilter)
-            .filter_map(|pass| pass.index).collect()
+        self.passes
+            .iter()
+            .filter(|pass| pass.kind == RenderPassKind::CanvasFilter)
+            .filter_map(|pass| pass.index)
+            .collect()
     }
 
     pub fn effect_count(&self, layer_id: &str) -> usize {
-        self.passes.iter().filter(|pass| {
-            pass.kind == RenderPassKind::LayerEffect && pass.layer_id.as_deref() == Some(layer_id)
-        }).count()
+        self.passes
+            .iter()
+            .filter(|pass| {
+                pass.kind == RenderPassKind::LayerEffect
+                    && pass.layer_id.as_deref() == Some(layer_id)
+            })
+            .count()
     }
 
     pub fn scene3d_count(&self) -> usize {
-        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::Scene3d).count()
+        self.passes
+            .iter()
+            .filter(|pass| pass.kind == RenderPassKind::Scene3d)
+            .count()
     }
 
     pub fn filter_count(&self) -> usize {
-        self.passes.iter().filter(|pass| pass.kind == RenderPassKind::CanvasFilter).count()
+        self.passes
+            .iter()
+            .filter(|pass| pass.kind == RenderPassKind::CanvasFilter)
+            .count()
     }
 
     pub fn layer_ids(&self) -> Vec<&str> {
@@ -119,6 +137,5 @@ mod tests {
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
         assert_eq!(plan.layer_ids(), vec![document.layers()[0].id.as_str()]);
         assert_eq!(plan.scene3d_count(), 0);
-
     }
 }

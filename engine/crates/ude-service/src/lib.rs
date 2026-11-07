@@ -8,8 +8,8 @@ use std::path::Path;
 pub mod recorder;
 pub mod vulkan_bridge;
 
-use ude_core::Document;
 use crate::vulkan_bridge::VulkanBridge;
+use ude_core::Document;
 use ude_gpu::{GpuRenderer, RenderOutput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +45,11 @@ impl RenderRequest {
 
 impl Default for RenderRequest {
     fn default() -> Self {
-        Self { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Review }
+        Self {
+            kind: RenderKind::Preview,
+            scale: 1.0,
+            stage: RenderStage::Review,
+        }
     }
 }
 
@@ -56,7 +60,9 @@ pub struct RenderService {
 
 impl RenderService {
     pub fn new() -> ude_core::Result<Self> {
-        Ok(Self { renderer: GpuRenderer::new()? })
+        Ok(Self {
+            renderer: GpuRenderer::new()?,
+        })
     }
 
     pub fn render_document(
@@ -65,7 +71,8 @@ impl RenderService {
         request: &RenderRequest,
         base_dir: &Path,
     ) -> ude_core::Result<RenderOutput> {
-        self.renderer.render(document, request.effective_scale(), base_dir)
+        self.renderer
+            .render(document, request.effective_scale(), base_dir)
     }
 
     pub fn render_with_cancel(
@@ -75,7 +82,8 @@ impl RenderService {
         base_dir: &Path,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> ude_core::Result<RenderOutput> {
-        self.renderer.render_with_cancel(document, request.effective_scale(), base_dir, cancel)
+        self.renderer
+            .render_with_cancel(document, request.effective_scale(), base_dir, cancel)
     }
 
     pub fn render_layer(
@@ -91,8 +99,6 @@ impl RenderService {
         true
     }
 }
-
-
 
 /// Material rendering is part of the same service boundary as scene rendering.
 pub struct MaterialService;
@@ -119,7 +125,6 @@ impl MaterialService {
     }
 }
 
-
 /// CPU scene reference/oracle; production GPU rendering goes through RenderService.
 pub struct SceneService;
 
@@ -132,7 +137,6 @@ impl SceneService {
         ude_scene3d::render_with_stats(scene, width, height)
     }
 }
-
 
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
@@ -151,7 +155,6 @@ mod tests {
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub struct CompareCpuWgpu {
@@ -184,12 +187,22 @@ impl MaterialService {
         let wgpu = render
             .render_document(
                 &document,
-                &RenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Review },
+                &RenderRequest {
+                    kind: RenderKind::Preview,
+                    scale: 1.0,
+                    stage: RenderStage::Review,
+                },
                 base_dir,
             )?
             .rgba;
         let (mae, rmse, psnr) = image_metrics(&cpu, &wgpu);
-        Ok(CompareCpuWgpu { cpu, wgpu, mae, rmse, psnr })
+        Ok(CompareCpuWgpu {
+            cpu,
+            wgpu,
+            mae,
+            rmse,
+            psnr,
+        })
     }
 }
 
@@ -212,10 +225,13 @@ fn image_metrics(a: &[u8], b: &[u8]) -> (f64, f64, f64) {
     }
     let mae = sum / count.max(1) as f64;
     let mse = squared / count.max(1) as f64;
-    let psnr = if mse <= 1e-9 { 99.0 } else { 10.0 * (255.0 * 255.0 / mse).log10() };
+    let psnr = if mse <= 1e-9 {
+        99.0
+    } else {
+        10.0 * (255.0 * 255.0 / mse).log10()
+    };
     (mae, mse.sqrt(), psnr)
 }
-
 
 #[derive(Debug, Clone)]
 pub struct CompareAll {

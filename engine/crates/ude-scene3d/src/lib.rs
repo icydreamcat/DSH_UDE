@@ -8,7 +8,10 @@ use std::time::Instant;
 
 pub mod material_graph;
 
-pub use material_graph::{AtlasObject, BakedMaterial, MaterialAtlasBake, MaterialGraph, MaterialNode, MaterialNodeKind, MaterialSample, atlas_tile_for_quality, bake_scene_atlas};
+pub use material_graph::{
+    AtlasObject, BakedMaterial, MaterialAtlasBake, MaterialGraph, MaterialNode, MaterialNodeKind,
+    MaterialSample, atlas_tile_for_quality, bake_scene_atlas,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -45,10 +48,18 @@ pub struct Environment {
     pub hdri: Option<String>,
 }
 
-fn default_env_intensity() -> f32 { 1.0 }
-fn default_env_sky() -> String { "#8FA6C4".to_string() }
-fn default_env_horizon() -> String { "#D8D2C8".to_string() }
-fn default_env_ground() -> String { "#3A3A3A".to_string() }
+fn default_env_intensity() -> f32 {
+    1.0
+}
+fn default_env_sky() -> String {
+    "#8FA6C4".to_string()
+}
+fn default_env_horizon() -> String {
+    "#D8D2C8".to_string()
+}
+fn default_env_ground() -> String {
+    "#3A3A3A".to_string()
+}
 
 impl Default for Environment {
     fn default() -> Self {
@@ -248,11 +259,19 @@ pub struct MaterialSpec {
     pub opacity: f32,
 }
 
-fn default_specular() -> f32 { 0.5 }
-fn default_ior() -> f32 { 1.5 }
+fn default_specular() -> f32 {
+    0.5
+}
+fn default_ior() -> f32 {
+    1.5
+}
 
-fn default_roughness() -> f32 { 0.5 }
-fn default_opacity() -> f32 { 1.0 }
+fn default_roughness() -> f32 {
+    0.5
+}
+fn default_opacity() -> f32 {
+    1.0
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Object {
@@ -725,7 +744,12 @@ pub fn render_with_stats_at(
     let baked: Vec<Option<BakedMaterial>> = scene
         .objects
         .iter()
-        .map(|object| object.material_graph.as_ref().and_then(|graph| graph.bake(256, 256, &base_dir).ok()))
+        .map(|object| {
+            object
+                .material_graph
+                .as_ref()
+                .and_then(|graph| graph.bake(256, 256, &base_dir).ok())
+        })
         .collect();
     let rgba = match mode.as_str() {
         "raytrace" if selected => render_selective(scene, bvh, width, height, false, &baked),
@@ -1012,15 +1036,21 @@ fn ray_box(origin: Vec3, direction: Vec3, bounds_min: [f32; 4], bounds_max: [f32
     let d = [direction.x, direction.y, direction.z];
     for i in 0..3 {
         if d[i].abs() < 0.00001 {
-            if o[i] < bounds_min[i] || o[i] > bounds_max[i] { return false; }
+            if o[i] < bounds_min[i] || o[i] > bounds_max[i] {
+                return false;
+            }
             continue;
         }
         let mut t1 = (bounds_min[i] - o[i]) / d[i];
         let mut t2 = (bounds_max[i] - o[i]) / d[i];
-        if t1 > t2 { std::mem::swap(&mut t1, &mut t2); }
+        if t1 > t2 {
+            std::mem::swap(&mut t1, &mut t2);
+        }
         tmin = tmin.max(t1);
         tmax = tmax.min(t2);
-        if tmin > tmax { return false; }
+        if tmin > tmax {
+            return false;
+        }
     }
     tmax >= 0.0
 }
@@ -1032,24 +1062,50 @@ fn environment_rgb(scene: &Scene3d, direction: Vec3) -> [f32; 3] {
     let ground = hex_rgb(&scene.environment.ground);
     let mut color = if up >= 0.5 {
         let t = (up - 0.5) * 2.0;
-        [horizon[0] + (sky[0] - horizon[0]) * t, horizon[1] + (sky[1] - horizon[1]) * t, horizon[2] + (sky[2] - horizon[2]) * t]
+        [
+            horizon[0] + (sky[0] - horizon[0]) * t,
+            horizon[1] + (sky[1] - horizon[1]) * t,
+            horizon[2] + (sky[2] - horizon[2]) * t,
+        ]
     } else {
         let t = up * 2.0;
-        [ground[0] + (horizon[0] - ground[0]) * t, ground[1] + (horizon[1] - ground[1]) * t, ground[2] + (horizon[2] - ground[2]) * t]
+        [
+            ground[0] + (horizon[0] - ground[0]) * t,
+            ground[1] + (horizon[1] - ground[1]) * t,
+            ground[2] + (horizon[2] - ground[2]) * t,
+        ]
     };
     let intensity = scene.environment.intensity.max(0.0);
-    color[0] *= intensity; color[1] *= intensity; color[2] *= intensity;
+    color[0] *= intensity;
+    color[1] *= intensity;
+    color[2] *= intensity;
     color
 }
 
-fn trace_ray(scene: &Scene3d, bvh: &[BvhNode], origin: Vec3, direction: Vec3, depth: u32, gi: bool, baked: &[Option<BakedMaterial>]) -> [f32; 3] {
+fn trace_ray(
+    scene: &Scene3d,
+    bvh: &[BvhNode],
+    origin: Vec3,
+    direction: Vec3,
+    depth: u32,
+    gi: bool,
+    baked: &[Option<BakedMaterial>],
+) -> [f32; 3] {
     let background = hex_rgb(&scene.background);
     let Some(mut hit) = scene_hit(scene, bvh, origin, direction) else {
-        return if depth == 0 { background } else { environment_rgb(scene, direction) };
+        return if depth == 0 {
+            background
+        } else {
+            environment_rgb(scene, direction)
+        };
     };
     if let Some(Some(baked_material)) = baked.get(hit.object_index) {
         let sample = baked_material.sample(hit.uv);
-        hit.color = [sample.base_color[0], sample.base_color[1], sample.base_color[2]];
+        hit.color = [
+            sample.base_color[0],
+            sample.base_color[1],
+            sample.base_color[2],
+        ];
         hit.reflectivity = sample.metalness.clamp(0.0, 1.0);
         hit.emissive = sample.emissive.max(0.0);
         if sample.normal != [0.0, 0.0, 1.0] {
@@ -1194,7 +1250,14 @@ impl CameraFrame {
     }
 }
 
-fn render_selective(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: bool, baked: &[Option<BakedMaterial>]) -> Vec<u8> {
+fn render_selective(
+    scene: &Scene3d,
+    bvh: &[BvhNode],
+    width: u32,
+    height: u32,
+    gi: bool,
+    baked: &[Option<BakedMaterial>],
+) -> Vec<u8> {
     let mut rgba = render_raster(scene, width, height);
     let selected: std::collections::HashSet<usize> =
         scene.render.selected_objects.iter().copied().collect();
@@ -1285,7 +1348,8 @@ fn render_selective(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, g
                     .normalize();
                 if let Some(bounce) = scene_hit(scene, bvh, shadow_origin, reflected) {
                     if selected.contains(&bounce.object_index) {
-                        let reflected_color = trace_ray(scene, bvh, shadow_origin, reflected, 1, gi, baked);
+                        let reflected_color =
+                            trace_ray(scene, bvh, shadow_origin, reflected, 1, gi, baked);
                         for c in 0..3 {
                             color[c] = color[c] * (1.0 - receiver.reflectivity)
                                 + reflected_color[c] * receiver.reflectivity;
@@ -1306,7 +1370,14 @@ fn aces_tonemap(value: f32) -> f32 {
     (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
 }
 
-fn render_ray(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: bool, baked: &[Option<BakedMaterial>]) -> Vec<u8> {
+fn render_ray(
+    scene: &Scene3d,
+    bvh: &[BvhNode],
+    width: u32,
+    height: u32,
+    gi: bool,
+    baked: &[Option<BakedMaterial>],
+) -> Vec<u8> {
     let ss = 2u32;
     let w = width * ss;
     let h = height * ss;
@@ -1351,7 +1422,8 @@ fn render_ray(scene: &Scene3d, bvh: &[BvhNode], width: u32, height: u32, gi: boo
                 }
                 let o = (x * 4) as usize;
                 for c in 0..3 {
-                    row[o + c] = (aces_tonemap(sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
+                    row[o + c] =
+                        (aces_tonemap(sum[c] / (ss * ss) as f32).clamp(0.0, 1.0) * 255.0) as u8;
                 }
                 row[o + 3] = 255;
             }
@@ -1746,8 +1818,16 @@ fn build_bvh(nodes: &mut Vec<BvhNode>, items: &mut [BvhItem]) -> u32 {
     let mut min = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
     let mut max = Vec3::new(f32::MIN, f32::MIN, f32::MIN);
     for item in items.iter() {
-        min = Vec3::new(min.x.min(item.min.x), min.y.min(item.min.y), min.z.min(item.min.z));
-        max = Vec3::new(max.x.max(item.max.x), max.y.max(item.max.y), max.z.max(item.max.z));
+        min = Vec3::new(
+            min.x.min(item.min.x),
+            min.y.min(item.min.y),
+            min.z.min(item.min.z),
+        );
+        max = Vec3::new(
+            max.x.max(item.max.x),
+            max.y.max(item.max.y),
+            max.z.max(item.max.z),
+        );
     }
     if items.len() == 1 {
         let index = nodes.len() as u32;
@@ -1767,8 +1847,20 @@ fn build_bvh(nodes: &mut Vec<BvhNode>, items: &mut [BvhItem]) -> u32 {
         2
     };
     items.sort_by(|a, b| {
-        let av = if axis == 0 { a.center.x } else if axis == 1 { a.center.y } else { a.center.z };
-        let bv = if axis == 0 { b.center.x } else if axis == 1 { b.center.y } else { b.center.z };
+        let av = if axis == 0 {
+            a.center.x
+        } else if axis == 1 {
+            a.center.y
+        } else {
+            a.center.z
+        };
+        let bv = if axis == 0 {
+            b.center.x
+        } else if axis == 1 {
+            b.center.y
+        } else {
+            b.center.z
+        };
         av.partial_cmp(&bv).unwrap_or(std::cmp::Ordering::Equal)
     });
     let middle = items.len() / 2;
@@ -1816,8 +1908,7 @@ fn build_scene_bvh(scene: &Scene3d) -> Vec<BvhNode> {
 pub trait RayBackend {
     fn name(&self) -> &'static str;
     fn available(&self) -> bool;
-    fn render(&self, compiled: &CompiledScene, width: u32, height: u32)
-        -> Result<Vec<u8>, String>;
+    fn render(&self, compiled: &CompiledScene, width: u32, height: u32) -> Result<Vec<u8>, String>;
 }
 
 /// Placeholder for `VK_KHR_ray_query` / hardware RT. Deliberately unavailable.

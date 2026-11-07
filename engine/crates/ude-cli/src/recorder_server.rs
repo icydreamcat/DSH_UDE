@@ -59,17 +59,27 @@ fn handle_recorder_request(
     match (method, path) {
         ("GET", "/sources") => recorder.sources(workspace),
         ("GET", "/status") => recorder.status(),
-        ("POST", "/stop") => recorder.stop().unwrap_or_else(|error| serde_json::json!({ "ok": false, "error": error.to_string() })),
+        ("POST", "/stop") => recorder
+            .stop()
+            .unwrap_or_else(|error| serde_json::json!({ "ok": false, "error": error.to_string() })),
         ("POST", "/start") => {
             let args: serde_json::Value = match serde_json::from_slice(body) {
                 Ok(value) => value,
-                Err(error) => return serde_json::json!({ "ok": false, "error": format!("invalid JSON: {error}") }),
+                Err(error) => {
+                    return serde_json::json!({ "ok": false, "error": format!("invalid JSON: {error}") });
+                }
             };
-            let source = args.get("source").and_then(|value| value.as_str()).unwrap_or("");
+            let source = args
+                .get("source")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
             if source.is_empty() {
                 return serde_json::json!({ "ok": false, "error": "source is required" });
             }
-            let output = args.get("outputDir").and_then(|value| value.as_str()).unwrap_or("output/recordings");
+            let output = args
+                .get("outputDir")
+                .and_then(|value| value.as_str())
+                .unwrap_or("output/recordings");
             let output_dir = if Path::new(output).is_absolute() {
                 PathBuf::from(output)
             } else {
@@ -77,13 +87,28 @@ fn handle_recorder_request(
             };
             let config = ude_service::recorder::RecordingConfig {
                 source: source.to_string(),
-                audio: args.get("audio").and_then(|value| value.as_str()).map(str::to_string),
-                fps: args.get("fps").and_then(|value| value.as_u64()).unwrap_or(30) as u32,
-                codec: args.get("codec").and_then(|value| value.as_str()).unwrap_or("h264").to_string(),
-                bitrate_kbps: args.get("bitrateKbps").and_then(|value| value.as_u64()).unwrap_or(12000) as u32,
+                audio: args
+                    .get("audio")
+                    .and_then(|value| value.as_str())
+                    .map(str::to_string),
+                fps: args
+                    .get("fps")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(30) as u32,
+                codec: args
+                    .get("codec")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("h264")
+                    .to_string(),
+                bitrate_kbps: args
+                    .get("bitrateKbps")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(12000) as u32,
                 output_dir,
             };
-            recorder.start(workspace, config).unwrap_or_else(|error| serde_json::json!({ "ok": false, "error": error.to_string() }))
+            recorder.start(workspace, config).unwrap_or_else(
+                |error| serde_json::json!({ "ok": false, "error": error.to_string() }),
+            )
         }
         _ => serde_json::json!({ "ok": false, "error": "not found" }),
     }

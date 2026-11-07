@@ -63,7 +63,10 @@ fn main() -> ExitCode {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| cwd.join("output"));
             let root = if output.file_name().is_some_and(|name| name == "output") {
-                output.parent().map(Path::to_path_buf).unwrap_or_else(|| output.clone())
+                output
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| output.clone())
             } else {
                 output.clone()
             };
@@ -74,7 +77,10 @@ fn main() -> ExitCode {
                 "experiments": root.join("experiments"),
                 "tools": root.join("tools").join("bin"),
             });
-            println!("{}", serde_json::to_string_pretty(&paths).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&paths).unwrap_or_default()
+            );
             ExitCode::SUCCESS
         }
         Command::Mcp { stdio } => {
@@ -94,7 +100,9 @@ fn main() -> ExitCode {
             RecorderCommand::Serve { port, workspace } => {
                 let workspace = workspace
                     .or_else(|| std::env::var_os("UDE_WORKSPACE").map(PathBuf::from))
-                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+                    .unwrap_or_else(|| {
+                        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+                    });
                 match recorder_server::serve_recorder(port, workspace) {
                     Ok(()) => ExitCode::SUCCESS,
                     Err(error) => {
@@ -123,4 +131,3 @@ fn main() -> ExitCode {
         }
     }
 }
-

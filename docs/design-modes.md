@@ -37,13 +37,13 @@ the defaults; the live state is exposed by `ude://session`.
 
 ```text
 PM
-  translate requirements, route, accept manifest, issue execution grant
+  translate requirements, route, accept manifest; no tool allowlist
 Design Lead
   design skills only; global architecture, BlockBrief[], summary-first review
 Block Designer
   one BlockBrief only; no siblings; design artifact only
 Executor
-  tool skills only; executes inside an accepted manifest + grant
+  tool skills only; compiles and runs an ExecutionRecipe
 ```
 
 The design lead may use:
@@ -67,7 +67,7 @@ BlockDesign[]
 BlockSummary[]
 DesignReview
 DesignManifest
-ExecutionGrant
+ExecutionRecipe
 ```
 
 ### 2.2 Hierarchy
@@ -93,10 +93,10 @@ Rules:
 ### 2.3 Writer boundary
 
 ```text
-PM        only accepter; issues execution grant
+PM        only accepter; routes; no tool allowlist
 Lead      writes design artifacts; no live document
 Block     writes its own BlockDesign; no live document
-Executor  writes live document only under accepted manifest + grant
+Executor  writes live document only while running an ExecutionRecipe
 ```
 
 ## 3. Free mode = one session, region-scoped assembly
@@ -113,7 +113,7 @@ Free mode is **not** a global dump of every skill and tool, and not name-based
 matching. The catalog is already partitioned into regions:
 
 ```text
-management   routing, acceptance, grants, jobs, skill approval
+management   routing, acceptance, recipes, jobs, skill approval
 design       hierarchy, typography, composition, style, block design
 execution    UDE authoring tools, render/export, scene/material operations
 observation  frames, selection, diff, diagnostics
@@ -147,7 +147,7 @@ artifact port              project files and receipts
 
 External users can compose their own workflows through these ports. With
 `planLock=on` the same hard protocol applies: architecture, unified batch,
-manifest acceptance, execution grant, skill approval. With `planLock=off` they
+manifest acceptance, ExecutionRecipe, skill approval. With `planLock=off` they
 call tools directly and use ports on demand; manifest handoff is not required.
 
 ### 3.2 Free mode rules
@@ -199,7 +199,7 @@ rules:
   hierarchy validates
   merge deterministic
   PM accepts
-  executor has a grant
+  executor has an ExecutionRecipe
   no live-document write by Lead/Block
 
 free:

@@ -78,9 +78,9 @@ design_manifest set_region     per-region design
 design_manifest merge          root tree + duplicate/parent validation + hash
 design_manifest revise_region  replace one region subtree only
 design_manifest accept         main-session acceptance + accepted revision
-design_manifest issue_grant    PM only, after accept; allowedTools + maxOperations
-design_manifest load_grant     executor loads project artifact
-execution grant gate           executor tools/budget enforced; design roles read-only
+execution_recipe compile       executor translates design into steps[]
+execution_recipe load/run      load project recipe; run atomically
+recipe gate                    executor mutations only while running a recipe; design roles read-only
 document binding               accepted manifest hash/revision in document.extensions["ude.design_manifest"]
 design_manifest load           main reads project artifact handoff
 manifest persistence           projects/<project>/artifacts/design/manifest.json

@@ -46,7 +46,11 @@ impl Default for RecorderService {
 
 impl RecorderService {
     pub fn new() -> Self {
-        Self { active: None, last_output: None, counter: 0 }
+        Self {
+            active: None,
+            last_output: None,
+            counter: 0,
+        }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -77,7 +81,15 @@ impl RecorderService {
         if let Some(ffmpeg) = &ffmpeg {
             if cfg!(windows) {
                 let output = Command::new(ffmpeg)
-                    .args(["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+                    .args([
+                        "-hide_banner",
+                        "-list_devices",
+                        "true",
+                        "-f",
+                        "dshow",
+                        "-i",
+                        "dummy",
+                    ])
                     .output();
                 if let Ok(output) = output {
                     let text = String::from_utf8_lossy(&output.stderr);
@@ -86,7 +98,8 @@ impl RecorderService {
                             if line.contains("(audio)") {
                                 let name = name.rsplit('"').nth(1).unwrap_or(name.trim());
                                 if !name.is_empty() {
-                                    audio.push(json!({ "id": name, "name": name, "kind": "audio" }));
+                                    audio
+                                        .push(json!({ "id": name, "name": name, "kind": "audio" }));
                                 }
                             }
                         }
@@ -138,29 +151,43 @@ impl RecorderService {
 
     pub fn start(&mut self, workspace: &Path, config: RecordingConfig) -> Result<Value> {
         if self.active.is_some() {
-            return Err(UdeError::Unsupported("a recording is already active".to_string()));
+            return Err(UdeError::Unsupported(
+                "a recording is already active".to_string(),
+            ));
         }
         let ffmpeg = Self::ffmpeg(workspace)
             .ok_or_else(|| UdeError::Unsupported("ffmpeg_missing: set FFMPEG_PATH".to_string()))?;
         if !(1..=120).contains(&config.fps) {
-            return Err(UdeError::InvalidDocument("recording fps must be 1..=120".to_string()));
+            return Err(UdeError::InvalidDocument(
+                "recording fps must be 1..=120".to_string(),
+            ));
         }
         if !(100..=100_000).contains(&config.bitrate_kbps) {
-            return Err(UdeError::InvalidDocument("recording bitrate must be 100..=100000 kbps".to_string()));
+            return Err(UdeError::InvalidDocument(
+                "recording bitrate must be 100..=100000 kbps".to_string(),
+            ));
         }
         let (encoder, extension) = match config.codec.to_ascii_lowercase().as_str() {
             "h264" => ("libx264", "mp4"),
             "h265" | "hevc" => ("libx265", "mp4"),
             "vp9" => ("libvpx-vp9", "webm"),
             "prores" => ("prores_ks", "mov"),
-            other => return Err(UdeError::Unsupported(format!("unsupported recording codec \"{other}\""))),
+            other => {
+                return Err(UdeError::Unsupported(format!(
+                    "unsupported recording codec \"{other}\""
+                )));
+            }
         };
         let source = config.source.trim();
         if source.is_empty() {
-            return Err(UdeError::InvalidDocument("recording source is required".to_string()));
+            return Err(UdeError::InvalidDocument(
+                "recording source is required".to_string(),
+            ));
         }
         if cfg!(not(windows)) && source == "desktop" {
-            return Err(UdeError::Unsupported("desktop recording is Windows-first; backend not available".to_string()));
+            return Err(UdeError::Unsupported(
+                "desktop recording is Windows-first; backend not available".to_string(),
+            ));
         }
         let output_dir = if config.output_dir.is_absolute() {
             config.output_dir.clone()
@@ -191,12 +218,23 @@ impl RecorderService {
                 command.args(["-i", "desktop"]);
             }
         } else {
-            return Err(UdeError::Unsupported("recording backend is Windows-first".to_string()));
+            return Err(UdeError::Unsupported(
+                "recording backend is Windows-first".to_string(),
+            ));
         }
-        if let Some(audio) = config.audio.as_deref().filter(|value| !value.is_empty() && *value != "none") {
+        if let Some(audio) = config
+            .audio
+            .as_deref()
+            .filter(|value| !value.is_empty() && *value != "none")
+        {
             command.args(["-f", "dshow", "-i", &format!("audio={audio}")]);
         }
-        command.args(["-c:v", encoder, "-b:v", &format!("{}k", config.bitrate_kbps)]);
+        command.args([
+            "-c:v",
+            encoder,
+            "-b:v",
+            &format!("{}k", config.bitrate_kbps),
+        ]);
         if encoder == "prores_ks" {
             command.args(["-profile:v", "3"]);
         } else {
@@ -206,7 +244,10 @@ impl RecorderService {
             command.args(["-c:a", "aac", "-b:a", "192k"]);
         }
         command.arg(&output);
-        command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         let child = command
             .spawn()
             .map_err(|error| UdeError::Unsupported(format!("recording start failed: {error}")))?;
@@ -244,7 +285,9 @@ impl RecorderService {
         if let Ok(Some(status)) = active.child.try_wait() {
             exited = Some(status);
         }
-        let bytes = std::fs::metadata(&active.output).map(|meta| meta.len()).unwrap_or(0);
+        let bytes = std::fs::metadata(&active.output)
+            .map(|meta| meta.len())
+            .unwrap_or(0);
         json!({
             "ok": true,
             "recording": exited.is_none(),

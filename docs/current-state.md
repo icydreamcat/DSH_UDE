@@ -6,7 +6,7 @@
 ## 已经能跑
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
-- MCP stdio：**100 tools / 12 resources / jobs**；`mcp-ude` active。
+- MCP stdio：**101 tools / 12 resources / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
@@ -31,7 +31,7 @@ Manifest：子代理写 `projects/<id>/artifacts/design/manifest.json`，主代�
 
 Skills：7 个 logic 草稿（rules/manifest、requirements、recording、assets、AI、curation、performance）通过 validator；未发布。硬流程见 hard-workflows.md。
 
-Panel：`Settings → UDE` v0.1 已安装（含 Block 策略 A/B、常驻数、层级/宽度）（中文优先/英文兜底、参数 `?` 帮助、模式中文标签；Recording 源/音频来自 Host 枚举桥，开始/停止/计时接 `ude-recorder.exe`（无控制台）；design/canvas/aiAllowed/recording defaults/CPU/GPU mode 已由 Settings 快照消费；planLock 默认双模式开启，关闭后直接调用工具；execution grant 已接（兼容 workspace/output 父级 cache））；保存后重启。
+Panel：`Settings → UDE` v0.1 已安装（含 Block 策略 A/B、常驻数、层级/宽度）（中文优先/英文兜底、参数 `?` 帮助、模式中文标签；Recording 源/音频来自 Host 枚举桥，开始/停止/计时接 `ude-recorder.exe`（无控制台）；design/canvas/aiAllowed/recording defaults/CPU/GPU mode 已由 Settings 快照消费；planLock 默认双模式开启，关闭后直接调用工具；execution_recipe 已接（兼容 workspace/output 父级 cache））；保存后重启。
 
 Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画布/时间线/Review 控件。
 

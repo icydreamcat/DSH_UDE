@@ -26,8 +26,12 @@ pub struct MaterialNode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MaterialNodeKind {
-    Color { color: String },
-    Scalar { value: f32 },
+    Color {
+        color: String,
+    },
+    Scalar {
+        value: f32,
+    },
     Uv,
     Texture {
         src: String,
@@ -63,13 +67,27 @@ pub enum MaterialNodeKind {
     Output,
 }
 
-fn default_scale() -> [f32; 2] { [1.0, 1.0] }
-fn default_normal_strength() -> f32 { 1.0 }
-fn default_bsdf_model() -> String { "diffuse".to_string() }
-fn default_base_color() -> String { "#CCCCCC".to_string() }
-fn default_roughness() -> f32 { 0.5 }
-fn default_specular() -> f32 { 0.5 }
-fn default_ior() -> f32 { 1.5 }
+fn default_scale() -> [f32; 2] {
+    [1.0, 1.0]
+}
+fn default_normal_strength() -> f32 {
+    1.0
+}
+fn default_bsdf_model() -> String {
+    "diffuse".to_string()
+}
+fn default_base_color() -> String {
+    "#CCCCCC".to_string()
+}
+fn default_roughness() -> f32 {
+    0.5
+}
+fn default_specular() -> f32 {
+    0.5
+}
+fn default_ior() -> f32 {
+    1.5
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct MaterialSample {
@@ -112,7 +130,10 @@ impl MaterialGraph {
         for node in &self.nodes {
             for (name, id) in &node.inputs {
                 if !ids.contains(id) {
-                    return Err(format!("node {} input {name} references missing node {id}", node.id));
+                    return Err(format!(
+                        "node {} input {name} references missing node {id}",
+                        node.id
+                    ));
                 }
             }
         }
@@ -368,11 +389,14 @@ impl Evaluator<'_> {
                     (texture.width().max(1), texture.height().max(1))
                 };
                 let sample_height = |evaluator: &mut Self, u: f32, v: f32| -> f32 {
-                    let Ok(texture) = evaluator.texture(&src) else { return 0.0; };
+                    let Ok(texture) = evaluator.texture(&src) else {
+                        return 0.0;
+                    };
                     let x = ((u * scale[0]).rem_euclid(1.0) * width as f32) as u32;
                     let y = ((v * scale[1]).rem_euclid(1.0) * height as f32) as u32;
                     let pixel = texture.get_pixel(x.min(width - 1), y.min(height - 1)).0;
-                    (pixel[0] as f32 * 0.2126 + pixel[1] as f32 * 0.7152 + pixel[2] as f32 * 0.0722) / 255.0
+                    (pixel[0] as f32 * 0.2126 + pixel[1] as f32 * 0.7152 + pixel[2] as f32 * 0.0722)
+                        / 255.0
                 };
                 let texel_u = 1.0 / width as f32;
                 let texel_v = 1.0 / height as f32;
@@ -381,10 +405,22 @@ impl Evaluator<'_> {
                 let dy = sample_height(self, uv[0], uv[1] + texel_v) - center;
                 Value::Normal(normalize([-dx * strength * 8.0, -dy * strength * 8.0, 1.0]))
             }
-            MaterialNodeKind::Bsdf { model, base_color, roughness, specular, ior, transmission, emissive } => {
+            MaterialNodeKind::Bsdf {
+                model,
+                base_color,
+                roughness,
+                specular,
+                ior,
+                transmission,
+                emissive,
+            } => {
                 let color = hex_color(&base_color);
                 let metalness = if model == "metal" { 1.0 } else { 0.0 };
-                let emissive = if model == "emissive" { emissive.max(1.0) } else { emissive };
+                let emissive = if model == "emissive" {
+                    emissive.max(1.0)
+                } else {
+                    emissive
+                };
                 Value::Surface(MaterialSample {
                     base_color: color,
                     roughness: roughness.clamp(0.0, 1.0),
@@ -397,7 +433,9 @@ impl Evaluator<'_> {
                     normal: [0.0, 0.0, 1.0],
                 })
             }
-            MaterialNodeKind::Output => return Err("output node cannot be evaluated as input".to_string()),
+            MaterialNodeKind::Output => {
+                return Err("output node cannot be evaluated as input".to_string());
+            }
         };
         self.cache.insert(id, value.clone());
         Ok(value)
@@ -406,7 +444,11 @@ impl Evaluator<'_> {
     fn texture(&mut self, src: &str) -> Result<&RgbaImage, String> {
         if !self.textures.contains_key(src) {
             let path = Path::new(src);
-            let path = if path.is_absolute() { path.to_path_buf() } else { self.base_dir.join(path) };
+            let path = if path.is_absolute() {
+                path.to_path_buf()
+            } else {
+                self.base_dir.join(path)
+            };
             let image = image::open(&path)
                 .map_err(|error| format!("texture {}: {error}", path.display()))?
                 .to_rgba8();
@@ -428,7 +470,11 @@ fn hex_color(hex: &str) -> [f32; 4] {
         channel(0..2, 255),
         channel(2..4, 255),
         channel(4..6, 255),
-        if raw.len() >= 8 { channel(6..8, 255) } else { 1.0 },
+        if raw.len() >= 8 {
+            channel(6..8, 255)
+        } else {
+            1.0
+        },
     ]
 }
 
@@ -481,9 +527,15 @@ pub fn render_material_preview(
             let tangent = normalize([-point[2], 0.0, point[0]]);
             let bitangent = cross(normal, tangent);
             let mapped = normalize([
-                tangent[0] * sample.normal[0] + bitangent[0] * sample.normal[1] + normal[0] * sample.normal[2],
-                tangent[1] * sample.normal[0] + bitangent[1] * sample.normal[1] + normal[1] * sample.normal[2],
-                tangent[2] * sample.normal[0] + bitangent[2] * sample.normal[1] + normal[2] * sample.normal[2],
+                tangent[0] * sample.normal[0]
+                    + bitangent[0] * sample.normal[1]
+                    + normal[0] * sample.normal[2],
+                tangent[1] * sample.normal[0]
+                    + bitangent[1] * sample.normal[1]
+                    + normal[1] * sample.normal[2],
+                tangent[2] * sample.normal[0]
+                    + bitangent[2] * sample.normal[1]
+                    + normal[2] * sample.normal[2],
             ]);
             let diffuse = mapped[0] * light[0] + mapped[1] * light[1] + mapped[2] * light[2];
             let diffuse = diffuse.max(0.0);
@@ -495,11 +547,18 @@ pub fn render_material_preview(
                 .powf(specular_power)
                 * (1.0 - sample.roughness)
                 * (0.25 + sample.metalness);
-            let base = [sample.base_color[0], sample.base_color[1], sample.base_color[2]];
+            let base = [
+                sample.base_color[0],
+                sample.base_color[1],
+                sample.base_color[2],
+            ];
             let mut color = [
-                base[0] * (0.16 + diffuse) + specular * (1.0 - sample.metalness + base[0] * sample.metalness),
-                base[1] * (0.16 + diffuse) + specular * (1.0 - sample.metalness + base[1] * sample.metalness),
-                base[2] * (0.16 + diffuse) + specular * (1.0 - sample.metalness + base[2] * sample.metalness),
+                base[0] * (0.16 + diffuse)
+                    + specular * (1.0 - sample.metalness + base[0] * sample.metalness),
+                base[1] * (0.16 + diffuse)
+                    + specular * (1.0 - sample.metalness + base[1] * sample.metalness),
+                base[2] * (0.16 + diffuse)
+                    + specular * (1.0 - sample.metalness + base[2] * sample.metalness),
             ];
             color[0] += base[0] * sample.emissive;
             color[1] += base[1] * sample.emissive;
@@ -544,13 +603,19 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 fn normalize(value: [f32; 3]) -> [f32; 3] {
-    let length = (value[0] * value[0] + value[1] * value[1] + value[2] * value[2]).sqrt().max(1e-6);
+    let length = (value[0] * value[0] + value[1] * value[1] + value[2] * value[2])
+        .sqrt()
+        .max(1e-6);
     [value[0] / length, value[1] / length, value[2] / length]
 }
 
 fn linear_to_srgb(value: f32) -> f32 {
     let value = value.clamp(0.0, 1.0);
-    if value <= 0.0031308 { value * 12.92 } else { 1.055 * value.powf(1.0 / 2.4) - 0.055 }
+    if value <= 0.0031308 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 #[cfg(test)]
@@ -561,15 +626,22 @@ mod tests {
     fn evaluates_constant_graph() {
         let graph = MaterialGraph {
             nodes: vec![
-                MaterialNode { id: 0, kind: MaterialNodeKind::Color { color: "#FF0000".into() }, inputs: BTreeMap::new() },
-                MaterialNode { id: 1, kind: MaterialNodeKind::Scalar { value: 0.25 }, inputs: BTreeMap::new() },
+                MaterialNode {
+                    id: 0,
+                    kind: MaterialNodeKind::Color {
+                        color: "#FF0000".into(),
+                    },
+                    inputs: BTreeMap::new(),
+                },
+                MaterialNode {
+                    id: 1,
+                    kind: MaterialNodeKind::Scalar { value: 0.25 },
+                    inputs: BTreeMap::new(),
+                },
                 MaterialNode {
                     id: 2,
                     kind: MaterialNodeKind::Output,
-                    inputs: BTreeMap::from([
-                        ("base_color".into(), 0),
-                        ("roughness".into(), 1),
-                    ]),
+                    inputs: BTreeMap::from([("base_color".into(), 0), ("roughness".into(), 1)]),
                 },
             ],
             output: 2,
@@ -643,7 +715,11 @@ impl MaterialGraph {
                 samples.push(evaluator.sample(uv)?);
             }
         }
-        Ok(BakedMaterial { width, height, samples })
+        Ok(BakedMaterial {
+            width,
+            height,
+            samples,
+        })
     }
 }
 
@@ -666,11 +742,13 @@ impl BakedMaterial {
         let d = at(x0 + 1, y0 + 1);
         let mut out = MaterialSample::default();
         for channel in 0..4 {
-            out.base_color[channel] = (a.base_color[channel] * (1.0 - fx) + b.base_color[channel] * fx) * (1.0 - fy)
-                + (c.base_color[channel] * (1.0 - fx) + d.base_color[channel] * fx) * fy;
+            out.base_color[channel] =
+                (a.base_color[channel] * (1.0 - fx) + b.base_color[channel] * fx) * (1.0 - fy)
+                    + (c.base_color[channel] * (1.0 - fx) + d.base_color[channel] * fx) * fy;
         }
         for channel in 0..3 {
-            out.normal[channel] = (a.normal[channel] * (1.0 - fx) + b.normal[channel] * fx) * (1.0 - fy)
+            out.normal[channel] = (a.normal[channel] * (1.0 - fx) + b.normal[channel] * fx)
+                * (1.0 - fy)
                 + (c.normal[channel] * (1.0 - fx) + d.normal[channel] * fx) * fy;
         }
         out.roughness = (a.roughness * (1.0 - fx) + b.roughness * fx) * (1.0 - fy)
@@ -730,8 +808,12 @@ pub fn bake_scene_atlas(
     let mut objects = vec![None; scene.objects.len()];
     let mut slot = 0u32;
     for (index, object) in scene.objects.iter().enumerate() {
-        let Some(graph) = object.material_graph.as_ref() else { continue; };
-        if slot >= 16 { break; }
+        let Some(graph) = object.material_graph.as_ref() else {
+            continue;
+        };
+        if slot >= 16 {
+            break;
+        }
         let baked = graph.bake(tile, tile, base_dir)?;
         let tx = slot % 4;
         let ty = slot / 4;
@@ -774,9 +856,20 @@ pub fn bake_scene_atlas(
         });
         slot += 1;
     }
-    let hash = albedo.iter().chain(data.iter()).chain(extra.iter()).fold(
-        1469598103934665603u64,
-        |hash, value| (hash ^ u64::from(value.to_bits())).wrapping_mul(1099511628211),
-    );
-    Ok(MaterialAtlasBake { size, tile, albedo, data, extra, objects, hash })
+    let hash = albedo
+        .iter()
+        .chain(data.iter())
+        .chain(extra.iter())
+        .fold(1469598103934665603u64, |hash, value| {
+            (hash ^ u64::from(value.to_bits())).wrapping_mul(1099511628211)
+        });
+    Ok(MaterialAtlasBake {
+        size,
+        tile,
+        albedo,
+        data,
+        extra,
+        objects,
+        hash,
+    })
 }

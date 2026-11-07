@@ -78,7 +78,9 @@ impl VulkanBridge {
         };
         let handle = unsafe { create(width, height) };
         if handle.is_null() {
-            return Err(UdeError::Gpu("Vulkan backend could not create a device".to_string()));
+            return Err(UdeError::Gpu(
+                "Vulkan backend could not create a device".to_string(),
+            ));
         }
         Ok(Self {
             _library: library,
@@ -101,7 +103,9 @@ impl VulkanBridge {
         };
         let code = unsafe { (self.render)(self.handle, json.as_ptr(), json.len(), &mut image) };
         if code != 0 || image.data.is_null() {
-            return Err(UdeError::Gpu(format!("Vulkan render failed with code {code}")));
+            return Err(UdeError::Gpu(format!(
+                "Vulkan render failed with code {code}"
+            )));
         }
         let rgba = unsafe { std::slice::from_raw_parts(image.data, image.len).to_vec() };
         unsafe { (self.free)(&mut image) };

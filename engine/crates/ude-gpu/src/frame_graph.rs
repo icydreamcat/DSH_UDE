@@ -71,7 +71,12 @@ impl FrameGraph {
             output: next_resource,
             layer_id: None,
         });
-        Self { width, height, passes, output: current }
+        Self {
+            width,
+            height,
+            passes,
+            output: current,
+        }
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -80,7 +85,10 @@ impl FrameGraph {
         }
         for pass in &self.passes {
             if pass.inputs.iter().any(|input| *input > pass.output) {
-                return Err(format!("pass {} has a forward resource dependency", pass.id));
+                return Err(format!(
+                    "pass {} has a forward resource dependency",
+                    pass.id
+                ));
             }
         }
         if self.passes.last().map(|pass| pass.kind) != Some(FramePassKind::Readback) {
@@ -102,7 +110,10 @@ mod tests {
         doc.add_layer(spec).unwrap();
         let graph = FrameGraph::build(&doc, 100, 100);
         assert!(matches!(graph.passes[0].kind, FramePassKind::Layer));
-        assert_eq!(graph.passes.last().map(|p| p.kind), Some(FramePassKind::Readback));
+        assert_eq!(
+            graph.passes.last().map(|p| p.kind),
+            Some(FramePassKind::Readback)
+        );
         graph.validate().unwrap();
     }
 }

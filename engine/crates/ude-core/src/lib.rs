@@ -3,11 +3,11 @@
 pub mod blend;
 pub mod color;
 pub mod document;
-pub mod render_plan;
 pub mod effect;
 pub mod error;
 pub mod filter;
 pub mod mask;
+pub mod render_plan;
 
 pub use blend::BlendMode;
 pub use color::{hex_to_linear_rgba, parse_hex, srgb_to_linear};
