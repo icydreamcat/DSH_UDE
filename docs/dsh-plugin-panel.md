@@ -11,7 +11,7 @@
 一个 `UDE` 面板，提供：
 
 ```text
-designMode：规则模式 / 自由模式 / SuperAgent 模式（当前仅 DeepSeek）
+designMode：规则模式 / 自由模式
 planLock 写入策略
 性能：CPU/GPU/RT intensity/SPP + 1080p/4K canvas 预设
 内置独立录制器（窗口/显示器 + 音频）
@@ -41,25 +41,24 @@ planLock；运行中的模式/状态由 EngineService 持有。完整定义见
 
 | designMode | 流程 | 默认 planLock |
 |---|---|---|
-| `rules` | 主代理 + 需求/skill 子代理 + 架构子代理（全局→分区→合并） | on |
-| `free` | 主代理 + 需求/skill 子代理，主代理直接设计执行 | off |
-| `superagent` | dsh-superagent PM + skill/需求/架构/执行四个子代理 | on |
+| `rules` | 本地 superagent：PM + Design Lead + Block Designer + Executor | on |
+| `free` | 单个模型会话，按区域按需装配工具/skill，自己设计与执行 | off |
 
 ```text
 planLock 是写入策略，不是 designMode
-rules/superagent 在 manifest 接受前禁止 mutation
-free 允许 mutation，但仍强制 preview/QA
+rules 在 manifest 接受前禁止 mutation
+free 允许 mutation，但仍强制 architecture + preview/QA
 ```
 
 Settings 只显示/保存：
 
 ```text
-defaultDesignMode: rules | free | superagent
+defaultDesignMode: rules | free
 defaultPlanLock: on | off
 ```
 
 当前项目的 mode/manifest 状态是只读摘要；不在这里切换正在运行的项目。
-SuperAgent 是可选适配器：当前只支持 DeepSeek；未安装或配置未完成时置灰并说明原因，不静默降级。SuperAgent 配置（provider/model/route/credential/roles）仍在清单 D23。
+没有独立 SuperAgent 模式：规则模式本身就是本地 superagent（PM / Design Lead / Block Designer / Executor）。
 
 ## 4. 设置
 
@@ -286,7 +285,7 @@ official vs local 标识
 ```text
 Settings → UDE
   General       workspace/output/cache/ffmpeg/Vulkan
-  Design        defaultMode / defaultPlanLock / SuperAgent 可用性
+  Design        defaultMode / defaultPlanLock / block strategy
   Performance   CPU cores / GPU / RT mode+intensity / SPP / canvas preset
   Recording     live source/audio, codec/bitrate/folder, aiAllowed, start/stop/timer
   Assets        roots / broad types / missing report
@@ -334,7 +333,7 @@ P1  recording defaults + aiAllowed
 P1  skills approval settings + curator status
 P2  material graph editor
 P2  mask editor
-P2  SuperAgent adapter + diagnostics
+P2  diagnostics
 ```
 
 ## 12. 验收
@@ -342,7 +341,6 @@ P2  SuperAgent adapter + diagnostics
 - 不手改 profile 即可安装/卸载。
 - designMode/planLock 切换对 guard 行为实际生效，有测试。
 - rules 模式能产出 global → regions → merged manifest，层级校验通过。
-- SuperAgent 未安装时模式不可选，且有原因。
 - 设置重启后保留；路径缺失可恢复。
 - 字体列表来自当前机器，不内置。
 - AI job 有超时/取消/预算/错误报告。
@@ -401,7 +399,6 @@ server-side engine checks (vs browser checks)
 RT intensity           = ray-traced / raster blend ratio (0..1)
 1080p / 4K             = canvas presets, not RT/recording target
 Recording              = standalone OBS-like recorder + AI-callable tools
-SuperAgent             = experimental; isolated spike before production adapter
 Skill approval         = official curator vs user-local, user bears risk
 Assets                 = broad registry; panel categories are views
 Manifest acceptance    = main producing agent
@@ -411,7 +408,6 @@ Region revision        = independent; merge only changed regions
 ## 14. Remaining before implementation
 
 ```text
-1. SuperAgent API/contract after the experiment
 2. Windows recorder backend: FFmpeg first, OBS WebSocket optional?
 3. Exact permission model for AI starting/stopping recording
 4. Skill curator role/skill packaging and official catalog ownership

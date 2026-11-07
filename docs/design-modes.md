@@ -1,168 +1,169 @@
 # Design orchestration modes
 
-> Status: requirements captured; hard gates in [hard-workflows.md](hard-workflows.md);
-> implementation pending. Modes are **host/skill
-> orchestration**, not renderer features. The engine exposes capabilities/contracts;
-> it does not decide which agent runs.
+> Status: `rules` and `free` are the only modes. Hard gates live in
+> [hard-workflows.md](hard-workflows.md); block strategy in
+> [block-design.md](block-design.md). Modes are host/skill orchestration, not
+> renderer features.
 
 ## 1. Mode model
 
 ```text
-designMode: rules | free | superagent
+designMode: rules | free
 planLock:   on | off        (write policy, independent from designMode)
 ```
 
 Defaults:
 
 ```text
-rules       planLock=on    until merged design manifest is accepted
-free        planLock=off   direct mutations allowed
-superagent planLock=on    until SuperAgent execution plan is accepted
+rules   planLock=on    until merged design manifest is accepted
+free    planLock=off   direct mutations allowed after architecture
 ```
 
-`planLock` is the existing plan/free guard, renamed so it is not confused with the
-design mode. Settings stores the defaults; the running session exposes the live
-mode/policy via `ude://session`.
+There is no `superagent` mode. **Rules is the local superagent**: PM, Design
+Lead, Block Designer and Executor are the internal agents.
 
-## 2. Rule mode
+All modes require an architecture artifact before mutation. Settings stores the
+defaults; the live mode is exposed by `ude://session`.
 
-> The design subagent may use strategy A (one session, default) or B (persistent
-> block pool). See [block-design.md](block-design.md). The PM remains the only
-> accepter and grants execution to the executor.
-
+## 2. Rule mode = local superagent
 
 ```text
-main agent
-  ├─ subagent 1: requirements breakdown + skill assignment
-  └─ subagent 2: architecture
-       1. global architecture
-       2. per-region detailed architecture
-       3. merge into one design manifest
-main agent executes the merged manifest
+PM
+  translate requirements, route, accept manifest, issue execution grant
+Design Lead
+  design skills only; global architecture, BlockBrief[], summary-first review
+Block Designer
+  one BlockBrief only; no siblings; design artifact only
+Executor
+  tool skills only; executes inside an accepted manifest + grant
 ```
 
-Why:
+The design lead may use:
 
 ```text
-one-shot full design → low complexity
-global frame → region details → merge → higher quality
+A  one-session block isolation (default, small tasks)
+B  persistent block-designer pool (large tasks)
 ```
 
-Required artifacts:
+See [block-design.md](block-design.md) for A/B, artifacts, and cost.
+
+### 2.1 Required artifacts
 
 ```text
 ProjectBrief
+RoutePlan
 SkillAssignment[]
 GlobalArchitecture
-RegionDesign[]
+BlockBrief[]
+BlockDesign[]
+BlockSummary[]
+DesignReview
 DesignManifest
+ExecutionGrant
 ```
 
-### 2.1 Design hierarchy
+### 2.2 Hierarchy
 
-`DesignManifest` is a tree, not a flat layer list:
+`DesignManifest` is a tree:
 
 ```text
 DesignNode {
-  id,
-  parent,
-  kind: frame | section | region | component | layer-group,
-  bounds,
-  tokens,
-  assets,
-  children[],
-  qa
+  id, parent, kind, bounds, tokens, assets, children[], qa
 }
 ```
 
 Rules:
 
-- every region has exactly one owner node;
-- child bounds stay inside parent bounds (or explicitly declare overflow);
+- every region has exactly one owner;
+- child bounds stay inside parent bounds, or declare overflow;
 - z-order derives from tree order;
-- tokens inherit parent → child, child may override;
+- tokens inherit parent → child;
 - merge is deterministic and produces a `plan_hash`;
-- no duplicate node IDs, no orphan nodes;
+- no duplicate IDs, no orphan nodes;
 - validation runs before `design_apply`.
 
-### 2.2 Subagent contracts
+### 2.3 Writer boundary
 
 ```text
-requirements-skill agent:
-  input: user brief + project constraints + skill catalog
-  output: ProjectBrief + SkillAssignment[] (validated JSON)
-  cannot mutate document
-
-architecture agent:
-  input: ProjectBrief + SkillAssignment[] + references
-  output: GlobalArchitecture + RegionDesign[] + DesignManifest
-  cannot mutate document
-
-main agent:
-  owns merge acceptance + document mutations
+PM        only accepter; issues execution grant
+Lead      writes design artifacts; no live document
+Block     writes its own BlockDesign; no live document
+Executor  writes live document only under accepted manifest + grant
 ```
 
-Subagents are read-only producers. Only the main agent writes, and only after the
-manifest validates. This prevents parallel writes and inconsistent regions.
-
-## 3. Free mode
+## 3. Free mode = one session, region-scoped assembly
 
 ```text
-main agent
-  └─ subagent 1: requirements breakdown + skill assignment
-main agent writes the architecture itself, then designs and executes
+one model session
+  owns the tool/skill ports
+  writes the architecture itself
+  loads skills by region and need
+  designs and executes
 ```
 
-- **All modes require an architecture artifact before mutation.** Free mode may be
-  a lightweight architecture authored by the main agent; it cannot skip explaining
-  what it is about to build.
-- No separate architecture subagent.
-- `planLock=off` by default, but the architecture-required gate still applies.
+Free mode is **not** a global dump of every skill and tool, and not name-based
+matching. The catalog is already partitioned into regions:
+
+```text
+management   routing, acceptance, grants, jobs, skill approval
+design       hierarchy, typography, composition, style, block design
+execution    UDE authoring tools, render/export, scene/material operations
+observation  frames, selection, diff, diagnostics
+assets       icons, materials, audio, fonts, templates
+qa           checks, anchors, visual acceptance
+```
+
+A free-mode session sees the ports but loads only the region it is using:
+
+```text
+read the region manifest
+→ request the skill/port subset
+→ load on demand
+→ unload/replace when the region changes
+```
+
+This keeps the single-session model flexible without mixing all skills together
+or letting it collide by skill name.
+
+### 3.1 Workflow ports
+
+Free mode exposes stable ports for external composition:
+
+```text
+engine operation port      typed document/scene commands
+observation port           state/selection/frame/diff resources
+skill-region port          region-scoped skill manifests
+workflow port              ordered operations + checkpoints
+artifact port              project files and receipts
+```
+
+External users can compose their own workflows through these ports. The same hard
+gates still apply: architecture first, manifest acceptance when in rules mode,
+execution grant, skill approval.
+
+### 3.2 Free mode rules
+
+- One session manages the composition; it does not preload all skills.
+- Skills are selected by **region + need**, never by fuzzy name alone.
+- Architecture is still required before mutation.
+- `planLock=off` by default, but the architecture gate remains.
 - Preview/QA still required; no silent final.
-- Good for small edits/one-off layouts; not for large multi-region designs.
+- External workflows use ports, not direct engine internals.
 
-## 4. SuperAgent mode (experimental)
+## 4. Manifest acceptance and region revisions
 
-```text
-dsh-superagent project manager
-  ├─ skill arrangement agent
-  ├─ requirements breakdown agent
-  ├─ design architecture agent
-  └─ design execution agent
-```
-
-Status: **experimental spike only**. `dsh-superagent` is a new DeepSeek technology;
-currently **DeepSeek-only**. Run it in the isolated experiments area before a
-production adapter. Configuration (provider/model/route/credentials/roles and
-availability) is tracked as D23 and is not wired yet.
-
-- Integration is an **adapter**, not a hard dependency.
-- If `dsh-superagent` is unavailable, the mode is disabled with a clear reason.
-- Do not enable it in production/panel until the experiment reports its API,
-  lifecycle, failure modes, and write/lease behavior.
-- Project manager owns global state/lease; execution agent writes through the same
-  `EngineService`; no second document store.
-- Four roles may be separate agents/sessions, but writes remain lease-serialized.
-- Status is readable from resources; Settings only stores the default/availability.
-
-## 5. Manifest acceptance and region revisions
-
-- The **main producing agent** accepts the merged manifest. It owns final design
-  responsibility and is the only writer.
-- A region can be revised independently: produce `RegionRevision` for that node,
-  validate it against its parent/contracts, then merge only the changed subtree.
-- Accepted regions stay accepted unless the global architecture/tokens invalidate
-  them explicitly.
-- Every merge/revision produces a new manifest version + `plan_hash`; resources
-  expose accepted version and dirty regions.
-- Revision of a child cannot silently change sibling regions or global tokens.
+- The **PM / main producing agent** accepts the merged manifest.
+- A region can be revised independently: produce `RegionRevision`, validate against
+  its parent/contracts, merge only the changed subtree.
+- Accepted regions stay accepted unless global architecture/tokens invalidate them.
+- Every merge/revision produces a new manifest version + `plan_hash`.
 
 ```text
 DesignManifest { version, root, acceptedBy, acceptedAt, planHash }
 RegionRevision { regionId, baseVersion, node, reason }
 ```
 
-## 6. State machine
+## 5. State machine
 
 ```text
 draft
@@ -170,6 +171,7 @@ draft
   → skills_assigned
   → global_arch_ready
   → regions_ready
+  → blocks_ready
   → manifest_merged
   → manifest_accepted (planLock may open)
   → executing
@@ -177,36 +179,38 @@ draft
   → final
 ```
 
-Failure at any stage returns a structured error and keeps the last accepted manifest.
+Failure keeps the last accepted manifest and returns a structured error.
 
-## 7. Acceptance
+## 6. Acceptance
 
 ```text
 rules:
-  global + every region + merged manifest exist
+  global + regions + block artifacts + merged manifest
   hierarchy validates
   merge deterministic
-  main agent only writer
+  PM accepts
+  executor has a grant
+  no live-document write by Lead/Block
 
 free:
-  one requirements/skill subagent
-  main writes with planLock off
-  preview/QA still applied
+  one session
+  architecture exists
+  skills loaded by region/need
+  no full skill preload
+  preview/QA applied
 
-superagent:
-  experiment report exists
-  adapter reports available/roles/status
-  unavailable mode cannot be selected silently
-  lease prevents concurrent writes
-  manifest/revision readable from resources
+both:
+  no dsh-superagent dependency
+  no name-based global skill matching
 ```
 
-## 8. Non-goals
+## 7. Non-goals
 
 ```text
+no superagent mode / external PM adapter
 no orchestration inside renderer/GPU
 no automatic trust of generated skills
 no parallel document writers
 no mode that skips validation/QA
-no hard dependency on dsh-superagent for rules/free
+no global skill dump in free mode
 ```

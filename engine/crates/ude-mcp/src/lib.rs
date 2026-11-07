@@ -287,7 +287,7 @@ impl Session {
         let Ok(value) = serde_json::from_str::<Value>(&text) else { return; };
         self.workspace_settings = Some(value.clone());
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
-            if matches!(mode, "rules" | "free" | "superagent") {
+            if matches!(mode, "rules" | "free") {
                 self.design_mode = mode.to_string();
                 self.architecture_required = true;
             }
@@ -1398,7 +1398,7 @@ fn all_tools() -> Value {
                 "design_mode",
                 "Get or set the hard design orchestration mode and write policy.",
                 json!({
-                    "mode": { "type": "string", "enum": ["rules", "free", "superagent"] },
+                    "mode": { "type": "string", "enum": ["rules", "free"] },
                     "planLock": { "type": "boolean" }
                 }),
                 vec![]
@@ -3321,8 +3321,8 @@ fn validate_manifest_node(node: &Value, seen: &mut HashSet<String>, parent: Opti
 
 fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
-        if !matches!(mode, "rules" | "free" | "superagent") {
-            return Err(UdeError::InvalidDocument("mode must be rules/free/superagent".to_string()));
+        if !matches!(mode, "rules" | "free") {
+            return Err(UdeError::InvalidDocument("mode must be rules or free".to_string()));
         }
         if session.design_mode != mode || mode != "free" {
             session.manifest_accepted = false;

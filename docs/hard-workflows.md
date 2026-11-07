@@ -70,7 +70,7 @@ Tools/engine enforce the transition table and validation. Agents decide content.
 ## 2.1 Implemented tool slice
 
 ```text
-design_mode                    get/set rules|free|superagent + planLock
+design_mode                    get/set rules|free + planLock
 design_manifest status/get     inspect artifacts
 design_manifest set_global     global architecture
 design_manifest set_region     per-region design

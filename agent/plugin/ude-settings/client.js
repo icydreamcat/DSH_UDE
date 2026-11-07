@@ -64,7 +64,7 @@ window.__ModuleLoader__.load({
       'help.cache': '临时缓存目录，可安全清理。',
       'help.ffmpeg': 'FFmpeg 可执行文件。留空时自动查找 tools/bin 或 PATH。',
       'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
-      'help.designMode': '默认编排模式：规则模式走完整架构流程；自由模式由主代理自己写架构；SuperAgent 模式走 DeepSeek SuperAgent 项目管理。SuperAgent 当前只支持 DeepSeek，配置尚未接入。',
+      'help.designMode': '规则模式 = 本地三角色流水线（PM / Design Lead / Block Designer / Executor）；自由模式 = 单个模型会话按需装配工具和 skill，再按区域加载，不预载全部 skill。',
       'help.planLock': '开启后，未接受 manifest 前禁止修改 live document；所有模式都要求先写架构。',
       'help.blockStrategy': 'A 由 2号在单会话里顺序隔离区块，skill 缓存最省；B 用常驻 Block Designer 池逐块设计，适合大任务和严格隔离。默认 A，关键任务可切 B。',
       'help.blockWorkers': 'B 模式下同时保留的常驻设计 worker 数；块多时排队，不并发开太多。',
@@ -86,7 +86,6 @@ window.__ModuleLoader__.load({
       'help.provider': '生图/生视频 provider id 或本地 CLI 名称；凭证由 DSH 管理。',
       'mode.rules': '规则模式',
       'mode.free': '自由模式',
-      'mode.superagent': 'SuperAgent 模式（DeepSeek）',
       'mode.on': '开启',
       'mode.off': '关闭',
       'mode.auto': '自动',
@@ -105,7 +104,6 @@ window.__ModuleLoader__.load({
       recActive: '录制中',
       recError: '录制服务不可用：请先在 General → UDE workspace 填写包含 tools/bin/ude.exe 的工作区，保存并重启 DSH。',
       recHelp: '使用上方源/音频/编码设置开始录制；录制中有红点和计时。',
-      'superagentNote': 'SuperAgent 当前只支持 DeepSeek；provider/凭据/角色配置待接入。',
       freeNote: '自由模式仍要求先写架构；区别是强制程度。',
     }
     const en = {
@@ -167,7 +165,7 @@ window.__ModuleLoader__.load({
       'help.cache': 'Temporary cache directory; safe to clear.',
       'help.ffmpeg': 'FFmpeg executable. Blank searches tools/bin and PATH.',
       'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
-      'help.designMode': 'Default orchestration: Rules uses the full architecture pipeline; Free lets the main agent write the architecture; SuperAgent uses DeepSeek SuperAgent project management. SuperAgent currently supports DeepSeek only; configuration is not wired yet.',
+      'help.designMode': 'Rules is the local multi-role pipeline (PM / Design Lead / Block Designer / Executor). Free is one model session that assembles tools and skills on demand by region, without preloading everything.',
       'help.planLock': 'When on, live-document writes are rejected until a manifest is accepted. Every mode still requires an architecture first.',
       'help.blockStrategy': 'A lets the design lead isolate blocks in one session for the best skill-cache reuse; B uses a persistent block-designer pool for large tasks and strict isolation. Default A; switch to B for critical work.',
       'help.blockWorkers': 'How many persistent design workers B keeps; extra blocks queue instead of opening many agents.',
@@ -189,7 +187,6 @@ window.__ModuleLoader__.load({
       'help.provider': 'Image/video provider id or local CLI name; credentials are managed by DSH.',
       'mode.rules': 'Rules',
       'mode.free': 'Free',
-      'mode.superagent': 'SuperAgent (DeepSeek)',
       'mode.on': 'On',
       'mode.off': 'Off',
       'mode.auto': 'Auto',
@@ -208,7 +205,6 @@ window.__ModuleLoader__.load({
       recActive: 'Recording',
       recError: 'Recorder unavailable: set General → UDE workspace to a folder containing tools/bin/ude.exe, save and restart DSH.',
       recHelp: 'Starts with the source/audio/codec above; a red dot and timer appear while recording.',
-      'superagentNote': 'SuperAgent currently supports DeepSeek only; provider/credentials/roles are not wired yet.',
       freeNote: 'Free mode still requires an architecture note; only enforcement differs.',
     }
 
@@ -483,7 +479,7 @@ window.__ModuleLoader__.load({
 
         h(Section, { title: t('design') },
           h(Row, { label: t('designMode'), help: t('help.designMode'), hint: t('designHint') },
-            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')], ['superagent', t('mode.superagent')]])),
+            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')]])),
           h(Row, { label: t('planLock'), help: t('help.planLock'), hint: t('freeNote') },
             h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
               h('input', { type: 'checkbox', checked: Boolean(draft.planLock), onChange: (event) => set('planLock', event.target.checked) }),

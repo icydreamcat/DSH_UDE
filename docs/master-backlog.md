@@ -226,7 +226,7 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 |---|---|---|---|
 | D1 | Host+Client bundle in workspace | MISSING | install via `plugin_manager.install_bundle`; no profile hand-editing |
 | D2 | Settings section shell | DONE：Settings→UDE 安装并注册 settings.section；中文优先/英文兜底 |
-| D3 | design mode defaults: rules / free / superagent | DONE：Settings → ude-settings.json → MCP Session 默认 |
+| D3 | design mode defaults: rules / free | DONE：Settings → ude-settings.json → MCP Session 默认 |
 | D4 | mode + planLock persistence | MISSING | designMode + write policy persisted; guard reads planLock |
 | D5 | Settings schema/page | PARTIAL：design/canvas/aiAllowed/recording defaults 已消费；CPU/GPU 已进环境；RT/SPP/GPU 实选待接 |
 | D6 | asset roots manager | MISSING | add/remove/reorder shared/project/external roots; read-only flags |
@@ -241,8 +241,6 @@ the panel is a DSH Host+Client bundle, not an engine plugin ABI.
 | D17 | standalone recorder + AI-callable tools | PARTIAL：`ude-recorder.exe` + controls；recording defaults 已进 MCP |
 | D18 | asset categories: icon/material/sfx/user imports | MISSING | roots + license/hash + missing report |
 | D19 | skill governance: curator + local approval | PARTIAL：local approval store + `engine_apply.skill` gate；panel/curator 未接 |
-| D20 | SuperAgent adapter | EXPERIMENT | dsh-superagent newly released; isolated spike before adapter |
-| D23 | SuperAgent config | TODO | provider fixed DeepSeek for now; model/route/credentials/roles/availability; disabled until adapter experiment |
 | D24 | design strategy A/B settings | PARTIAL | Settings fields + snapshot; UI installed; role pipeline not yet enforced |
 | D25 | PM / Design Lead / Block Designer / Executor role gates | MISSING | execution grant + block isolation + summary-first review；executor micro-adjust 不可增删节点 |
 | D26 | role-scoped tool visibility / grant | MISSING | keep full tool library; PM/Lead/Block/Executor see different subsets |
@@ -347,6 +345,11 @@ Design: [recording.md](recording.md).
 ```
 
 ## K. Removed / no longer active gap claims
+
+**SuperAgent mode removed (v0.8.110).** Rules mode is the local superagent
+(PM / Design Lead / Block Designer / Executor); free mode is one session with
+region-scoped, on-demand tool/skill ports.
+
 
 These are done and must not be re-listed as open gaps:
 
