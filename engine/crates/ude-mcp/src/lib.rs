@@ -7,6 +7,7 @@
 #![recursion_limit = "512"]
 
 mod trace;
+mod lineart;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -1488,7 +1489,12 @@ fn all_tools() -> Value {
                     "detailMaxRegions": { "type": "integer", "minimum": 1, "maximum": 8, "default": 3 },
                     "detailTile": { "type": "integer", "minimum": 16, "maximum": 128, "default": 32 },
                     "detailColors": { "type": "integer", "minimum": 4, "maximum": 24, "default": 16 },
-                    "detailEpsilon": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1.0 }
+                    "detailEpsilon": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1.0 },
+                    "lineArt": { "type": "boolean", "default": false },
+                    "lineScale": { "type": "integer", "minimum": 1, "maximum": 4, "default": 2 },
+                    "lineThreshold": { "type": "integer", "minimum": 4, "maximum": 80, "default": 18 },
+                    "lineMaxStrokes": { "type": "integer", "minimum": 1, "maximum": 400, "default": 120 },
+                    "lineWidth": { "type": "number", "minimum": 0.2, "maximum": 8, "default": 1.15 }
                 }),
                 vec!["action", "reference"]
             ),
@@ -5218,6 +5224,38 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
             "errors": detail_errors
         });
     }
+    let mut line_report = json!({"enabled": false});
+    if args.get("lineArt").and_then(Value::as_bool).unwrap_or(false) {
+        let line_started = std::time::Instant::now();
+        let line_options = lineart::LineArtOptions {
+            scale: args.get("lineScale").and_then(Value::as_u64).unwrap_or(2) as u32,
+            threshold: args.get("lineThreshold").and_then(Value::as_u64).unwrap_or(18) as u8,
+            max_strokes: args.get("lineMaxStrokes").and_then(Value::as_u64).unwrap_or(120) as usize,
+            width: args.get("lineWidth").and_then(Value::as_f64).unwrap_or(1.15) as f32,
+            ..Default::default()
+        };
+        match lineart::trace(&path, &line_options) {
+            Ok(line) => {
+                let mut ids = Vec::new();
+                let document = session.require_doc_mut()?;
+                for spec in line.layers {
+                    let layer = document.add_layer(spec)?.clone();
+                    ids.push(layer.id);
+                }
+                if !ids.is_empty() {
+                    document.group_layers(&ids, Some("lineart".to_string()), Some("lineart".to_string()))?;
+                }
+                line_report = json!({
+                    "enabled": true,
+                    "ms": line_started.elapsed().as_millis(),
+                    "strokes": ids.len(),
+                    "metrics": line.metrics
+                });
+            }
+            Err(error) => line_report = json!({"enabled": true, "error": error.to_string()}),
+        }
+        layer_count = session.require_doc()?.layers().len();
+    }
     session.commit("reference_trace", before);
     Ok(text_result(json!({
         "ok": true,
@@ -5229,12 +5267,14 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         "basePaths": ids.len(),
         "detailPaths": detail_report.get("paths").and_then(Value::as_u64).unwrap_or(0),
         "paths": layer_count,
+        "linePaths": line_report.get("strokes").and_then(Value::as_u64).unwrap_or(0),
         "sampleIds": ids.iter().take(8).cloned().collect::<Vec<_>>(),
         "metrics": output.metrics,
         "cost": {
             "baseMs": base_ms,
             "detail": detail_report,
-            "totalMs": base_ms as u64 + detail_report.get("ms").and_then(Value::as_u64).unwrap_or(0)
+            "lineart": line_report,
+            "totalMs": base_ms as u64 + detail_report.get("ms").and_then(Value::as_u64).unwrap_or(0) + line_report.get("ms").and_then(Value::as_u64).unwrap_or(0)
         },
         "note": "native compound path families; optional detail ROI pass"
     })))

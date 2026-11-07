@@ -67,6 +67,7 @@ removeBg    border flood of near-white, default true
 crop        x/y/w/h optional
 ```
 
+`lineArt`, `lineScale`, `lineThreshold`, `lineMaxStrokes`, `lineWidth` are opt-in.
 `epsilon` and `maxPaths` remain accepted for the later contour backend; the
 run backend does not need them.
 
@@ -87,6 +88,27 @@ Measured on the 255×340 reference:
 PSNR: base 19.25 → detail 19.48 (+0.22).  This is the current cost structure:
 the second pass is cheap, but edge-density ROI selection gives a small gain.
 The next selector must use **base render vs reference residual**, not edges alone.
+
+## Experimental line-art pass
+
+`lineArt:true` runs at `lineScale` (default 2), extracts local-contrast dark
+ridges, thins them with Zhang-Suen, converts skeleton branches to cubic Bezier
+strokes, and inserts a native `lineart` group above the fills.
+
+Measured on the 255×340 reference:
+
+```text
+lineScale 2 / threshold 14
+47 ms
+138 strokes
+mask 104,318 / skeleton 16,581 work pixels
+PSNR 19.19 (base 19.25; -0.06)
+```
+
+The current line pass is an experimental overlay, not yet a quality win. It is
+off by default; enable it explicitly when testing line quality. The next step is
+to select only lines that improve the render-vs-reference edge error, instead of
+drawing every contrast ridge.
 
 ## Receipt
 
