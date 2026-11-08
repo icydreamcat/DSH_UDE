@@ -160,8 +160,19 @@ Confirmed on the scarf component: total 261 lines, page of 5, geometry and lengt
 are real after Bezier sampling, component tagging is present.
 
 Cost problem measured immediately: one seed line carries 584–668 sampled points;
-a page of 20 is context-heavy. Next optimisation: RDP/point caps per line and a
-compact summary (`endpoints`, `tangent`, `neighbors`) before increasing page size.
+a page of 20 is context-heavy. `trace_curve_fit` now fits a line to piecewise
+cubics instead of returning every sample:
+
+```text
+seed-0019  625 input points → 12 cubic segments, max error 1.43 px
+seed-0021  661 input points → 12 cubic segments, max error 1.40 px
+```
+
+That is roughly 13× compression in geometry storage. The fit is least-squares
+with chord-length parameterisation and recursive splitting at the worst point;
+it is still a prototype (`maxSegments` is advisory, tangent continuity not yet
+enforced). Next: enforce segment budget, emit endpoints/tangents, and page by
+curve count rather than point count.
 
 ## ComponentMap handoff
 

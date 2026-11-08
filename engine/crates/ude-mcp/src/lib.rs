@@ -10,6 +10,7 @@ mod trace;
 mod lineart;
 mod pool;
 mod color_seed;
+mod curve_fit;
 mod region_fill;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -685,6 +686,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_line_from_regions"
             | "trace_component"
             | "trace_draw"
+            | "trace_curve_fit"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1635,6 +1637,22 @@ fn all_tools() -> Value {
                     }
                 }),
                 vec!["action", "planId", "componentId", "strokes"]
+            ),
+            tool(
+                "trace_curve_fit",
+                "Fit tagged seed lines to piecewise cubic Bezier functions; returns control points, errors, compression.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "componentId": { "type": "string" },
+                    "lineIds": { "type": "array", "items": { "type": "string" } },
+                    "page": { "type": "integer", "minimum": 0 },
+                    "pageSize": { "type": "integer", "minimum": 1, "maximum": 20 },
+                    "tolerance": { "type": "number", "minimum": 0.1 },
+                    "maxSegments": { "type": "integer", "minimum": 1, "maximum": 32 }
+                }),
+                vec!["action", "planId", "componentId"]
             ),
             tool(
                 "reference_trace",
@@ -2753,7 +2771,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw" | "trace_curve_fit");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2859,6 +2877,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_line_from_regions" => tool_trace_line_from_regions(session, &args),
         "trace_component" => tool_trace_component(session, &args),
         "trace_draw" => tool_trace_draw(session, &args),
+        "trace_curve_fit" => tool_trace_curve_fit(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -6284,6 +6303,92 @@ fn tool_trace_draw(session: &mut Session, args: &Value) -> Result<Value> {
         "ok": true, "action": "run", "planId": plan_id, "componentId": component_id,
         "paths": added.len(), "origin": [bx, by], "bbox": [bx, by, bw, bh],
         "preview": preview, "revision": session.revision
+    })))
+}
+
+fn sample_layer_points(layer: &ude_core::Layer) -> Vec<[f32; 2]> {
+    let Some(path) = &layer.path else { return Vec::new(); };
+    let mut points = Vec::new();
+    let mut previous: Option<[f32; 2]> = None;
+    for [px, py] in &path.points {
+        let p = [layer.x + px * layer.w, layer.y + py * layer.h];
+        points.push(p);
+        previous = Some(p);
+    }
+    for curve in &path.curves {
+        let Some(from) = previous else { break; };
+        let c1 = [layer.x + curve[0] * layer.w, layer.y + curve[1] * layer.h];
+        let c2 = [layer.x + curve[2] * layer.w, layer.y + curve[3] * layer.h];
+        let to = [layer.x + curve[4] * layer.w, layer.y + curve[5] * layer.h];
+        for step in 1..=6 {
+            let t = step as f32 / 6.0;
+            let mt = 1.0 - t;
+            points.push([
+                mt * mt * mt * from[0] + 3.0 * mt * mt * t * c1[0] + 3.0 * mt * t * t * c2[0] + t * t * t * to[0],
+                mt * mt * mt * from[1] + 3.0 * mt * mt * t * c1[1] + 3.0 * mt * t * t * c2[1] + t * t * t * to[1],
+            ]);
+        }
+        previous = Some(to);
+    }
+    points
+}
+
+fn tool_trace_curve_fit(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_curve_fit")?;
+    let component_id = string_arg(args, "componentId", "trace_curve_fit")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let scope = read_trace_file(session, project, &plan_id, "component-scope.json")?;
+    let component = scope.get("components").and_then(Value::as_array).into_iter().flatten()
+        .find(|component| component.get("componentId").and_then(Value::as_str) == Some(component_id.as_str()))
+        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown component \"{component_id}\"")))?;
+    let all_ids: Vec<String> = component.get("strokeIds").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(Value::as_str).map(str::to_string).collect();
+    let requested: Vec<String> = args.get("lineIds").and_then(Value::as_array)
+        .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let page = args.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let page_size = args.get("pageSize").and_then(Value::as_u64).unwrap_or(5).clamp(1, 20) as usize;
+    let ids: Vec<String> = if !requested.is_empty() { requested } else {
+        let start = page.saturating_mul(page_size);
+        all_ids.iter().skip(start).take(page_size).cloned().collect()
+    };
+    let anchor = read_trace_file(session, project, &plan_id, "anchor.json")?;
+    let mut layer_of = std::collections::HashMap::new();
+    for stroke in anchor.get("strokes").and_then(Value::as_array).into_iter().flatten() {
+        if let (Some(stroke_id), Some(layer_id)) = (
+            stroke.get("strokeId").and_then(Value::as_str),
+            stroke.get("layerId").and_then(Value::as_str),
+        ) { layer_of.insert(stroke_id.to_string(), layer_id.to_string()); }
+    }
+    let document = session.require_doc()?.clone();
+    let tolerance = args.get("tolerance").and_then(Value::as_f64).unwrap_or(1.5) as f32;
+    let max_segments = args.get("maxSegments").and_then(Value::as_u64).unwrap_or(8) as usize;
+    let mut curves = Vec::new();
+    for line_id in &ids {
+        let Some(layer_id) = layer_of.get(line_id) else { continue; };
+        let Some(layer) = find_layer(&document.composition.layers, layer_id) else { continue; };
+        let points = sample_layer_points(layer);
+        if points.len() < 2 { continue; }
+        let fitted = curve_fit::fit(&points, tolerance, max_segments);
+        curves.push(json!({
+            "lineId": line_id,
+            "componentId": component_id,
+            "inputPoints": fitted.input_points,
+            "segments": fitted.segments.len(),
+            "controlPoints": fitted.segments.iter().map(|segment| segment.to_vec()).collect::<Vec<_>>(),
+            "fitError": (fitted.max_error * 100.0).round() / 100.0
+        }));
+    }
+    let value = json!({ "planId": plan_id, "componentId": component_id, "tolerance": tolerance, "curves": curves });
+    write_trace_file(session, project, &plan_id, "curves.json", &value)?;
+    Ok(text_result(json!({
+        "ok": true, "action": "fit", "componentId": component_id,
+        "lines": curves.len(), "tolerance": tolerance,
+        "curves": curves
     })))
 }
 
@@ -10413,7 +10518,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 112);
+        assert_eq!(tools.len(), 113);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
