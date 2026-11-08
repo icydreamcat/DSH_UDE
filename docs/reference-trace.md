@@ -160,6 +160,21 @@ as separate layers. Re-measured:
 Hair, clothing and eye colour survive. The result is still a stylised posterised
 vector, not a pixel-exact reconstruction, but it is no longer a colour collapse.
 
+### Rejected experiment: OKLab k-means + dominant family colour
+
+Tried OKLab k-means with medoid snapping and "largest-area palette member" as the
+family base. It did not help:
+
+```text
+metric              previous   OKLab/dominant
+mean saturation     0.305      0.286
+PSNR                19.59      19.22
+```
+
+The regression was reverted. Next candidates: more palette colours (48), lower
+family merge threshold, and disabling gradient/detail blending for saturated
+families.
+
 ## Resolution experiment: 2x
 
 The same 255×340 reference was upscaled to 510×680 (Lanczos), traced at that
