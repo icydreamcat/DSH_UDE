@@ -11,6 +11,7 @@ mod lineart;
 mod pool;
 mod color_seed;
 mod region_fill;
+mod soft_edges;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -1612,6 +1613,16 @@ fn all_tools() -> Value {
                 vec!["action", "planId"]
             ),
             tool(
+                "trace_soft_edges",
+                "Biomimetic soft edge field from the original image: luminance + chroma gradients, no hard threshold.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" }
+                }),
+                vec!["action", "planId"]
+            ),
+            tool(
                 "reference_trace",
                 "Vectorize a workspace reference image into native UDE path layers through the unified document pipeline.",
                 json!({
@@ -2624,6 +2635,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_region_fill"
             | "trace_line_from_regions"
             | "trace_component"
+            | "trace_soft_edges"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2832,6 +2844,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_region_fill" => tool_trace_region_fill(session, &args),
         "trace_line_from_regions" => tool_trace_line_from_regions(session, &args),
         "trace_component" => tool_trace_component(session, &args),
+        "trace_soft_edges" => tool_trace_soft_edges(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -6000,6 +6013,31 @@ fn find_layer<'a>(layers: &'a [ude_core::Layer], id: &str) -> Option<&'a ude_cor
         if let Some(found) = find_layer(&layer.children, id) { return Some(found); }
     }
     None
+}
+
+fn tool_trace_soft_edges(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_soft_edges")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+    let document = session.require_doc()?.clone();
+    let field = soft_edges::analyze(&reference_path, document.composition.canvas.width, document.composition.canvas.height)?;
+    let path = trace_dir(session, project, &plan_id)?.join("soft-edges.png");
+    if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+    field.image.save(&path).map_err(|error| UdeError::InvalidDocument(format!("cannot save soft edge field: {error}")))?;
+    Ok(text_result(json!({
+        "ok": true, "action": "run", "planId": plan_id,
+        "width": field.width, "height": field.height,
+        "mean": field.mean, "p95": field.p95,
+        "path": path.display().to_string(),
+        "note": "continuous edge probability; next step SDF + iso-contour"
+    })))
 }
 
 fn component_bbox(value: &Value) -> Option<(f32, f32, f32, f32)> {
@@ -10297,7 +10335,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 111);
+        assert_eq!(tools.len(), 112);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

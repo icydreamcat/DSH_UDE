@@ -27,6 +27,23 @@ PS：soft mask + refine edge + feather，不是逐像素 path
 硬标签一旦生成，边缘就被钉在像素格上；后面的 RDP/Bezier 只能修饰，
 不能恢复亚像素位置。
 
+## 已跑通：soft edge field
+
+Fresh trace `bio-original-001` on the original 2886×1453 sky image, no crop and no
+old seed:
+
+```text
+tool        trace_soft_edges
+size        2886 × 1453
+mean        0.0816
+p95         0.2708
+output      projects/default/artifacts/design/trace/bio-original-001/soft-edges.png
+```
+
+The field is continuous (0..1 edge probability), not a thresholded mask. Character
+contour, hair strands, bottle and ground texture are visible; background texture
+is still noisy. This is the input to the next SDF/iso-contour stage, not line art.
+
 ## 当前保留
 
 ```text
