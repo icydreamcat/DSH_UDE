@@ -1553,7 +1553,7 @@ fn all_tools() -> Value {
                 json!({
                     "action": { "type": "string", "enum": ["run", "status"] },
                     "planId": { "type": "string", "description": "Approved TracePlan id; required for run" },
-                    "mode": { "type": "string", "enum": ["fast", "line", "full"], "description": "fast=base only; line/full=base plus anchor scaffold" },
+                    "mode": { "type": "string", "enum": ["fast", "line", "handdrawn", "full"], "description": "fast=base only; line=anchor scaffold; handdrawn/full=hand-drawn pipeline" },
                     "project": { "type": "string" },
                     "reference": { "type": "string", "description": "Workspace-relative PNG/JPEG/WebP path" },
                     "x": { "type": "integer", "minimum": 0 },
@@ -5721,8 +5721,8 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         .ok_or_else(|| UdeError::Unsupported("hard_workflow: trace requires an approved TracePlan; call trace_task brief/plan/approve first".to_string()))?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let mode = args.get("mode").and_then(Value::as_str).unwrap_or("fast");
-    if !matches!(mode, "fast" | "line" | "full") {
-        return Err(UdeError::InvalidDocument("reference_trace mode must be fast|line|full".to_string()));
+    if !matches!(mode, "fast" | "line" | "handdrawn" | "full") {
+        return Err(UdeError::InvalidDocument("reference_trace mode must be fast|line|handdrawn".to_string()));
     }
     let plan_doc = read_trace_file(session, project, plan_id, "plan.json")?;
     if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
@@ -5896,7 +5896,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
     let _ = write_trace_file(session, project, plan_id, "report.json", &report);
     let mut anchor_report = Value::Null;
     let mut final_layer_count = layer_count;
-    if matches!(mode, "line" | "full") {
+    if matches!(mode, "line" | "handdrawn" | "full") {
         anchor_report = tool_trace_anchor(session, &json!({
             "action": "run", "planId": plan_id, "project": project
         }))?;

@@ -125,10 +125,13 @@ spatial vocabulary, concept text is the semantic vocabulary.
 `reference_trace { mode }` is the only trace entry:
 
 ```text
-fast   base + detail only; default
-line   base + anchor scaffold; executor refines by strokeId
-full   same pipeline as line, reserved for multi-stage work
+fast        base + detail only; default
+line        base + anchor scaffold; executor refines by strokeId
+handdrawn   full hand-drawn pipeline; alias full kept for compatibility
 ```
+
+The PM-facing name for the whole staged pipeline is **手绘流程 /
+Hand-drawn pipeline**; see [hand-drawn.md](hand-drawn.md).
 
 `fast` never auto-applies raw line art. `line/full` never auto-applies noisy
 final lines either; they return an anchor scaffold. `trace_anchor` remains a

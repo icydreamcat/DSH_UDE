@@ -121,8 +121,9 @@ not another full GPU render per trace.
 
 ## Workflow
 
-`reference_trace` now requires an approved `planId`. `reference_trace` has `mode=fast|line|full`. `fast` is base/detail only and is
-the default; `line/full` adds an anchor scaffold for `trace_refine`. Color comes
+`reference_trace` now requires an approved `planId`. `reference_trace` has `mode=fast|line|handdrawn` (`full` alias). `fast` is
+base/detail only and is the default; `line/handdrawn` adds an anchor scaffold for
+`trace_refine`. The PM-facing name is [手绘流程](hand-drawn.md). Color comes
 from the base trace; there is no separate `trace_color` pass. Visual concepts are
 PM-generated per task and written before the plan with
 `trace_task action=concepts`. The full flow, rejection rollback and artifacts are
