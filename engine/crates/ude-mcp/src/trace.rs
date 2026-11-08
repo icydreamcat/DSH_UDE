@@ -234,7 +234,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
     if samples.is_empty() {
         return Err(UdeError::InvalidDocument("reference has no foreground pixels".to_string()));
     }
-    let colors = options.colors.clamp(2, 24) as usize;
+    let colors = options.colors.clamp(2, 48) as usize;
     let mut palette = Vec::new();
     for i in 0..colors {
         let at = i * samples.len() / colors;
@@ -364,7 +364,10 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
             let db = color.b as f32 - base.b as f32;
             let distance = (dr * dr + dg * dg + db * db).sqrt();
             let base_luma = 0.299 * base.r as f32 + 0.587 * base.g as f32 + 0.114 * base.b as f32;
-            if distance < 78.0 || (luma < 75.0 && base_luma < 75.0) {
+            // Global RGB merge at 78 collapsed a full-colour scene into 4
+            // olive families.  Only merge near-identical shades; let hue
+            // families survive as separate layers.
+            if distance < 22.0 || (luma < 75.0 && base_luma < 75.0) {
                 family.push(index);
                 placed = true;
                 break;

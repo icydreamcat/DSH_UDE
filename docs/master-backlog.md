@@ -7,7 +7,7 @@
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
 > This document replaces ad-hoc gap lists. Historical analyses stay as history,
 > not as current status.
-| D30 | resolution / supersampling | TESTED：1072 图 1x 18.16 / 2x 21.04 PSNR；分辨率≠颜色分割，复杂场景色彩塌缩 |
+| D30 | resolution / supersampling | DONE：resolutionScale 1–4；1x 19.59 / 2x 23.31 PSNR；color family 合并阈值修复 |
 
 ## 0. External reference study
 

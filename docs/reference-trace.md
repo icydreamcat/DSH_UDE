@@ -145,13 +145,20 @@ complex background.
 2x  trace 1833 ms  wall 3.87 s   7 layers   21.04 PSNR (downsample to 1x)
 ```
 
-The PSNR improves, but the image collapses to an olive/green palette: skin,
-silver hair, blue-green clothing and the orange accent disappear. The current
-family assembler produces only 4 families regardless of `colors=32`, which is
-adequate for flat character art but not for a full-color scene.
+The first run collapsed to an olive/green palette: skin, silver hair, blue-green
+clothing and the orange accent disappeared. Root cause: the family merge used a
+global RGB distance of 78, so 32 palette colours collapsed into 4 families.
 
-Resolution fixes edge noise; it does not fix color segmentation. This image is a
-PM reject for colour fidelity.
+Fix: merge threshold 22, colours allowed up to 48, and keep distinct hue families
+as separate layers. Re-measured:
+
+```text
+1x  trace 644 ms    wall 1.61 s   25 layers   24 families   19.59 PSNR
+2x  trace 2053 ms   wall 4.14 s   26 layers   25 families   23.31 PSNR (down)
+```
+
+Hair, clothing and eye colour survive. The result is still a stylised posterised
+vector, not a pixel-exact reconstruction, but it is no longer a colour collapse.
 
 ## Resolution experiment: 2x
 
