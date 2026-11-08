@@ -65,6 +65,33 @@ open             0.10 s
 
 Full-canvas GPU render with 400 strokes OOMs; tile rendering does not.
 
+## Line-first colour fill
+
+`trace_region_fill` implements the actual line → region → colour path:
+
+```text
+rasterise line group into a barrier mask
+dilate to close one-pixel gaps
+flood fill every non-line component
+sample reference colour per component
+emit one editable path fill per region, below the lines
+```
+
+It is not palette-family tracing. Each region is a native path with a sampled
+fill, so it can be edited like an Illustrator region.
+
+Measured on the 2886×1453 sky image with 80 anchor strokes:
+
+```text
+flood fill       1.45 s
+regions          1
+pixels           4,156,072
+```
+
+That is a legitimate failure of the input, not of the fill: 80 open anchor
+strokes do not close the character silhouette, so all pixels are one region.
+The fill code is ready; the line set must be closed/refined first.
+
 ## PM arrangement
 
 ```text

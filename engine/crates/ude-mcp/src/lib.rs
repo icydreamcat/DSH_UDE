@@ -9,6 +9,7 @@
 mod trace;
 mod lineart;
 mod pool;
+mod region_fill;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -679,6 +680,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_anchor"
             | "trace_refine"
             | "trace_pool"
+            | "trace_region_fill"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1559,6 +1561,20 @@ fn all_tools() -> Value {
                     "pageSize": { "type": "integer", "minimum": 1, "maximum": 8 },
                     "tileSize": { "type": "integer", "minimum": 128, "maximum": 1024 },
                     "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+                }),
+                vec!["action", "planId"]
+            ),
+            tool(
+                "trace_region_fill",
+                "Line-first colour: rasterise line art into a barrier, flood-fill regions, fill each from reference, place under lines.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "lineGroup": { "type": "string", "description": "anchor or refined" },
+                    "maxRegions": { "type": "integer", "minimum": 1, "maximum": 500 },
+                    "minArea": { "type": "integer", "minimum": 1 },
+                    "simplify": { "type": "number", "minimum": 0.1 }
                 }),
                 vec!["action", "planId"]
             ),
@@ -2572,6 +2588,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_brush"
             | "trace_anchor"
             | "trace_refine"
+            | "trace_region_fill"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2675,7 +2692,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2777,6 +2794,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_anchor" => tool_trace_anchor(session, &args),
         "trace_refine" => tool_trace_refine(session, &args),
         "trace_pool" => tool_trace_pool(session, &args),
+        "trace_region_fill" => tool_trace_region_fill(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5785,6 +5803,51 @@ fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Value> {
             })))
         }
     }
+}
+
+fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_region_fill")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+    let document = session.require_doc()?.clone();
+    let line_group = args.get("lineGroup").and_then(Value::as_str)
+        .unwrap_or_else(|| if document.composition.layers.iter().any(|layer| layer.id == "refined") { "refined" } else { "anchor" });
+    let max_regions = args.get("maxRegions").and_then(Value::as_u64).unwrap_or(180) as usize;
+    let min_area = args.get("minArea").and_then(Value::as_u64).unwrap_or(120) as usize;
+    let simplify = args.get("simplify").and_then(Value::as_f64).unwrap_or(2.0) as f32;
+    let output = region_fill::fill(&reference_path, &document, line_group, max_regions, min_area, simplify)?;
+    if output.layers.is_empty() {
+        return Err(UdeError::InvalidDocument("trace_region_fill produced no regions".to_string()));
+    }
+    let before = session.snapshot();
+    let mut ids = Vec::new();
+    {
+        let document = session.require_doc_mut()?;
+        for spec in output.layers {
+            let layer = document.add_layer(spec)?.clone();
+            document.reorder_layer(&layer.id, 0)?;
+            ids.push(layer.id);
+        }
+        document.group_layers(&ids, Some("color-regions".to_string()), Some("color-regions".to_string()))?;
+        if let Some(index) = document.composition.layers.iter().position(|layer| layer.id == "color-regions") {
+            document.reorder_layer("color-regions", index.min(0))?;
+        }
+    }
+    session.commit("trace_region_fill", before);
+    Ok(text_result(json!({
+        "ok": true, "action": "run", "planId": plan_id, "lineGroup": line_group,
+        "regions": output.regions, "pixels": output.pixels,
+        "layerCount": session.require_doc()?.layers().len(),
+        "revision": session.revision,
+        "note": "editable region fills below line art"
+    })))
 }
 
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
@@ -9913,7 +9976,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 108);
+        assert_eq!(tools.len(), 109);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

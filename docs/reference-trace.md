@@ -146,6 +146,10 @@ The color path is strong. The line path is not: the anchor only caught high-
 contrast sky/tree edges, not the character's soft contours. This is a line
 extraction failure, not a color failure.
 
+`trace_region_fill` was then run on 80 anchor strokes: 1.45 s, 4.16 M pixels,
+**1 region**. Open lines cannot partition the image, so flood fill correctly
+returned one component. Line-first colour requires closed/refined line art.
+
 At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
 80 strokes renders, but the line set is too sparse. The paged `trace_pool` path
 renders 512 px tiles and avoids the OOM, but does not by itself improve line
