@@ -9,6 +9,7 @@
 mod trace;
 mod lineart;
 mod pool;
+mod color_seed;
 mod region_fill;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -681,6 +682,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_refine"
             | "trace_pool"
             | "trace_region_fill"
+            | "trace_line_from_regions"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1574,6 +1576,20 @@ fn all_tools() -> Value {
                     "lineGroup": { "type": "string", "description": "anchor or refined" },
                     "maxRegions": { "type": "integer", "minimum": 1, "maximum": 500 },
                     "minArea": { "type": "integer", "minimum": 1 },
+                    "simplify": { "type": "number", "minimum": 0.1 }
+                }),
+                vec!["action", "planId"]
+            ),
+            tool(
+                "trace_line_from_regions",
+                "Colour-seeded line art: quantise regions, take shared boundaries, emit closed seed strokes into anchor.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "colors": { "type": "integer", "minimum": 2, "maximum": 48 },
+                    "minArea": { "type": "integer", "minimum": 1 },
+                    "maxStrokes": { "type": "integer", "minimum": 1, "maximum": 500 },
                     "simplify": { "type": "number", "minimum": 0.1 }
                 }),
                 vec!["action", "planId"]
@@ -2589,6 +2605,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_anchor"
             | "trace_refine"
             | "trace_region_fill"
+            | "trace_line_from_regions"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2692,7 +2709,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2795,6 +2812,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_refine" => tool_trace_refine(session, &args),
         "trace_pool" => tool_trace_pool(session, &args),
         "trace_region_fill" => tool_trace_region_fill(session, &args),
+        "trace_line_from_regions" => tool_trace_line_from_regions(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5847,6 +5865,63 @@ fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Result<Value> 
         "layerCount": session.require_doc()?.layers().len(),
         "revision": session.revision,
         "note": "editable region fills below line art"
+    })))
+}
+
+fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_line_from_regions")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+    let document = session.require_doc()?.clone();
+    if document.composition.layers.iter().any(|layer| layer.id == "anchor") {
+        return Err(UdeError::InvalidDocument("anchor already exists; start from an empty document".to_string()));
+    }
+    let colors = args.get("colors").and_then(Value::as_u64).unwrap_or(24) as usize;
+    let min_area = args.get("minArea").and_then(Value::as_u64).unwrap_or(30) as usize;
+    let max_strokes = args.get("maxStrokes").and_then(Value::as_u64).unwrap_or(300) as usize;
+    let simplify = args.get("simplify").and_then(Value::as_f64).unwrap_or(2.0) as f32;
+    let output = color_seed::extract(&reference_path, document.composition.canvas.width, document.composition.canvas.height, colors, min_area, max_strokes, simplify)?;
+    if output.layers.is_empty() {
+        return Err(UdeError::InvalidDocument("no colour boundaries found".to_string()));
+    }
+    let before = session.snapshot();
+    let mut strokes = Vec::new();
+    {
+        let document = session.require_doc_mut()?;
+        let mut ids = Vec::new();
+        for spec in output.layers {
+            let stroke_id = spec.id.clone().unwrap_or_else(|| format!("seed-{:04}", ids.len()));
+            let bbox = [spec.x, spec.y, spec.w, spec.h];
+            let layer = document.add_layer(spec)?.clone();
+            ids.push(layer.id.clone());
+            strokes.push(json!({
+                "strokeId": stroke_id, "layerId": layer.id,
+                "bbox": bbox, "name": layer.name
+            }));
+        }
+        document.group_layers(&ids, Some("anchor".to_string()), Some("anchor".to_string()))?;
+    }
+    session.commit("trace_line_from_regions", before);
+    let value = json!({
+        "traceId": plan_id, "planId": plan_id, "stage": "color-seed",
+        "strokes": strokes, "createdAt": now_millis()
+    });
+    let anchor_path = write_trace_file(session, project, &plan_id, "anchor.json", &value)?;
+    let sample: Vec<&str> = strokes.iter().filter_map(|stroke| stroke.get("strokeId").and_then(Value::as_str)).take(8).collect();
+    Ok(text_result(json!({
+        "ok": true, "action": "run", "planId": plan_id,
+        "regions": output.regions, "strokes": output.strokes,
+        "anchorPath": anchor_path.display().to_string(),
+        "sampleStrokeIds": sample,
+        "layerCount": session.require_doc()?.layers().len(),
+        "revision": session.revision
     })))
 }
 
@@ -9976,7 +10051,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 109);
+        assert_eq!(tools.len(), 110);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

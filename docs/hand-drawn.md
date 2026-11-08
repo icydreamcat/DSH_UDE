@@ -92,6 +92,37 @@ That is a legitimate failure of the input, not of the fill: 80 open anchor
 strokes do not close the character silhouette, so all pixels are one region.
 The fill code is ready; the line set must be closed/refined first.
 
+## Colour-seeded line art
+
+`trace_line_from_regions` closes the bootstrap loop:
+
+```text
+quantise reference colours
+→ connected regions
+→ region boundaries
+→ sorted by boundary length
+→ closed seed strokes into anchor
+→ trace_refine / trace_pool
+→ trace_region_fill
+```
+
+This is not "copy the colour blocks". The blocks only provide topology; final
+colour comes from flood fill under the lines.
+
+Measured on the 2886×1453 sky image:
+
+```text
+seed regions      1442
+seed strokes      120
+region fill       80 regions
+full render       OOM
+0.5× render       0.64–0.73 s
+```
+
+The seed line covers the character but is noisy, and the filled result has white
+gaps under the line barrier. The true line-first path exists; line smoothing,
+gap closing and texture-line removal are still required.
+
 ## PM arrangement
 
 ```text

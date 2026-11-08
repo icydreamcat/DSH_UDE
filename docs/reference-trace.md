@@ -148,7 +148,13 @@ extraction failure, not a color failure.
 
 `trace_region_fill` was then run on 80 anchor strokes: 1.45 s, 4.16 M pixels,
 **1 region**. Open lines cannot partition the image, so flood fill correctly
-returned one component. Line-first colour requires closed/refined line art.
+returned one component.
+
+The colour-seeded path fixes that input: `trace_line_from_regions` produced 120
+closed seed strokes from 1442 colour regions, and `trace_region_fill` produced
+80 editable regions. Full-size rendering OOMs; 0.5× rendering works. The result
+is a real line-first pipeline, but seed lines are noisy and white gaps remain
+under the barrier mask. PM rejects it for finish, not for architecture.
 
 At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
 80 strokes renders, but the line set is too sparse. The paged `trace_pool` path
