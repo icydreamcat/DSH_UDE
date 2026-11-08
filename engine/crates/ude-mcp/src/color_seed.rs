@@ -20,8 +20,9 @@ pub fn extract(
     reference: &Path,
     width: u32,
     height: u32,
-    colors: usize,
+    tolerance: f32,
     min_area: usize,
+    max_regions: usize,
     max_strokes: usize,
     simplify: f32,
 ) -> Result<SeedOutput> {
@@ -29,56 +30,53 @@ pub fn extract(
         .map_err(|error| UdeError::InvalidDocument(format!("cannot open reference: {error}")))?
         .to_rgba8();
     let source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
-    let colors = colors.clamp(2, 48);
-    let mut counts: HashMap<u32, usize> = HashMap::new();
-    for pixel in source.pixels() {
-        let key = ((pixel[0] as u32 >> 3) << 10) | ((pixel[1] as u32 >> 3) << 5) | (pixel[2] as u32 >> 3);
-        *counts.entry(key).or_default() += 1;
-    }
-    let mut bins: Vec<(u32, usize)> = counts.into_iter().collect();
-    bins.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-    let palette: Vec<[u8; 3]> = bins.into_iter().take(colors).map(|(key, _)| [
-        (((key >> 10) & 0x1f) as u8) << 3,
-        (((key >> 5) & 0x1f) as u8) << 3,
-        ((key & 0x1f) as u8) << 3,
-    ]).collect();
-    let mut labels = vec![0usize; (width * height) as usize];
-    for y in 0..height {
-        for x in 0..width {
-            let p = source.get_pixel(x, y);
-            let mut best = 0; let mut best_distance = u32::MAX;
-            for (index, color) in palette.iter().enumerate() {
-                let dr = p[0] as i32 - color[0] as i32;
-                let dg = p[1] as i32 - color[1] as i32;
-                let db = p[2] as i32 - color[2] as i32;
-                let d = (dr * dr + dg * dg + db * db) as u32;
-                if d < best_distance { best_distance = d; best = index; }
-            }
-            labels[(y * width + x) as usize] = best;
-        }
-    }
-
+    let tolerance2 = (tolerance.max(1.0) * tolerance.max(1.0)) as i32;
+    let mut labels = vec![usize::MAX; (width * height) as usize];
     let mut visited = vec![false; labels.len()];
     let mut components: Vec<Vec<usize>> = Vec::new();
+    let mut limit_hit = false;
     for y in 0..height {
         for x in 0..width {
             let index = (y * width + x) as usize;
             if visited[index] { continue; }
-            let label = labels[index];
+            let label = components.len();
+            let seed = source.get_pixel(x, y);
+            let mut sum = [seed[0] as i64, seed[1] as i64, seed[2] as i64];
+            let mut count = 1i64;
             let mut component = Vec::new();
             let mut stack = vec![(x, y)];
             visited[index] = true;
+            labels[index] = label;
             while let Some((cx, cy)) = stack.pop() {
                 component.push((cy * width + cx) as usize);
+                let mean = [sum[0] / count, sum[1] / count, sum[2] / count];
                 for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-                    let nx = cx as i32 + dx; let ny = cy as i32 + dy;
+                    let nx = cx as i32 + dx;
+                    let ny = cy as i32 + dy;
                     if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
                     let ni = (ny as u32 * width + nx as u32) as usize;
-                    if !visited[ni] && labels[ni] == label { visited[ni] = true; stack.push((nx as u32, ny as u32)); }
+                    if visited[ni] { continue; }
+                    let p = source.get_pixel(nx as u32, ny as u32);
+                    let dr = p[0] as i64 - mean[0];
+                    let dg = p[1] as i64 - mean[1];
+                    let db = p[2] as i64 - mean[2];
+                    if (dr * dr + dg * dg + db * db) as i32 > tolerance2 { continue; }
+                    visited[ni] = true;
+                    labels[ni] = label;
+                    sum[0] += p[0] as i64; sum[1] += p[1] as i64; sum[2] += p[2] as i64;
+                    count += 1;
+                    stack.push((nx as u32, ny as u32));
                 }
             }
-            if component.len() >= min_area { components.push(component); }
+            if component.len() >= min_area {
+                components.push(component);
+                if components.len() >= max_regions {
+                    limit_hit = true;
+                    break;
+                }
+            }
         }
+        if limit_hit { break; }
     }
 
     let mut layers = Vec::new();

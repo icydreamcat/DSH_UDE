@@ -97,7 +97,7 @@ The fill code is ready; the line set must be closed/refined first.
 `trace_line_from_regions` closes the bootstrap loop:
 
 ```text
-quantise reference colours
+tolerance region growing (no fixed colour count)
 → connected regions
 → region boundaries
 → sorted by boundary length
@@ -105,6 +105,17 @@ quantise reference colours
 → trace_refine / trace_pool
 → trace_region_fill
 ```
+
+The old top-24 palette was removed: it dropped rare but visually large colours
+such as the blue scarf (its bins ranked 51–100 by global pixel count). Tolerance
+region growing keeps those regions. Measured on the sky image:
+
+```text
+tolerance 20   regions 1267   seed strokes 120   seed time 0.54 s
+```
+
+The scarf boundary now appears in the seed line crop. LLM refinement is still
+responsible for confirming which seed lines are real structure.
 
 This is not "copy the colour blocks". The blocks only provide topology; final
 colour comes from flood fill under the lines.

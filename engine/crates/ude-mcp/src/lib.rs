@@ -1587,8 +1587,9 @@ fn all_tools() -> Value {
                     "action": { "type": "string", "enum": ["run"] },
                     "planId": { "type": "string" },
                     "project": { "type": "string" },
-                    "colors": { "type": "integer", "minimum": 2, "maximum": 48 },
+                    "tolerance": { "type": "number", "minimum": 1, "maximum": 80 },
                     "minArea": { "type": "integer", "minimum": 1 },
+                    "maxRegions": { "type": "integer", "minimum": 1 },
                     "maxStrokes": { "type": "integer", "minimum": 1, "maximum": 500 },
                     "simplify": { "type": "number", "minimum": 0.1 }
                 }),
@@ -5883,11 +5884,12 @@ fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<V
     if document.composition.layers.iter().any(|layer| layer.id == "anchor") {
         return Err(UdeError::InvalidDocument("anchor already exists; start from an empty document".to_string()));
     }
-    let colors = args.get("colors").and_then(Value::as_u64).unwrap_or(24) as usize;
+    let tolerance = args.get("tolerance").and_then(Value::as_f64).unwrap_or(20.0) as f32;
     let min_area = args.get("minArea").and_then(Value::as_u64).unwrap_or(30) as usize;
+    let max_regions = args.get("maxRegions").and_then(Value::as_u64).unwrap_or(2000) as usize;
     let max_strokes = args.get("maxStrokes").and_then(Value::as_u64).unwrap_or(300) as usize;
     let simplify = args.get("simplify").and_then(Value::as_f64).unwrap_or(2.0) as f32;
-    let output = color_seed::extract(&reference_path, document.composition.canvas.width, document.composition.canvas.height, colors, min_area, max_strokes, simplify)?;
+    let output = color_seed::extract(&reference_path, document.composition.canvas.width, document.composition.canvas.height, tolerance, min_area, max_regions, max_strokes, simplify)?;
     if output.layers.is_empty() {
         return Err(UdeError::InvalidDocument("no colour boundaries found".to_string()));
     }

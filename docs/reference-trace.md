@@ -156,6 +156,11 @@ closed seed strokes from 1442 colour regions, and `trace_region_fill` produced
 is a real line-first pipeline, but seed lines are noisy and white gaps remain
 under the barrier mask. PM rejects it for finish, not for architecture.
 
+The fixed 24-colour cap was then removed. Scarf bins ranked 51–100 globally, so
+the old palette dropped them. Tolerance region growing (20) produced 1267
+regions; the scarf boundary reappeared in the seed line. Region count is now
+bounded by tolerance/minArea, not by a fixed palette size.
+
 At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
 80 strokes renders, but the line set is too sparse. The paged `trace_pool` path
 renders 512 px tiles and avoids the OOM, but does not by itself improve line
