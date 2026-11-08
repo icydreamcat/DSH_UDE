@@ -1,5 +1,7 @@
 # 仿生边缘：soft mask → SDF → iso-contour
 
+> 已推翻的路线、原因和替代方案见 [rejected.md](rejected.md)。不要在没有新证据时重新引入。
+
 The previous pixel-edge/seed experiments are removed. Human vision and Photoshop
 do not vectorise hard pixel labels; they work with continuous, anti-aliased
 edge evidence.

@@ -142,6 +142,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [technical-explainer.md](docs/technical-explainer.md) | **给人**：完整技术原理、why/trade-off（不作为状态源） |
 | [current-state.md](docs/current-state.md) | **给 agent 恢复上下文**：一页现状、缺口、下一步 |
 | [architecture.md](docs/architecture.md) | **给 agent/维护者**：架构基线、决策、风险、checklist |
+| [rejected.md](docs/rejected.md) | **已推翻方案清单**：不要再绕回去的路线与原因 |
 | [document.schema.md](docs/document.schema.md) | Document / Layer / Effect / Timeline |
 | [project-format.md](docs/project-format.md) | `.udep` 工程容器：TOC、shot sections、FlatBuffers、事务与恢复 |
 | [mcp-tools.md](docs/mcp-tools.md) | MCP 工具、resource、错误 |
