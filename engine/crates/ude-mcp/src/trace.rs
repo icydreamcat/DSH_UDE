@@ -24,6 +24,7 @@ pub struct TraceOptions {
     pub w: Option<u32>,
     pub h: Option<u32>,
     pub max_paths: u32,
+    pub resolution_scale: u32,
 }
 
 impl Default for TraceOptions {
@@ -39,6 +40,7 @@ impl Default for TraceOptions {
             w: None,
             h: None,
             max_paths: 320,
+            resolution_scale: 1,
         }
     }
 }
@@ -156,6 +158,18 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
     let crop_w = options.w.unwrap_or(source_w - crop_x).min(source_w - crop_x).max(1);
     let crop_h = options.h.unwrap_or(source_h - crop_y).min(source_h - crop_y).max(1);
     let crop = image::imageops::crop_imm(&source, crop_x, crop_y, crop_w, crop_h).to_image();
+    let scale = options.resolution_scale.clamp(1, 4);
+    let crop = if scale > 1 {
+        image::imageops::resize(
+            &crop,
+            crop_w.saturating_mul(scale),
+            crop_h.saturating_mul(scale),
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        crop
+    };
+    let (crop_w, crop_h) = crop.dimensions();
 
     // Composite on white first.  Transparent RGB is often zero and would otherwise
     // poison all palette/background decisions.
@@ -175,7 +189,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
         );
     }
 
-    let grid = options.grid.clamp(64, 1024);
+    let grid = options.grid.clamp(64, 4096);
     let scale = (grid as f32 / crop_w.max(crop_h) as f32).min(1.0);
     let work_w = ((crop_w as f32 * scale).round() as u32).max(1);
     let work_h = ((crop_h as f32 * scale).round() as u32).max(1);
@@ -457,6 +471,16 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
     }
     if layers.is_empty() {
         return Err(UdeError::InvalidDocument("trace produced no paths".to_string()));
+    }
+    let out_w = crop_w as f32;
+    let out_h = crop_h as f32;
+    let sx = out_w / width.max(1) as f32;
+    let sy = out_h / height.max(1) as f32;
+    for layer in &mut layers {
+        layer.x *= sx;
+        layer.y *= sy;
+        layer.w *= sx;
+        layer.h *= sy;
     }
     let path_count = layers.len() as u32;
     let family_count = layers.iter().filter(|layer| layer.name.as_deref().is_some_and(|name| name.starts_with("family/"))).count();

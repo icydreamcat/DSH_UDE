@@ -129,6 +129,30 @@ PM-generated per task and written before the plan with
 `trace_task action=concepts`. The full flow, rejection rollback and artifacts are
 in [trace-workflow.md](trace-workflow.md).
 
+## resolutionScale
+
+`resolutionScale` (1–4) upscales the cropped reference before tracing. Output
+layer coordinates are in the scaled space, so the document canvas must match
+the scaled size. `workWidth`/`workHeight` report the actual traced resolution.
+
+## Complex illustration test: 1072×1500, 1x vs 2x
+
+Reference: autumn street illustration with a character, gradients, grain and a
+complex background.
+
+```text
+1x  trace 535 ms   wall 1.21 s   6 layers   18.16 PSNR
+2x  trace 1833 ms  wall 3.87 s   7 layers   21.04 PSNR (downsample to 1x)
+```
+
+The PSNR improves, but the image collapses to an olive/green palette: skin,
+silver hair, blue-green clothing and the orange accent disappear. The current
+family assembler produces only 4 families regardless of `colors=32`, which is
+adequate for flat character art but not for a full-color scene.
+
+Resolution fixes edge noise; it does not fix color segmentation. This image is a
+PM reject for colour fidelity.
+
 ## Resolution experiment: 2x
 
 The same 255×340 reference was upscaled to 510×680 (Lanczos), traced at that

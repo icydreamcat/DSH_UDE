@@ -5749,6 +5749,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
         w: args.get("w").and_then(Value::as_u64).map(|v| v as u32),
         h: args.get("h").and_then(Value::as_u64).map(|v| v as u32),
         max_paths: args.get("maxPaths").and_then(Value::as_u64).unwrap_or(320) as u32,
+        resolution_scale: args.get("resolutionScale").and_then(Value::as_u64).unwrap_or(1).clamp(1, 4) as u32,
     };
     let base_started = std::time::Instant::now();
     let output = trace::trace_raster(&path, &options)?;
@@ -5801,6 +5802,7 @@ fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
                 w: Some(roi.w),
                 h: Some(roi.h),
                 max_paths: 80,
+                resolution_scale: 1,
             };
             match trace::trace_raster(&path, &detail_options) {
                 Ok(detail) => {
