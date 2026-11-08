@@ -88,21 +88,37 @@ pub fn extract(
             let (min_x, min_y, max_x, max_y) = bbox(&points);
             let w = (max_x - min_x).max(1.0); let h = (max_y - min_y).max(1.0);
             if w < 3.0 && h < 3.0 { continue; }
-            let normalized: Vec<[f32; 2]> = points.iter().map(|p| [((p[0]-min_x)/w).clamp(0.0,1.0), ((p[1]-min_y)/h).clamp(0.0,1.0)]).collect();
+            let normalize = |point: (f32, f32)| [
+                ((point.0 - min_x) / w).clamp(0.0, 1.0),
+                ((point.1 - min_y) / h).clamp(0.0, 1.0),
+            ];
+            let normalized: Vec<[f32; 2]> = points.iter().map(|p| normalize((p[0], p[1]))).collect();
+            let closed_points: Vec<(f32, f32)> = points.iter().map(|p| (p[0], p[1])).chain(std::iter::once((points[0][0], points[0][1]))).collect();
+            let mut curves = Vec::new();
+            for index in 1..closed_points.len() {
+                let p0 = closed_points[index - 1];
+                let p1 = closed_points[index];
+                let before = closed_points[index.saturating_sub(2)];
+                let after = closed_points[(index + 1).min(closed_points.len() - 1)];
+                let c1 = (p0.0 + (p1.0 - before.0) / 6.0, p0.1 + (p1.1 - before.1) / 6.0);
+                let c2 = (p1.0 - (after.0 - p0.0) / 6.0, p1.1 - (after.1 - p0.1) / 6.0);
+                let a = normalize(c1); let b = normalize(c2); let c = normalize(p1);
+                curves.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+            }
             let mut spec = LayerSpec::new(LayerKind::Path, min_x, min_y, w, h);
             spec.id = Some(format!("seed-{:04}", layers.len()));
             spec.name = Some("anchor/seed".to_string());
             spec.path = Some(PathSpec {
-                points: normalized,
+                points: vec![normalized[0]],
                 subpaths: Vec::new(),
                 fill: None,
                 holes: Vec::new(),
                 fill_rule: "nonzero".to_string(),
                 stroke: "#17161A".to_string(),
-                width: 1.2,
+                width: 2.2,
                 closed: true,
                 progress: 1.0,
-                curves: Vec::new(),
+                curves,
                 width_profile: Vec::new(),
                 dash: Vec::new(),
             });

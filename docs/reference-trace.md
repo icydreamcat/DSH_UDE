@@ -163,8 +163,10 @@ bounded by tolerance/minArea, not by a fixed palette size.
 
 A second cap remained: seed strokes were truncated to 120. The scarf's black
 stripe boundary ranked below that cap. Seed extraction now has no cap; the
-650×500 scarf crop produced 286 regions → 348 seed strokes, including the black
-stripe. The mechanical stage no longer drops regions before LLM review.
+650×500 scarf crop produced 286 regions → 344 seed strokes, including the black
+stripe. Seed boundaries are closed cubic Beziers and the region barrier is 1 px;
+white seams are narrower but not gone. The mechanical stage no longer drops
+regions before LLM review.
 
 At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
 80 strokes renders, but the line set is too sparse. The paged `trace_pool` path

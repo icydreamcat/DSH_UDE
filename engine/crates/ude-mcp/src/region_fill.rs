@@ -39,7 +39,6 @@ pub fn fill(
     let source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
     let mut barrier = vec![false; (width * height) as usize];
     rasterize_lines(&group.children, width, height, &mut barrier);
-    dilate(&mut barrier, width, height);
 
     let mut labels = vec![usize::MAX; (width * height) as usize];
     let mut components: Vec<Vec<usize>> = Vec::new();
@@ -124,13 +123,19 @@ fn rasterize_lines(layers: &[Layer], width: u32, height: u32, mask: &mut [bool])
             let mut previous: Option<(f32, f32)> = None;
             for [px, py] in &path.points {
                 let point = (layer.x + px * layer.w, layer.y + py * layer.h);
-                if let Some(from) = previous { draw_mask(mask, width, height, from, point, 2); }
+                if let Some(from) = previous { draw_mask(mask, width, height, from, point, 0); }
                 previous = Some(point);
             }
             for curve in &path.curves {
                 let point = (layer.x + curve[4] * layer.w, layer.y + curve[5] * layer.h);
-                if let Some(from) = previous { draw_mask(mask, width, height, from, point, 2); }
+                if let Some(from) = previous { draw_mask(mask, width, height, from, point, 0); }
                 previous = Some(point);
+            }
+            if path.closed {
+                if let Some(from) = previous {
+                    let first = (layer.x + path.points[0][0] * layer.w, layer.y + path.points[0][1] * layer.h);
+                    draw_mask(mask, width, height, from, first, 0);
+                }
             }
         }
         rasterize_lines(&layer.children, width, height, mask);
