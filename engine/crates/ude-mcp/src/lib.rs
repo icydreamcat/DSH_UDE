@@ -683,6 +683,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_pool"
             | "trace_region_fill"
             | "trace_line_from_regions"
+            | "trace_component"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1483,12 +1484,13 @@ fn all_tools() -> Value {
                 "trace_task",
                 "PM/Lead trace workflow: write TraceBrief, TracePlan, approve, and review the TraceReport.",
                 json!({
-                    "action": { "type": "string", "enum": ["brief", "plan", "concepts", "approve", "review", "status", "get"] },
+                    "action": { "type": "string", "enum": ["brief", "plan", "concepts", "components", "approve", "review", "status", "get"] },
                     "project": { "type": "string", "description": "Project id; artifacts live under projects/<id>/artifacts/trace" },
                     "traceId": { "type": "string" },
                     "brief": { "type": "object", "additionalProperties": true },
                     "plan": { "type": "object", "additionalProperties": true },
                     "concepts": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+                    "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
                     "decision": { "type": "string", "enum": ["accepted", "rejected"] },
                     "notes": { "type": "string" }
                 }),
@@ -1592,6 +1594,18 @@ fn all_tools() -> Value {
                     "maxRegions": { "type": "integer", "minimum": 1 },
                     "maxStrokes": { "type": "integer", "minimum": 0, "maximum": 4000, "description": "0 = all region boundaries" },
                     "simplify": { "type": "number", "minimum": 0.1 }
+                }),
+                vec!["action", "planId"]
+            ),
+            tool(
+                "trace_component",
+                "PM ComponentMap → executor scope: assign seed strokes to a semantic component, then refine that component.",
+                json!({
+                    "action": { "type": "string", "enum": ["scope", "refine"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "componentId": { "type": "string" },
+                    "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
                 }),
                 vec!["action", "planId"]
             ),
@@ -2607,6 +2621,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_refine"
             | "trace_region_fill"
             | "trace_line_from_regions"
+            | "trace_component"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2710,7 +2725,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2814,6 +2829,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_pool" => tool_trace_pool(session, &args),
         "trace_region_fill" => tool_trace_region_fill(session, &args),
         "trace_line_from_regions" => tool_trace_line_from_regions(session, &args),
+        "trace_component" => tool_trace_component(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5357,6 +5373,33 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
             let path = write_trace_file(session, project, trace_id, "concepts.json", &value)?;
             Ok(text_result(json!({"ok": true, "action": "concepts", "path": path.display().to_string(), "count": concepts.len()})))
         }
+        "components" => {
+            if session.actor_role != "main" {
+                return Err(UdeError::Unsupported("trace_task: only PM/main writes a ComponentMap".to_string()));
+            }
+            let brief = read_trace_file(session, project, trace_id, "brief.json")?;
+            let components = args.get("components").and_then(Value::as_array)
+                .ok_or_else(|| UdeError::InvalidDocument("trace_task components needs components[]".to_string()))?;
+            if components.is_empty() {
+                return Err(UdeError::InvalidDocument("ComponentMap is empty".to_string()));
+            }
+            for component in components {
+                if component.get("componentId").and_then(Value::as_str).is_none()
+                    || component.get("semantic").and_then(Value::as_str).is_none()
+                    || component.get("bbox").and_then(Value::as_array).is_none()
+                {
+                    return Err(UdeError::InvalidDocument("each component needs componentId/semantic/bbox".to_string()));
+                }
+            }
+            let value = json!({
+                "traceId": trace_id,
+                "briefHash": brief.get("briefHash"),
+                "components": components,
+                "createdAt": now_millis()
+            });
+            let path = write_trace_file(session, project, trace_id, "components.json", &value)?;
+            Ok(text_result(json!({"ok": true, "action": "components", "path": path.display().to_string(), "count": components.len()})))
+        }
         "approve" => {
             if session.actor_role != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main approves a TracePlan".to_string()));
@@ -5419,6 +5462,7 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
             let brief = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("brief.json")).ok();
             let plan = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("plan.json")).ok();
             let concepts = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("concepts.json")).ok();
+            let components = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("components.json")).ok();
             let report = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("report.json")).ok();
             let review = std::fs::read_to_string(trace_dir(session, project, trace_id)?.join("review.json")).ok();
             Ok(text_result(json!({
@@ -5426,6 +5470,7 @@ fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
                 "brief": brief.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
                 "plan": plan.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
                 "concepts": concepts.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
+                "components": components.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
                 "report": report.and_then(|text| serde_json::from_str::<Value>(&text).ok()),
                 "review": review.and_then(|text| serde_json::from_str::<Value>(&text).ok())
             })))
@@ -5938,6 +5983,88 @@ fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<V
         "layerCount": session.require_doc()?.layers().len(),
         "revision": session.revision
     })))
+}
+
+fn component_bbox(value: &Value) -> Option<(f32, f32, f32, f32)> {
+    let array = value.as_array()?;
+    Some((
+        array.first()?.as_f64()? as f32,
+        array.get(1)?.as_f64()? as f32,
+        array.get(2)?.as_f64()? as f32,
+        array.get(3)?.as_f64()? as f32,
+    ))
+}
+
+fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("scope");
+    let plan_id = string_arg(args, "planId", "trace_component")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    match action {
+        "scope" => {
+            let component_map = read_trace_file(session, project, &plan_id, "components.json")?;
+            let anchor = read_trace_file(session, project, &plan_id, "anchor.json")?;
+            let mut scoped = Vec::new();
+            for component in component_map.get("components").and_then(Value::as_array).into_iter().flatten() {
+                let id = component.get("componentId").and_then(Value::as_str).unwrap_or("component");
+                let Some((x, y, w, h)) = component.get("bbox").and_then(component_bbox) else { continue; };
+                let mut stroke_ids = Vec::new();
+                for stroke in anchor.get("strokes").and_then(Value::as_array).into_iter().flatten() {
+                    let Some(bbox) = stroke.get("bbox").and_then(component_bbox) else { continue; };
+                    let cx = bbox.0 + bbox.2 * 0.5;
+                    let cy = bbox.1 + bbox.3 * 0.5;
+                    if cx >= x && cy >= y && cx <= x + w && cy <= y + h {
+                        if let Some(stroke_id) = stroke.get("strokeId").and_then(Value::as_str) {
+                            stroke_ids.push(stroke_id.to_string());
+                        }
+                    }
+                }
+                scoped.push(json!({
+                    "componentId": id,
+                    "semantic": component.get("semantic"),
+                    "bbox": [x, y, w, h],
+                    "strokeIds": stroke_ids,
+                    "strokes": stroke_ids.len()
+                }));
+            }
+            let value = json!({ "planId": plan_id, "components": scoped, "createdAt": now_millis() });
+            write_trace_file(session, project, &plan_id, "component-scope.json", &value)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "scope",
+                "components": value.get("components"),
+                "note": "executor owns merge/smooth/refine inside each component"
+            })))
+        }
+        "refine" => {
+            let component_id = string_arg(args, "componentId", "trace_component")?;
+            let scope = read_trace_file(session, project, &plan_id, "component-scope.json")?;
+            let component = scope.get("components").and_then(Value::as_array).into_iter().flatten()
+                .find(|component| component.get("componentId").and_then(Value::as_str) == Some(component_id.as_str()))
+                .ok_or_else(|| UdeError::InvalidDocument(format!("unknown component \"{component_id}\"")))?;
+            let allowed: std::collections::HashSet<&str> = component.get("strokeIds").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).collect();
+            let operations = args.get("operations").and_then(Value::as_array)
+                .ok_or_else(|| UdeError::InvalidDocument("trace_component refine needs operations[]".to_string()))?;
+            for operation in operations {
+                for stroke_id in operation.get("strokeIds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                    if !allowed.contains(stroke_id) {
+                        return Err(UdeError::InvalidDocument(format!("stroke {stroke_id} is not in component {component_id}")));
+                    }
+                }
+            }
+            tool_trace_refine(session, &json!({
+                "action": "run", "planId": plan_id, "project": project, "operations": operations
+            }))?;
+            Ok(text_result(json!({
+                "ok": true, "action": "refine", "componentId": component_id,
+                "operations": operations.len(), "revision": session.revision
+            })))
+        }
+        _ => Err(UdeError::InvalidDocument("trace_component action must be scope|refine".to_string())),
+    }
 }
 
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
@@ -10066,7 +10193,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 110);
+        assert_eq!(tools.len(), 111);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

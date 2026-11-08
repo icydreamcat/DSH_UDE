@@ -183,6 +183,11 @@ seed/anchor supplies location, the LLM supplies judgement and refinement.
 `trace_brush` now supports appending to the same concept group across calls, and
 generates revision-scoped layer ids to avoid collisions.
 
+`trace_component` implements the PM→executor handoff: `scope` assigns seed strokes
+to a semantic component bbox, `refine` accepts only strokes in that component.
+On the scarf crop, background scope had 95 strokes and deleting that component
+left the character; region fill then produced 200 regions.
+
 `trace_pool` exposes per-tile `strokeIds`. A real refine pass on the scarf crop
 deleted two background tiles (97 strokes), kept the character, and produced a
 `refined` group; `trace_region_fill lineGroup=refined` then made 200 regions.

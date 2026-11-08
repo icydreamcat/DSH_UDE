@@ -139,6 +139,35 @@ The seed line covers the character but is noisy, and the filled result has white
 gaps under the line barrier. The true line-first path exists; line smoothing,
 gap closing and texture-line removal are still required.
 
+## ComponentMap handoff
+
+PM writes only semantic components with bboxes; it does not select strokes or
+tiles.
+
+```text
+PM   components.json:
+       componentId, semantic, bbox, requirements
+
+Executor:
+  trace_component scope   assign seed strokes by bbox
+  trace_component refine  delete/merge/replace inside one component
+```
+
+Measured on the 650×500 scarf crop:
+
+```text
+seed                348
+background scope     95 strokes
+character scope     261 strokes
+scarf scope         166 strokes
+background deleted   95 strokes
+region fill         200 regions
+```
+
+The background cleanup works from a component, not from a PM-selected tile. The
+executor owns stroke-level decisions; PM owns component semantics and final
+acceptance. Character noise and white seams remain.
+
 ## Seed refine through the pool
 
 The model reads one pool page (four reference/overlay tiles), then deletes or
