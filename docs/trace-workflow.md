@@ -146,6 +146,22 @@ the color families, and a second color pass was redundant.
 inspect the reference and name what is actually there; the Design Lead cannot
 plan against an empty or pre-baked concept list.
 
+## Anchor observation pool
+
+`trace_pool` pages the mechanical anchor so neither context nor GPU receives the
+whole batch:
+
+```text
+open   → tiles + cursor
+next   → 4 tiles, reference | anchor overlay
+apply  → trace_refine for this page
+status → cursor / applied
+```
+
+The pool is backed by `anchor.json`; it is a paged view, not a second copy of the
+truth. A page that is not applied is not silently dropped: status exposes the
+cursor and last page.
+
 ## Rollback on rejection
 
 `reference_trace` saves `before.json` (document + revision) before the run.

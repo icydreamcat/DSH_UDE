@@ -38,6 +38,33 @@ Hand-drawn quality comes from staged craft:
 One-shot tracing cannot reach that ceiling because there is no stage where the
 model can correct meaning or continuity.
 
+## Observation pool
+
+Full anchor input is not fed to the model or the GPU at once.
+
+```text
+anchor.json        full stroke metadata on disk
+trace_pool open    split into 512 px tiles
+trace_pool next    return one page (default 4 tiles)
+trace_pool apply   refine operations for that page
+trace_pool status  cursor / last page / applied count
+```
+
+Each tile is `reference | anchor overlay`. The model sees four small images at
+a time, not 400 strokes. `apply` writes a trace_refine transaction and advances
+the pool cursor, so a crash can resume from the pool state.
+
+Measured on the 2886×1453 sky image:
+
+```text
+anchor strokes   400
+pool tiles       14
+page size        4
+open             0.10 s
+```
+
+Full-canvas GPU render with 400 strokes OOMs; tile rendering does not.
+
 ## PM arrangement
 
 ```text

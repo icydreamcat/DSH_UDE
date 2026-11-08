@@ -129,6 +129,28 @@ PM-generated per task and written before the plan with
 `trace_task action=concepts`. The full flow, rejection rollback and artifacts are
 in [trace-workflow.md](trace-workflow.md).
 
+## Four-panel proof and GPU limits
+
+The hand-drawn proof renders four panels: original / line art / color / final.
+
+Measured on the 2886×1453 sky image, 1× canvas:
+
+```text
+trace       725 ms
+line render 0.82 s   PSNR 6.87  sat 0.08  (anchor panel almost blank)
+color       1.95 s   PSNR 27.19 sat 0.382
+final       2.22 s   PSNR 26.98 sat 0.381
+```
+
+The color path is strong. The line path is not: the anchor only caught high-
+contrast sky/tree edges, not the character's soft contours. This is a line
+extraction failure, not a color failure.
+
+At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
+80 strokes renders, but the line set is too sparse. The paged `trace_pool` path
+renders 512 px tiles and avoids the OOM, but does not by itself improve line
+quality.
+
 ## resolutionScale
 
 `resolutionScale` (1–4) upscales the cropped reference before tracing. Output

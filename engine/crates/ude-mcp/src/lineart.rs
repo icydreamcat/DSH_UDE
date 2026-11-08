@@ -123,6 +123,13 @@ pub fn trace(path: &Path, base: Option<&BaseImage>, options: &LineArtOptions) ->
     }
     let mut layers = Vec::new();
     let mut path_count = 0usize;
+    strokes.sort_by(|a, b| {
+        let length = |stroke: &Stroke| stroke.points.windows(2).map(|pair| {
+            let dx = pair[1].0 - pair[0].0; let dy = pair[1].1 - pair[0].1;
+            (dx * dx + dy * dy).sqrt()
+        }).sum::<f32>();
+        length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
+    });
     for stroke in strokes {
         if path_count >= options.max_strokes { break; }
         let simplified = rdp(&stroke.points, 0.9);
@@ -368,23 +375,27 @@ fn trace_skeleton(mask: &[u8], width: u32, height: u32, distances: &[f32], min_l
 
 fn rdp(points: &[(f32, f32)], epsilon: f32) -> Vec<(f32, f32)> {
     if points.len() <= 2 { return points.to_vec(); }
-    let first = points[0];
-    let last = points[points.len() - 1];
-    let mut max_distance = 0.0;
-    let mut index = 0;
-    for i in 1..points.len() - 1 {
-        let d = point_line_distance(points[i], first, last);
-        if d > max_distance { max_distance = d; index = i; }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut stack = vec![(0usize, points.len() - 1)];
+    while let Some((start, end)) = stack.pop() {
+        if end <= start + 1 { continue; }
+        let first = points[start];
+        let last = points[end];
+        let mut max_distance = 0.0;
+        let mut index = start;
+        for i in start + 1..end {
+            let d = point_line_distance(points[i], first, last);
+            if d > max_distance { max_distance = d; index = i; }
+        }
+        if max_distance > epsilon {
+            keep[index] = true;
+            stack.push((start, index));
+            stack.push((index, end));
+        }
     }
-    if max_distance <= epsilon {
-        vec![first, last]
-    } else {
-        let mut left = rdp(&points[..=index], epsilon);
-        let right = rdp(&points[index..], epsilon);
-        left.pop();
-        left.extend(right);
-        left
-    }
+    points.iter().enumerate().filter_map(|(index, point)| keep[index].then_some(*point)).collect()
 }
 
 fn point_line_distance(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {

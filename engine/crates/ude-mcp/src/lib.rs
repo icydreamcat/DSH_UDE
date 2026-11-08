@@ -8,6 +8,7 @@
 
 mod trace;
 mod lineart;
+mod pool;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Read, Write};
@@ -677,6 +678,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_brush"
             | "trace_anchor"
             | "trace_refine"
+            | "trace_pool"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1546,6 +1548,19 @@ fn all_tools() -> Value {
                     }
                 }),
                 vec!["action", "planId", "operations"]
+            ),
+            tool(
+                "trace_pool",
+                "Paged anchor observation: open/next/apply/status. The model sees one small page, not all strokes.",
+                json!({
+                    "action": { "type": "string", "enum": ["open", "next", "apply", "status"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "pageSize": { "type": "integer", "minimum": 1, "maximum": 8 },
+                    "tileSize": { "type": "integer", "minimum": 128, "maximum": 1024 },
+                    "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+                }),
+                vec!["action", "planId"]
             ),
             tool(
                 "reference_trace",
@@ -2761,6 +2776,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_brush" => tool_trace_brush(session, &args),
         "trace_anchor" => tool_trace_anchor(session, &args),
         "trace_refine" => tool_trace_refine(session, &args),
+        "trace_pool" => tool_trace_pool(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -5679,6 +5695,96 @@ fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<Value> {
         "revision": session.revision,
         "results": results
     })))
+}
+
+fn pool_path(session: &Session, project: &str, plan_id: &str) -> Result<PathBuf> {
+    Ok(trace_dir(session, project, plan_id)?.join("pool.json"))
+}
+
+fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
+    let plan_id = string_arg(args, "planId", "trace_pool")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    match action {
+        "open" => {
+            let anchor = read_trace_file(session, project, &plan_id, "anchor.json")?;
+            let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+            let reference = plan.get("reference").and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+            let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+            let document = session.require_doc()?.clone();
+            let tile_size = args.get("tileSize").and_then(Value::as_u64).unwrap_or(512) as u32;
+            let out_dir = trace_dir(session, project, &plan_id)?.join("pool");
+            let tiles = pool::build(&reference_path, &document, &anchor, &out_dir, tile_size)?;
+            let page_size = args.get("pageSize").and_then(Value::as_u64).unwrap_or(4).clamp(1, 8) as usize;
+            let value = json!({
+                "planId": plan_id,
+                "pageSize": page_size,
+                "tileSize": tile_size,
+                "cursor": 0,
+                "tiles": tiles.iter().map(|tile| json!({
+                    "tileId": tile.id, "x": tile.x, "y": tile.y, "w": tile.w, "h": tile.h,
+                    "strokes": tile.stroke_ids.len(), "image": tile.image
+                })).collect::<Vec<_>>(),
+                "createdAt": now_millis()
+            });
+            write_trace_file(session, project, &plan_id, "pool.json", &value)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "open", "planId": plan_id,
+                "tiles": tiles.len(), "pageSize": page_size,
+                "next": "trace_pool action=next"
+            })))
+        }
+        "next" => {
+            let mut pool = read_trace_file(session, project, &plan_id, "pool.json")?;
+            let cursor = pool.get("cursor").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let page_size = pool.get("pageSize").and_then(Value::as_u64).unwrap_or(4) as usize;
+            let tiles = pool.get("tiles").and_then(Value::as_array).cloned().unwrap_or_default();
+            if cursor >= tiles.len() {
+                pool["status"] = json!("done");
+                write_trace_file(session, project, &plan_id, "pool.json", &pool)?;
+                return Ok(text_result(json!({"ok": true, "action": "next", "done": true, "page": []})));
+            }
+            let end = (cursor + page_size).min(tiles.len());
+            let page: Vec<Value> = tiles[cursor..end].to_vec();
+            pool["cursor"] = json!(end);
+            pool["lastPage"] = json!(page.iter().filter_map(|tile| tile.get("tileId").and_then(Value::as_str)).collect::<Vec<_>>());
+            pool["status"] = json!(if end >= tiles.len() { "done" } else { "open" });
+            write_trace_file(session, project, &plan_id, "pool.json", &pool)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "next", "cursor": end, "total": tiles.len(),
+                "page": page, "note": "read each image; apply operations for these strokeIds only"
+            })))
+        }
+        "apply" => {
+            let mut pool = read_trace_file(session, project, &plan_id, "pool.json")?;
+            let operations = args.get("operations").and_then(Value::as_array).cloned().unwrap_or_default();
+            if !operations.is_empty() {
+                tool_trace_refine(session, &json!({
+                    "action": "run", "planId": plan_id, "project": project, "operations": operations
+                }))?;
+            }
+            pool["applied"] = json!((pool.get("applied").and_then(Value::as_u64).unwrap_or(0)) + 1);
+            pool["lastApply"] = json!({ "operations": operations.len(), "revision": session.revision });
+            write_trace_file(session, project, &plan_id, "pool.json", &pool)?;
+            Ok(text_result(json!({
+                "ok": true, "action": "apply", "operations": operations.len(),
+                "revision": session.revision
+            })))
+        }
+        _ => {
+            let pool = read_trace_file(session, project, &plan_id, "pool.json")?;
+            Ok(text_result(json!({
+                "ok": true, "action": "status",
+                "cursor": pool.get("cursor"), "total": pool.get("tiles").and_then(Value::as_array).map(|tiles| tiles.len()),
+                "status": pool.get("status"), "lastPage": pool.get("lastPage"), "applied": pool.get("applied")
+            })))
+        }
+    }
 }
 
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
@@ -9807,7 +9913,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 107);
+        assert_eq!(tools.len(), 108);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
