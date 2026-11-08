@@ -186,6 +186,11 @@ generates revision-scoped layer ids to avoid collisions.
 `trace_component` implements the PM→executor handoff: `scope` assigns seed strokes
 to a semantic component bbox and writes a reference | seed component sheet with
 `origin`/`strokeIds`; `refine` accepts only strokes in that component.
+`trace_component action=data` returns tagged seed lines (lineId, componentId,
+points, bbox, length, closed) with no image. It is confirmed working; a page of 5
+already contains lines with 584–668 points, so compacting the data is the next
+cost task.
+
 `trace_draw` lets the executor draw new strokes in component-local 0..1
 coordinates and returns a reference | drawing preview; it does not accept
 strokeIds. `trace_brush conceptId=<componentId>` remains for quick additions.

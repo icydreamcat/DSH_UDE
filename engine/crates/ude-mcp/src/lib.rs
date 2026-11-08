@@ -1602,10 +1602,12 @@ fn all_tools() -> Value {
                 "trace_component",
                 "PM ComponentMap → executor scope: assign seed strokes to a semantic component, then refine that component.",
                 json!({
-                    "action": { "type": "string", "enum": ["scope", "refine"] },
+                    "action": { "type": "string", "enum": ["scope", "data", "refine"] },
                     "planId": { "type": "string" },
                     "project": { "type": "string" },
                     "componentId": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 0 },
+                    "pageSize": { "type": "integer", "minimum": 1, "maximum": 100 },
                     "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
                 }),
                 vec!["action", "planId"]
@@ -6019,6 +6021,14 @@ fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
+fn find_layer<'a>(layers: &'a [ude_core::Layer], id: &str) -> Option<&'a ude_core::Layer> {
+    for layer in layers {
+        if layer.id == id { return Some(layer); }
+        if let Some(found) = find_layer(&layer.children, id) { return Some(found); }
+    }
+    None
+}
+
 fn component_bbox(value: &Value) -> Option<(f32, f32, f32, f32)> {
     let array = value.as_array()?;
     Some((
@@ -6078,6 +6088,85 @@ fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
                 "ok": true, "action": "scope",
                 "components": value.get("components"),
                 "note": "executor owns merge/smooth/refine inside each component"
+            })))
+        }
+        "data" => {
+            let component_id = string_arg(args, "componentId", "trace_component")?;
+            let scope = read_trace_file(session, project, &plan_id, "component-scope.json")?;
+            let component = scope.get("components").and_then(Value::as_array).into_iter().flatten()
+                .find(|component| component.get("componentId").and_then(Value::as_str) == Some(component_id.as_str()))
+                .ok_or_else(|| UdeError::InvalidDocument(format!("unknown component \"{component_id}\"")))?;
+            let stroke_ids: Vec<String> = component.get("strokeIds").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            let anchor = read_trace_file(session, project, &plan_id, "anchor.json")?;
+            let mut layer_of = std::collections::HashMap::new();
+            for stroke in anchor.get("strokes").and_then(Value::as_array).into_iter().flatten() {
+                if let (Some(stroke_id), Some(layer_id)) = (
+                    stroke.get("strokeId").and_then(Value::as_str),
+                    stroke.get("layerId").and_then(Value::as_str),
+                ) { layer_of.insert(stroke_id.to_string(), layer_id.to_string()); }
+            }
+            let document = session.require_doc()?.clone();
+            let page = args.get("page").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let page_size = args.get("pageSize").and_then(Value::as_u64).unwrap_or(20).clamp(1, 100) as usize;
+            let start = page.saturating_mul(page_size);
+            let end = (start + page_size).min(stroke_ids.len());
+            let mut lines = Vec::new();
+            if start < stroke_ids.len() {
+                for stroke_id in &stroke_ids[start..end] {
+                    let Some(layer_id) = layer_of.get(stroke_id) else { continue; };
+                    let Some(layer) = find_layer(&document.composition.layers, layer_id) else { continue; };
+                    let Some(path) = &layer.path else { continue; };
+                    let mut points: Vec<[f32; 2]> = Vec::new();
+                    let mut previous: Option<(f32, f32)> = None;
+                    for [px, py] in &path.points {
+                        let p = (layer.x + px * layer.w, layer.y + py * layer.h);
+                        points.push([p.0.round(), p.1.round()]);
+                        previous = Some(p);
+                    }
+                    for curve in &path.curves {
+                        let Some(from) = previous else { break; };
+                        let c1 = (layer.x + curve[0] * layer.w, layer.y + curve[1] * layer.h);
+                        let c2 = (layer.x + curve[2] * layer.w, layer.y + curve[3] * layer.h);
+                        let to = (layer.x + curve[4] * layer.w, layer.y + curve[5] * layer.h);
+                        for step in 1..=6 {
+                            let t = step as f32 / 6.0;
+                            let inv = 1.0 - t;
+                            let p = (
+                                inv * inv * inv * from.0 + 3.0 * inv * inv * t * c1.0 + 3.0 * inv * t * t * c2.0 + t * t * t * to.0,
+                                inv * inv * inv * from.1 + 3.0 * inv * inv * t * c1.1 + 3.0 * inv * t * t * c2.1 + t * t * t * to.1,
+                            );
+                            points.push([p.0.round(), p.1.round()]);
+                        }
+                        previous = Some(to);
+                    }
+                    if path.closed {
+                        if let (Some(from), Some(first)) = (previous, points.first().copied()) {
+                            points.push(first);
+                            let _ = from;
+                        }
+                    }
+                    let length = points.windows(2).map(|pair| {
+                        let dx = pair[1][0] - pair[0][0];
+                        let dy = pair[1][1] - pair[0][1];
+                        (dx * dx + dy * dy).sqrt()
+                    }).sum::<f32>();
+                    lines.push(json!({
+                        "lineId": stroke_id,
+                        "componentId": component_id,
+                        "points": points,
+                        "bbox": [layer.x, layer.y, layer.w, layer.h],
+                        "length": (length * 100.0).round() / 100.0,
+                        "closed": path.closed,
+                        "curveSegments": path.curves.len()
+                    }));
+                }
+            }
+            Ok(text_result(json!({
+                "ok": true, "action": "data", "componentId": component_id,
+                "page": page, "pageSize": page_size,
+                "total": stroke_ids.len(), "returned": lines.len(),
+                "hasMore": end < stroke_ids.len(), "lines": lines
             })))
         }
         "refine" => {

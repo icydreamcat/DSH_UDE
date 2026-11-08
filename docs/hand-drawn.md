@@ -139,6 +139,30 @@ The seed line covers the character but is noisy, and the filled result has white
 gaps under the line barrier. The true line-first path exists; line smoothing,
 gap closing and texture-line removal are still required.
 
+## Component data elements
+
+The executor reads tagged seed lines as data, not images:
+
+```json
+{
+  "lineId": "seed-0021",
+  "componentId": "scarf",
+  "points": [[x,y], ...],
+  "bbox": [x,y,w,h],
+  "length": 719.27,
+  "closed": true,
+  "curveSegments": 103
+}
+```
+
+`trace_component action=data` pages this by `page`/`pageSize`; it returns no crop.
+Confirmed on the scarf component: total 261 lines, page of 5, geometry and length
+are real after Bezier sampling, component tagging is present.
+
+Cost problem measured immediately: one seed line carries 584–668 sampled points;
+a page of 20 is context-heavy. Next optimisation: RDP/point caps per line and a
+compact summary (`endpoints`, `tangent`, `neighbors`) before increasing page size.
+
 ## ComponentMap handoff
 
 PM writes only semantic components with bboxes; it does not select strokes or
