@@ -121,7 +121,9 @@ pub fn extract(
         };
         length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
     });
-    layers.truncate(max_strokes);
+    if max_strokes > 0 {
+        layers.truncate(max_strokes);
+    }
     for (index, layer) in layers.iter_mut().enumerate() {
         layer.id = Some(format!("seed-{:04}", index));
     }

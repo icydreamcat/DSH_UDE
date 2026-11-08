@@ -1590,7 +1590,7 @@ fn all_tools() -> Value {
                     "tolerance": { "type": "number", "minimum": 1, "maximum": 80 },
                     "minArea": { "type": "integer", "minimum": 1 },
                     "maxRegions": { "type": "integer", "minimum": 1 },
-                    "maxStrokes": { "type": "integer", "minimum": 1, "maximum": 500 },
+                    "maxStrokes": { "type": "integer", "minimum": 0, "maximum": 4000, "description": "0 = all region boundaries" },
                     "simplify": { "type": "number", "minimum": 0.1 }
                 }),
                 vec!["action", "planId"]
@@ -5887,7 +5887,7 @@ fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<V
     let tolerance = args.get("tolerance").and_then(Value::as_f64).unwrap_or(20.0) as f32;
     let min_area = args.get("minArea").and_then(Value::as_u64).unwrap_or(30) as usize;
     let max_regions = args.get("maxRegions").and_then(Value::as_u64).unwrap_or(2000) as usize;
-    let max_strokes = args.get("maxStrokes").and_then(Value::as_u64).unwrap_or(300) as usize;
+    let max_strokes = args.get("maxStrokes").and_then(Value::as_u64).unwrap_or(0) as usize;
     let simplify = args.get("simplify").and_then(Value::as_f64).unwrap_or(2.0) as f32;
     let output = color_seed::extract(&reference_path, document.composition.canvas.width, document.composition.canvas.height, tolerance, min_area, max_regions, max_strokes, simplify)?;
     if output.layers.is_empty() {

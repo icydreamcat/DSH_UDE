@@ -161,6 +161,11 @@ the old palette dropped them. Tolerance region growing (20) produced 1267
 regions; the scarf boundary reappeared in the seed line. Region count is now
 bounded by tolerance/minArea, not by a fixed palette size.
 
+A second cap remained: seed strokes were truncated to 120. The scarf's black
+stripe boundary ranked below that cap. Seed extraction now has no cap; the
+650×500 scarf crop produced 286 regions → 348 seed strokes, including the black
+stripe. The mechanical stage no longer drops regions before LLM review.
+
 At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also OOMs;
 80 strokes renders, but the line set is too sparse. The paged `trace_pool` path
 renders 512 px tiles and avoids the OOM, but does not by itself improve line

@@ -111,11 +111,16 @@ such as the blue scarf (its bins ranked 51–100 by global pixel count). Toleran
 region growing keeps those regions. Measured on the sky image:
 
 ```text
-tolerance 20   regions 1267   seed strokes 120   seed time 0.54 s
+tolerance 20   regions 1267
 ```
 
-The scarf boundary now appears in the seed line crop. LLM refinement is still
-responsible for confirming which seed lines are real structure.
+The scarf boundary now appears in the seed line crop. A second loss was found:
+the seed stroke list was still capped at 120. The scarf's black stripe region was
+produced but its boundary ranked below the cap. Seed extraction now has **no
+stroke cap**: on the 650×500 scarf crop it produced 286 regions → 348 seed
+strokes, and the black stripe boundary is present. LLM refinement is responsible
+for confirming which seed lines are real structure; the mechanical stage no
+longer drops them.
 
 This is not "copy the colour blocks". The blocks only provide topology; final
 colour comes from flood fill under the lines.
