@@ -191,14 +191,10 @@ points, bbox, length, closed) with no image. It is confirmed working; a page of 
 already contains lines with 584–668 points, so compacting the data is the next
 cost task.
 
-`trace_curve_fit` fits tagged seed lines to piecewise cubic Beziers and returns
-control points/error/compression. On the scarf component, 625–661 point lines fit
-to 12 segments with ~1.4 px max error (about 13× geometry compression). It is a
-prototype; segment budget and tangent continuity are not enforced yet.
-
-`trace_draw` lets the executor draw new strokes in component-local 0..1
-coordinates and returns a reference | drawing preview; it does not accept
-strokeIds. `trace_brush conceptId=<componentId>` remains for quick additions.
+`trace_draw` and `trace_curve_fit` were removed as failed experiments. Geometry
+now follows [biomimetic.md](biomimetic.md): soft edge probability → SDF →
+0.5 iso-contour → B-spline, rather than hard pixel edges or per-line cubic fits.
+`trace_brush conceptId=<componentId>` remains for explicit small additions.
 On the scarf crop, background scope had 95 strokes and deleting that component
 left the character; region fill then produced 200 regions.
 

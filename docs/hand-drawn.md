@@ -4,6 +4,13 @@ This is the PM-facing name for the trace pipeline. It is not a hand-drawn filter
 It reconstructs the *process* of drawing, so each stage can be reviewed and
 refined instead of judging one noisy output.
 
+## Geometry is now biomimetic
+
+`trace_draw` and `trace_curve_fit` were removed as failed experiments. Geometry
+extraction moves to soft masks and SDF iso-contours; see
+[biomimetic.md](biomimetic.md). ComponentMap, tagged seed data and region fill
+remain as infrastructure.
+
 ## 工序
 
 ```text
