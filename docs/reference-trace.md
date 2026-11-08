@@ -183,6 +183,11 @@ seed/anchor supplies location, the LLM supplies judgement and refinement.
 `trace_brush` now supports appending to the same concept group across calls, and
 generates revision-scoped layer ids to avoid collisions.
 
+`trace_pool` exposes per-tile `strokeIds`. A real refine pass on the scarf crop
+deleted two background tiles (97 strokes), kept the character, and produced a
+`refined` group; `trace_region_fill lineGroup=refined` then made 200 regions.
+Background cleanup works; character noise and white seams remain.
+
 ## resolutionScale
 
 `resolutionScale` (1–4) upscales the cropped reference before tracing. Output

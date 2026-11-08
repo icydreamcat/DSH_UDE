@@ -5683,7 +5683,9 @@ fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<Value> {
     let mut results = Vec::new();
     {
         let document = session.require_doc_mut()?;
-        if document.layers().iter().any(|layer| layer.id == "anchor") {
+        let mut anchor_ids: Vec<String> = Vec::new();
+        if let Some(group) = document.layers().iter().find(|layer| layer.id == "anchor").cloned() {
+            anchor_ids.extend(group.children.iter().map(|child| child.id.clone()));
             document.ungroup("anchor")?;
         }
         let mut refined_index = 0usize;
@@ -5726,8 +5728,11 @@ fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<Value> {
             }
             results.push(json!({ "op": op, "strokeIds": stroke_ids, "deleted": deleted, "newLayerId": new_layer }));
         }
-        if !added.is_empty() {
-            document.group_layers(&added, Some("refined".to_string()), Some("refined".to_string()))?;
+        let mut refined_ids: Vec<String> = anchor_ids;
+        refined_ids.extend(added.iter().cloned());
+        refined_ids.retain(|id| document.layers().iter().any(|layer| layer.id == *id));
+        if !refined_ids.is_empty() {
+            document.group_layers(&refined_ids, Some("refined".to_string()), Some("refined".to_string()))?;
         }
     }
     session.commit("trace_refine", before);
@@ -5773,7 +5778,7 @@ fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Value> {
                 "cursor": 0,
                 "tiles": tiles.iter().map(|tile| json!({
                     "tileId": tile.id, "x": tile.x, "y": tile.y, "w": tile.w, "h": tile.h,
-                    "strokes": tile.stroke_ids.len(), "image": tile.image
+                    "strokes": tile.stroke_ids.len(), "strokeIds": tile.stroke_ids, "image": tile.image
                 })).collect::<Vec<_>>(),
                 "createdAt": now_millis()
             });

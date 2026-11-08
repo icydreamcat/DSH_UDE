@@ -139,6 +139,23 @@ The seed line covers the character but is noisy, and the filled result has white
 gaps under the line barrier. The true line-first path exists; line smoothing,
 gap closing and texture-line removal are still required.
 
+## Seed refine through the pool
+
+The model reads one pool page (four reference/overlay tiles), then deletes or
+keeps whole tile stroke sets. Measured on the 650×500 scarf crop:
+
+```text
+seed strokes       350
+pool page          4 tiles
+deleted            97 strokes (two background tiles)
+refined line       character only
+region fill        200 regions
+```
+
+The refined line group is written as `refined`; `trace_region_fill lineGroup=refined`
+uses it. Background cleanup works. Character lines remain dense and the white
+seams remain, so PM still rejects for finish.
+
 ## Model freehand test
 
 With the 120-stroke cap removed, a main-session model was asked to draw a scarf
