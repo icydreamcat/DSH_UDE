@@ -84,6 +84,57 @@ pub fn build(
     Ok(tiles)
 }
 
+pub fn component_sheet(
+    reference: &Path,
+    document: &Document,
+    anchor: &serde_json::Value,
+    bbox: (f32, f32, f32, f32),
+    path: &Path,
+) -> Result<String> {
+    let source = image::open(reference)
+        .map_err(|error| UdeError::InvalidDocument(format!("cannot open reference: {error}")))?
+        .to_rgba8();
+    let (width, height) = source.dimensions();
+    let x = bbox.0.max(0.0) as u32;
+    let y = bbox.1.max(0.0) as u32;
+    let w = bbox.2.max(1.0) as u32;
+    let h = bbox.3.max(1.0) as u32;
+    let w = w.min(width.saturating_sub(x));
+    let h = h.min(height.saturating_sub(y));
+    if w == 0 || h == 0 { return Err(UdeError::InvalidDocument("empty component bbox".to_string())); }
+    let reference_crop = image::imageops::crop_imm(&source, x, y, w, h).to_image();
+    let mut overlay = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
+    let mut layer_of: std::collections::HashMap<String, &Layer> = std::collections::HashMap::new();
+    collect_layers(&document.composition.layers, &mut layer_of);
+    for stroke in anchor.get("strokes").and_then(serde_json::Value::as_array).into_iter().flatten() {
+        let Some(layer_id) = stroke.get("layerId").and_then(serde_json::Value::as_str) else { continue; };
+        let Some(layer) = layer_of.get(layer_id) else { continue; };
+        if let Some(path) = &layer.path {
+            let mut previous = None;
+            for [px, py] in &path.points {
+                let point = (layer.x + px * layer.w - x as f32, layer.y + py * layer.h - y as f32);
+                if let Some(from) = previous { draw_line(&mut overlay, from, point); }
+                previous = Some(point);
+            }
+            for curve in &path.curves {
+                let point = (layer.x + curve[4] * layer.w - x as f32, layer.y + curve[5] * layer.h - y as f32);
+                if let Some(from) = previous { draw_line(&mut overlay, from, point); }
+                previous = Some(point);
+            }
+        }
+    }
+    let mut sheet = RgbaImage::from_pixel(w * 2 + 8, h, image::Rgba([255, 255, 255, 255]));
+    for yy in 0..h {
+        for xx in 0..w {
+            sheet.put_pixel(xx, yy, reference_crop.get_pixel(xx, yy).to_owned());
+            sheet.put_pixel(w + 8 + xx, yy, overlay.get_pixel(xx, yy).to_owned());
+        }
+    }
+    if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+    sheet.save(path).map_err(|error| UdeError::InvalidDocument(format!("cannot save component sheet: {error}")))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 fn collect_layers<'a>(layers: &'a [Layer], out: &mut std::collections::HashMap<String, &'a Layer>) {
     for layer in layers {
         out.insert(layer.id.clone(), layer);

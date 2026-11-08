@@ -168,6 +168,12 @@ The background cleanup works from a component, not from a PM-selected tile. The
 executor owns stroke-level decisions; PM owns component semantics and final
 acceptance. Character noise and white seams remain.
 
+`trace_component scope` also writes a component sheet: reference | seed overlay,
+with `origin` and `strokeIds`. `trace_brush conceptId=<componentId>` is accepted,
+so the executor can draw directly on the seed after looking at the component
+sheet. This is the preferred correction path; no planar-face algorithm is
+required for the hand correction.
+
 ## Seed refine through the pool
 
 The model reads one pool page (four reference/overlay tiles), then deletes or

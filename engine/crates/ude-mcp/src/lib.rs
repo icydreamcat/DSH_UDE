@@ -5502,11 +5502,18 @@ fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
         return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
     }
     let concepts = read_trace_file(session, project, &plan_id, "concepts.json")?;
-    let known = concepts.get("concepts").and_then(Value::as_array).is_some_and(|items| {
+    let mut known = concepts.get("concepts").and_then(Value::as_array).is_some_and(|items| {
         items.iter().any(|item| item.get("id").and_then(Value::as_str) == Some(concept_id.as_str()))
     });
     if !known {
-        return Err(UdeError::InvalidDocument(format!("unknown VisualConcept \"{concept_id}\"")));
+        if let Ok(components) = read_trace_file(session, project, &plan_id, "components.json") {
+            known = components.get("components").and_then(Value::as_array).is_some_and(|items| {
+                items.iter().any(|item| item.get("componentId").and_then(Value::as_str) == Some(concept_id.as_str()))
+            });
+        }
+    }
+    if !known {
+        return Err(UdeError::InvalidDocument(format!("unknown concept or component \"{concept_id}\"")));
     }
     let strokes = args.get("strokes").and_then(Value::as_array)
         .ok_or_else(|| UdeError::InvalidDocument("trace_brush needs strokes[]".to_string()))?;
@@ -6007,6 +6014,10 @@ fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
         "scope" => {
             let component_map = read_trace_file(session, project, &plan_id, "components.json")?;
             let anchor = read_trace_file(session, project, &plan_id, "anchor.json")?;
+            let reference = plan_doc.get("plan").and_then(|plan| plan.get("reference")).and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+            let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+            let document = session.require_doc()?.clone();
             let mut scoped = Vec::new();
             for component in component_map.get("components").and_then(Value::as_array).into_iter().flatten() {
                 let id = component.get("componentId").and_then(Value::as_str).unwrap_or("component");
@@ -6022,12 +6033,16 @@ fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
                         }
                     }
                 }
+                let sheet_path = trace_dir(session, project, &plan_id)?.join("components").join(format!("{id}.png"));
+                let crop = pool::component_sheet(&reference_path, &document, &anchor, (x, y, w, h), &sheet_path).ok();
                 scoped.push(json!({
                     "componentId": id,
                     "semantic": component.get("semantic"),
                     "bbox": [x, y, w, h],
+                    "origin": [x, y],
                     "strokeIds": stroke_ids,
-                    "strokes": stroke_ids.len()
+                    "strokes": stroke_ids.len(),
+                    "crop": crop
                 }));
             }
             let value = json!({ "planId": plan_id, "components": scoped, "createdAt": now_millis() });
