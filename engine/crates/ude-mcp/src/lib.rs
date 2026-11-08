@@ -684,6 +684,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_region_fill"
             | "trace_line_from_regions"
             | "trace_component"
+            | "trace_draw"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -1608,6 +1609,30 @@ fn all_tools() -> Value {
                     "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
                 }),
                 vec!["action", "planId"]
+            ),
+            tool(
+                "trace_draw",
+                "Draw new smooth strokes for a component in local 0..1 coordinates; returns reference + drawing preview.",
+                json!({
+                    "action": { "type": "string", "enum": ["run"] },
+                    "planId": { "type": "string" },
+                    "project": { "type": "string" },
+                    "componentId": { "type": "string" },
+                    "strokes": {
+                        "type": "array", "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "points": { "type": "array", "minItems": 2, "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } },
+                                "width": { "type": "number", "exclusiveMinimum": 0 },
+                                "color": { "type": "string" },
+                                "closed": { "type": "boolean" }
+                            },
+                            "required": ["points"]
+                        }
+                    }
+                }),
+                vec!["action", "planId", "componentId", "strokes"]
             ),
             tool(
                 "reference_trace",
@@ -2622,6 +2647,7 @@ fn is_edit_tool(name: &str) -> bool {
             | "trace_region_fill"
             | "trace_line_from_regions"
             | "trace_component"
+            | "trace_draw"
             | "engine_batch"
             | "engine_apply"
     )
@@ -2725,7 +2751,7 @@ impl EngineService {
 
 fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -2830,6 +2856,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "trace_region_fill" => tool_trace_region_fill(session, &args),
         "trace_line_from_regions" => tool_trace_line_from_regions(session, &args),
         "trace_component" => tool_trace_component(session, &args),
+        "trace_draw" => tool_trace_draw(session, &args),
         "execution_recipe" => tool_execution_recipe(session, &args),
         "project_create" => tool_project_create(session, &args),
         "project_open" => tool_project_open(session, &args),
@@ -6080,6 +6107,95 @@ fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
         }
         _ => Err(UdeError::InvalidDocument("trace_component action must be scope|refine".to_string())),
     }
+}
+
+fn tool_trace_draw(session: &mut Session, args: &Value) -> Result<Value> {
+    let plan_id = string_arg(args, "planId", "trace_draw")?;
+    let component_id = string_arg(args, "componentId", "trace_draw")?;
+    let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
+    let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
+    if !plan_doc.get("approved").and_then(Value::as_bool).unwrap_or(false) {
+        return Err(UdeError::Unsupported("hard_workflow: TracePlan is not approved".to_string()));
+    }
+    let components = read_trace_file(session, project, &plan_id, "components.json")?;
+    let component = components.get("components").and_then(Value::as_array).into_iter().flatten()
+        .find(|component| component.get("componentId").and_then(Value::as_str) == Some(component_id.as_str()))
+        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown component \"{component_id}\"")))?;
+    let (bx, by, bw, bh) = component.get("bbox").and_then(component_bbox)
+        .ok_or_else(|| UdeError::InvalidDocument("component needs bbox".to_string()))?;
+    let plan = plan_doc.get("plan").cloned().unwrap_or_else(|| json!({}));
+    let reference = plan.get("reference").and_then(Value::as_str)
+        .ok_or_else(|| UdeError::InvalidDocument("TracePlan needs reference".to_string()))?;
+    let reference_path = session.resolve_workspace_path(Some(reference), reference)?;
+    let strokes = args.get("strokes").and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("trace_draw needs strokes[]".to_string()))?;
+    if strokes.is_empty() {
+        return Err(UdeError::InvalidDocument("trace_draw strokes[] is empty".to_string()));
+    }
+    let before = session.snapshot();
+    let revision = session.revision;
+    let group_id = format!("component-{component_id}");
+    let mut added = Vec::new();
+    {
+        let document = session.require_doc_mut()?;
+        let mut group_ids: Vec<String> = Vec::new();
+        if let Some(group) = document.layers().iter().find(|layer| layer.id == group_id).cloned() {
+            group_ids.extend(group.children.iter().map(|child| child.id.clone()));
+            document.ungroup(&group_id)?;
+        }
+        for (index, stroke) in strokes.iter().enumerate() {
+            let local: Vec<(f32, f32)> = stroke.get("points").and_then(Value::as_array)
+                .ok_or_else(|| UdeError::InvalidDocument("trace_draw stroke needs points[]".to_string()))?
+                .iter()
+                .filter_map(|point| {
+                    let pair = point.as_array()?;
+                    Some((pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32))
+                })
+                .map(|(x, y)| (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)))
+                .collect();
+            if local.len() < 2 {
+                return Err(UdeError::InvalidDocument("trace_draw stroke needs 2+ points".to_string()));
+            }
+            let points: Vec<(f32, f32)> = local.iter().map(|(x, y)| (bx + x * bw, by + y * bh)).collect();
+            let closed = stroke.get("closed").and_then(Value::as_bool).unwrap_or(false);
+            let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(1.4) as f32;
+            let color = stroke.get("color").and_then(Value::as_str).unwrap_or("#17161A");
+            let mut spec = path_spec_from_absolute(&points, color, width)?;
+            spec.id = Some(format!("draw-{component_id}-{revision}-{index:03}"));
+            spec.name = Some(format!("component/{component_id}"));
+            if let Some(path) = &mut spec.path {
+                path.closed = closed;
+                let mut route = points.clone();
+                if closed { route.push(route[0]); }
+                let (min_x, min_y, max_x, max_y) = (spec.x, spec.y, spec.w, spec.h);
+                let mut curves = Vec::new();
+                for i in 1..route.len() {
+                    let p0 = route[i - 1]; let p1 = route[i];
+                    let before = route[i.saturating_sub(2)];
+                    let after = route[(i + 1).min(route.len() - 1)];
+                    let c1 = (p0.0 + (p1.0 - before.0) / 6.0, p0.1 + (p1.1 - before.1) / 6.0);
+                    let c2 = (p1.0 - (after.0 - p0.0) / 6.0, p1.1 - (after.1 - p0.1) / 6.0);
+                    let norm = |p: (f32, f32)| [((p.0 - min_x) / max_x.max(1.0)).clamp(0.0, 1.0), ((p.1 - min_y) / max_y.max(1.0)).clamp(0.0, 1.0)];
+                    let a = norm(c1); let b = norm(c2); let c = norm(p1);
+                    curves.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+                }
+                path.curves = curves;
+            }
+            let layer = document.add_layer(spec)?.clone();
+            added.push(layer.id);
+        }
+        group_ids.extend(added.iter().cloned());
+        document.group_layers(&group_ids, Some(group_id.clone()), Some(format!("component/{component_id}")))?;
+    }
+    session.commit("trace_draw", before);
+    let preview_path = trace_dir(session, project, &plan_id)?.join("components").join(format!("{component_id}-draw.png"));
+    let document = session.require_doc()?.clone();
+    let preview = pool::drawing_sheet(&reference_path, &document, (bx, by, bw, bh), &group_id, &preview_path).ok();
+    Ok(text_result(json!({
+        "ok": true, "action": "run", "planId": plan_id, "componentId": component_id,
+        "paths": added.len(), "origin": [bx, by], "bbox": [bx, by, bw, bh],
+        "preview": preview, "revision": session.revision
+    })))
 }
 
 fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
@@ -10208,7 +10324,7 @@ mod tests {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 111);
+        assert_eq!(tools.len(), 112);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())

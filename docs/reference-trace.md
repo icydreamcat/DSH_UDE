@@ -186,8 +186,9 @@ generates revision-scoped layer ids to avoid collisions.
 `trace_component` implements the PM→executor handoff: `scope` assigns seed strokes
 to a semantic component bbox and writes a reference | seed component sheet with
 `origin`/`strokeIds`; `refine` accepts only strokes in that component.
-`trace_brush conceptId=<componentId>` lets the executor draw directly on the seed
-from that sheet.
+`trace_draw` lets the executor draw new strokes in component-local 0..1
+coordinates and returns a reference | drawing preview; it does not accept
+strokeIds. `trace_brush conceptId=<componentId>` remains for quick additions.
 On the scarf crop, background scope had 95 strokes and deleting that component
 left the character; region fill then produced 200 regions.
 

@@ -168,11 +168,18 @@ The background cleanup works from a component, not from a PM-selected tile. The
 executor owns stroke-level decisions; PM owns component semantics and final
 acceptance. Character noise and white seams remain.
 
-`trace_component scope` also writes a component sheet: reference | seed overlay,
-with `origin` and `strokeIds`. `trace_brush conceptId=<componentId>` is accepted,
-so the executor can draw directly on the seed after looking at the component
-sheet. This is the preferred correction path; no planar-face algorithm is
-required for the hand correction.
+`trace_component scope` writes a component sheet: reference | seed overlay with
+`origin`. The executor does **not** choose seed strokes; it draws new lines.
+
+`trace_draw` takes local 0..1 points inside the component bbox, converts them to
+canvas coordinates, fits closed/open cubic Beziers, appends to `component-<id>`,
+and returns a reference | drawing preview. The model reads the preview and
+iterates. Tested on the scarf crop: two smooth contour strokes, no strokeIds.
+The preview now samples the Bezier; it is not a polyline approximation.
+
+The executor is still far from a finished scarf (top/bottom closure and black
+stripe need more passes), but the correction path is drawing, not selecting seed
+lines.
 
 ## Seed refine through the pool
 

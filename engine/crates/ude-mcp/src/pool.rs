@@ -118,7 +118,12 @@ pub fn component_sheet(
             }
             for curve in &path.curves {
                 let point = (layer.x + curve[4] * layer.w - x as f32, layer.y + curve[5] * layer.h - y as f32);
-                if let Some(from) = previous { draw_line(&mut overlay, from, point); }
+                if let Some(from) = previous {
+                    draw_curve(&mut overlay, from,
+                        (layer.x + curve[0] * layer.w - x as f32, layer.y + curve[1] * layer.h - y as f32),
+                        (layer.x + curve[2] * layer.w - x as f32, layer.y + curve[3] * layer.h - y as f32),
+                        point);
+                }
                 previous = Some(point);
             }
         }
@@ -133,6 +138,63 @@ pub fn component_sheet(
     if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
     sheet.save(path).map_err(|error| UdeError::InvalidDocument(format!("cannot save component sheet: {error}")))?;
     Ok(path.to_string_lossy().to_string())
+}
+
+pub fn drawing_sheet(
+    reference: &Path,
+    document: &Document,
+    bbox: (f32, f32, f32, f32),
+    group_id: &str,
+    path: &Path,
+) -> Result<String> {
+    let source = image::open(reference)
+        .map_err(|error| UdeError::InvalidDocument(format!("cannot open reference: {error}")))?
+        .to_rgba8();
+    let (width, height) = source.dimensions();
+    let x = bbox.0.max(0.0) as u32;
+    let y = bbox.1.max(0.0) as u32;
+    let w = (bbox.2.max(1.0) as u32).min(width.saturating_sub(x));
+    let h = (bbox.3.max(1.0) as u32).min(height.saturating_sub(y));
+    if w == 0 || h == 0 { return Err(UdeError::InvalidDocument("empty component bbox".to_string())); }
+    let reference_crop = image::imageops::crop_imm(&source, x, y, w, h).to_image();
+    let mut overlay = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
+    if let Some(group) = document.composition.layers.iter().find(|layer| layer.id == group_id) {
+        draw_layers(&mut overlay, &group.children, x as f32, y as f32);
+    }
+    let mut sheet = RgbaImage::from_pixel(w * 2 + 8, h, image::Rgba([255, 255, 255, 255]));
+    for yy in 0..h {
+        for xx in 0..w {
+            sheet.put_pixel(xx, yy, reference_crop.get_pixel(xx, yy).to_owned());
+            sheet.put_pixel(w + 8 + xx, yy, overlay.get_pixel(xx, yy).to_owned());
+        }
+    }
+    if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+    sheet.save(path).map_err(|error| UdeError::InvalidDocument(format!("cannot save drawing sheet: {error}")))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn draw_layers(image: &mut RgbaImage, layers: &[Layer], origin_x: f32, origin_y: f32) {
+    for layer in layers {
+        if let Some(path) = &layer.path {
+            let mut previous = None;
+            for [px, py] in &path.points {
+                let point = (layer.x + px * layer.w - origin_x, layer.y + py * layer.h - origin_y);
+                if let Some(from) = previous { draw_line(image, from, point); }
+                previous = Some(point);
+            }
+            for curve in &path.curves {
+                let point = (layer.x + curve[4] * layer.w - origin_x, layer.y + curve[5] * layer.h - origin_y);
+                if let Some(from) = previous {
+                    draw_curve(image, from,
+                        (layer.x + curve[0] * layer.w - origin_x, layer.y + curve[1] * layer.h - origin_y),
+                        (layer.x + curve[2] * layer.w - origin_x, layer.y + curve[3] * layer.h - origin_y),
+                        point);
+                }
+                previous = Some(point);
+            }
+        }
+        draw_layers(image, &layer.children, origin_x, origin_y);
+    }
 }
 
 fn collect_layers<'a>(layers: &'a [Layer], out: &mut std::collections::HashMap<String, &'a Layer>) {
@@ -154,6 +216,20 @@ fn draw_layer(image: &mut RgbaImage, layer: &Layer, origin_x: f32, origin_y: f32
         let point = (layer.x + curve[4] * layer.w - origin_x, layer.y + curve[5] * layer.h - origin_y);
         if let Some(from) = previous { draw_line(image, from, point); }
         previous = Some(point);
+    }
+}
+
+fn draw_curve(image: &mut RgbaImage, from: (f32, f32), c1: (f32, f32), c2: (f32, f32), to: (f32, f32)) {
+    let mut last = from;
+    for step in 1..=8 {
+        let t = step as f32 / 8.0;
+        let inv = 1.0 - t;
+        let point = (
+            inv * inv * inv * from.0 + 3.0 * inv * inv * t * c1.0 + 3.0 * inv * t * t * c2.0 + t * t * t * to.0,
+            inv * inv * inv * from.1 + 3.0 * inv * inv * t * c1.1 + 3.0 * inv * t * t * c2.1 + t * t * t * to.1,
+        );
+        draw_line(image, last, point);
+        last = point;
     }
 }
 
