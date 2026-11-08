@@ -173,6 +173,16 @@ At 2× (5772×2906) full-canvas rendering OOMs. At 1× with 400 strokes it also 
 renders 512 px tiles and avoids the OOM, but does not by itself improve line
 quality.
 
+## Model freehand drawing (negative)
+
+A main-session model drew a 650×500 scarf crop directly with `trace_brush`:
+4 concepts, 9 strokes, 13 layers. The lines were spatially wrong and open; no
+usable region topology. This confirms the division of labour: mechanical
+seed/anchor supplies location, the LLM supplies judgement and refinement.
+
+`trace_brush` now supports appending to the same concept group across calls, and
+generates revision-scoped layer ids to avoid collisions.
+
 ## resolutionScale
 
 `resolutionScale` (1–4) upscales the cropped reference before tracing. Output

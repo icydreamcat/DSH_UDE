@@ -5469,9 +5469,16 @@ fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
         return Err(UdeError::InvalidDocument("trace_brush strokes[] is empty".to_string()));
     }
     let before = session.snapshot();
+    let brush_revision = session.revision;
     let mut added = Vec::new();
     {
         let document = session.require_doc_mut()?;
+        let group_id = format!("concept-{concept_id}");
+        let mut group_ids: Vec<String> = Vec::new();
+        if let Some(group) = document.layers().iter().find(|layer| layer.id == group_id).cloned() {
+            group_ids.extend(group.children.iter().map(|child| child.id.clone()));
+            document.ungroup(&group_id)?;
+        }
         for (index, stroke) in strokes.iter().enumerate() {
             let points: Vec<(f32, f32)> = stroke.get("points").and_then(Value::as_array)
                 .ok_or_else(|| UdeError::InvalidDocument("trace_brush stroke needs points[]".to_string()))?
@@ -5496,7 +5503,7 @@ fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
             let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(1.1) as f32;
             let color = stroke.get("color").and_then(Value::as_str).unwrap_or("#17161A").to_string();
             let mut spec = LayerSpec::new(LayerKind::Path, min_x, min_y, w, h);
-            spec.id = Some(format!("brush-{}-{:03}", concept_id, index));
+            spec.id = Some(format!("brush-{}-{}-{:03}", concept_id, brush_revision, index));
             spec.name = Some(format!("concept/{concept_id}"));
             spec.opacity = stroke.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
             spec.path = Some(PathSpec {
@@ -5516,7 +5523,8 @@ fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
             let layer = document.add_layer(spec)?.clone();
             added.push(layer.id);
         }
-        document.group_layers(&added, Some(format!("concept-{concept_id}")), Some(format!("concept/{concept_id}")))?;
+        group_ids.extend(added.iter().cloned());
+        document.group_layers(&group_ids, Some(group_id), Some(format!("concept/{concept_id}")))?;
     }
     if let Some(document) = &before {
         let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");

@@ -139,6 +139,26 @@ The seed line covers the character but is noisy, and the filled result has white
 gaps under the line barrier. The true line-first path exists; line smoothing,
 gap closing and texture-line removal are still required.
 
+## Model freehand test
+
+With the 120-stroke cap removed, a main-session model was asked to draw a scarf
+crop from scratch with `trace_brush` — no seed, no anchor.
+
+```text
+concepts   4
+strokes    9
+layers     13
+render     13 ms
+```
+
+Result: rough contour fragments, wrong placement, no closed regions. Freehand
+model drawing is draft-level at this resolution. The workflow therefore keeps
+`seed/anchor → LLM refine`; freehand is not the delivery path.
+
+`trace_brush` now appends to an existing `concept-<id>` group instead of failing
+with a duplicate group id, and brush layer ids include the revision, so iterative
+drawing no longer collides.
+
 ## PM arrangement
 
 ```text
