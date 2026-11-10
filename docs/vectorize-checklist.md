@@ -179,8 +179,8 @@ edges 单独验收。
 ```text
 --preset lineart
 palette 4 / good 300 / merge 100 / guided 8,400
-line layer off
-红线稿 562 objects；头发下部平滑
+line layer on
+红线稿 562 objects + 854 lines；头发平滑，脸部五官保留
 ```
 
 ## 全分辨率

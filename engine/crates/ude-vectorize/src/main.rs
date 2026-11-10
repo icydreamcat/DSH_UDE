@@ -101,8 +101,8 @@ fn main() {
         args.guided_radius = 8;
         args.guided_eps = 400.0;
         args.max_objects = args.max_objects.max(2000);
-        args.line_layer = false;
-        args.no_line_layer = true;
+        args.line_layer = true;
+        args.no_line_layer = false;
     }
     let options = VectorizeOptions {
         tolerance: args.tolerance,
