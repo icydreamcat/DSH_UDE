@@ -244,14 +244,42 @@ mod tests {
 
     fn map(w: u32, h: u32, values: &[usize]) -> LabelMap { LabelMap::new(w, h, values.to_vec()) }
 
+    fn contour_points(graph: &Graph, contour: &[SegRef]) -> Vec<(i32, i32)> {
+        let mut points = Vec::new();
+        for reference in contour {
+            let segment = &graph.segments[reference.seg];
+            let iter: Box<dyn Iterator<Item = &(i32, i32)>> = if reference.forward {
+                Box::new(segment.points.iter())
+            } else {
+                Box::new(segment.points.iter().rev())
+            };
+            for point in iter {
+                if points.last() != Some(point) { points.push(*point); }
+            }
+        }
+        points
+    }
+
+    fn signed_area(points: &[(i32, i32)]) -> f64 {
+        let mut area = 0.0;
+        for i in 0..points.len() {
+            let j = (i + 1) % points.len();
+            area += points[i].0 as f64 * points[j].1 as f64 - points[j].0 as f64 * points[i].1 as f64;
+        }
+        area * 0.5
+    }
+
     #[test]
-    fn single_region_has_a_ring_or_face() {
+    fn single_region_has_a_closed_positive_contour() {
         let m = map(4, 4, &[0; 16]);
         let g = extract(&m);
         assert!(!g.segments.is_empty(), "boundary should exist");
         let f = faces(&g, &m);
         assert_eq!(f.len(), 1);
-        assert!(!f[0].contours.is_empty());
+        let points = contour_points(&g, &f[0].contours[0]);
+        assert!(points.len() >= 4, "contour too short: {points:?}");
+        assert_eq!(points.first(), points.last(), "contour must close: {points:?}");
+        assert!(signed_area(&points).abs() > 1.0, "contour must enclose area: {points:?}");
     }
 
     #[test]
@@ -266,6 +294,13 @@ mod tests {
         let regions: HashSet<usize> = f.iter().map(|face| face.region).collect();
         assert!(regions.contains(&0));
         assert!(regions.contains(&1));
+        for face in &f {
+            for contour in &face.contours {
+                let points = contour_points(&g, contour);
+                assert!(points.len() >= 4, "face {} contour too short", face.region);
+                assert_eq!(points.first(), points.last(), "face {} contour open: {points:?}", face.region);
+            }
+        }
     }
 
     #[test]
@@ -278,5 +313,41 @@ mod tests {
         let regions: HashSet<usize> = f.iter().map(|face| face.region).collect();
         assert!(regions.contains(&0));
         assert!(regions.contains(&1));
+        let outer = f.iter().find(|face| face.region == 0).expect("outer face");
+        assert!(outer.contours.len() >= 2, "outer face should have outer + hole, got {}", outer.contours.len());
+    }
+
+    #[test]
+    fn diagonal_split_8x8_has_closed_faces() {
+        let mut values = vec![0usize; 64];
+        for y in 0..8 { for x in 0..8 { values[y * 8 + x] = usize::from(x < y); } }
+        let m = map(8, 8, &values);
+        let g = extract(&m);
+        let f = faces(&g, &m);
+        assert!(f.len() >= 2, "expected at least two regions, got {}", f.len());
+        for face in &f {
+            for contour in &face.contours {
+                let points = contour_points(&g, contour);
+                assert!(points.len() >= 4, "face {} contour too short: {points:?}", face.region);
+                assert_eq!(points.first(), points.last(), "face {} contour open: {points:?}", face.region);
+                assert!(signed_area(&points).abs() > 1.0, "face {} zero area", face.region);
+            }
+        }
+    }
+
+    #[test]
+    fn checkerboard_8x8_faces_are_closed() {
+        let mut values = vec![0usize; 64];
+        for y in 0..8 { for x in 0..8 { values[y * 8 + x] = (x + y) % 2; } }
+        let m = map(8, 8, &values);
+        let g = extract(&m);
+        let f = faces(&g, &m);
+        assert!(!f.is_empty());
+        for face in &f {
+            for contour in &face.contours {
+                let points = contour_points(&g, contour);
+                assert_eq!(points.first(), points.last(), "face {} contour open", face.region);
+            }
+        }
     }
 }

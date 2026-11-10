@@ -167,12 +167,17 @@ corner edge_mask
 单测：
 
 ```text
-single_region_has_a_ring_or_face
+single_region_has_a_closed_positive_contour
 vertical_split_has_two_regions
 hole_has_outer_and_inner_region
+diagonal_split_8x8_has_closed_faces
+checkerboard_8x8_faces_are_closed
 ```
 
-全部通过（含原有 vectorize 测试共 4 passed）。
+6 passed（含原有 vectorize 测试）。
+
+关键修正：一个 face 有 outer + 多个 holes，测试必须逐 contour 验证闭合，
+不能把 outer 和 holes 拼成一个点列，否则会误报“face 不闭合”。
 当前只做拓扑核心，尚未接生产 vectorizer。
 
 生产接入试跑（已撤）：
