@@ -1,0 +1,94 @@
+# 矢量化功能清单（按 VT 分层）
+
+> 规则：一次只做一个功能，过验收才进下一个。
+> 不再把 F1-F8 混在一起修改。
+
+## 状态图例
+
+```text
+TODO      未开始
+ACTIVE    当前唯一在做的功能
+PASS      已通过验收
+PARTIAL   有实现，但未过验收
+BLOCKED   被前置功能阻塞
+REJECTED  已证明错误，不要再做
+```
+
+## 功能队列
+
+| ID | 功能 | VT 对应 | 状态 | 验收 |
+|---|---|---|---|---|
+| F1 | Frontend 聚类 / layered masks | `frontend/color_cluster.rs` | ACTIVE | layers/flatten 单测过；scarf 覆盖待验 |
+| F2 | Segmentation bottom-to-top | `ir/region.rs` | TODO | 层序、面积、覆盖完整 |
+| F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PARTIAL | topmost + union-find；黑底无透缝 |
+| F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
+| F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
+| F6 | Segment fit | `mosaic/fit.rs` | PARTIAL | 端点 pinned；反向 exact；矩形不变形 |
+| F7 | SVG compose | `mosaic/compose.rs` | PARTIAL | subpath 跳过首点；nonzero；无背景缝 |
+| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | 视觉/可编辑性单独验收 |
+
+## F1 当前定义
+
+```text
+输入：image
+输出：LayeredSegmentation
+  layers: solid masks，no holes
+  paint: solid color
+  bottom-to-top
+  flatten(): topmost LabelMap
+```
+
+验收：
+
+```text
+[x] 64×64 三色块：layers 覆盖完整（单测）
+[x] 64×64 嵌套：中心色正确（单测）
+[ ] scarf：topmost LabelMap 与原图色块一致
+[ ] 黑底渲染无背景缝
+[ ] 层数/面积/覆盖率可查
+```
+
+已新增独立 `layers.rs`：
+
+```text
+Layer { label, color, solid mask, bbox, area }
+LayeredSegmentation { layers bottom-to-top }
+flatten() -> topmost LabelMap
+coverage()
+```
+
+单测 2 个；总计 8 passed。
+
+在 F1 PASS 前，不改 F4-F8。
+
+## 做错清单（不要再犯）
+
+| 错误 | 后果 | 处理 |
+|---|---|---|
+| 手绘坐标/模型画线 | 凭印象，不可控 | 已删 |
+| unit half-edge 每个顶点调 successor | 3792 paths/青线 | 撤，改 segment graph |
+| pixel-loop 伪 Mosaic | 2529 objects/白块 | 撤 |
+| hole-only underlay | 衣服大面积崩溃 | 撤，全量 underlay |
+| 盲目 Catmull-Rom | 直角磨圆/0 objects | 撤，corner-aware 且从最终 contour 生成 |
+| 逐 segment curve 直接拼 contour | 端点跳变 | 撤 |
+| 用 bleed/同色 stroke 补缝 | 遮问题 | 禁止 |
+| 同时改颜色/缝/线描 | 无法定位 | 按本清单串行 |
+
+## 当前稳定基线
+
+```text
+mosaic + underlay + absorb-thin + contour cubic
+objects 约 2500
+tests 6 passed
+```
+
+## 下一步
+
+只有 F1：
+
+```text
+1. 独立 layers 模块
+2. 64×64 测试
+3. scarf 覆盖检查
+4. PASS 后进 F2
+```
