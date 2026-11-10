@@ -147,6 +147,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |
 | [planar-partition.md](docs/planar-partition.md) | 共享边界：消除色块白缝的拓扑方案 |
 | [vectorize-baseline.md](docs/vectorize-baseline.md) | VTracer/Potrace 外部基线对比 |
+| [vtracer-mosaic.md](docs/vtracer-mosaic.md) | VTracer Mosaic 源码结论 + 原生实现清单 |
 | [document.schema.md](docs/document.schema.md) | Document / Layer / Effect / Timeline |
 | [project-format.md](docs/project-format.md) | `.udep` 工程容器：TOC、shot sections、FlatBuffers、事务与恢复 |
 | [mcp-tools.md](docs/mcp-tools.md) | MCP 工具、resource、错误 |

@@ -33,6 +33,7 @@ REJECTED   方案被否决，不再作为主路径
 | Executor 手写逐点坐标 | REJECTED | 584–668 点/线，context 爆炸且不可编辑 | 函数/控制点表示，先做数据压缩 |
 | 手绘流程（完整线稿→refine→color） | REJECTED | 线稿提取、refine、模型画线都无法稳定达到可交付；投入产出比低 | 矢量重建：区域→SDF→原生 path |
 | 独立 region contour + bleed/同色 stroke 补缝 | REJECTED | 每块独立平滑/吸附，边界不共享；白缝是拓扑错误，overlap 只是遮住 | 共享 boundary graph |
+| pixel-loop 伪 Mosaic + 全局顶点平滑 | REJECTED | 没有 boundary graph/face successor；2529 objects、3207 paths、白块碎片，已撤出 | 真 boundary graph + faces |
 
 ## 仍然保留的基础设施
 
