@@ -10,7 +10,8 @@ use std::path::Path;
 use image::GenericImageView;
 use serde::Serialize;
 
-mod layers;
+pub mod hierarchical;
+pub mod layers;
 
 mod mosaic_graph;
 
