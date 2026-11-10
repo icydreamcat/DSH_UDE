@@ -111,6 +111,9 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 `--good-min-area 12` 在 label 阶段吸收小 patch（VT 的 good_min_area 语义），
 不是后处理删对象。围巾实测 paths 1214 → 1200，近白细线基本消失。
 
+`--merge-diff 12` 再做相邻 label 的 union-find 合并（VT 的 merge_similar 语义），
+颜色按面积加权重算。
+
 ## 原生 stacked / cutout
 
 `--hierarchical stacked|cutout`，默认 `stacked`：

@@ -345,6 +345,19 @@ paths   1200
 
 之前 paths 1214 / 近白细线明显；吸收后细线基本消失。
 
+## 已落地：merge_similar
+
+`ude-vectorize` 已加相邻 label 的 union-find 合并：
+
+```text
+颜色差 = |ΔR|+|ΔG|+|ΔB|
+<= merge_diff 就合并
+合并色 = 面积加权平均
+```
+
+围巾实测 `merge_diff 12` 后对象数仍是 1200，说明主要收益已经在
+`good_min_area` 吸收；merge_similar 保留为后续梯度层展平的必需步骤。
+
 ## 下一步实现顺序
 
 ```text

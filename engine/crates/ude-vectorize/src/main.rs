@@ -37,6 +37,8 @@ struct Args {
     hierarchical: String,
     #[arg(long, default_value_t = 12)]
     good_min_area: usize,
+    #[arg(long, default_value_t = 12.0)]
+    merge_diff: f32,
 }
 
 fn main() {
@@ -55,6 +57,7 @@ fn main() {
         snap_radius: args.snap_radius,
         hierarchical: args.hierarchical,
         good_min_area: args.good_min_area,
+        merge_diff: args.merge_diff,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,

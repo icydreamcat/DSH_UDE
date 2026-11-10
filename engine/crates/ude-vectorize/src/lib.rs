@@ -29,11 +29,12 @@ pub struct VectorizeOptions {
     pub snap_radius: f32,
     pub hierarchical: String,
     pub good_min_area: usize,
+    pub merge_diff: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0 }
     }
 }
 
@@ -103,10 +104,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
-    let (mut labels, colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
+    let (mut labels, mut colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
     if options.good_min_area > 0 {
         let absorbed = absorb_small_labels(&mut labels, &colors, width, height, options.good_min_area);
         if absorbed > 0 { components = rebuild_components(&labels); }
+    }
+    if options.merge_diff >= 0.0 {
+        let (merged_labels, merged_colors, merged) = merge_similar_labels(&labels, &colors, width, height, options.merge_diff);
+        labels = merged_labels;
+        colors = merged_colors;
+        if merged > 0 { components = rebuild_components(&labels); }
     }
     for stroke in &mut strokes {
         stroke.support = stroke_support(stroke, &labels, width, height);
@@ -834,6 +841,77 @@ fn simplify_closed(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
         if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
     }
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
+fn label_color_diff(sum: &[[u64; 3]], area: &[u64], a: usize, b: usize) -> f32 {
+    let ca = if area[a] == 0 { [0.0; 3] } else { [sum[a][0] as f32 / area[a] as f32, sum[a][1] as f32 / area[a] as f32, sum[a][2] as f32 / area[a] as f32] };
+    let cb = if area[b] == 0 { [0.0; 3] } else { [sum[b][0] as f32 / area[b] as f32, sum[b][1] as f32 / area[b] as f32, sum[b][2] as f32 / area[b] as f32] };
+    (ca[0] - cb[0]).abs() + (ca[1] - cb[1]).abs() + (ca[2] - cb[2]).abs()
+}
+
+fn merge_similar_labels(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, max_diff: f32) -> (Vec<usize>, Vec<(u8, u8, u8)>, usize) {
+    let w = width as usize;
+    let h = height as usize;
+    let n = colors.len();
+    if n < 2 { return (labels.to_vec(), colors.to_vec(), 0); }
+    let mut area = vec![0u64; n];
+    let mut sum = vec![[0u64; 3]; n];
+    for label in labels { if *label != usize::MAX { area[*label] += 1; } }
+    for (label, color) in colors.iter().enumerate() {
+        sum[label] = [color.0 as u64 * area[label], color.1 as u64 * area[label], color.2 as u64 * area[label]];
+    }
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for y in 0..h {
+        for x in 0..w {
+            let a = labels[y * w + x];
+            if a == usize::MAX { continue; }
+            for (nx, ny) in [(x as i32 + 1, y as i32), (x as i32, y as i32 + 1)] {
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let b = labels[ny as usize * w + nx as usize];
+                if b == usize::MAX || a == b { continue; }
+                let key = (a.min(b), a.max(b));
+                if seen.insert(key) { pairs.push(key); }
+            }
+        }
+    }
+    pairs.sort_by(|a, b| label_color_diff(&sum, &area, a.0, a.1).partial_cmp(&label_color_diff(&sum, &area, b.0, b.1)).unwrap_or(std::cmp::Ordering::Equal));
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i]; }
+        i
+    }
+    let mut merged = 0usize;
+    loop {
+        let mut changed = false;
+        for &(a, b) in &pairs {
+            let ra = find(&mut parent, a);
+            let rb = find(&mut parent, b);
+            if ra == rb { continue; }
+            let distance = label_color_diff(&sum, &area, ra, rb);
+            if distance > max_diff { continue; }
+            parent[rb] = ra;
+            for k in 0..3 { sum[ra][k] += sum[rb][k]; }
+            area[ra] += area[rb];
+            merged += 1;
+            changed = true;
+        }
+        if !changed { break; }
+    }
+    let mut remap = vec![usize::MAX; n];
+    let mut new_colors = Vec::new();
+    for label in 0..n {
+        let root = find(&mut parent, label);
+        if remap[root] == usize::MAX {
+            remap[root] = new_colors.len();
+            let a = area[root].max(1);
+            new_colors.push(((sum[root][0] / a) as u8, (sum[root][1] / a) as u8, (sum[root][2] / a) as u8));
+        }
+        remap[label] = remap[root];
+    }
+    let mut new_labels = labels.to_vec();
+    for label in &mut new_labels { if *label != usize::MAX { *label = remap[*label]; } }
+    (new_labels, new_colors, merged)
 }
 
 fn absorb_small_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32, height: u32, min_area: usize) -> usize {
