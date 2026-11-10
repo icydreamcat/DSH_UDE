@@ -56,7 +56,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true }
     }
 }
 
@@ -126,13 +126,12 @@ pub struct VectorScene {
 }
 
 pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene> {
-    let source = image::open(path).map_err(|e| format!("cannot open image: {e}"))?.to_rgba8();
-    let (sw, sh) = source.dimensions();
+    let original_source = image::open(path).map_err(|e| format!("cannot open image: {e}"))?.to_rgba8();
+    let (sw, sh) = original_source.dimensions();
     let scale = (options.max_dimension as f32 / sw.max(sh) as f32).min(1.0);
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
-    let mut source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
-    let line_source = source.clone();
+    let mut source = image::imageops::resize(&original_source, width, height, image::imageops::FilterType::Lanczos3);
     if options.smooth == "bilateral" {
         source = prefilter::bilateral(&source, &prefilter::BilateralOptions { sigma_color: options.smooth_sigma, ..Default::default() });
     } else if options.smooth == "guided" {
@@ -147,7 +146,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
-    let mut strokes = if options.detail_edges { edge_strokes(&line_source, options) } else { Vec::new() };
+    let mut strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
     let mut barrier = vec![false; (width * height) as usize];
     for stroke in &strokes {
         for point in &stroke.points {
@@ -346,7 +345,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut line_options = options.clone();
         line_options.edge_threshold = options.edge_threshold * 1.2;
         line_options.min_stroke_support = 0.0;
-        strokes.extend(edge_strokes(&line_source, &line_options));
+        let line_limit = 1200u32;
+        let line_scale = (line_limit as f32 / sw.max(sh) as f32).min(1.0);
+        let lw = ((sw as f32 * line_scale).round() as u32).max(1);
+        let lh = ((sh as f32 * line_scale).round() as u32).max(1);
+        let line_image = image::imageops::resize(&original_source, lw, lh, image::imageops::FilterType::Lanczos3);
+        let mut line_strokes = edge_strokes(&line_image, &line_options);
+        let sx = width as f32 / lw as f32;
+        let sy = height as f32 / lh as f32;
+        scale_strokes(&mut line_strokes, sx, sy);
+        strokes.extend(line_strokes);
     }
     let metrics = VectorMetrics {
         width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), layers: layers_count, coverage, uncovered, hierarchical: options.hierarchical.clone(),
@@ -598,6 +606,18 @@ fn stroke_outline(points: &[[f32; 2]], widths: &[f32]) -> Vec<[f32; 2]> {
     left
 }
 
+fn scale_strokes(strokes: &mut [VectorStroke], sx: f32, sy: f32) {
+    for stroke in strokes {
+        for point in &mut stroke.points { point[0] *= sx; point[1] *= sy; }
+        for point in &mut stroke.outline { point[0] *= sx; point[1] *= sy; }
+        for width in &mut stroke.widths { *width *= (sx + sy) * 0.5; }
+        stroke.width *= (sx + sy) * 0.5;
+        stroke.bbox = [stroke.bbox[0] * sx, stroke.bbox[1] * sy, stroke.bbox[2] * sx, stroke.bbox[3] * sy];
+        stroke.curves = curves_corner_aware(&stroke.points);
+        stroke.outline_curves = if stroke.outline.len() >= 3 { curves_corner_aware(&stroke.outline) } else { Vec::new() };
+    }
+}
+
 struct RawStroke {
     points: Vec<[f32; 2]>,
     radii: Vec<f32>,
@@ -645,7 +665,7 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
     let pieces: Vec<line_chain::LinePiece> = raw.into_iter().map(|stroke| line_chain::LinePiece {
         points: stroke.points, widths: stroke.radii,
     }).collect();
-    let pieces = if pieces.len() <= 1200 { line_chain::chain(pieces, 2.0, 0.35) } else { pieces };
+    let pieces = if pieces.len() <= 300 { line_chain::chain(pieces, 2.0, 0.35) } else { pieces };
     raw = pieces.into_iter().map(|piece| RawStroke {
         points: piece.points, radii: piece.widths,
     }).collect();
@@ -656,8 +676,7 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
         length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
     });
     raw.into_iter().take(options.max_objects).filter_map(|stroke| {
-        let sampled = sample_stroke_color(image, &stroke.points);
-        let color = darken_hex(&sampled, 0.35);
+        let color = sample_stroke_color(image, &stroke.points);
         let smoothed = smooth_points(&stroke.points, 2);
         let points = rdp(&smoothed, 0.7);
         if points.len() < 2 { return None; }
