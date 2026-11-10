@@ -142,15 +142,26 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     let (mut labels, mut colors, mut components);
     if options.frontend == "hierarchical" {
-        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
-            tolerance: options.tolerance,
-            merge_diff: options.merge_diff,
-            good_min_area: options.good_min_area,
-        });
-        labels = segmented.flatten();
-        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
-        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
-        for layer in &segmented.layers { colors[layer.label] = layer.color; }
+        // L1 tree leaves → L2 cut0 masks → L3 dense map.  High cut levels can
+        // collapse foreground and background into one patch, so production
+        // starts from leaves and performs area/colour absorption explicitly.
+        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
+        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
+        let map = hierarchy.to_label_map();
+        labels = map.labels;
+        colors = map.colors;
+        let mut min_area = options.good_min_area.max(1);
+        for _ in 0..12 {
+            absorb_small_labels(&mut labels, &colors, width, height, min_area);
+            let count = labels.iter().copied().filter(|label| *label != usize::MAX).collect::<std::collections::HashSet<_>>().len();
+            if count <= options.max_objects.max(1) { break; }
+            min_area = (min_area * 2).max(2);
+        }
+        if options.merge_diff >= 0.0 {
+            let (merged_labels, merged_colors, _) = merge_similar_labels(&labels, &colors, width, height, options.merge_diff);
+            labels = merged_labels;
+            colors = merged_colors;
+        }
         components = rebuild_components(&labels);
     } else {
         let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
@@ -1197,23 +1208,9 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
     let gradients = region_gradients(source, labels, width, height);
-    let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter().map(|segment| {
-        let mut points: Vec<[f32; 2]> = segment.points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
-        let ring = segment.start.is_none();
-        if points.len() > 2 {
-            let original = points.clone();
-            let count = points.len();
-            for i in 0..count {
-                if !ring && (i == 0 || i == count - 1) { continue; }
-                let prev = original[(i + count - 1) % count];
-                let next = original[(i + 1) % count];
-                points[i] = [original[i][0] * 0.5 + (prev[0] + next[0]) * 0.25, original[i][1] * 0.5 + (prev[1] + next[1]) * 0.25];
-            }
-            let simplified = rdp(&points, 0.8);
-            if simplified.len() >= 2 { points = simplified; }
-        }
-        points
-    }).collect();
+    let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter()
+        .map(|segment| segment_fit::fit(&segment.points, 0.8).points)
+        .collect();
     let mut objects = Vec::new();
     for face in faces {
         if face.region == mosaic_graph::OUTSIDE { continue; }

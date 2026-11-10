@@ -55,6 +55,8 @@ struct Args {
     mesh_preview: Option<PathBuf>,
     #[arg(long)]
     component_preview: Option<PathBuf>,
+    #[arg(long)]
+    tree_report: bool,
     #[arg(long, default_value_t = 32)]
     mesh_cols: usize,
     #[arg(long, default_value_t = 24)]
@@ -95,6 +97,21 @@ fn main() {
         let coverage = flat.iter().filter(|label| **label != usize::MAX).count();
         let total = (image.width() * image.height()) as usize;
         println!("clusters={} coverage={} uncovered={} size={}x{}", segmented.layers.len(), coverage, total - coverage, image.width(), image.height());
+        return;
+    }
+    if args.tree_report {
+        let image = image::open(&args.input).expect("open image").to_rgba8();
+        let tree = ude_vectorize::cluster_tree::ClusterTree::build(&image, args.tolerance);
+        let max_level = tree.nodes.iter().map(|node| node.level).max().unwrap_or(0);
+        let mut level = 0u32;
+        while level <= max_level {
+            let cut = tree.cut(level);
+            let mut counts: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+            for node in &cut { *counts.entry(*node).or_default() += 1; }
+            let largest = counts.values().copied().max().unwrap_or(0);
+            println!("level={} layers={} largest={} ratio={:.2}", level, counts.len(), largest, largest as f32 / cut.len() as f32);
+            level += 10;
+        }
         return;
     }
     if let Some(path) = &args.component_preview {

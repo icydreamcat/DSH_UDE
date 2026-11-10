@@ -24,7 +24,7 @@ REJECTED  已证明错误，不要再做
 | L2 | LayerMask hierarchy（offset/parent） | `ir/region.rs` | PASS | cut 0/1000 层数/覆盖测试 |
 | L3 | TreeLabelMap（labels/colors/provenance） | `mosaic.rs` | PASS | 每像素 labels/colors/provenance |
 | L4/L5 | Graph/Face 用 TreeLabelMap 接入 | `mosaic/graph.rs` | PASS | 4×2 两色 graph/faces 测试 |
-| L6 | FittedSegment cache | `mosaic/fit.rs` | PASS | endpoints pinned、reverse exact、矩形角保持 |
+| L6 | FittedSegment cache | `mosaic/fit.rs` | PASS | endpoints pinned、reverse exact；已接生产 |
 | F2 | Segmentation bottom-to-top | `ir/region.rs` | PASS | 面积排序 + flatten；scarf 244 layers，coverage 100% |
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
@@ -35,7 +35,21 @@ REJECTED  已证明错误，不要再做
 
 ## 层级接入状态
 
-L1-L6 数据层已实现并单测通过：
+L1-L7 已串进生产：
+
+```text
+ClusterTree leaves
+→ LayerMaskHierarchy cut0
+→ TreeLabelMap
+→ area absorb to target
+→ graph/faces
+→ FittedSegment
+→ cubic + nonzero compose
+```
+
+scarf 实测：184 objects / 90 layers / coverage 325000 / uncovered 0。
+
+历史实验：
 
 ```text
 ClusterTree
@@ -45,10 +59,8 @@ ClusterTree
 → FittedSegment 契约
 ```
 
-但 L1→L3 接生产仍失败：cut 选择会让前景/背景并成一大块
-（scarf 300 layers 时画面大面积单色），已撤回生产分支；
-`--frontend hierarchical` 仍走旧 hierarchical 聚类（484 objects 稳定）。
-L1-L3 生产接入是当前唯一未完成项。
+早期 cut 选择会让前景/背景并成一大块；最终改为 cut0 + area absorb，
+不再用高层 cut。`--frontend hierarchical` 现在走 L1-L7 链路。
 
 ## F1 当前定义
 
