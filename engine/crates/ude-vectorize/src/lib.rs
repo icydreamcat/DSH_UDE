@@ -47,11 +47,12 @@ pub struct VectorizeOptions {
     pub smooth: String,
     pub smooth_sigma: f32,
     pub no_underlay: bool,
+    pub boundary_chains: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false }
     }
 }
 
@@ -214,7 +215,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
         let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
-        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit);
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains);
         strokes.extend(boundary);
         objects
     } else {
@@ -1218,7 +1219,7 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
@@ -1267,6 +1268,28 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     }
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));
     let mut boundary = Vec::new();
+    if boundary_chains {
+        for object in &objects {
+            if object.outer.len() < 8 || object.bbox[2] < 3.0 || object.bbox[3] < 3.0 { continue; }
+            let hex = object.fill.trim_start_matches('#');
+            let color = if hex.len() == 6 {
+                let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0);
+                let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
+                let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
+                ((r as f32 * 0.7) as u8, (g as f32 * 0.7) as u8, (b as f32 * 0.7) as u8)
+            } else { (20, 20, 20) };
+            boundary.push(VectorStroke {
+                stroke_id: format!("chain-{}", object.object_id),
+                points: object.outer.clone(),
+                curves: curves_corner_aware(&object.outer),
+                width: 1.2,
+                color: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
+                colors: Vec::new(),
+                support: 1.0,
+                bbox: object.bbox,
+            });
+        }
+    }
     if boundary_lines {
         for (index, segment) in graph.segments.iter().enumerate() {
             if segment.left == usize::MAX || segment.right == usize::MAX { continue; }
