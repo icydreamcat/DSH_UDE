@@ -182,8 +182,8 @@ background / subject / lines 三个 Group
 PathSpec points/curves/holes/fill_rule/width_profile
 ```
 
-红线稿：130 / 432 / 2000 个子层，106 MB。
-UDE MCP doc_load 成功，layerCount=3。
+红线稿：130 / 432 / 2000 个子层；压缩后 42 MB。
+UDE doc_load layerCount=3；lines 组可隐藏并保存。
 
 ## 多图回归
 
