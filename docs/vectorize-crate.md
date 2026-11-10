@@ -117,6 +117,9 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 `--underlay` 生成 layered masks：每个 region 先画一份 solid silhouette（无洞），
 再画带 holes 的细节层。黑底渲染背景色缝消失，这是覆盖层，不是 bleed 补缝。
 
+mosaic contour 再做 corner-preserving Chaikin：检测折角，角点保留，长边平滑。
+64×64 三色块直角不变；scarf 边界更顺。
+
 ## 原生 stacked / cutout
 
 `--hierarchical stacked|cutout|mosaic`，默认 `stacked`：

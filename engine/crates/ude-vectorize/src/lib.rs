@@ -1018,8 +1018,8 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         }
         if paths.is_empty() { continue; }
         paths.sort_by_key(|points| std::cmp::Reverse(polygon_area(points).abs() as i64));
-        let outer = paths.remove(0);
-        let holes = paths;
+        let outer = smooth_contour_corner_aware(&paths.remove(0), 2);
+        let holes = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, 2)).collect::<Vec<_>>();
         let (bx, by, bw, bh) = bbox(&outer);
         let color = colors.get(face.region).copied().unwrap_or((0, 0, 0));
         objects.push(VectorObject {
@@ -1034,6 +1034,40 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     }
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));
     objects
+}
+
+fn smooth_contour_corner_aware(points: &[[f32; 2]], iterations: usize) -> Vec<[f32; 2]> {
+    if points.len() < 4 { return points.to_vec(); }
+    let corner = |i: usize| -> bool {
+        if i == 0 || i + 1 >= points.len() { return true; }
+        let a = [points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]];
+        let b = [points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]];
+        let la = (a[0] * a[0] + a[1] * a[1]).sqrt().max(0.0001);
+        let lb = (b[0] * b[0] + b[1] * b[1]).sqrt().max(0.0001);
+        (a[0] * b[0] + a[1] * b[1]) / (la * lb) < 0.35
+    };
+    let corners: Vec<usize> = (0..points.len()).filter(|i| corner(*i)).collect();
+    let mut out: Vec<[f32; 2]> = Vec::new();
+    for pair in corners.windows(2) {
+        let a = pair[0]; let b = pair[1];
+        let mut chain = points[a..=b].to_vec();
+        if chain.len() >= 3 {
+            for _ in 0..iterations {
+                if chain.len() < 3 { break; }
+                let mut next = Vec::with_capacity(chain.len() * 2);
+                next.push(chain[0]);
+                for i in 0..chain.len() - 1 {
+                    let p = chain[i]; let q = chain[i + 1];
+                    next.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+                    next.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+                }
+                next.push(*chain.last().unwrap());
+                chain = next;
+            }
+        }
+        if out.is_empty() { out.extend(chain); } else { out.extend(chain.into_iter().skip(1)); }
+    }
+    if out.len() < 3 { points.to_vec() } else { out }
 }
 
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
