@@ -80,6 +80,7 @@ pub struct Segment {
 #[derive(Clone, Debug)]
 pub struct Face {
     pub region: usize,
+    pub island: u32,
     pub contours: Vec<Vec<SegRef>>,
 }
 
@@ -196,9 +197,65 @@ fn successor(map: &LabelMap, x: i32, y: i32, d_in: u8, region: usize) -> u8 {
     panic!("no successor for region {region} at ({x},{y})");
 }
 
+fn left_pixel_coord(x: i32, y: i32, d: u8) -> (i32, i32) {
+    match d { 0 => (x - 1, y - 1), 1 => (x, y - 1), 2 => (x, y), _ => (x - 1, y) }
+}
+
+fn island_ids(map: &LabelMap) -> Vec<u32> {
+    let w = map.width as usize;
+    let h = map.height as usize;
+    let mut ids = vec![u32::MAX; w * h];
+    let mut next = 0u32;
+    for start in 0..w * h {
+        if ids[start] != u32::MAX || map.labels[start] == OUTSIDE { continue; }
+        let label = map.labels[start];
+        let id = next;
+        next += 1;
+        ids[start] = id;
+        let mut stack = vec![(start % w, start / w)];
+        while let Some((x, y)) = stack.pop() {
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    if dx == 0 && dy == 0 { continue; }
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                    let ni = ny as usize * w + nx as usize;
+                    if ids[ni] == u32::MAX && map.labels[ni] == label {
+                        ids[ni] = id;
+                        stack.push((nx as usize, ny as usize));
+                    }
+                }
+            }
+        }
+    }
+    ids
+}
+
+fn island_of(graph: &Graph, map: &LabelMap, ids: &[u32], reference: SegRef) -> u32 {
+    let segment = &graph.segments[reference.seg];
+    let (corner, direction) = if segment.start.is_none() {
+        let n = segment.points.len();
+        let (from, to) = if reference.forward {
+            (segment.points[0], segment.points[1])
+        } else {
+            (segment.points[n - 1], segment.points[n - 2])
+        };
+        let d = if to.0 > from.0 { 1 } else if to.1 > from.1 { 2 } else if to.0 < from.0 { 3 } else { 0 };
+        (from, d)
+    } else if reference.forward {
+        (graph.nodes[segment.start.unwrap()].corner, segment.first_dir)
+    } else {
+        (graph.nodes[segment.end.unwrap()].corner, reverse(segment.last_dir))
+    };
+    let (px, py) = left_pixel_coord(corner.0, corner.1, direction);
+    if px < 0 || py < 0 || px >= map.width as i32 || py >= map.height as i32 { return u32::MAX; }
+    ids[py as usize * map.width as usize + px as usize]
+}
+
 pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
+    let ids = island_ids(map);
     let mut used = vec![[false; 2]; graph.segments.len()];
-    let mut by_region: HashMap<usize, Vec<Vec<SegRef>>> = HashMap::new();
+    let mut by_island: HashMap<(usize, u32), Vec<Vec<SegRef>>> = HashMap::new();
     for seg_id in 0..graph.segments.len() {
         let segment = &graph.segments[seg_id];
         if segment.start.is_none() { continue; }
@@ -223,19 +280,26 @@ pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
                 current = next;
                 if current == start { break; }
             }
-            if current == start { by_region.entry(region).or_default().push(contour); }
+            if current == start {
+                let island = island_of(graph, map, &ids, start);
+                by_island.entry((region, island)).or_default().push(contour);
+            }
         }
     }
     for (seg_id, segment) in graph.segments.iter().enumerate() {
         if segment.start.is_some() { continue; }
         if segment.left != OUTSIDE {
-            by_region.entry(segment.left).or_default().push(vec![SegRef { seg: seg_id, forward: true }]);
+            let reference = SegRef { seg: seg_id, forward: true };
+            let island = island_of(graph, map, &ids, reference);
+            by_island.entry((segment.left, island)).or_default().push(vec![reference]);
         }
         if segment.right != OUTSIDE {
-            by_region.entry(segment.right).or_default().push(vec![SegRef { seg: seg_id, forward: false }]);
+            let reference = SegRef { seg: seg_id, forward: false };
+            let island = island_of(graph, map, &ids, reference);
+            by_island.entry((segment.right, island)).or_default().push(vec![reference]);
         }
     }
-    by_region.into_iter().map(|(region, contours)| Face { region, contours }).collect()
+    by_island.into_iter().map(|((region, island), contours)| Face { region, island, contours }).collect()
 }
 
 #[cfg(test)]
