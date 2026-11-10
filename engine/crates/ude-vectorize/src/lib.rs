@@ -142,13 +142,15 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     let (mut labels, mut colors, mut components);
     if options.frontend == "hierarchical" {
-        // L1 cluster tree → L2 cut hierarchy → L3 dense LabelMap.
-        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
-        let cut_level = choose_cut_level(&tree, options.max_objects.max(1));
-        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, cut_level);
-        let map = hierarchy.to_label_map();
-        labels = map.labels;
-        colors = map.colors;
+        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
+            tolerance: options.tolerance,
+            merge_diff: options.merge_diff,
+            good_min_area: options.good_min_area,
+        });
+        labels = segmented.flatten();
+        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
+        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
+        for layer in &segmented.layers { colors[layer.label] = layer.color; }
         components = rebuild_components(&labels);
     } else {
         let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
@@ -1338,24 +1340,6 @@ fn smooth_contour_corner_aware(points: &[[f32; 2]], iterations: usize) -> Vec<[f
         if out.is_empty() { out.extend(chain); } else { out.extend(chain.into_iter().skip(1)); }
     }
     if out.len() < 3 { points.to_vec() } else { out }
-}
-
-fn choose_cut_level(tree: &cluster_tree::ClusterTree, max_layers: usize) -> u32 {
-    let max_level = tree.nodes.iter().map(|node| node.level).max().unwrap_or(0);
-    let count = |level: u32| -> usize {
-        let mut labels = std::collections::HashSet::new();
-        for label in tree.cut(level) { labels.insert(label); }
-        labels.len()
-    };
-    let mut low = 0u32;
-    let mut high = max_level;
-    let mut answer = 0u32;
-    while low <= high {
-        let mid = low + (high - low) / 2;
-        if count(mid) <= max_layers { answer = mid; if mid == 0 { break; } high = mid - 1; }
-        else { low = mid + 1; }
-    }
-    answer
 }
 
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {

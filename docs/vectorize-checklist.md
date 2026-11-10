@@ -35,18 +35,20 @@ REJECTED  已证明错误，不要再做
 
 ## 层级接入状态
 
-`--frontend hierarchical` 已切到 L1→L2→L3：
+L1-L6 数据层已实现并单测通过：
 
 ```text
 ClusterTree
-→ LayerMaskHierarchy::from_tree(cut)
+→ LayerMaskHierarchy(cut)
 → TreeLabelMap
-→ graph/faces
+→ graph/faces 接入测试
+→ FittedSegment 契约
 ```
 
-但 cut 选择仍有问题：按目标层数二分后，背景/前景可能并成一大块
-（scarf 实测 300 layers，但画面大面积单色）。这是 cut/面积语义问题，
-不是参数问题；默认 frontend 仍是 regions。
+但 L1→L3 接生产仍失败：cut 选择会让前景/背景并成一大块
+（scarf 300 layers 时画面大面积单色），已撤回生产分支；
+`--frontend hierarchical` 仍走旧 hierarchical 聚类（484 objects 稳定）。
+L1-L3 生产接入是当前唯一未完成项。
 
 ## F1 当前定义
 
