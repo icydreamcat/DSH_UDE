@@ -28,11 +28,12 @@ pub struct VectorizeOptions {
     pub min_stroke_support: f32,
     pub snap_radius: f32,
     pub hierarchical: String,
+    pub good_min_area: usize,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string() }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12 }
     }
 }
 
@@ -102,7 +103,11 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
-    let (labels, colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
+    let (mut labels, colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
+    if options.good_min_area > 0 {
+        let absorbed = absorb_small_labels(&mut labels, &colors, width, height, options.good_min_area);
+        if absorbed > 0 { components = rebuild_components(&labels); }
+    }
     for stroke in &mut strokes {
         stroke.support = stroke_support(stroke, &labels, width, height);
     }
@@ -829,6 +834,42 @@ fn simplify_closed(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
         if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
     }
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
+fn absorb_small_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32, height: u32, min_area: usize) -> usize {
+    let mut groups: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    for (index, label) in labels.iter().enumerate() {
+        if *label != usize::MAX { groups.entry(*label).or_default().push(index); }
+    }
+    let mut absorbed = 0usize;
+    for (label, pixels) in groups {
+        if pixels.len() >= min_area { continue; }
+        let mut votes: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        for index in &pixels {
+            let x = (*index % width as usize) as i32;
+            let y = (*index / width as usize) as i32;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let nx = x + dx; let ny = y + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let other = labels[ny as usize * width as usize + nx as usize];
+                if other != label && other != usize::MAX { *votes.entry(other).or_default() += 1; }
+            }
+        }
+        let Some((target, _)) = votes.into_iter().max_by_key(|(_, count)| *count) else { continue; };
+        for index in pixels { labels[index] = target; }
+        absorbed += 1;
+    }
+    absorbed
+}
+
+fn rebuild_components(labels: &[usize]) -> Vec<Component> {
+    let mut groups: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    for (index, label) in labels.iter().enumerate() {
+        if *label != usize::MAX { groups.entry(*label).or_default().push(index); }
+    }
+    let mut components: Vec<Component> = groups.into_iter().map(|(label, pixels)| Component { label, pixels }).collect();
+    components.sort_by_key(|component| std::cmp::Reverse(component.pixels.len()));
+    components
 }
 
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {

@@ -108,6 +108,9 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 每条 stroke 带逐点颜色 profile（不再统一 #17161A），颜色从原图边缘像素采样。
 参数：`--edge-threshold` 控制 local contrast 阈值；`--edges` 默认关闭。
 
+`--good-min-area 12` 在 label 阶段吸收小 patch（VT 的 good_min_area 语义），
+不是后处理删对象。围巾实测 paths 1214 → 1200，近白细线基本消失。
+
 ## 原生 stacked / cutout
 
 `--hierarchical stacked|cutout`，默认 `stacked`：

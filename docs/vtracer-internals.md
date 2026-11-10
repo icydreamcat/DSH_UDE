@@ -323,6 +323,28 @@ Hierarchical::Cutout  => Compositing::Mosaic
    没断言 contour 闭合、面积、shared 坐标
 ```
 
+## 已落地：good_min_area 吸收
+
+`ude-vectorize` 已加 label 级小 patch 吸收：
+
+```text
+统计每个 label 面积
+area < good_min_area
+→ 找 4 邻接出现最多的 label
+→ 整块并入
+→ rebuild components
+```
+
+650×500 围巾实测：
+
+```text
+good_min_area 12
+objects 1200
+paths   1200
+```
+
+之前 paths 1214 / 近白细线明显；吸收后细线基本消失。
+
 ## 下一步实现顺序
 
 ```text
