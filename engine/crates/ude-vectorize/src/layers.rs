@@ -23,6 +23,12 @@ pub struct LayeredSegmentation {
 }
 
 impl LayeredSegmentation {
+    /// Wrap already-built layers, normalizing bottom-to-top order by area.
+    pub fn from_layers(width: u32, height: u32, mut layers: Vec<Layer>) -> Self {
+        layers.sort_by_key(|layer| std::cmp::Reverse(layer.area));
+        Self { width, height, layers }
+    }
+
     pub fn build(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32) -> Result<Self> {
         let pixels = (width * height) as usize;
         if labels.len() != pixels {
@@ -98,5 +104,16 @@ mod tests {
         let flat = layered.flatten();
         assert_eq!(flat[12], 1, "center must be the topmost inner layer");
         assert_eq!(layered.coverage(), 25);
+    }
+
+    #[test]
+    fn layers_are_sorted_bottom_to_top_by_area() {
+        let layers = vec![
+            Layer { label: 2, color: (0,0,255), mask: vec![false; 4], bbox: [0,0,1,1], area: 1 },
+            Layer { label: 1, color: (255,0,0), mask: vec![false; 4], bbox: [0,0,1,1], area: 3 },
+        ];
+        let seg = LayeredSegmentation::from_layers(2, 2, layers);
+        assert_eq!(seg.layers[0].area, 3);
+        assert_eq!(seg.layers[1].area, 1);
     }
 }

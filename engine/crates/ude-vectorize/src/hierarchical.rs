@@ -33,6 +33,12 @@ fn cluster_color_diff(sums: &[[u64; 3]], area: &[usize], a: usize, b: usize) -> 
     (ca[0] - cb[0]).abs() + (ca[1] - cb[1]).abs() + (ca[2] - cb[2]).abs()
 }
 
+/// Build the formal layered segmentation (bottom-to-top, solid masks).
+pub fn cluster_segmentation(image: &RgbaImage, options: ClusterOptions) -> super::layers::LayeredSegmentation {
+    let layers = cluster(image, options);
+    super::layers::LayeredSegmentation::from_layers(image.width(), image.height(), layers)
+}
+
 /// Build solid layered masks from a raster, bottom-to-top by area.
 pub fn cluster(image: &RgbaImage, options: ClusterOptions) -> Vec<super::layers::Layer> {
     let (width, height) = image.dimensions();

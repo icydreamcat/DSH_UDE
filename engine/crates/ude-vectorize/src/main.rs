@@ -72,18 +72,15 @@ fn main() {
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
-        let layers = ude_vectorize::hierarchical::cluster(&image, ude_vectorize::hierarchical::ClusterOptions {
+        let segmented = ude_vectorize::hierarchical::cluster_segmentation(&image, ude_vectorize::hierarchical::ClusterOptions {
             tolerance: args.tolerance,
             merge_diff: args.merge_diff,
             good_min_area: args.good_min_area,
         });
-        let mut covered = vec![false; (image.width() * image.height()) as usize];
-        for layer in &layers {
-            for (index, inside) in layer.mask.iter().enumerate() { if *inside { covered[index] = true; } }
-        }
-        let coverage = covered.iter().filter(|v| **v).count();
+        let flat = segmented.flatten();
+        let coverage = flat.iter().filter(|label| **label != usize::MAX).count();
         let total = (image.width() * image.height()) as usize;
-        println!("clusters={} coverage={} uncovered={} size={}x{}", layers.len(), coverage, total - coverage, image.width(), image.height());
+        println!("clusters={} coverage={} uncovered={} size={}x{}", segmented.layers.len(), coverage, total - coverage, image.width(), image.height());
         return;
     }
     let scene = match vectorize(&args.input, &options) {
