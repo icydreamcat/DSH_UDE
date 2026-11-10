@@ -116,16 +116,17 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 
 ## 原生 stacked / cutout
 
-`--hierarchical stacked|cutout`，默认 `stacked`：
+`--hierarchical stacked|cutout|mosaic`，默认 `stacked`：
 
 ```text
 stacked  清除 holes，按 containment depth 从后往前覆盖
 cutout   保留 holes，每块独立
-mosaic   实验未合并；见 vtracer-mosaic.md
+mosaic   segment graph + shared lattice（实验，见 vtracer-mosaic.md）
 ```
 
-原生 stacked 已实现，不依赖 VTracer。mosaic half-edge 试了两版都失败，
-已撤出；当前没有可用 mosaic。
+原生 stacked 已实现，不依赖 VTracer。mosaic 已接 segment graph：
+64×64 三色块输出 4 objects / 7 paths 正确；scarf 输出 1200 objects / 3033 paths，
+青色乱线消失，但黑底仍有细黑缝，暂作为实验模式。
 
 ## 线条 × 色块联合
 

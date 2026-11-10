@@ -180,16 +180,17 @@ checkerboard_8x8_faces_are_closed
 不能把 outer 和 holes 拼成一个点列，否则会误报“face 不闭合”。
 当前只做拓扑核心，尚未接生产 vectorizer。
 
-生产接入试跑（已撤）：
+生产接入现状（实验模式）：
 
 ```text
-objects 1200
-paths   3792
-结果：青色乱线
+64×64 三色块：4 objects / 7 paths，正确
+scarf：1200 objects / 3033 paths
+青色乱线消失（good_min_area 30 / merge_diff 30）
+黑底仍有细黑缝
 ```
 
-单测只断言 region 存在，没断言 contour 几何闭合/面积；
-所以“3 个测试通过”不足以证明生产可用。下一步先加强几何断言。
+8×8 对角/棋盘几何测试已通过；之前“face 不闭合”是测试把 outer+holes
+拼在一起导致的误报，不是 graph 错。
 
 ## 原生 half-edge 尝试结果（未合并）
 

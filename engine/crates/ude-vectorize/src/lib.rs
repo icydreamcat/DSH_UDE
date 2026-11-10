@@ -123,6 +123,11 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let hit_limit = components.len() > options.max_objects;
     components.truncate(options.max_objects);
 
+    let mut objects = if options.hierarchical == "mosaic" {
+        let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
+        let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
+        mosaic_graph_objects(&labels, &colors, width, height)
+    } else {
     let mut objects = Vec::new();
     for (index, component) in components.iter().enumerate() {
         if component.pixels.len() < options.min_area { continue; }
@@ -182,6 +187,8 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             holes,
         });
     }
+    objects
+    };
     let mut snapped = 0usize;
     if options.detail_edges && !strokes.is_empty() {
         snapped = snap_objects_to_strokes(&mut objects, &strokes, options.snap_radius);
@@ -948,6 +955,73 @@ fn rebuild_components(labels: &[usize]) -> Vec<Component> {
     let mut components: Vec<Component> = groups.into_iter().map(|(label, pixels)| Component { label, pixels }).collect();
     components.sort_by_key(|component| std::cmp::Reverse(component.pixels.len()));
     components
+}
+
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32) -> Vec<VectorObject> {
+    let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
+    let graph = mosaic_graph::extract(&map);
+    let faces = mosaic_graph::faces(&graph, &map);
+    let mut vertex_map: std::collections::HashMap<(i32, i32), [f32; 2]> = std::collections::HashMap::new();
+    let mut neighbours: std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> = std::collections::HashMap::new();
+    for segment in &graph.segments {
+        for point in &segment.points {
+            vertex_map.entry(*point).or_insert([point.0 as f32, point.1 as f32]);
+        }
+        for pair in segment.points.windows(2) {
+            neighbours.entry(pair[0]).or_default().push(pair[1]);
+            neighbours.entry(pair[1]).or_default().push(pair[0]);
+        }
+    }
+    for _ in 0..2 {
+        let mut next = vertex_map.clone();
+        for (vertex, point) in &vertex_map {
+            let Some(near) = neighbours.get(vertex) else { continue; };
+            if near.is_empty() { continue; }
+            let mut sum = [0.0f32; 2];
+            for n in near { let p = vertex_map[n]; sum[0] += p[0]; sum[1] += p[1]; }
+            let count = near.len() as f32;
+            next.insert(*vertex, [point[0] * 0.4 + (sum[0] / count) * 0.6, point[1] * 0.4 + (sum[1] / count) * 0.6]);
+        }
+        vertex_map = next;
+    }
+    let mut objects = Vec::new();
+    for face in faces {
+        if face.region == mosaic_graph::OUTSIDE { continue; }
+        let mut paths = Vec::new();
+        for contour in face.contours {
+            let mut points: Vec<[f32; 2]> = Vec::new();
+            for reference in contour {
+                let segment = &graph.segments[reference.seg];
+                let ordered: Vec<&(i32, i32)> = if reference.forward {
+                    segment.points.iter().collect()
+                } else {
+                    segment.points.iter().rev().collect()
+                };
+                for point in ordered {
+                    if points.last() == Some(&[point.0 as f32, point.1 as f32]) { continue; }
+                    points.push(vertex_map.get(point).copied().unwrap_or([point.0 as f32, point.1 as f32]));
+                }
+            }
+            if points.len() >= 4 { paths.push(points); }
+        }
+        if paths.is_empty() { continue; }
+        paths.sort_by_key(|points| std::cmp::Reverse(polygon_area(points).abs() as i64));
+        let outer = paths.remove(0);
+        let holes = paths;
+        let (bx, by, bw, bh) = bbox(&outer);
+        let color = colors.get(face.region).copied().unwrap_or((0, 0, 0));
+        objects.push(VectorObject {
+            object_id: format!("mosaic-{:04}", objects.len()),
+            kind: "mosaic".to_string(),
+            fill: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
+            bbox: [bx, by, bw, bh],
+            area: outer.len(),
+            outer,
+            holes,
+        });
+    }
+    objects.sort_by_key(|object| std::cmp::Reverse(object.area));
+    objects
 }
 
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
