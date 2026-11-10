@@ -661,3 +661,34 @@ fn renders_image_layer() {
     let output = renderer.render(&doc, 1.0, &base).expect("render");
     assert_near(pixel(&output.rgba, 20, 10, 10), [12, 200, 40, 255], 2);
 }
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_per_subpath_paint() {
+    use ude_core::VectorSubpath;
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("subpath-paint");
+    let mut doc = Document::new(100, 100, "#FFFFFF").unwrap();
+    let mut spec = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 100.0, 100.0);
+    spec.id = Some("multi".into());
+    spec.path = Some(PathSpec {
+        points: vec![[0.0,0.0],[0.45,0.0],[0.45,1.0],[0.0,1.0]],
+        subpaths: vec![
+            VectorSubpath { points: vec![[0.55,0.0],[1.0,0.0],[1.0,1.0],[0.55,1.0]], fill: Some("#0000FF".into()), ..Default::default() },
+        ],
+        fill: Some("#FF0000".into()),
+        holes: Vec::new(),
+        fill_rule: "nonzero".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(spec).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 100, 20, 50), [255, 0, 0, 255], 4);
+    assert_near(pixel(&output.rgba, 100, 80, 50), [0, 0, 255, 255], 4);
+}

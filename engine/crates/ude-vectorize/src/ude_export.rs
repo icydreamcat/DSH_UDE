@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 /// Maximum total points across the three layers.  ~120k points keeps the
 /// compact v4 document around 3-4 MB while retaining sub-pixel geometry.
-const POINT_BUDGET: usize = 120_000;
+pub const POINT_BUDGET: usize = 120_000;
 const PIXEL_ERRORS: [f32; 9] = [0.15, 0.25, 0.4, 0.6, 0.85, 1.2, 1.7, 2.4, 3.2];
 
 #[derive(Clone)]
@@ -136,6 +136,10 @@ fn line_shapes(strokes: &[&VectorStroke]) -> Vec<Shape> {
 }
 
 pub fn to_ude_document(scene: &VectorScene) -> Value {
+    to_ude_document_with_budget(scene, POINT_BUDGET)
+}
+
+pub fn to_ude_document_with_budget(scene: &VectorScene, point_budget: usize) -> Value {
     let w = scene.width as f32;
     let h = scene.height as f32;
     let border = |object: &VectorObject| {
@@ -152,7 +156,7 @@ pub fn to_ude_document(scene: &VectorScene) -> Value {
         line_shapes(&strokes),
     ];
     let epsilon = PIXEL_ERRORS.iter().copied()
-        .find(|epsilon| simplify_all(&layers, *epsilon) <= POINT_BUDGET)
+        .find(|epsilon| simplify_all(&layers, *epsilon) <= point_budget.max(64))
         .unwrap_or(*PIXEL_ERRORS.last().unwrap());
     let decimals = decimals_for(scene.width, scene.height);
     json!({
@@ -195,5 +199,15 @@ mod tests {
         let _ = to_svg(&scene);
         let document: ude_core::document::Document = serde_json::from_value(doc.clone()).expect("UDE deserialize");
         document.validate().expect("UDE validate");
+        let small = to_ude_document_with_budget(&scene, 64);
+        let count = |value: &Value| -> usize {
+            value["composition"]["layers"].as_array().unwrap().iter().map(|layer| {
+                let path = &layer["path"];
+                1 + path["points"].as_array().unwrap().len() + path["subpaths"].as_array().unwrap().iter().map(|subpath| subpath["points"].as_array().unwrap().len()).sum::<usize>()
+            }).sum()
+        };
+        assert!(count(&small) <= count(&doc), "lower budget must not increase points");
+        let small_doc: ude_core::document::Document = serde_json::from_value(small).expect("small UDE deserialize");
+        small_doc.validate().expect("small UDE validate");
     }
 }

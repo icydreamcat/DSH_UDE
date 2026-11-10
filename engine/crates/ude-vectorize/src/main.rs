@@ -77,6 +77,8 @@ struct Args {
     guided_radius: u32,
     #[arg(long, default_value_t = 100.0)]
     guided_eps: f32,
+    #[arg(long, default_value_t = 120000)]
+    ude_point_budget: usize,
     #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
@@ -150,6 +152,7 @@ fn main() {
         palette_colors: args.palette_colors,
         guided_radius: args.guided_radius,
         guided_eps: args.guided_eps,
+        ude_point_budget: args.ude_point_budget,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
@@ -221,7 +224,7 @@ fn main() {
         }
     }
     if let Some(path) = &args.ude_out {
-        let document = ude_vectorize::ude_export::to_ude_document(&scene);
+        let document = ude_vectorize::ude_export::to_ude_document_with_budget(&scene, options.ude_point_budget);
         if let Err(error) = std::fs::write(path, serde_json::to_vec(&document).unwrap_or_default()) {
             eprintln!("ude-vectorize: cannot write UDE document: {error}");
             std::process::exit(1);
