@@ -94,6 +94,64 @@ paths   3207
 
 已撤出主线，不保留坏默认。
 
+
+## 重读源码后的实际运行细节
+
+之前只记了工序，漏了这些运行规则：
+
+```text
+1. 边界不是按像素右/下边生成
+   是在像素角点 (0..=W, 0..=H) 上看四邻域 label
+   edge_mask: N/E/S/W 由 nw/ne/sw/se 差异决定
+
+2. 每条有向边的 left/right 来自 side_pixels
+   N=(nw,ne) E=(ne,se) S=(se,sw) W=(sw,nw)
+
+3. 只有 degree>=3 的角点才是 node
+   degree-2 不是 junction，只是链上的点
+
+4. segment 是 node 到 node 的 maximal chain
+   walk 在 degree-2 只走“不是 reverse 的那条唯一边”
+
+5. face 的 successor 只在 node 上调用
+   顺序是 turn_right → straight → turn_left
+   选择满足 edge_present 且 left_pixel_at == region 的方向
+
+6. ring 是没有任何 node 的闭合边界
+```
+
+## 为什么我还是失败
+
+我实现的是“每个单位 half-edge 都调用 successor”，把 degree-2 也当 junction 处理；
+结果 face 在普通边界上被切碎：
+
+```text
+1200 objects
+3792 paths
+青色乱线
+```
+
+正确做法必须是 **segment graph**：
+
+```text
+corner edge_mask
+→ nodes(degree>=3)
+→ maximal segments(node→node)
+→ at node successor
+→ face contours
+→ shared segment geometry
+```
+
+下一步不再上整图，先做 4×4 单测：
+
+```text
+两色 2x2
+单区域 4x4
+带 hole
+对角接触
+断言 edge 数、segment 数、face 数、shared 坐标
+```
+
 ## 原生 half-edge 尝试结果（未合并）
 
 试过两版：
