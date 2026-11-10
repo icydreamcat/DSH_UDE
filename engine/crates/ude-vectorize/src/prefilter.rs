@@ -193,3 +193,75 @@ mod guided_tests {
         assert!(out.get_pixel(8, 5)[2] > 120, "right side should stay blue");
     }
 }
+
+/// Deterministic k-means colour quantization.  Small palettes flatten JPEG
+/// noise and reduce the number of tiny vector regions.
+pub fn quantize(image: &RgbaImage, colors: usize, iterations: usize) -> RgbaImage {
+    let colors = colors.clamp(2, 32);
+    let (width, height) = image.dimensions();
+    let n = (width * height) as usize;
+    let step = (n / 20000).max(1);
+    let mut centers: Vec<[f32; 3]> = Vec::new();
+    let mut index = 0;
+    while centers.len() < colors && index < n {
+        let p = image.get_pixel(index as u32 % width, index as u32 / width);
+        let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+        if centers.iter().all(|existing| (existing[0] - c[0]).abs() + (existing[1] - c[1]).abs() + (existing[2] - c[2]).abs() > 12.0) {
+            centers.push(c);
+        }
+        index += step;
+    }
+    while centers.len() < colors { centers.push([255.0, 255.0, 255.0]); }
+    for _ in 0..iterations.max(1) {
+        let mut sums = vec![[0.0f64; 3]; colors];
+        let mut counts = vec![0u64; colors];
+        for y in 0..height {
+            for x in 0..width {
+                let p = image.get_pixel(x, y);
+                let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+                let mut best = 0usize; let mut best_d = f32::MAX;
+                for (i, center) in centers.iter().enumerate() {
+                    let d = (center[0] - c[0]).powi(2) + (center[1] - c[1]).powi(2) + (center[2] - c[2]).powi(2);
+                    if d < best_d { best_d = d; best = i; }
+                }
+                sums[best][0] += c[0] as f64; sums[best][1] += c[1] as f64; sums[best][2] += c[2] as f64;
+                counts[best] += 1;
+            }
+        }
+        for i in 0..colors {
+            if counts[i] > 0 {
+                centers[i] = [(sums[i][0] / counts[i] as f64) as f32, (sums[i][1] / counts[i] as f64) as f32, (sums[i][2] / counts[i] as f64) as f32];
+            }
+        }
+    }
+    let mut out = RgbaImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let p = image.get_pixel(x, y);
+            let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+            let mut best = 0usize; let mut best_d = f32::MAX;
+            for (i, center) in centers.iter().enumerate() {
+                let d = (center[0] - c[0]).powi(2) + (center[1] - c[1]).powi(2) + (center[2] - c[2]).powi(2);
+                if d < best_d { best_d = d; best = i; }
+            }
+            let center = centers[best];
+            out.put_pixel(x, y, Rgba([center[0] as u8, center[1] as u8, center[2] as u8, p[3]]));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod quantize_tests {
+    use super::*;
+
+    #[test]
+    fn quantize_reduces_colour_count() {
+        let mut image = RgbaImage::new(8, 8);
+        for y in 0..8 { for x in 0..8 { image.put_pixel(x, y, Rgba([(x * 20) as u8, (y * 20) as u8, 100, 255])); } }
+        let out = quantize(&image, 2, 4);
+        let mut unique = std::collections::HashSet::new();
+        for p in out.pixels() { unique.insert((p[0], p[1], p[2])); }
+        assert!(unique.len() <= 2);
+    }
+}

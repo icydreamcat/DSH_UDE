@@ -52,11 +52,12 @@ pub struct VectorizeOptions {
     pub boundary_chains: bool,
     pub gradient_merge: bool,
     pub line_layer: bool,
+    pub palette_colors: usize,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0 }
     }
 }
 
@@ -136,6 +137,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         source = prefilter::bilateral(&source, &prefilter::BilateralOptions { sigma_color: options.smooth_sigma, ..Default::default() });
     } else if options.smooth == "guided" {
         source = prefilter::guided(&source, &prefilter::GuidedOptions::default());
+    }
+    if options.palette_colors > 0 {
+        source = prefilter::quantize(&source, options.palette_colors, 6);
     }
     if options.color_bits > 0 && options.color_bits < 8 {
         let step = 1u16 << (8 - options.color_bits.min(7));
@@ -227,7 +231,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
 
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
-        let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
+        let mut filled = labels.clone();
+        fill_dropped_labels(&mut filled, &allowed, width, height);
+        let labels: Vec<usize> = filled;
         let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains);
         strokes.extend(boundary);
         objects
@@ -1204,6 +1210,40 @@ fn absorb_small_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32
     absorbed
 }
 
+fn fill_dropped_labels(labels: &mut [usize], allowed: &std::collections::HashSet<usize>, width: u32, height: u32) {
+    let w = width as i32;
+    let h = height as i32;
+    let mut queue = std::collections::VecDeque::new();
+    for y in 0..h {
+        for x in 0..w {
+            let index = (y * w + x) as usize;
+            if allowed.contains(&labels[index]) { continue; }
+            let mut found = None;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let nx = x + dx; let ny = y + dy;
+                if nx < 0 || ny < 0 || nx >= w || ny >= h { continue; }
+                let neighbor = labels[(ny * w + nx) as usize];
+                if allowed.contains(&neighbor) { found = Some(neighbor); break; }
+            }
+            if let Some(label) = found {
+                labels[index] = label;
+                queue.push_back((x, y));
+            }
+        }
+    }
+    while let Some((x, y)) = queue.pop_front() {
+        let label = labels[(y * w + x) as usize];
+        for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+            let nx = x + dx; let ny = y + dy;
+            if nx < 0 || ny < 0 || nx >= w || ny >= h { continue; }
+            let index = (ny * w + nx) as usize;
+            if allowed.contains(&labels[index]) { continue; }
+            labels[index] = label;
+            queue.push_back((nx, ny));
+        }
+    }
+}
+
 fn rebuild_components(labels: &[usize]) -> Vec<Component> {
     let mut groups: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
     for (index, label) in labels.iter().enumerate() {
@@ -1855,5 +1895,14 @@ mod tests {
         let scene = vectorize(&path, &VectorizeOptions { max_dimension: 64, detail_edges: true, min_stroke_support: 0.0, ..Default::default() }).expect("vectorize");
         let _ = std::fs::remove_file(&path);
         assert!(scene.strokes.is_empty(), "colour step must not become a line, got {}", scene.strokes.len());
+    }
+
+    #[test]
+    fn dropped_labels_fill_from_nearest_kept_region() {
+        let mut labels = vec![0usize, 9, 9, 1];
+        let allowed: std::collections::HashSet<usize> = [0usize, 1].into_iter().collect();
+        fill_dropped_labels(&mut labels, &allowed, 4, 1);
+        assert!(labels.iter().all(|label| allowed.contains(label)), "{labels:?}");
+        assert_eq!(labels[1], 0);
     }
 }

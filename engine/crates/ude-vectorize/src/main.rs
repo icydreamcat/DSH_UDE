@@ -67,6 +67,8 @@ struct Args {
     gradient_merge: bool,
     #[arg(long)]
     line_layer: bool,
+    #[arg(long, default_value_t = 0)]
+    palette_colors: usize,
     #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
@@ -111,6 +113,7 @@ fn main() {
         boundary_chains: args.boundary_chains,
         gradient_merge: args.gradient_merge,
         line_layer: !args.no_line_layer,
+        palette_colors: args.palette_colors,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

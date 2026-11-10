@@ -174,6 +174,14 @@ P3：
 见 [vectorize-ab.md](vectorize-ab.md)。整链 L1-L7 替换 PSNR 26.24→23.38，已拒绝；
 edges 单独验收。
 
+## 色块空洞/杂色修复
+
+```text
+max_objects 截断：丢弃 label 用 BFS 回填最近保留区域
+--palette-colors N：k-means 量化
+红线稿：2254 → 476 objects；PSNR 17.18 → 16.97（视觉更干净）
+```
+
 ## 测试清单（20 passed）
 
 ```text
