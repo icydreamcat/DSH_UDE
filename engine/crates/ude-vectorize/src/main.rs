@@ -55,10 +55,12 @@ struct Args {
     legacy_fit: bool,
     #[arg(long)]
     evenodd: bool,
-    #[arg(long, default_value = "none")]
+    #[arg(long, default_value = "guided")]
     smooth: String,
     #[arg(long, default_value_t = 24.0)]
     smooth_sigma: f32,
+    #[arg(long)]
+    no_underlay: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
     #[arg(long)]
@@ -97,6 +99,7 @@ fn main() {
         evenodd: args.evenodd,
         smooth: args.smooth,
         smooth_sigma: args.smooth_sigma,
+        no_underlay: args.no_underlay,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

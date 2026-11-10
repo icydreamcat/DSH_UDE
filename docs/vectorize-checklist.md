@@ -109,15 +109,22 @@ scarf 241 layers，coverage 100%，objects 从 2500+ 降到 482。
 
 F1/F2/F3 已过，可以进 F4/F5 复验。
 
-## P0 预处理实验
+## P0 预处理
 
 ```text
---smooth bilateral --smooth-sigma 24
+bilateral：失败，暗边/halo，默认关闭
+guided：A/B +0.32 dB，视觉更干净，已设为默认
 ```
 
-试跑 scarf：边缘出现暗边/halo，objects 1064，视觉比 baseline 差。
-结论：双边滤波不适合当前动漫线稿，默认关闭；需要 guided filter/
-各向异性扩散再试，不能直接启用。
+## P1-P3 A/B
+
+```text
+P1 关 merge：25.73，退步 → merge 保留
+P2 boundary lines：25.93，略升 → 可选
+P3 关 underlay：25.57，退步 → underlay 保留
+```
+
+P2 真正 chain 拟合、P3 supersampling 仍未完成。
 
 ## 做错清单（不要再犯）
 

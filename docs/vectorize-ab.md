@@ -31,16 +31,25 @@ coverage  325000 / 325000
 | L4-L5 stacked | 418 | 418 | 209 | 325000 | 23.52 |
 | L6 legacy fit | 406 | 406 | 208 | 325000 | 25.58 |
 | L7 evenodd | 418 | 422 | 209 | 325000 | 25.97 |
-| F8 edges | 410 | 414 | 205 | 325000 | 25.75 |
+| F8 edges | 416 | 421 | 208 | 325000 | 25.90 |
+| P0 guided | 412 | 415 | 206 | 325000 | **26.14** |
+| P1 no merge | 432 | 440 | 216 | 325000 | 25.73 |
+| P2 boundary lines | 416 | 420 | 208 | 325000 | 25.93 |
+| P3 no underlay | 207 | 212 | 207 | 325000 | 25.57 |
+
+P0 guided 是唯一明确正收益（+0.32 dB），已设为默认。
 
 结论：
 
 ```text
-L4-L5 stacked：PSNR 明显退步，mosaic 保留
-L6 segment fit：25.82 > legacy 25.58，保留
-L7 evenodd：25.97 > nonzero 25.82，但要看 holes/视觉再决定
-L1-L3 tree：PSNR 持平，objects 更多，暂无收益
-F8 edges：25.75 略低，细节换像素，单独视觉验收
+P0 guided：26.14 > baseline 25.82，启用
+P1 关 merge：25.73，退步，保留 merge
+P2 boundary lines：25.93，略升，保留可选
+P3 关 underlay：25.57，明显退步，保留 underlay
+L4-L5 stacked：23.47，拒绝
+L1-L3 tree：25.71，暂无收益
+L6 legacy fit：25.92，和 segment fit 接近，保留架构版
+L7 evenodd：25.89，待 holes 视觉验证
 ```
 
 PSNR 不能单独当质量门，但足以否掉明显退步的整链替换。

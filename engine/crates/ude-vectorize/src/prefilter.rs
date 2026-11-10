@@ -82,3 +82,114 @@ mod tests {
         assert!(left[0] > 150 && right[2] > 150, "edge must stay red/blue");
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct GuidedOptions {
+    pub radius: u32,
+    pub eps: f32,
+}
+
+impl Default for GuidedOptions {
+    fn default() -> Self {
+        Self { radius: 4, eps: 100.0 }
+    }
+}
+
+/// Self-guided filter using luminance as the guide for all three channels.
+pub fn guided(image: &RgbaImage, options: &GuidedOptions) -> RgbaImage {
+    let (width, height) = image.dimensions();
+    let n = (width * height) as usize;
+    let radius = options.radius.max(1) as i32;
+    let eps = options.eps.max(0.0001);
+    let mut guide = vec![0.0f32; n];
+    for y in 0..height {
+        for x in 0..width {
+            let p = image.get_pixel(x, y);
+            guide[y as usize * width as usize + x as usize] =
+                0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+        }
+    }
+    let mean_i = box_mean(&guide, width, height, radius);
+    let mut out = RgbaImage::new(width, height);
+    for channel in 0..3 {
+        let mut p = vec![0.0f32; n];
+        for y in 0..height {
+            for x in 0..width {
+                p[y as usize * width as usize + x as usize] = image.get_pixel(x, y)[channel] as f32;
+            }
+        }
+        let mean_p = box_mean(&p, width, height, radius);
+        let mut ip = vec![0.0f32; n];
+        let mut ii = vec![0.0f32; n];
+        for i in 0..n { ip[i] = guide[i] * p[i]; ii[i] = guide[i] * guide[i]; }
+        let mean_ip = box_mean(&ip, width, height, radius);
+        let mean_ii = box_mean(&ii, width, height, radius);
+        let mut a = vec![0.0f32; n];
+        let mut b = vec![0.0f32; n];
+        for i in 0..n {
+            let var = mean_ii[i] - mean_i[i] * mean_i[i];
+            let cov = mean_ip[i] - mean_i[i] * mean_p[i];
+            a[i] = cov / (var + eps);
+            b[i] = mean_p[i] - a[i] * mean_i[i];
+        }
+        let mean_a = box_mean(&a, width, height, radius);
+        let mean_b = box_mean(&b, width, height, radius);
+        for y in 0..height {
+            for x in 0..width {
+                let i = y as usize * width as usize + x as usize;
+                let value = (mean_a[i] * guide[i] + mean_b[i]).round().clamp(0.0, 255.0) as u8;
+                let old = out.get_pixel(x, y);
+                let mut rgba = [old[0], old[1], old[2], old[3]];
+                rgba[channel] = value;
+                out.put_pixel(x, y, Rgba(rgba));
+            }
+        }
+    }
+    out
+}
+
+fn box_mean(values: &[f32], width: u32, height: u32, radius: i32) -> Vec<f32> {
+    let w = width as i32;
+    let h = height as i32;
+    let mut integral = vec![0.0f64; ((w + 1) * (h + 1)) as usize];
+    for y in 0..h {
+        let mut row = 0.0f64;
+        for x in 0..w {
+            row += values[(y * w + x) as usize] as f64;
+            let index = ((y + 1) * (w + 1) + (x + 1)) as usize;
+            integral[index] = integral[((y) * (w + 1) + (x + 1)) as usize] + row;
+        }
+    }
+    let mut out = vec![0.0f32; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let x0 = (x - radius).max(0);
+            let y0 = (y - radius).max(0);
+            let x1 = (x + radius + 1).min(w);
+            let y1 = (y + radius + 1).min(h);
+            let area = ((x1 - x0) * (y1 - y0)).max(1) as f64;
+            let sum = integral[(y1 * (w + 1) + x1) as usize]
+                - integral[(y0 * (w + 1) + x1) as usize]
+                - integral[(y1 * (w + 1) + x0) as usize]
+                + integral[(y0 * (w + 1) + x0) as usize];
+            out[(y * w + x) as usize] = (sum / area) as f32;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod guided_tests {
+    use super::*;
+
+    #[test]
+    fn guided_removes_impulse_and_keeps_edge() {
+        let mut image = RgbaImage::from_pixel(10, 10, Rgba([220, 30, 30, 255]));
+        for y in 0..10 { for x in 5..10 { image.put_pixel(x, y, Rgba([30, 30, 220, 255])); } }
+        image.put_pixel(2, 5, Rgba([255, 255, 255, 255]));
+        let out = guided(&image, &GuidedOptions::default());
+        assert!(out.get_pixel(2, 5)[1] < 200, "impulse should be suppressed");
+        assert!(out.get_pixel(2, 5)[0] > 120, "left side should stay reddish");
+        assert!(out.get_pixel(8, 5)[2] > 120, "right side should stay blue");
+    }
+}

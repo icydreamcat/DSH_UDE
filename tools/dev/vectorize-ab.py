@@ -35,21 +35,53 @@ VARIANTS = {
     "L6 legacy fit": ["--legacy-fit"],
     "L7 evenodd": ["--evenodd"],
     "F8 edges": ["--edges", "--min-stroke-support", "0.1"],
+    "P0 guided": ["--smooth", "guided"],
+    "P1 no merge": ["--merge-diff=-1"],
+    "P2 boundary lines": ["--boundary-lines"],
+    "P3 no underlay": ["--no-underlay"],
 }
 
 
 def override(args, extra):
-    # extra wins; remove matching base flags before appending.
-    extra_flags = set(extra[::2]) if len(extra) % 2 == 0 else set()
-    result = []
+    result = list(args)
+    boolean = {"--edges", "--legacy-fit", "--evenodd", "--boundary-lines", "--underlay", "--no-underlay"}
     i = 0
-    while i < len(args):
-        if args[i] in extra_flags and i + 1 < len(args):
+    while i < len(extra):
+        token = extra[i]
+        if token == "--no-underlay":
+            if "--underlay" in result:
+                result.remove("--underlay")
+            result.append(token)
+            i += 1
+            continue
+        if token.startswith("--") and "=" in token:
+            flag = token.split("=", 1)[0]
+            while flag in result:
+                index = result.index(flag)
+                result.pop(index)
+                if index < len(result) and not result[index].startswith("--"):
+                    result.pop(index)
+            result.append(token)
+            i += 1
+            continue
+        if token in boolean:
+            result.append(token)
+            i += 1
+            continue
+        if i + 1 < len(extra):
+            flag = token
+            value = extra[i + 1]
+            while flag in result:
+                index = result.index(flag)
+                result.pop(index)
+                if index < len(result) and not result[index].startswith("--"):
+                    result.pop(index)
+            result.extend([flag, value])
             i += 2
             continue
-        result.append(args[i])
+        result.append(token)
         i += 1
-    return result + extra
+    return result
 
 
 def render(edge, svg, png, width, height):
