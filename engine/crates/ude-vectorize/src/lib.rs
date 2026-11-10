@@ -37,11 +37,12 @@ pub struct VectorizeOptions {
     pub absorb_thin: bool,
     pub color_bits: u8,
     pub frontend: String,
+    pub boundary_lines: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string() }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false }
     }
 }
 
@@ -184,7 +185,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
         let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
-        mosaic_graph_objects(&labels, &colors, width, height, &source)
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines);
+        strokes.extend(boundary);
+        objects
     } else {
     let mut objects = Vec::new();
     for (index, component) in components.iter().enumerate() {
@@ -1084,55 +1087,109 @@ fn rebuild_components(labels: &[usize]) -> Vec<Component> {
 }
 
 fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, height: u32) -> std::collections::HashMap<usize, GradientSpec> {
-    let w = width as usize;
-    let h = height as usize;
-    let mut bounds: std::collections::HashMap<usize, (usize, usize, usize, usize)> = std::collections::HashMap::new();
-    for y in 0..h {
-        for x in 0..w {
-            let label = labels[y * w + x];
+    #[derive(Clone)]
+    struct Stats {
+        n: f64,
+        sx: f64, sy: f64, sxx: f64, sxy: f64, syy: f64,
+        sc: [f64; 3], scx: [f64; 3], scy: [f64; 3],
+        min_x: f64, max_x: f64, min_y: f64, max_y: f64,
+    }
+    let mut stats: std::collections::HashMap<usize, Stats> = std::collections::HashMap::new();
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let label = labels[y * width as usize + x];
             if label == usize::MAX { continue; }
-            let entry = bounds.entry(label).or_insert((x, x, y, y));
-            entry.0 = entry.0.min(x); entry.1 = entry.1.max(x);
-            entry.2 = entry.2.min(y); entry.3 = entry.3.max(y);
+            let p = source.get_pixel(x as u32, y as u32);
+            let fx = x as f64; let fy = y as f64;
+            let entry = stats.entry(label).or_insert(Stats {
+                n: 0.0, sx: 0.0, sy: 0.0, sxx: 0.0, sxy: 0.0, syy: 0.0,
+                sc: [0.0; 3], scx: [0.0; 3], scy: [0.0; 3],
+                min_x: fx, max_x: fx, min_y: fy, max_y: fy,
+            });
+            entry.n += 1.0; entry.sx += fx; entry.sy += fy;
+            entry.sxx += fx * fx; entry.sxy += fx * fy; entry.syy += fy * fy;
+            for c in 0..3 {
+                let v = p[c] as f64;
+                entry.sc[c] += v; entry.scx[c] += v * fx; entry.scy[c] += v * fy;
+            }
+            entry.min_x = entry.min_x.min(fx); entry.max_x = entry.max_x.max(fx);
+            entry.min_y = entry.min_y.min(fy); entry.max_y = entry.max_y.max(fy);
         }
     }
-    let mut sums: std::collections::HashMap<usize, ([u64; 3], u64, [u64; 3], u64)> = std::collections::HashMap::new();
-    for y in 0..h {
-        for x in 0..w {
-            let label = labels[y * w + x];
-            if label == usize::MAX { continue; }
-            let Some((min_x, max_x, min_y, max_y)) = bounds.get(&label).copied() else { continue; };
-            let horizontal = max_x - min_x >= max_y - min_y;
-            let low = if horizontal { x < (min_x + max_x) / 2 } else { y < (min_y + max_y) / 2 };
+    fn solve3(a: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
+        let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+            - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+            + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+        if det.abs() < 1e-9 { return None; }
+        let mut out = [0.0; 3];
+        for col in 0..3 {
+            let mut m = a;
+            for row in 0..3 { m[row][col] = b[row]; }
+            let d = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            out[col] = d / det;
+        }
+        Some(out)
+    }
+    let mut directions: std::collections::HashMap<usize, ((f64, f64), (f64, f64, f64, f64))> = std::collections::HashMap::new();
+    for (label, s) in &stats {
+        if s.n < 8.0 { continue; }
+        let a = [[s.n, s.sx, s.sy], [s.sx, s.sxx, s.sxy], [s.sy, s.sxy, s.syy]];
+        let mut direction = [0.0f64; 2];
+        for c in 0..3 {
+            let Some(p) = solve3(a, [s.sc[c], s.scx[c], s.scy[c]]) else { continue; };
+            direction[0] += p[0]; direction[1] += p[1];
+        }
+        let norm = (direction[0] * direction[0] + direction[1] * direction[1]).sqrt();
+        if norm < 0.02 { continue; }
+        directions.insert(*label, ((direction[0] / norm, direction[1] / norm), (s.min_x, s.max_x, s.min_y, s.max_y)));
+    }
+    let mut bounds: std::collections::HashMap<usize, (f64, f64)> = std::collections::HashMap::new();
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let label = labels[y * width as usize + x];
+            let Some(((dx, dy), (min_x, max_x, min_y, max_y))) = directions.get(&label) else { continue; };
+            let cx = (min_x + max_x) * 0.5; let cy = (min_y + max_y) * 0.5;
+            let t = (x as f64 - cx) * dx + (y as f64 - cy) * dy;
+            let entry = bounds.entry(label).or_insert((t, t));
+            entry.0 = entry.0.min(t); entry.1 = entry.1.max(t);
+        }
+    }
+    let mut ends: std::collections::HashMap<usize, ([u64; 3], u64, [u64; 3], u64)> = std::collections::HashMap::new();
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let label = labels[y * width as usize + x];
+            let Some(((dx, dy), (min_x, max_x, min_y, max_y))) = directions.get(&label) else { continue; };
+            let Some((t0, t1)) = bounds.get(&label).copied() else { continue; };
+            let cx = (min_x + max_x) * 0.5; let cy = (min_y + max_y) * 0.5;
+            let t = (x as f64 - cx) * dx + (y as f64 - cy) * dy;
+            let span = (t1 - t0).max(1.0);
             let p = source.get_pixel(x as u32, y as u32);
-            let entry = sums.entry(label).or_insert(([0; 3], 0, [0; 3], 0));
-            if low {
-                entry.0[0] += p[0] as u64; entry.0[1] += p[1] as u64; entry.0[2] += p[2] as u64; entry.1 += 1;
-            } else {
-                entry.2[0] += p[0] as u64; entry.2[1] += p[1] as u64; entry.2[2] += p[2] as u64; entry.3 += 1;
+            let entry = ends.entry(label).or_insert(([0; 3], 0, [0; 3], 0));
+            if t <= t0 + span * 0.2 {
+                for c in 0..3 { entry.0[c] += p[c] as u64; } entry.1 += 1;
+            } else if t >= t1 - span * 0.2 {
+                for c in 0..3 { entry.2[c] += p[c] as u64; } entry.3 += 1;
             }
         }
     }
     let mut out = std::collections::HashMap::new();
-    for (label, (min_x, max_x, min_y, max_y)) in bounds {
-        let Some((a, ca, b, cb)) = sums.get(&label).copied() else { continue; };
+    for (label, ((dx, dy), (min_x, max_x, min_y, max_y))) in directions {
+        let Some((t0, t1)) = bounds.get(&label).copied() else { continue; };
+        let Some((a, ca, b, cb)) = ends.get(&label).copied() else { continue; };
         if ca == 0 || cb == 0 { continue; }
         let from = [(a[0] / ca) as u8, (a[1] / ca) as u8, (a[2] / ca) as u8];
         let to = [(b[0] / cb) as u8, (b[1] / cb) as u8, (b[2] / cb) as u8];
         let diff = (from[0] as i32 - to[0] as i32).abs() + (from[1] as i32 - to[1] as i32).abs() + (from[2] as i32 - to[2] as i32).abs();
         if diff < 18 { continue; }
-        let horizontal = max_x - min_x >= max_y - min_y;
-        let (x1, y1, x2, y2) = if horizontal {
-            (min_x as f32, ((min_y + max_y) / 2) as f32, max_x as f32, ((min_y + max_y) / 2) as f32)
-        } else {
-            (((min_x + max_x) / 2) as f32, min_y as f32, ((min_x + max_x) / 2) as f32, max_y as f32)
-        };
-        out.insert(label, GradientSpec { x1, y1, x2, y2, from, to });
+        let cx = (min_x + max_x) * 0.5; let cy = (min_y + max_y) * 0.5;
+        out.insert(label, GradientSpec { x1: (cx + dx * t0) as f32, y1: (cy + dy * t0) as f32, x2: (cx + dx * t1) as f32, y2: (cy + dy * t1) as f32, from, to });
     }
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage) -> Vec<VectorObject> {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
@@ -1194,7 +1251,31 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         });
     }
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));
-    objects
+    let mut boundary = Vec::new();
+    if boundary_lines {
+        for (index, segment) in graph.segments.iter().enumerate() {
+            if segment.left == usize::MAX || segment.right == usize::MAX { continue; }
+            let left = colors.get(segment.left).copied().unwrap_or((0, 0, 0));
+            let right = colors.get(segment.right).copied().unwrap_or((0, 0, 0));
+            let diff = (left.0 as i32 - right.0 as i32).abs() + (left.1 as i32 - right.1 as i32).abs() + (left.2 as i32 - right.2 as i32).abs();
+            if diff < 60 || fitted[index].len() < 2 { continue; }
+            let color = if 0.299 * left.0 as f32 + 0.587 * left.1 as f32 + 0.114 * left.2 as f32 <=
+                0.299 * right.0 as f32 + 0.587 * right.1 as f32 + 0.114 * right.2 as f32 { left } else { right };
+            let geometry = fitted[index].clone();
+            let (bx, by, bw, bh) = bbox(&geometry);
+            boundary.push(VectorStroke {
+                stroke_id: format!("boundary-{index:04}"),
+                points: geometry.clone(),
+                curves: curves_corner_aware(&geometry),
+                width: 1.0,
+                color: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
+                colors: Vec::new(),
+                support: 1.0,
+                bbox: [bx, by, bw, bh],
+            });
+        }
+    }
+    (objects, boundary)
 }
 
 fn curves_corner_aware(points: &[[f32; 2]]) -> Vec<[f32; 6]> {
@@ -1468,5 +1549,24 @@ mod tests {
         assert!(scene.metrics.layers >= 2);
         assert_eq!(scene.metrics.uncovered, 0);
         assert!(scene.objects.len() >= 2);
+    }
+
+    #[test]
+    fn boundary_lines_emit_strokes() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
+        for y in 4..60 { for x in 4..30 { image.put_pixel(x, y, image::Rgba([220, 40, 40, 255])); } }
+        for y in 4..60 { for x in 30..60 { image.put_pixel(x, y, image::Rgba([20, 40, 220, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-vectorize-boundary-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions {
+            max_dimension: 64,
+            min_area: 4,
+            hierarchical: "mosaic".to_string(),
+            frontend: "hierarchical".to_string(),
+            boundary_lines: true,
+            ..Default::default()
+        }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(!scene.strokes.is_empty(), "expected boundary strokes");
     }
 }

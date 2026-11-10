@@ -131,9 +131,11 @@ F1a layers：`layers=1706`，`coverage=325000/325000`，`uncovered=0`。
 F1b hierarchical clustering：scarf 243 clusters，coverage 325000/325000，uncovered 0；
 `--report-clusters` 可只读验证，不接生产。
 
-mosaic 区域输出 `gradient`：按 bbox 主轴取两端平均色，色差 >=18 时生成
-SVG `linearGradient`。scarf 当前 689 个渐变，但多数色差很小，视觉偏弱；
-下一步提高阈值并沿主变化方向拟合。
+mosaic 区域输出 `gradient`：逐通道最小二乘平面拟合求颜色变化方向；
+端点颜色取真实像素两端 20% 区域均值，避免外推。色差 >=18 才输出。
+
+`--boundary-lines` 从共享 segment 生成强色块边界 stroke（色差 >=60），
+不再用随机 skeleton。线宽固定 1.0，方向/颜色与色块一致。
 
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。

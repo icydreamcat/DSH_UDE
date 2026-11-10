@@ -26,7 +26,7 @@ REJECTED  已证明错误，不要再做
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
 | F6 | Segment fit | `mosaic/fit.rs` | PASS | 端点 pinned/cubic/nonzero；VT 精确 spline 未逐位复刻 |
 | F7 | SVG compose | `mosaic/compose.rs` | PASS | cubic + nonzero 测试；嵌套/scarf 正常 |
-| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PASS | gradient/stroke 单测 + 整体集成；视觉仍有提升空间 |
+| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PASS | 平面梯度 + 边界 stroke；20 tests |
 
 ## F1 当前定义
 
@@ -78,7 +78,7 @@ F1/F2/F3 已过，可以进 F4/F5 复验。
 | 用 bleed/同色 stroke 补缝 | 遮问题 | 禁止 |
 | 同时改颜色/缝/线描 | 无法定位 | 按本清单串行 |
 
-## 测试清单（19 passed）
+## 测试清单（20 passed）
 
 ```text
 F1a layers/flatten          2
@@ -90,6 +90,7 @@ F6 endpoint pinned          1
 F7 SVG cubic              1
 F8 gradient/stroke        2
 F1b 整体集成              1
+F8 boundary strokes       1
 ```
 
 ## 当前稳定基线（整体集成）
