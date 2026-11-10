@@ -53,6 +53,8 @@ struct Args {
     boundary_lines: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
+    #[arg(long)]
+    component_preview: Option<PathBuf>,
     #[arg(long, default_value_t = 32)]
     mesh_cols: usize,
     #[arg(long, default_value_t = 24)]
@@ -93,6 +95,22 @@ fn main() {
         let coverage = flat.iter().filter(|label| **label != usize::MAX).count();
         let total = (image.width() * image.height()) as usize;
         println!("clusters={} coverage={} uncovered={} size={}x{}", segmented.layers.len(), coverage, total - coverage, image.width(), image.height());
+        return;
+    }
+    if let Some(path) = &args.component_preview {
+        let image = image::open(&args.input).expect("open image").to_rgba8();
+        let segmented = ude_vectorize::hierarchical::cluster_segmentation(&image, ude_vectorize::hierarchical::ClusterOptions {
+            tolerance: args.tolerance,
+            merge_diff: args.merge_diff,
+            good_min_area: args.good_min_area,
+        });
+        let mut canvas = image::RgbaImage::from_pixel(image.width(), image.height(), image::Rgba([255, 255, 255, 255]));
+        for layer in &segmented.layers {
+            let field = ude_vectorize::mesh::ComponentField::from_mask(&image, &layer.mask, layer.bbox, args.mesh_cols.max(2), args.mesh_rows.max(2));
+            field.render_into(&mut canvas, &layer.mask);
+        }
+        canvas.save(path).expect("save component preview");
+        println!("components={} preview={}", segmented.layers.len(), path.display());
         return;
     }
     if let Some(path) = &args.mesh_preview {
