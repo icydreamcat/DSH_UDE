@@ -1697,6 +1697,7 @@ pub fn to_svg(scene: &VectorScene) -> String {
 
     let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" shape-rendering=\"geometricPrecision\">\n", scene.width, scene.height, scene.width, scene.height);
     if !defs.is_empty() { out.push_str("<defs>\n"); out.push_str(&defs); out.push_str("</defs>\n"); }
+    out.push_str("<rect x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n");
     if !background.is_empty() { out.push_str("<g id=\"background\">\n"); out.push_str(&background); out.push_str("</g>\n"); }
     if !subject.is_empty() { out.push_str("<g id=\"subject\">\n"); out.push_str(&subject); out.push_str("</g>\n"); }
     if !lines.is_empty() { out.push_str("<g id=\"lines\">\n"); out.push_str(&lines); out.push_str("</g>\n"); }

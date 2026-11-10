@@ -93,6 +93,19 @@ struct Args {
 
 fn main() {
     let mut args = Args::parse();
+    if args.preset.as_deref() == Some("sketch") {
+        args.frontend = "regions".to_string();
+        args.hierarchical = "mosaic".to_string();
+        args.palette_colors = 0;
+        args.good_min_area = 30;
+        args.merge_diff = 30.0;
+        args.guided_radius = 4;
+        args.guided_eps = 100.0;
+        args.max_objects = args.max_objects.max(4000);
+        args.min_area = 4;
+        args.line_layer = true;
+        args.no_line_layer = false;
+    }
     if args.preset.as_deref() == Some("lineart") {
         args.frontend = "hierarchical".to_string();
         args.hierarchical = "mosaic".to_string();

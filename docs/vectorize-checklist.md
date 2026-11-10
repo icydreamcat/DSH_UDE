@@ -184,6 +184,17 @@ PathSpec points/curves/holes/fill_rule/width_profile
 
 红线稿：130 / 432 / 854 个子层，126 MB。
 
+## 多图回归
+
+```text
+line-black  preset lineart  很好
+line-pony   浅线稿，palette4 丢失 → preset sketch 恢复
+color-sea/book/photo  彩色图形正常
+line-soft    preset 会卡住，需单独处理
+```
+
+SVG 增加白色背景 rect，避免透明背景查看器显示黑底。
+
 ## 线稿预设
 
 ```text
