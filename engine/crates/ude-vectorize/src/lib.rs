@@ -1269,24 +1269,74 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));
     let mut boundary = Vec::new();
     if boundary_chains {
-        for object in &objects {
-            if object.outer.len() < 8 || object.bbox[2] < 3.0 || object.bbox[3] < 3.0 { continue; }
-            let hex = object.fill.trim_start_matches('#');
-            let color = if hex.len() == 6 {
-                let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0);
-                let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
-                let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
-                ((r as f32 * 0.7) as u8, (g as f32 * 0.7) as u8, (b as f32 * 0.7) as u8)
-            } else { (20, 20, 20) };
+        let mut strong: Vec<usize> = Vec::new();
+        let mut color_of: std::collections::HashMap<usize, (u8, u8, u8)> = std::collections::HashMap::new();
+        for (index, segment) in graph.segments.iter().enumerate() {
+            if segment.left == usize::MAX || segment.right == usize::MAX || fitted[index].len() < 2 { continue; }
+            let left = colors.get(segment.left).copied().unwrap_or((0, 0, 0));
+            let right = colors.get(segment.right).copied().unwrap_or((0, 0, 0));
+            let diff = (left.0 as i32 - right.0 as i32).abs() + (left.1 as i32 - right.1 as i32).abs() + (left.2 as i32 - right.2 as i32).abs();
+            if diff < 60 { continue; }
+            strong.push(index);
+            color_of.insert(index, if 0.299 * left.0 as f32 + 0.587 * left.1 as f32 + 0.114 * left.2 as f32 <=
+                0.299 * right.0 as f32 + 0.587 * right.1 as f32 + 0.114 * right.2 as f32 { left } else { right });
+        }
+        let mut endpoints: std::collections::HashMap<(i32, i32), Vec<usize>> = std::collections::HashMap::new();
+        for id in &strong {
+            let segment = &graph.segments[*id];
+            if let (Some(first), Some(last)) = (segment.points.first(), segment.points.last()) {
+                endpoints.entry(*first).or_default().push(*id);
+                endpoints.entry(*last).or_default().push(*id);
+            }
+        }
+        let mut used = std::collections::HashSet::new();
+        for seed in strong {
+            if used.contains(&seed) { continue; }
+            used.insert(seed);
+            let pair = (graph.segments[seed].left, graph.segments[seed].right);
+            let mut points = fitted[seed].clone();
+            let mut first_lattice = graph.segments[seed].points.first().copied();
+            let mut last_lattice = graph.segments[seed].points.last().copied();
+            // grow forward
+            while let Some(last) = last_lattice {
+                let Some(candidates) = endpoints.get(&last) else { break; };
+                let Some(next) = candidates.iter().copied().find(|id| !used.contains(id)
+                    && graph.segments[*id].left == pair.0 && graph.segments[*id].right == pair.1) else { break; };
+                used.insert(next);
+                let geom = &fitted[next];
+                let forward = graph.segments[next].points.first().copied() == Some(last);
+                let ordered: Vec<[f32;2]> = if forward { geom.clone() } else { geom.iter().rev().copied().collect() };
+                for point in ordered.into_iter().skip(1) { points.push(point); }
+                last_lattice = graph.segments[next].points.last().copied().filter(|_| forward)
+                    .or_else(|| graph.segments[next].points.first().copied().filter(|_| !forward));
+            }
+            // grow backward
+            while let Some(first) = first_lattice {
+                let Some(candidates) = endpoints.get(&first) else { break; };
+                let Some(prev) = candidates.iter().copied().find(|id| !used.contains(id)
+                    && graph.segments[*id].left == pair.0 && graph.segments[*id].right == pair.1) else { break; };
+                used.insert(prev);
+                let geom = &fitted[prev];
+                let forward = graph.segments[prev].points.last().copied() == Some(first);
+                let mut ordered: Vec<[f32;2]> = if forward { geom.clone() } else { geom.iter().rev().copied().collect() };
+                ordered.pop();
+                let old = std::mem::take(&mut points);
+                points = ordered; points.extend(old);
+                first_lattice = graph.segments[prev].points.first().copied().filter(|_| forward)
+                    .or_else(|| graph.segments[prev].points.last().copied().filter(|_| !forward));
+            }
+            if points.len() < 4 { continue; }
+            let color = color_of.get(&seed).copied().unwrap_or((20, 20, 20));
+            let (bx, by, bw, bh) = bbox(&points);
             boundary.push(VectorStroke {
-                stroke_id: format!("chain-{}", object.object_id),
-                points: object.outer.clone(),
-                curves: curves_corner_aware(&object.outer),
+                stroke_id: format!("chain-{seed:04}"),
+                points: points.clone(),
+                curves: curves_corner_aware(&points),
                 width: 1.2,
                 color: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
                 colors: Vec::new(),
                 support: 1.0,
-                bbox: object.bbox,
+                bbox: [bx, by, bw, bh],
             });
         }
     }

@@ -124,11 +124,14 @@ P2 boundary lines：25.93，略升 → 可选
 P3 关 underlay：25.57，退步 → underlay 保留
 ```
 
-P2 boundary chain 试跑：每个 face outer 一条 stroke，结果把所有区域边界都描出来，
-像填色书，视觉失败；保留 `--boundary-chains` 实验，默认关闭。
+P2 boundary chain：
+  全 face 描边：失败（填色书）
+  强色差 segment + endpoint 链合并：视觉可接受，但 PSNR 25.67 < 26.18
+  → `--boundary-chains` 保留实验，默认关闭
 
-P2 真正“只对强边界链拟合”仍未完成。
-P3 supersampling/coverage 仍未完成；underlay 只是覆盖层，不当 AA。
+P3：
+  underlay coverage 已验证（关掉 25.57，明显退步）
+  supersampling 抗锯齿仍未实现，不能冒充完成
 
 ## 做错清单（不要再犯）
 
