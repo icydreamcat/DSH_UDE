@@ -226,10 +226,14 @@ pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
             if current == start { by_region.entry(region).or_default().push(contour); }
         }
     }
-    for segment in &graph.segments {
+    for (seg_id, segment) in graph.segments.iter().enumerate() {
         if segment.start.is_some() { continue; }
-        if segment.left != OUTSIDE { by_region.entry(segment.left).or_default().push(vec![SegRef { seg: 0, forward: true }]); }
-        if segment.right != OUTSIDE { by_region.entry(segment.right).or_default().push(vec![SegRef { seg: 0, forward: false }]); }
+        if segment.left != OUTSIDE {
+            by_region.entry(segment.left).or_default().push(vec![SegRef { seg: seg_id, forward: true }]);
+        }
+        if segment.right != OUTSIDE {
+            by_region.entry(segment.right).or_default().push(vec![SegRef { seg: seg_id, forward: false }]);
+        }
     }
     by_region.into_iter().map(|(region, contours)| Face { region, contours }).collect()
 }

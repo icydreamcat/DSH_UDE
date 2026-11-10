@@ -175,6 +175,17 @@ hole_has_outer_and_inner_region
 全部通过（含原有 vectorize 测试共 4 passed）。
 当前只做拓扑核心，尚未接生产 vectorizer。
 
+生产接入试跑（已撤）：
+
+```text
+objects 1200
+paths   3792
+结果：青色乱线
+```
+
+单测只断言 region 存在，没断言 contour 几何闭合/面积；
+所以“3 个测试通过”不足以证明生产可用。下一步先加强几何断言。
+
 ## 原生 half-edge 尝试结果（未合并）
 
 试过两版：
