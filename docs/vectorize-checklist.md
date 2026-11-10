@@ -20,6 +20,7 @@ REJECTED  已证明错误，不要再做
 |---|---|---|---|---|
 | F1a | Layered masks + topmost flatten | `ir/region.rs` | PASS | scarf coverage 325000/325000，uncovered 0 |
 | F1b | Hierarchical color clustering | `frontend/color_cluster.rs` | PASS | 3 单测；scarf 243 clusters，coverage 100% |
+| L1 | ClusterTree（parent/children/level/cut） | `frontend/color_cluster.rs` | PASS | 两色合并 parent；cut(0)=2，cut(1000)=1；25 tests |
 | F2 | Segmentation bottom-to-top | `ir/region.rs` | PASS | 面积排序 + flatten；scarf 244 layers，coverage 100% |
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |

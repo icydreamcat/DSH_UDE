@@ -10,6 +10,7 @@ use std::path::Path;
 use image::GenericImageView;
 use serde::Serialize;
 
+pub mod cluster_tree;
 pub mod hierarchical;
 pub mod layers;
 pub mod mesh;
