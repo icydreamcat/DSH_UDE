@@ -19,17 +19,21 @@ pub struct VectorizeOptions {
     pub max_objects: usize,
     pub max_dimension: u32,
     pub simplify: f32,
+    pub bleed: u32,
+    pub detail_edges: bool,
+    pub edge_percentile: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97 }
     }
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct VectorObject {
     pub object_id: String,
+    pub kind: String,
     pub fill: String,
     pub bbox: [f32; 4],
     pub area: usize,
@@ -82,14 +86,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         }
         // Bleed one pixel into neighbours.  Adjacent contours smooth inward;
         // without overlap the white background shows as seams between paths.
-        let original = mask.clone();
-        for y in 0..height {
-            for x in 0..width {
-                if original[(y * width + x) as usize] == 0.0 { continue; }
-                for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-                    let nx = x as i32 + dx; let ny = y as i32 + dy;
-                    if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32 {
-                        mask[(ny as u32 * width + nx as u32) as usize] = 1.0;
+        for _ in 0..options.bleed {
+            let original = mask.clone();
+            for y in 0..height {
+                for x in 0..width {
+                    if original[(y * width + x) as usize] == 0.0 { continue; }
+                    for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                        let nx = x as i32 + dx; let ny = y as i32 + dy;
+                        if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32 {
+                            mask[(ny as u32 * width + nx as u32) as usize] = 1.0;
+                        }
                     }
                 }
             }
@@ -117,12 +123,30 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let color = colors[component.label];
         objects.push(VectorObject {
             object_id: format!("region-{index:04}"),
+            kind: "base".to_string(),
             fill: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
             bbox: [bx, by, bw, bh],
             area: component.pixels.len(),
             outer,
             holes,
         });
+    }
+    if options.detail_edges {
+        let edges = edge_mask(&source, options.edge_percentile);
+        let loops = contours(&edges, width as usize, height as usize, 0.0, 0.0, options.simplify * 0.8);
+        for (index, outer) in loops.into_iter().take(options.max_objects).enumerate() {
+            if outer.len() < 3 { continue; }
+            let (bx, by, bw, bh) = bbox(&outer);
+            objects.push(VectorObject {
+                object_id: format!("edge-{index:04}"),
+                kind: "edge".to_string(),
+                fill: "#17161A".to_string(),
+                bbox: [bx, by, bw, bh],
+                area: polygon_area(&outer).abs().max(1.0) as usize,
+                outer,
+                holes: Vec::new(),
+            });
+        }
     }
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
@@ -355,6 +379,30 @@ fn distance_to(inside: &[bool], width: usize, height: usize, target_inside: bool
         }
     }
     distance
+}
+
+fn edge_mask(image: &image::RgbaImage, percentile: f32) -> Vec<f32> {
+    let (width, height) = image.dimensions();
+    let mut luma = vec![0.0f32; (width * height) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let p = image.get_pixel(x, y);
+            luma[(y * width + x) as usize] = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+        }
+    }
+    let mut magnitude = vec![0.0f32; luma.len()];
+    for y in 1..height - 1 {
+        for x in 1..width - 1 {
+            let at = |dx: u32, dy: u32| luma[((y + dy - 1) * width + (x + dx - 1)) as usize];
+            let gx = -at(0, 0) + at(2, 0) - 2.0 * at(0, 1) + 2.0 * at(2, 1) - at(0, 2) + at(2, 2);
+            let gy = -at(0, 0) - 2.0 * at(1, 0) - at(2, 0) + at(0, 2) + 2.0 * at(1, 2) + at(2, 2);
+            magnitude[(y * width + x) as usize] = (gx * gx + gy * gy).sqrt();
+        }
+    }
+    let mut sorted = magnitude.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let threshold = sorted[((sorted.len() as f32 * percentile.clamp(0.5, 0.999)) as usize).min(sorted.len().saturating_sub(1))].max(1.0);
+    magnitude.into_iter().map(|value| if value >= threshold { 1.0 } else { 0.0 }).collect()
 }
 
 fn simplify_closed(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {

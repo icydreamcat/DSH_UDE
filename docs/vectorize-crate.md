@@ -20,6 +20,7 @@ objectId / fill / bbox / area
 outer path / holes
 SDF + 0.5 iso-contour
 1px bleed，让相邻区域叠住
+可选 --edges 边缘 detail 层
 单元测试
 ```
 
@@ -83,10 +84,29 @@ let scene = ude_vectorize::vectorize(
 )?;
 ```
 
+## 边缘 detail 层
+
+色块稳定但细边缘会丢；`--edges` 增加独立边缘 path：
+
+```bash
+--edges --edge-percentile 0.995
+```
+
+实测 650×500 围巾：
+
+```text
+base objects  1200
+edge objects   141
+total         1341
+```
+
+0.97 阈值会把边缘带填成黑块；0.995 才接近细线。当前仍是阈值轮廓，
+不是骨架中心线，所以只作为 detail 实验，默认关闭。
+
 ## 当前限制
 
 ```text
-没有 gradient/stroke 属性；SDF 轮廓已完成
+没有 gradient/stroke 属性；边缘层还不是骨架中心线
 没有渐变/描边属性
 没有 component hierarchy
 没有 UDE LayerSpec 适配层

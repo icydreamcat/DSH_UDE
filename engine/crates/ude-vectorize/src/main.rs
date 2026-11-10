@@ -21,6 +21,12 @@ struct Args {
     max_dimension: u32,
     #[arg(long, default_value_t = 1.2)]
     simplify: f32,
+    #[arg(long, default_value_t = 1)]
+    bleed: u32,
+    #[arg(long)]
+    edges: bool,
+    #[arg(long, default_value_t = 0.97)]
+    edge_percentile: f32,
 }
 
 fn main() {
@@ -31,6 +37,9 @@ fn main() {
         max_objects: args.max_objects,
         max_dimension: args.max_dimension,
         simplify: args.simplify,
+        bleed: args.bleed,
+        detail_edges: args.edges,
+        edge_percentile: args.edge_percentile,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,
