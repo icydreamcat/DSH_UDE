@@ -20,24 +20,30 @@ PSNR      26.24
 coverage  325000 / 325000
 ```
 
-## 已有 A/B
+## 本轮 A/B（脚本固定参数）
 
-| 版本 | 变动 | objects | PSNR | 结论 |
-|---|---|---:|---:|---|
-| baseline | 旧 hierarchical | 482 | 26.24 | 基线 |
-| + edges | 加 skeleton/边界线 | 1426 | 25.46 | 细节换 PSNR，需视觉验收 |
-| L1-L7 生产 | tree cut0 + area absorb | 220 | 23.38 | 明显退步，已回退 |
-| cut 300 + absorb | L1-L7 300 层 | 220 | 23.38 | 细节被吸收 |
-| VT stacked | 外部基线 | — | 23.90 | 参考 |
-| VT cutout | 外部基线 | — | 23.83 | 参考 |
+`tools/dev/vectorize-ab.py` 生成；PSNR 是渲染截图 vs 原图，只用于相对比较。
+
+| variant | objects | paths | layers | coverage | PSNR |
+|---|---:|---:|---:|---:|---:|
+| baseline（旧 hierarchical + mosaic + underlay） | 414 | 418 | 207 | 325000 | 25.82 |
+| L1-L3 tree | 696 | 716 | 332 | 325000 | 25.82 |
+| L4-L5 stacked | 418 | 418 | 209 | 325000 | 23.52 |
+| L6 legacy fit | 406 | 406 | 208 | 325000 | 25.58 |
+| L7 evenodd | 418 | 422 | 209 | 325000 | 25.97 |
+| F8 edges | 410 | 414 | 205 | 325000 | 25.75 |
 
 结论：
 
 ```text
-L1-L7 全员接入：退步 2.86 dB，拒绝
-edges：退步 0.78 dB，但补线，单独验收
-VT PSNR 也不是最高；PSNR 不能单独当质量门
+L4-L5 stacked：PSNR 明显退步，mosaic 保留
+L6 segment fit：25.82 > legacy 25.58，保留
+L7 evenodd：25.97 > nonzero 25.82，但要看 holes/视觉再决定
+L1-L3 tree：PSNR 持平，objects 更多，暂无收益
+F8 edges：25.75 略低，细节换像素，单独视觉验收
 ```
+
+PSNR 不能单独当质量门，但足以否掉明显退步的整链替换。
 
 ## 逐层测试矩阵
 

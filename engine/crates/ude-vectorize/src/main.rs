@@ -52,6 +52,10 @@ struct Args {
     #[arg(long)]
     boundary_lines: bool,
     #[arg(long)]
+    legacy_fit: bool,
+    #[arg(long)]
+    evenodd: bool,
+    #[arg(long)]
     mesh_preview: Option<PathBuf>,
     #[arg(long)]
     component_preview: Option<PathBuf>,
@@ -85,6 +89,8 @@ fn main() {
         color_bits: args.color_bits,
         frontend: args.frontend,
         boundary_lines: args.boundary_lines,
+        legacy_fit: args.legacy_fit,
+        evenodd: args.evenodd,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

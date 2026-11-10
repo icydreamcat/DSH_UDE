@@ -41,11 +41,13 @@ pub struct VectorizeOptions {
     pub color_bits: u8,
     pub frontend: String,
     pub boundary_lines: bool,
+    pub legacy_fit: bool,
+    pub evenodd: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false }
     }
 }
 
@@ -107,6 +109,7 @@ pub struct VectorScene {
     pub height: u32,
     pub objects: Vec<VectorObject>,
     pub strokes: Vec<VectorStroke>,
+    pub fill_rule: String,
     pub metrics: VectorMetrics,
 }
 
@@ -141,7 +144,21 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         }
     }
     let (mut labels, mut colors, mut components);
-    if options.frontend == "hierarchical" {
+    if options.frontend == "tree" {
+        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
+        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
+        let map = hierarchy.to_label_map();
+        labels = map.labels;
+        colors = map.colors;
+        let mut min_area = options.good_min_area.max(1);
+        for _ in 0..12 {
+            absorb_small_labels(&mut labels, &colors, width, height, min_area);
+            let count = labels.iter().copied().filter(|label| *label != usize::MAX).collect::<std::collections::HashSet<_>>().len();
+            if count <= options.max_objects.max(1) { break; }
+            min_area = (min_area * 2).max(2);
+        }
+        components = rebuild_components(&labels);
+    } else if options.frontend == "hierarchical" {
         let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
             tolerance: options.tolerance,
             merge_diff: options.merge_diff,
@@ -188,7 +205,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
         let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
-        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines);
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit);
         strokes.extend(boundary);
         objects
     } else {
@@ -305,7 +322,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), layers: layers_count, coverage, uncovered, hierarchical: options.hierarchical.clone(),
         mean_area: (mean_area * 100.0).round() / 100.0, max_objects_hit: hit_limit,
     };
-    Ok(VectorScene { width, height, objects, strokes, metrics })
+    Ok(VectorScene { width, height, objects, strokes, fill_rule: if options.evenodd { "evenodd".to_string() } else { "nonzero".to_string() }, metrics })
 }
 
 struct Component {
@@ -1192,13 +1209,13 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
     let gradients = region_gradients(source, labels, width, height);
     let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter()
-        .map(|segment| segment_fit::fit(&segment.points, 0.8).points)
+        .map(|segment| if legacy_fit_mode { legacy_fit(&segment.points) } else { segment_fit::fit(&segment.points, 0.8).points })
         .collect();
     let mut objects = Vec::new();
     for face in faces {
@@ -1328,6 +1345,23 @@ fn smooth_contour_corner_aware(points: &[[f32; 2]], iterations: usize) -> Vec<[f
     if out.len() < 3 { points.to_vec() } else { out }
 }
 
+fn legacy_fit(points: &[(i32, i32)]) -> Vec<[f32; 2]> {
+    let mut points: Vec<[f32; 2]> = points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
+    if points.len() > 2 {
+        let original = points.clone();
+        let count = points.len();
+        for i in 0..count {
+            if i == 0 || i == count - 1 { continue; }
+            let prev = original[(i + count - 1) % count];
+            let next = original[(i + 1) % count];
+            points[i] = [original[i][0] * 0.5 + (prev[0] + next[0]) * 0.25, original[i][1] * 0.5 + (prev[1] + next[1]) * 0.25];
+        }
+        let simplified = rdp(&points, 0.8);
+        if simplified.len() >= 2 { points = simplified; }
+    }
+    points
+}
+
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     let mut j = polygon.len().saturating_sub(1);
@@ -1386,7 +1420,7 @@ pub fn to_svg(scene: &VectorScene) -> String {
             emit(&mut d, hole, curves);
         }
         let fill = if object.gradient.is_some() { format!("url(#grad{object_index})") } else { object.fill.clone() };
-        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"nonzero\"/>\n", d, fill));
+        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"{}\"/>\n", d, fill, scene.fill_rule));
     }
     for stroke in &scene.strokes {
         if let Some(first) = stroke.points.first() {
