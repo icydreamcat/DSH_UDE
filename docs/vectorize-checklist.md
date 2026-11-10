@@ -26,7 +26,7 @@ REJECTED  已证明错误，不要再做
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
 | F6 | Segment fit | `mosaic/fit.rs` | PASS | 端点 pinned/cubic/nonzero；VT 精确 spline 未逐位复刻 |
 | F7 | SVG compose | `mosaic/compose.rs` | PASS | cubic + nonzero 测试；嵌套/scarf 正常 |
-| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PASS | 平面梯度 + 边界 stroke；20 tests |
+| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | 连续 mesh 原型；偏糊，线层待整合 |
 
 ## F1 当前定义
 

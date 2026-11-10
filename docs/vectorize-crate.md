@@ -137,6 +137,10 @@ mosaic 区域输出 `gradient`：逐通道最小二乘平面拟合求颜色变�
 `--boundary-lines` 从共享 segment 生成强色块边界 stroke（色差 >=60），
 不再用随机 skeleton。线宽固定 1.0，方向/颜色与色块一致。
 
+连续色场原型：`--mesh-preview out.png --mesh-cols 48 --mesh-rows 36`
+用控制点网格 + 双线性插值，不再按 region 分层。48×36 结果偏糊，
+下一步需要自适应网格（边缘加密）和独立线层。
+
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。
 

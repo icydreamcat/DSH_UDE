@@ -12,6 +12,7 @@ use serde::Serialize;
 
 pub mod hierarchical;
 pub mod layers;
+pub mod mesh;
 
 mod mosaic_graph;
 

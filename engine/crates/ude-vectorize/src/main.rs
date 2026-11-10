@@ -51,6 +51,12 @@ struct Args {
     frontend: String,
     #[arg(long)]
     boundary_lines: bool,
+    #[arg(long)]
+    mesh_preview: Option<PathBuf>,
+    #[arg(long, default_value_t = 32)]
+    mesh_cols: usize,
+    #[arg(long, default_value_t = 24)]
+    mesh_rows: usize,
 }
 
 fn main() {
@@ -87,6 +93,13 @@ fn main() {
         let coverage = flat.iter().filter(|label| **label != usize::MAX).count();
         let total = (image.width() * image.height()) as usize;
         println!("clusters={} coverage={} uncovered={} size={}x{}", segmented.layers.len(), coverage, total - coverage, image.width(), image.height());
+        return;
+    }
+    if let Some(path) = &args.mesh_preview {
+        let image = image::open(&args.input).expect("open image").to_rgba8();
+        let mesh = ude_vectorize::mesh::ColorMesh::from_image(&image, args.mesh_cols, args.mesh_rows);
+        mesh.render_preview().save(path).expect("save mesh preview");
+        println!("mesh={}x{} preview={}", mesh.cols, mesh.rows, path.display());
         return;
     }
     let scene = match vectorize(&args.input, &options) {
