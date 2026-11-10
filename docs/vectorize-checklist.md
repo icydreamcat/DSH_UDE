@@ -189,7 +189,8 @@ PathSpec points/curves/holes/fill_rule/width_profile
 ```
 
 v4 严格三层：3 个顶层 PathSpec，无 children；
-红线稿 231/443/1999 subpaths，约 6.2 MB。
+红线稿 231/443/1999 subpaths，约 3.5 MB。
+动态精度：120k 全局预算 + 像素误差 RDP，非固定点数。
 当前 core 校验 schema=4 layers=3 children=0；旧 UDE MCP 进程需重启。
 
 ## 多图回归

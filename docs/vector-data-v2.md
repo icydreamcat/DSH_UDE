@@ -234,7 +234,7 @@ core 与 GPU 同分支提交；schema v4 读写开关先保留 v3 fallback
 [x] GPU subpath paint（按 fill 分组 tessellate）
 [x] project/service（v4 读写，旧项目测试通过）
 [x] MCP 构造器（trace/region_fill 适配）
-[x] vectorize 三层导出（严格 3 Layer，无 children，6.2 MB）
+[x] vectorize 三层导出（严格 3 Layer，无 children，3.5 MB 动态精度）
 [ ] SVG importer 同步（仓库未发现 importer，待确认）
 [ ] 全量跨包验收/UDE render
 ```
