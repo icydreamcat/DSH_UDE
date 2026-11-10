@@ -18,6 +18,11 @@ impl FittedSegment {
 
 pub fn fit(points: &[(i32, i32)], epsilon: f32) -> FittedSegment {
     let raw: Vec<[f32; 2]> = points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
+    if raw.len() > 2 && raw.first() == raw.last() {
+        // Closed rings must not be simplified as an open polyline: first and
+        // last are the same point, so open RDP collapses the whole ring.
+        return FittedSegment { points: raw };
+    }
     let simplified = rdp(&raw, epsilon.max(0.1));
     FittedSegment { points: if simplified.len() >= 2 { simplified } else { raw } }
 }

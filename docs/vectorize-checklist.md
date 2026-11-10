@@ -24,7 +24,7 @@ REJECTED  已证明错误，不要再做
 | L2 | LayerMask hierarchy（offset/parent） | `ir/region.rs` | PASS | cut 0/1000 层数/覆盖测试 |
 | L3 | TreeLabelMap（labels/colors/provenance） | `mosaic.rs` | PASS | 每像素 labels/colors/provenance |
 | L4/L5 | Graph/Face 用 TreeLabelMap 接入 | `mosaic/graph.rs` | PASS | 4×2 两色 graph/faces 测试 |
-| L6 | FittedSegment cache | `mosaic/fit.rs` | PASS | endpoints pinned、reverse exact；已接生产 |
+| L6 | FittedSegment cache | `mosaic/fit.rs` | PASS | endpoints pinned、reverse exact、closed ring 保留；已接生产 |
 | F2 | Segmentation bottom-to-top | `ir/region.rs` | PASS | 面积排序 + flatten；scarf 244 layers，coverage 100% |
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
@@ -47,7 +47,10 @@ ClusterTree leaves
 → cubic + nonzero compose
 ```
 
-scarf 实测：184 objects / 90 layers / coverage 325000 / uncovered 0。
+scarf 实测：220 objects / 91 layers / coverage 325000 / uncovered 0。
+
+closed ring bug：L6 的开放 RDP 会把首尾同点的 ring 压成 1 点；已修
+（closed ring 不做开放 RDP），红块 mosaic 恢复 2 objects。
 
 历史实验：
 

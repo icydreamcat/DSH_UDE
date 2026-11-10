@@ -149,7 +149,8 @@ ClusterTree leaves
 → cubic + nonzero
 ```
 
-scarf 184 objects / 90 layers / coverage 100%。不再用高层 cut。
+scarf 220 objects / 91 layers / coverage 100%。不再用高层 cut。
+L6 closed ring 不做开放 RDP（否则首尾同点被压成 1 点）。
 
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`
