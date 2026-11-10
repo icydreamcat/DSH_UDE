@@ -9144,12 +9144,38 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
                 blend: layer.blend,
             });
         }
-        let bytes = write_psd(
-            document.canvas().width,
-            document.canvas().height,
-            &layers,
-            &composite.rgba,
-        )?;
+        let canvas_w = document.canvas().width;
+        let canvas_h = document.canvas().height;
+        let expected = canvas_w as usize * canvas_h as usize * 4;
+        let mut rebuilt = false;
+        let composite_rgba = if composite.rgba.len() == expected {
+            composite.rgba.clone()
+        } else {
+            // Some preview paths return a downscaled/single-channel buffer.
+            // Rebuild the merged preview from the baked layer RGBA instead of
+            // failing PSD export.
+            rebuilt = true;
+            let mut merged = vec![0u8; expected];
+            for layer in &layers {
+                for row in 0..layer.height as usize {
+                    let dy = layer.y as usize + row;
+                    if dy >= canvas_h as usize { break; }
+                    for col in 0..layer.width as usize {
+                        let dx = layer.x as usize + col;
+                        if dx >= canvas_w as usize { break; }
+                        let src = (row * layer.width as usize + col) * 4;
+                        let dst = (dy * canvas_w as usize + dx) * 4;
+                        let a = layer.rgba[src + 3] as f32 / 255.0;
+                        for c in 0..3 {
+                            merged[dst + c] = ((layer.rgba[src + c] as f32 * a) + (merged[dst + c] as f32 * (1.0 - a))).round() as u8;
+                        }
+                        merged[dst + 3] = ((a + merged[dst + 3] as f32 / 255.0 * (1.0 - a)) * 255.0).round().min(255.0) as u8;
+                    }
+                }
+            }
+            merged
+        };
+        let bytes = write_psd(canvas_w, canvas_h, &layers, &composite_rgba)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -9161,6 +9187,9 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
         }
         if skipped_empty > 0 {
             limitations.push("transparent_layers_skipped");
+        }
+        if rebuilt {
+            limitations.push("composite_rebuilt_from_layers");
         }
         let report = serde_json::to_value(&composite.report)?;
         return Ok(text_result(json!({

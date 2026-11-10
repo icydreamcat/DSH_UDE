@@ -194,6 +194,7 @@ v4 严格三层：3 个顶层 PathSpec，无 children；
 `--ude-point-budget` 可配，默认 120000。GPU 多 subpath paint 测试通过。
 当前 core 校验 schema=4 layers=3 children=0。
 UDE project_checkout + Vulkan render 已实际验证三层。
+PSD 导出：3 层 / 3.2MB；PIL 解析层名/bbox 正确。
 
 ## 多图回归
 

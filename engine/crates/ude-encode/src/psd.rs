@@ -35,11 +35,23 @@ pub fn write_psd(
             "PSD max side is 30000, got {width}x{height}"
         )));
     }
-    if composite.len() != (width as usize * height as usize * 4) {
-        return Err(UdeError::Encode(
-            "PSD composite buffer does not match canvas".to_string(),
-        ));
-    }
+    let expected_rgba = width as usize * height as usize * 4;
+    let composite_owned;
+    let composite = if composite.len() == expected_rgba {
+        composite
+    } else if composite.len() == expected_rgba / 4 * 3 {
+        let mut rgba = Vec::with_capacity(expected_rgba);
+        for pixel in composite.chunks_exact(3) {
+            rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+        }
+        composite_owned = rgba;
+        &composite_owned
+    } else {
+        return Err(UdeError::Encode(format!(
+            "PSD composite buffer does not match canvas: expected {} bytes ({}x{} RGBA), got {}",
+            expected_rgba, width, height, composite.len()
+        )));
+    };
     if layers.len() > u16::MAX as usize {
         return Err(UdeError::Encode(
             "PSD layer count exceeds 65535".to_string(),
@@ -455,5 +467,16 @@ mod tests {
         assert_eq!(read.name(), "Plate");
         assert_eq!((read.width(), read.height()), (2, 2));
         assert!((read.opacity() as i32 - 191).abs() <= 1);
+    }
+
+    #[test]
+    fn accepts_rgb_composite_buffer() {
+        let layer = PsdLayerInput {
+            name: "rgb".into(), x: 0, y: 0, width: 2, height: 2,
+            rgba: vec![255; 2 * 2 * 4], opacity: 1.0, visible: true, blend: BlendMode::Normal,
+        };
+        let composite = vec![128u8; 2 * 2 * 3];
+        let bytes = write_psd(2, 2, &[layer], &composite).expect("rgb composite");
+        assert_eq!(&bytes[0..4], b"8BPS");
     }
 }
