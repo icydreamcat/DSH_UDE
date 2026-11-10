@@ -27,6 +27,8 @@ struct Args {
     edges: bool,
     #[arg(long, default_value_t = 0.97)]
     edge_percentile: f32,
+    #[arg(long, default_value_t = 18.0)]
+    edge_threshold: f32,
 }
 
 fn main() {
@@ -40,6 +42,7 @@ fn main() {
         bleed: args.bleed,
         detail_edges: args.edges,
         edge_percentile: args.edge_percentile,
+        edge_threshold: args.edge_threshold,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,
@@ -60,8 +63,8 @@ fn main() {
         }
     }
     println!(
-        "objects={} paths={} regions={} size={}x{}",
-        scene.metrics.objects, scene.metrics.paths, scene.metrics.regions,
-        scene.metrics.width, scene.metrics.height
+        "objects={} paths={} strokes={} regions={} size={}x{}",
+        scene.metrics.objects, scene.metrics.paths, scene.metrics.strokes,
+        scene.metrics.regions, scene.metrics.width, scene.metrics.height
     );
 }

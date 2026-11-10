@@ -20,7 +20,8 @@ objectId / fill / bbox / area
 outer path / holes
 SDF + 0.5 iso-contour
 1px bleed，让相邻区域叠住
-可选 --edges 边缘 detail 层
+可选 --edges 边缘 detail 层（skeleton centerline）
+strokes 253 条（示例）
 单元测试
 ```
 
@@ -100,8 +101,11 @@ edge objects   141
 total         1341
 ```
 
-0.97 阈值会把边缘带填成黑块；0.995 才接近细线。当前仍是阈值轮廓，
-不是骨架中心线，所以只作为 detail 实验，默认关闭。
+现在边缘 detail 复用 `lineart.rs` 的思路：local contrast → skeletonize →
+trace skeleton → RDP → stroke。650×500 围巾输出 253 条 strokes，不再把边缘带填成黑块。
+
+参数：`--edge-threshold` 控制 local contrast 阈值；`--edges` 默认关闭。
+当前 stroke 还是折线，尚未拟合 cubic。
 
 ## 当前限制
 

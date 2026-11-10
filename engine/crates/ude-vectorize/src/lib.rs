@@ -22,12 +22,22 @@ pub struct VectorizeOptions {
     pub bleed: u32,
     pub detail_edges: bool,
     pub edge_percentile: f32,
+    pub edge_threshold: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0 }
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VectorStroke {
+    pub stroke_id: String,
+    pub points: Vec<[f32; 2]>,
+    pub width: f32,
+    pub color: String,
+    pub bbox: [f32; 4],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -48,6 +58,7 @@ pub struct VectorMetrics {
     pub regions: usize,
     pub objects: usize,
     pub paths: usize,
+    pub strokes: usize,
     pub mean_area: f32,
     pub max_objects_hit: bool,
 }
@@ -57,6 +68,7 @@ pub struct VectorScene {
     pub width: u32,
     pub height: u32,
     pub objects: Vec<VectorObject>,
+    pub strokes: Vec<VectorStroke>,
     pub metrics: VectorMetrics,
 }
 
@@ -131,30 +143,14 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             holes,
         });
     }
-    if options.detail_edges {
-        let edges = edge_mask(&source, options.edge_percentile);
-        let loops = contours(&edges, width as usize, height as usize, 0.0, 0.0, options.simplify * 0.8);
-        for (index, outer) in loops.into_iter().take(options.max_objects).enumerate() {
-            if outer.len() < 3 { continue; }
-            let (bx, by, bw, bh) = bbox(&outer);
-            objects.push(VectorObject {
-                object_id: format!("edge-{index:04}"),
-                kind: "edge".to_string(),
-                fill: "#17161A".to_string(),
-                bbox: [bx, by, bw, bh],
-                area: polygon_area(&outer).abs().max(1.0) as usize,
-                outer,
-                holes: Vec::new(),
-            });
-        }
-    }
+    let strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
     let metrics = VectorMetrics {
-        width, height, regions: components.len(), objects: objects.len(), paths,
+        width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(),
         mean_area: (mean_area * 100.0).round() / 100.0, max_objects_hit: hit_limit,
     };
-    Ok(VectorScene { width, height, objects, metrics })
+    Ok(VectorScene { width, height, objects, strokes, metrics })
 }
 
 struct Component {
@@ -381,6 +377,233 @@ fn distance_to(inside: &[bool], width: usize, height: usize, target_inside: bool
     distance
 }
 
+struct RawStroke {
+    points: Vec<[f32; 2]>,
+    radius: f32,
+}
+
+fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<VectorStroke> {
+    let (width, height) = image.dimensions();
+    let mut gray = vec![0u8; (width * height) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let p = image.get_pixel(x, y);
+            gray[(y * width + x) as usize] = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).round() as u8;
+        }
+    }
+    let radius = 2usize;
+    let darkest = min_filter(&gray, width, height, radius);
+    let brightest = max_filter(&gray, width, height, radius);
+    let mut mask = vec![0u8; gray.len()];
+    for i in 0..mask.len() {
+        let contrast = brightest[i].saturating_sub(darkest[i]) as f32;
+        if contrast >= options.edge_threshold && gray[i] < 150 { mask[i] = 1; }
+    }
+    skeletonize(&mut mask, width, height);
+    let distances = distance_transform(&mask, width, height);
+    let mut raw = trace_skeleton(&mask, width, height, &distances, 6);
+    raw.sort_by(|a, b| {
+        let length = |stroke: &RawStroke| stroke.points.windows(2).map(|pair| {
+            ((pair[1][0] - pair[0][0]).powi(2) + (pair[1][1] - pair[0][1]).powi(2)).sqrt()
+        }).sum::<f32>();
+        length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    raw.into_iter().take(options.max_objects).filter_map(|stroke| {
+        let points = rdp(&stroke.points, 0.8);
+        if points.len() < 2 { return None; }
+        let (bx, by, bw, bh) = bbox(&points);
+        Some(VectorStroke {
+            stroke_id: String::new(),
+            points,
+            width: (stroke.radius * 2.0).clamp(1.0, 3.5),
+            color: "#17161A".to_string(),
+            bbox: [bx, by, bw, bh],
+        })
+    }).enumerate().map(|(index, mut stroke)| {
+        stroke.stroke_id = format!("edge-{index:04}");
+        stroke
+    }).collect()
+}
+
+fn min_filter(input: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    let mut out = vec![255u8; input.len()];
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let mut value = 255u8;
+            for dy in -(radius as i32)..=radius as i32 {
+                for dx in -(radius as i32)..=radius as i32 {
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                    value = value.min(input[ny as usize * width as usize + nx as usize]);
+                }
+            }
+            out[y * width as usize + x] = value;
+        }
+    }
+    out
+}
+
+fn max_filter(input: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    let mut out = vec![0u8; input.len()];
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let mut value = 0u8;
+            for dy in -(radius as i32)..=radius as i32 {
+                for dx in -(radius as i32)..=radius as i32 {
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                    value = value.max(input[ny as usize * width as usize + nx as usize]);
+                }
+            }
+            out[y * width as usize + x] = value;
+        }
+    }
+    out
+}
+
+fn skeletonize(mask: &mut [u8], width: u32, height: u32) {
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for phase in 0..2 {
+            let mut remove = Vec::new();
+            for y in 1..height as usize - 1 {
+                for x in 1..width as usize - 1 {
+                    let index = y * width as usize + x;
+                    if mask[index] == 0 { continue; }
+                    let p = |dx: i32, dy: i32| mask[(y as i32 + dy) as usize * width as usize + (x as i32 + dx) as usize];
+                    let neighbours = [p(0, -1), p(1, -1), p(1, 0), p(1, 1), p(0, 1), p(-1, 1), p(-1, 0), p(-1, -1)];
+                    let count: u8 = neighbours.iter().sum();
+                    if !(2..=6).contains(&count) { continue; }
+                    let transitions = (0..8).filter(|i| neighbours[*i] == 0 && neighbours[(*i + 1) % 8] == 1).count();
+                    if transitions != 1 { continue; }
+                    let (a, b) = if phase == 0 {
+                        (neighbours[0] * neighbours[2] * neighbours[4], neighbours[2] * neighbours[4] * neighbours[6])
+                    } else {
+                        (neighbours[0] * neighbours[2] * neighbours[6], neighbours[0] * neighbours[4] * neighbours[6])
+                    };
+                    if a == 0 && b == 0 { remove.push(index); }
+                }
+            }
+            if !remove.is_empty() {
+                changed = true;
+                for index in remove { mask[index] = 0; }
+            }
+        }
+    }
+}
+
+fn distance_transform(mask: &[u8], width: u32, height: u32) -> Vec<f32> {
+    let mut distance = vec![0.0f32; mask.len()];
+    for (index, value) in mask.iter().enumerate() {
+        distance[index] = if *value == 0 { 0.0 } else { 1_000_000.0 };
+    }
+    let w = width as usize;
+    let h = height as usize;
+    let diagonal = std::f32::consts::SQRT_2;
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            if distance[i] == 0.0 { continue; }
+            if x > 0 { distance[i] = distance[i].min(distance[i - 1] + 1.0); }
+            if y > 0 { distance[i] = distance[i].min(distance[i - w] + 1.0); }
+            if x > 0 && y > 0 { distance[i] = distance[i].min(distance[i - w - 1] + diagonal); }
+            if x + 1 < w && y > 0 { distance[i] = distance[i].min(distance[i - w + 1] + diagonal); }
+        }
+    }
+    for y in (0..h).rev() {
+        for x in (0..w).rev() {
+            let i = y * w + x;
+            if distance[i] == 0.0 { continue; }
+            if x + 1 < w { distance[i] = distance[i].min(distance[i + 1] + 1.0); }
+            if y + 1 < h { distance[i] = distance[i].min(distance[i + w] + 1.0); }
+            if x + 1 < w && y + 1 < h { distance[i] = distance[i].min(distance[i + w + 1] + diagonal); }
+            if x > 0 && y + 1 < h { distance[i] = distance[i].min(distance[i + w - 1] + diagonal); }
+        }
+    }
+    distance
+}
+
+fn trace_skeleton(mask: &[u8], width: u32, height: u32, distances: &[f32], min_length: usize) -> Vec<RawStroke> {
+    let w = width as usize;
+    let h = height as usize;
+    let neighbours = |index: usize| -> Vec<usize> {
+        let x = index % w;
+        let y = index / w;
+        let mut out = Vec::new();
+        for dy in -1i32..=1 {
+            for dx in -1i32..=1 {
+                if dx == 0 && dy == 0 { continue; }
+                let nx = x as i32 + dx;
+                let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                let ni = ny as usize * w + nx as usize;
+                if mask[ni] == 1 { out.push(ni); }
+            }
+        }
+        out
+    };
+    let mut used_edges = std::collections::HashSet::new();
+    let mut strokes = Vec::new();
+    let walk = |start: usize, first: usize, used: &mut std::collections::HashSet<(usize, usize)>, strokes: &mut Vec<RawStroke>| {
+        let mut path = vec![start, first];
+        used.insert((start.min(first), start.max(first)));
+        let mut previous = start;
+        let mut current = first;
+        loop {
+            let next: Vec<usize> = neighbours(current).into_iter().filter(|n| *n != previous).collect();
+            if neighbours(current).len() != 2 || next.len() != 1 { break; }
+            let next = next[0];
+            used.insert((current.min(next), current.max(next)));
+            path.push(next);
+            previous = current;
+            current = next;
+        }
+        if path.len() < min_length { return; }
+        let points: Vec<[f32; 2]> = path.iter().map(|index| [(*index % w) as f32, (*index / w) as f32]).collect();
+        let radius = path.iter().map(|index| distances[*index]).fold(0.0f32, f32::max);
+        strokes.push(RawStroke { points, radius });
+    };
+    for index in 0..mask.len() {
+        if mask[index] == 0 || neighbours(index).len() == 2 { continue; }
+        for next in neighbours(index) {
+            let edge = (index.min(next), index.max(next));
+            if used_edges.contains(&edge) { continue; }
+            walk(index, next, &mut used_edges, &mut strokes);
+        }
+    }
+    for index in 0..mask.len() {
+        if mask[index] == 0 { continue; }
+        for next in neighbours(index) {
+            let edge = (index.min(next), index.max(next));
+            if used_edges.contains(&edge) { continue; }
+            walk(index, next, &mut used_edges, &mut strokes);
+        }
+    }
+    strokes
+}
+
+fn rdp(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
+    if points.len() <= 2 { return points.to_vec(); }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true; keep[points.len() - 1] = true;
+    let mut stack = vec![(0usize, points.len() - 1)];
+    while let Some((start, end)) = stack.pop() {
+        if end <= start + 1 { continue; }
+        let (a, b) = (points[start], points[end]);
+        let dx = b[0] - a[0]; let dy = b[1] - a[1];
+        let denom = (dx * dx + dy * dy).sqrt().max(0.0001);
+        let mut best = 0.0; let mut index = start;
+        for i in start + 1..end {
+            let p = points[i];
+            let d = ((dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / denom).abs();
+            if d > best { best = d; index = i; }
+        }
+        if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
+    }
+    points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
 fn edge_mask(image: &image::RgbaImage, percentile: f32) -> Vec<f32> {
     let (width, height) = image.dimensions();
     let mut luma = vec![0.0f32; (width * height) as usize];
@@ -459,6 +682,14 @@ pub fn to_svg(scene: &VectorScene) -> String {
             d.push('Z');
         }
         out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, object.fill));
+    }
+    for stroke in &scene.strokes {
+        let mut d = String::new();
+        for (index, point) in stroke.points.iter().enumerate() {
+            d.push(if index == 0 { 'M' } else { 'L' });
+            d.push_str(&format!("{:.2} {:.2} ", point[0], point[1]));
+        }
+        out.push_str(&format!("<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n", d, stroke.color, stroke.width));
     }
     out.push_str("</svg>\n");
     out
