@@ -37,6 +37,7 @@ VARIANTS = {
     "F8 edges": ["--edges", "--min-stroke-support", "0.1"],
     "P0 guided": ["--smooth", "guided"],
     "P1 no merge": ["--merge-diff=-1"],
+    "P1 gradient merge": ["--gradient-merge"],
     "P2 boundary lines": ["--boundary-lines"],
     "P3 no underlay": ["--no-underlay"],
 }

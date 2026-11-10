@@ -64,6 +64,8 @@ struct Args {
     #[arg(long)]
     boundary_chains: bool,
     #[arg(long)]
+    gradient_merge: bool,
+    #[arg(long)]
     mesh_preview: Option<PathBuf>,
     #[arg(long)]
     component_preview: Option<PathBuf>,
@@ -103,6 +105,7 @@ fn main() {
         smooth_sigma: args.smooth_sigma,
         no_underlay: args.no_underlay,
         boundary_chains: args.boundary_chains,
+        gradient_merge: args.gradient_merge,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

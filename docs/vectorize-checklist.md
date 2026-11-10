@@ -124,10 +124,15 @@ P2 boundary lines：25.93，略升 → 可选
 P3 关 underlay：25.57，退步 → underlay 保留
 ```
 
+P1 gradient-aware merge：
+  合并判据是平面残差，不是均值色差；单测通过
+  A/B 25.66 < baseline 26.09，退步
+  → `--gradient-merge` 实验，默认关闭
+
 P2 boundary chain：
   全 face 描边：失败（填色书）
-  强色差 segment + endpoint 链合并：视觉可接受，但 PSNR 25.67 < 26.18
-  → `--boundary-chains` 保留实验，默认关闭
+  强色差 segment + endpoint 链合并：PSNR 25.67 < baseline
+  → `--boundary-chains` 实验，默认关闭
 
 P3：
   underlay coverage 已验证（关掉 25.57，明显退步）
