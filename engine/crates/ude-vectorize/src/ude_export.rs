@@ -175,6 +175,26 @@ pub fn to_ude_document_with_budget(scene: &VectorScene, point_budget: usize) -> 
     })
 }
 
+pub fn to_udep(scene: &VectorScene, path: &std::path::Path, point_budget: usize) -> std::result::Result<(), String> {
+    let document = to_ude_document_with_budget(scene, point_budget);
+    let plan = json!({
+        "name": "UDE vectorize",
+        "width": scene.width,
+        "height": scene.height,
+        "frames": 1,
+        "fps": "30/1",
+        "background": "#FFFFFF",
+        "shots": [{
+            "id": "vector",
+            "start_frame": 0,
+            "end_frame": 1,
+            "document": document
+        }]
+    });
+    let project = ude_project::Project::from_plan(&plan).map_err(|error| error.to_string())?;
+    project.write_to(path).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,5 +229,12 @@ mod tests {
         assert!(count(&small) <= count(&doc), "lower budget must not increase points");
         let small_doc: ude_core::document::Document = serde_json::from_value(small).expect("small UDE deserialize");
         small_doc.validate().expect("small UDE validate");
+        let udep = std::env::temp_dir().join(format!("ude-export-{}.udep", std::process::id()));
+        to_udep(&scene, &udep, 512).expect("write udep");
+        let project = ude_project::Project::open(&udep).expect("open udep");
+        let shot = project.shot("vector").expect("shot");
+        let document: ude_core::document::Document = serde_json::from_value(shot["document"].clone()).expect("document");
+        document.validate().expect("validate udep document");
+        let _ = std::fs::remove_file(&udep);
     }
 }

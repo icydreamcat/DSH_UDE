@@ -1568,6 +1568,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ude-core",
+ "ude-project",
 ]
 
 [[package]]

@@ -13,6 +13,8 @@ struct Args {
     svg: Option<PathBuf>,
     #[arg(long)]
     ude_out: Option<PathBuf>,
+    #[arg(long)]
+    udep_out: Option<PathBuf>,
     #[arg(long, default_value_t = 18.0)]
     tolerance: f32,
     #[arg(long, default_value_t = 24)]
@@ -227,6 +229,12 @@ fn main() {
         let document = ude_vectorize::ude_export::to_ude_document_with_budget(&scene, options.ude_point_budget);
         if let Err(error) = std::fs::write(path, serde_json::to_vec(&document).unwrap_or_default()) {
             eprintln!("ude-vectorize: cannot write UDE document: {error}");
+            std::process::exit(1);
+        }
+    }
+    if let Some(path) = &args.udep_out {
+        if let Err(error) = ude_vectorize::ude_export::to_udep(&scene, path, options.ude_point_budget) {
+            eprintln!("ude-vectorize: cannot write .udep: {error}");
             std::process::exit(1);
         }
     }
