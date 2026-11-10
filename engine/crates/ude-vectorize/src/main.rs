@@ -17,7 +17,7 @@ struct Args {
     min_area: usize,
     #[arg(long, default_value_t = 300)]
     max_objects: usize,
-    #[arg(long, default_value_t = 768)]
+    #[arg(long, default_value_t = 0)]
     max_dimension: u32,
     #[arg(long, default_value_t = 1.2)]
     simplify: f32,

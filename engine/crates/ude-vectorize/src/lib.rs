@@ -57,7 +57,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0 }
     }
 }
 
@@ -129,7 +129,7 @@ pub struct VectorScene {
 pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene> {
     let original_source = image::open(path).map_err(|e| format!("cannot open image: {e}"))?.to_rgba8();
     let (sw, sh) = original_source.dimensions();
-    let scale = (options.max_dimension as f32 / sw.max(sh) as f32).min(1.0);
+    let scale = if options.max_dimension == 0 { 1.0 } else { (options.max_dimension as f32 / sw.max(sh) as f32).min(1.0) };
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
     let mut source = image::imageops::resize(&original_source, width, height, image::imageops::FilterType::Lanczos3);
