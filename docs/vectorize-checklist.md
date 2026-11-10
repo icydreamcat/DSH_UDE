@@ -174,6 +174,15 @@ P3：
 见 [vectorize-ab.md](vectorize-ab.md)。整链 L1-L7 替换 PSNR 26.24→23.38，已拒绝；
 edges 单独验收。
 
+## 线稿预设
+
+```text
+--preset lineart
+palette 4 / good 300 / merge 100 / guided 8,400
+line layer off
+红线稿 562 objects；头发下部平滑
+```
+
 ## 全分辨率
 
 ```text

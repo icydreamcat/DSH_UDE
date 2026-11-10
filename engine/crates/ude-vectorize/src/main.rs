@@ -70,6 +70,12 @@ struct Args {
     #[arg(long, default_value_t = 0)]
     palette_colors: usize,
     #[arg(long)]
+    preset: Option<String>,
+    #[arg(long, default_value_t = 4)]
+    guided_radius: u32,
+    #[arg(long, default_value_t = 100.0)]
+    guided_eps: f32,
+    #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
@@ -84,7 +90,20 @@ struct Args {
 }
 
 fn main() {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if args.preset.as_deref() == Some("lineart") {
+        args.frontend = "hierarchical".to_string();
+        args.hierarchical = "mosaic".to_string();
+        args.underlay = true;
+        args.palette_colors = 4;
+        args.good_min_area = 300;
+        args.merge_diff = 100.0;
+        args.guided_radius = 8;
+        args.guided_eps = 400.0;
+        args.max_objects = args.max_objects.max(2000);
+        args.line_layer = false;
+        args.no_line_layer = true;
+    }
     let options = VectorizeOptions {
         tolerance: args.tolerance,
         min_area: args.min_area,
@@ -114,6 +133,8 @@ fn main() {
         gradient_merge: args.gradient_merge,
         line_layer: !args.no_line_layer,
         palette_colors: args.palette_colors,
+        guided_radius: args.guided_radius,
+        guided_eps: args.guided_eps,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
