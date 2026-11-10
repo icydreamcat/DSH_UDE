@@ -209,6 +209,10 @@ paths   2084
 
 误判 holes 已消除；黑底仍有少量暗线。
 
+已加 layered underlay：solid silhouette 先铺底，再画带 holes 的细节层。
+黑底测试背景色缝消失；对象数翻倍（underlay + detail），后续可只对带 holes 的
+face 生成 underlay。
+
 cubic shared fit 尝试失败，未合并：
 
 ```text

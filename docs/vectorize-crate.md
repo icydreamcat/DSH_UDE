@@ -114,6 +114,9 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 `--merge-diff 12` 再做相邻 label 的 union-find 合并（VT 的 merge_similar 语义），
 颜色按面积加权重算。
 
+`--underlay` 生成 layered masks：每个 region 先画一份 solid silhouette（无洞），
+再画带 holes 的细节层。黑底渲染背景色缝消失，这是覆盖层，不是 bleed 补缝。
+
 ## 原生 stacked / cutout
 
 `--hierarchical stacked|cutout|mosaic`，默认 `stacked`：

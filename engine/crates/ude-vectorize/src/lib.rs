@@ -30,11 +30,12 @@ pub struct VectorizeOptions {
     pub hierarchical: String,
     pub good_min_area: usize,
     pub merge_diff: f32,
+    pub underlay: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false }
     }
 }
 
@@ -211,6 +212,23 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut order: Vec<usize> = (0..objects.len()).collect();
         order.sort_by_key(|index| (depths[*index], std::cmp::Reverse(objects[*index].area)));
         objects = order.into_iter().map(|index| objects[index].clone()).collect();
+    }
+    if options.underlay && !objects.is_empty() {
+        // Layered-mask coverage: a solid silhouette per region is painted
+        // first, then the detailed holed shape on top.  This is the same
+        // painter ordering the VT frontend uses; it is not a seam hack.
+        let mut underlays: Vec<VectorObject> = objects.iter().map(|object| VectorObject {
+            object_id: format!("underlay-{}", object.object_id),
+            kind: "underlay".to_string(),
+            fill: object.fill.clone(),
+            bbox: object.bbox,
+            area: object.area,
+            outer: object.outer.clone(),
+            holes: Vec::new(),
+        }).collect();
+        underlays.sort_by_key(|object| std::cmp::Reverse(object.area));
+        underlays.extend(objects);
+        objects = underlays;
     }
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
