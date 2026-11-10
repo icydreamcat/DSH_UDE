@@ -56,7 +56,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true }
     }
 }
 
@@ -616,10 +616,29 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
     let darkest = min_filter(&gray, width, height, radius);
     let brightest = max_filter(&gray, width, height, radius);
     let mut mask = vec![0u8; gray.len()];
-    for i in 0..mask.len() {
-        let contrast = brightest[i].saturating_sub(darkest[i]) as f32;
-        if contrast >= options.edge_threshold && gray[i] < brightest[i].saturating_sub(8) { mask[i] = 1; }
+    let enclosed_line = |x: usize, y: usize| -> bool {
+        let center = image.get_pixel(x as u32, y as u32);
+        let center_lum = 0.299 * center[0] as f32 + 0.587 * center[1] as f32 + 0.114 * center[2] as f32;
+        for (dx, dy) in [(2i32, 0i32), (-2, 0), (0, 2), (0, -2), (2, 2), (-2, -2), (2, -2), (-2, 2)] {
+            let ax = x as i32 - dx; let ay = y as i32 - dy;
+            let bx = x as i32 + dx; let by = y as i32 + dy;
+            if ax < 0 || ay < 0 || bx < 0 || by < 0 || ax >= width as i32 || ay >= height as i32 || bx >= width as i32 || by >= height as i32 { continue; }
+            let a = image.get_pixel(ax as u32, ay as u32);
+            let b = image.get_pixel(bx as u32, by as u32);
+            let side_diff = (a[0] as i32 - b[0] as i32).abs() + (a[1] as i32 - b[1] as i32).abs() + (a[2] as i32 - b[2] as i32).abs();
+            if side_diff > 42 { continue; }
+            let a_lum = 0.299 * a[0] as f32 + 0.587 * a[1] as f32 + 0.114 * a[2] as f32;
+            let b_lum = 0.299 * b[0] as f32 + 0.587 * b[1] as f32 + 0.114 * b[2] as f32;
+            if center_lum + 8.0 <= a_lum && center_lum + 8.0 <= b_lum { return true; }
+        }
+        false
+    };
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            if enclosed_line(x, y) { mask[y * width as usize + x] = 1; }
+        }
     }
+
     skeletonize(&mut mask, width, height);
     let distances = distance_transform(&mask, width, height);
     let mut raw = trace_skeleton(&mask, width, height, &distances, 6);
@@ -1721,7 +1740,7 @@ mod tests {
     #[test]
     fn edge_detail_can_emit_strokes() {
         let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
-        for y in 12..52 { for x in 12..52 { image.put_pixel(x, y, image::Rgba([20, 20, 20, 255])); } }
+        for x in 8..56 { for y in 30..33 { image.put_pixel(x, y, image::Rgba([20, 20, 20, 255])); } }
         let path = std::env::temp_dir().join(format!("ude-vectorize-stroke-{}.png", std::process::id()));
         image.save(&path).expect("save fixture");
         let scene = vectorize(&path, &VectorizeOptions {
@@ -1806,5 +1825,16 @@ mod tests {
         assert!(svg.contains("<g id=\"background\">"));
         assert!(svg.contains("<g id=\"subject\">"));
         assert!(svg.contains("<g id=\"lines\">"));
+    }
+
+    #[test]
+    fn colour_step_is_not_a_line() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([220, 30, 30, 255]));
+        for y in 0..64 { for x in 32..64 { image.put_pixel(x, y, image::Rgba([30, 30, 220, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-step-not-line-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions { max_dimension: 64, detail_edges: true, min_stroke_support: 0.0, ..Default::default() }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(scene.strokes.is_empty(), "colour step must not become a line, got {}", scene.strokes.len());
     }
 }

@@ -146,7 +146,7 @@ P0 预处理：`--smooth guided` 默认开启（A/B +0.32 dB）；
 
 线条层：`--line-layer` 显式开启，从**平滑前原图**提取，
 输出 `<g id="lines">`；每条线带 `widths` 和可变宽 outline cubic。
-默认关闭：当前提线精度不足，会把色块边界当线。
+默认开启。线/边界判据：中心更暗 + 两侧颜色相似；色块台阶被排除。
 line_chain 端点/切线合并已实现；线谷判据实验失败已回退。
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`

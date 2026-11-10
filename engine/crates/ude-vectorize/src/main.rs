@@ -110,7 +110,7 @@ fn main() {
         no_underlay: args.no_underlay,
         boundary_chains: args.boundary_chains,
         gradient_merge: args.gradient_merge,
-        line_layer: args.line_layer && !args.no_line_layer,
+        line_layer: !args.no_line_layer,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
