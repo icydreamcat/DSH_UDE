@@ -1348,4 +1348,24 @@ mod tests {
         assert!(scene.objects.iter().all(|object| object.outer.len() >= 3));
         assert!(scene.metrics.paths >= scene.objects.len());
     }
+
+    #[test]
+    fn merge_similar_adjacent_labels() {
+        let labels = vec![0usize, 0, 1, 1];
+        let colors = vec![(220u8, 40u8, 40u8), (216u8, 44u8, 40u8)];
+        let (merged, new_colors, count) = merge_similar_labels(&labels, &colors, 2, 2, 30.0);
+        assert!(count >= 1);
+        assert_eq!(new_colors.len(), 1);
+        assert_eq!(merged, vec![0usize, 0, 0, 0]);
+    }
+
+    #[test]
+    fn merge_similar_keeps_distinct_labels() {
+        let labels = vec![0usize, 0, 1, 1];
+        let colors = vec![(220u8, 40u8, 40u8), (40u8, 120u8, 220u8)];
+        let (merged, new_colors, count) = merge_similar_labels(&labels, &colors, 2, 2, 20.0);
+        assert_eq!(count, 0);
+        assert_eq!(new_colors.len(), 2);
+        assert!(merged[2] != merged[0]);
+    }
 }

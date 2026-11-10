@@ -21,7 +21,7 @@ REJECTED  已证明错误，不要再做
 | F1a | Layered masks + topmost flatten | `ir/region.rs` | PASS | scarf coverage 325000/325000，uncovered 0 |
 | F1b | Hierarchical color clustering | `frontend/color_cluster.rs` | PASS | 3 单测；scarf 243 clusters，coverage 100% |
 | F2 | Segmentation bottom-to-top | `ir/region.rs` | PASS | 面积排序 + flatten；scarf 244 layers，coverage 100% |
-| F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PARTIAL | topmost + union-find；黑底无透缝 |
+| F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
 | F6 | Segment fit | `mosaic/fit.rs` | PARTIAL | 端点 pinned；反向 exact；矩形不变形 |
@@ -63,7 +63,7 @@ coverage()
 F1a / F1b / F2 已 PASS。F2 用 `LayeredSegmentation::from_layers` 统一层序，
 `merge_similar` 后 scarf 244 layers，flatten coverage 100%。
 
-F1/F2 已过，可以进 F3。
+F1/F2/F3 已过，可以进 F4/F5 复验。
 
 ## 做错清单（不要再犯）
 
