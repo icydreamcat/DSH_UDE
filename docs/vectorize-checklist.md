@@ -190,7 +190,7 @@ PathSpec points/curves/holes/fill_rule/width_profile
 line-black  preset lineart  很好
 line-pony   浅线稿，palette4 丢失 → preset sketch 恢复
 color-sea/book/photo  彩色图形正常
-line-soft    preset 会卡住，需单独处理
+line-soft    skeleton 闭环修复后正常：88 objects / 548 lines
 ```
 
 SVG 增加白色背景 rect，避免透明背景查看器显示黑底。
