@@ -1448,4 +1448,25 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(!scene.strokes.is_empty(), "expected edge strokes");
     }
+
+    #[test]
+    fn hierarchical_frontend_drives_mosaic_pipeline() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
+        for y in 4..60 { for x in 4..30 { image.put_pixel(x, y, image::Rgba([220, 40, 40, 255])); } }
+        for y in 4..60 { for x in 30..60 { image.put_pixel(x, y, image::Rgba([40, 120, 220, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-vectorize-frontend-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions {
+            max_dimension: 64,
+            min_area: 4,
+            hierarchical: "mosaic".to_string(),
+            frontend: "hierarchical".to_string(),
+            underlay: true,
+            ..Default::default()
+        }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(scene.metrics.layers >= 2);
+        assert_eq!(scene.metrics.uncovered, 0);
+        assert!(scene.objects.len() >= 2);
+    }
 }
