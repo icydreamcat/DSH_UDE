@@ -25,7 +25,7 @@ REJECTED  已证明错误，不要再做
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
 | F6 | Segment fit | `mosaic/fit.rs` | PARTIAL | 端点 pinned 测试过；contour cubic；VT spline 未做 |
-| F7 | SVG compose | `mosaic/compose.rs` | PARTIAL | SVG cubic 输出测试过；nonzero 未切 |
+| F7 | SVG compose | `mosaic/compose.rs` | PASS | cubic + nonzero 测试；嵌套/scarf 正常 |
 | F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | gradient/stroke 单测过；视觉未验收 |
 
 ## F1 当前定义

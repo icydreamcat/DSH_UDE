@@ -1316,7 +1316,7 @@ pub fn to_svg(scene: &VectorScene) -> String {
             emit(&mut d, hole, curves);
         }
         let fill = if object.gradient.is_some() { format!("url(#grad{object_index})") } else { object.fill.clone() };
-        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, fill));
+        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"nonzero\"/>\n", d, fill));
     }
     for stroke in &scene.strokes {
         if let Some(first) = stroke.points.first() {
@@ -1401,7 +1401,9 @@ mod tests {
         }).expect("vectorize");
         let _ = std::fs::remove_file(&path);
         assert!(scene.objects.iter().any(|object| !object.outer_curves.is_empty()), "mosaic should emit curves");
-        assert!(to_svg(&scene).contains('C'), "SVG should contain cubic commands");
+        let svg = to_svg(&scene);
+        assert!(svg.contains('C'), "SVG should contain cubic commands");
+        assert!(svg.contains("fill-rule=\"nonzero\""), "SVG should use nonzero fill rule");
     }
 
     #[test]
