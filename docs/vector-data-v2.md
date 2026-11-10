@@ -231,7 +231,7 @@ core 与 GPU 同分支提交；schema v4 读写开关先保留 v3 fallback
 ```text
 [x] 全局清单
 [x] core schema v4（VectorSubpath + 迁移 + validate）
-[x] GPU subpath paint（按 fill 分组 tessellate）
+[x] GPU subpath paint（按 authored 顺序 tessellate，避免颜色组互相覆盖）
 [x] project/service（v4 读写，旧项目测试通过）
 [x] MCP 构造器（trace/region_fill 适配）
 [x] vectorize 三层导出（严格 3 Layer，无 children；.udep 1.1MB）

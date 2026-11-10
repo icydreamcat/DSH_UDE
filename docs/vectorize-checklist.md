@@ -192,7 +192,8 @@ v4 严格三层：3 个顶层 PathSpec，无 children；
 红线稿 231/443/1999 subpaths，约 3.5 MB。
 动态精度：全局预算 + 像素误差 RDP，非固定点数；
 `--ude-point-budget` 可配，默认 120000。GPU 多 subpath paint 测试通过。
-当前 core 校验 schema=4 layers=3 children=0；旧 UDE MCP 进程需重启。
+当前 core 校验 schema=4 layers=3 children=0。
+UDE project_checkout + Vulkan render 已实际验证三层。
 
 ## 多图回归
 

@@ -3046,34 +3046,28 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
     let cw = doc.canvas().width as f32;
     let ch = doc.canvas().height as f32;
     let nonzero = path.fill_rule == "nonzero";
-    let base_fill = path.fill.clone();
-    let mut groups: std::collections::BTreeMap<String, Vec<Vec<(f32, f32)>>> = Default::default();
     let to_contour = |points: &[[f32; 2]]| -> Vec<(f32, f32)> {
         points.iter().map(|point| transform_point(layer, layer.x + point[0] * layer.w, layer.y + point[1] * layer.h)).collect()
     };
+    let mut vertices = Vec::new();
     let top = path_doc_points(layer, path);
-    if let Some(fill) = base_fill.as_ref() {
-        groups.entry(fill.clone()).or_default().push(top);
+    if let Some(fill) = path.fill.as_ref() {
+        vertices.extend(tessellate_contours(&[top], fill, nonzero, cw, ch)?);
     }
+    // Paint subpaths in authored order.  Grouping by colour would let a later
+    // colour group cover an earlier one, unlike PS compound-shape semantics.
     for subpath in &path.subpaths {
         if subpath.points.len() < 3 { continue; }
-        let fill = subpath.fill.as_ref().or(base_fill.as_ref());
+        let fill = subpath.fill.as_ref().or(path.fill.as_ref());
         if let Some(fill) = fill {
-            groups.entry(fill.clone()).or_default().push(to_contour(&subpath.points));
+            vertices.extend(tessellate_contours(&[to_contour(&subpath.points)], fill, nonzero, cw, ch)?);
         }
     }
     for hole in &path.holes {
         if hole.len() < 3 { continue; }
-        if let Some(fill) = base_fill.as_ref() {
-            groups.entry(fill.clone()).or_default().push(to_contour(hole));
+        if let Some(fill) = path.fill.as_ref() {
+            vertices.extend(tessellate_contours(&[to_contour(hole)], fill, nonzero, cw, ch)?);
         }
-    }
-    let mut vertices = Vec::new();
-    for (fill, mut contours) in groups {
-        for contour in &mut contours {
-            if contour.len() > 1 && contour.first() == contour.last() { contour.pop(); }
-        }
-        vertices.extend(tessellate_contours(&contours, &fill, nonzero, cw, ch)?);
     }
     Ok(vertices)
 }
