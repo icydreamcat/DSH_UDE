@@ -20,7 +20,11 @@ REJECTED  已证明错误，不要再做
 |---|---|---|---|---|
 | F1a | Layered masks + topmost flatten | `ir/region.rs` | PASS | scarf coverage 325000/325000，uncovered 0 |
 | F1b | Hierarchical color clustering | `frontend/color_cluster.rs` | PASS | 3 单测；scarf 243 clusters，coverage 100% |
-| L1 | ClusterTree（parent/children/level/cut） | `frontend/color_cluster.rs` | PASS | 两色合并 parent；cut(0)=2，cut(1000)=1；25 tests |
+| L1 | ClusterTree（parent/children/level/cut） | `frontend/color_cluster.rs` | PASS | parent/children/cut；深度优化 O(nodes) |
+| L2 | LayerMask hierarchy（offset/parent） | `ir/region.rs` | PASS | cut 0/1000 层数/覆盖测试 |
+| L3 | TreeLabelMap（labels/colors/provenance） | `mosaic.rs` | PASS | 每像素 labels/colors/provenance |
+| L4/L5 | Graph/Face 用 TreeLabelMap 接入 | `mosaic/graph.rs` | PASS | 4×2 两色 graph/faces 测试 |
+| L6 | FittedSegment cache | `mosaic/fit.rs` | PASS | endpoints pinned、reverse exact、矩形角保持 |
 | F2 | Segmentation bottom-to-top | `ir/region.rs` | PASS | 面积排序 + flatten；scarf 244 layers，coverage 100% |
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
@@ -28,6 +32,21 @@ REJECTED  已证明错误，不要再做
 | F6 | Segment fit | `mosaic/fit.rs` | PASS | 端点 pinned/cubic/nonzero；VT 精确 spline 未逐位复刻 |
 | F7 | SVG compose | `mosaic/compose.rs` | PASS | cubic + nonzero 测试；嵌套/scarf 正常 |
 | F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | 组件级连续色场已验；线层待整合 |
+
+## 层级接入状态
+
+`--frontend hierarchical` 已切到 L1→L2→L3：
+
+```text
+ClusterTree
+→ LayerMaskHierarchy::from_tree(cut)
+→ TreeLabelMap
+→ graph/faces
+```
+
+但 cut 选择仍有问题：按目标层数二分后，背景/前景可能并成一大块
+（scarf 实测 300 layers，但画面大面积单色）。这是 cut/面积语义问题，
+不是参数问题；默认 frontend 仍是 regions。
 
 ## F1 当前定义
 

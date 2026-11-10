@@ -137,8 +137,16 @@ mosaic 区域输出 `gradient`：逐通道最小二乘平面拟合求颜色变�
 `--boundary-lines` 从共享 segment 生成强色块边界 stroke（色差 >=60），
 不再用随机 skeleton。线宽固定 1.0，方向/颜色与色块一致。
 
-L1 ClusterTree：`cluster_tree.rs` 建 merge tree，保存 parent/children/merge level，
-`cut(level)` 返回层级 labels。当前只做数据结构，未接主流程。
+L1-L3 已接 `--frontend hierarchical`：
+
+```text
+ClusterTree
+→ LayerMaskHierarchy
+→ TreeLabelMap
+```
+
+但 cut 语义会让前景/背景合并成大面积单色；该模式仍是实验，默认 regions。
+L6 FittedSegment 契约在 `segment_fit.rs`。
 
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`

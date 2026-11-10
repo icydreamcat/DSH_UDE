@@ -14,6 +14,7 @@ pub mod cluster_tree;
 pub mod hierarchical;
 pub mod layers;
 pub mod mesh;
+pub mod segment_fit;
 
 mod mosaic_graph;
 
@@ -141,15 +142,13 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     let (mut labels, mut colors, mut components);
     if options.frontend == "hierarchical" {
-        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
-            tolerance: options.tolerance,
-            merge_diff: options.merge_diff,
-            good_min_area: options.good_min_area,
-        });
-        labels = segmented.flatten();
-        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
-        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
-        for layer in &segmented.layers { colors[layer.label] = layer.color; }
+        // L1 cluster tree → L2 cut hierarchy → L3 dense LabelMap.
+        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
+        let cut_level = choose_cut_level(&tree, options.max_objects.max(1));
+        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, cut_level);
+        let map = hierarchy.to_label_map();
+        labels = map.labels;
+        colors = map.colors;
         components = rebuild_components(&labels);
     } else {
         let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
@@ -1341,6 +1340,24 @@ fn smooth_contour_corner_aware(points: &[[f32; 2]], iterations: usize) -> Vec<[f
     if out.len() < 3 { points.to_vec() } else { out }
 }
 
+fn choose_cut_level(tree: &cluster_tree::ClusterTree, max_layers: usize) -> u32 {
+    let max_level = tree.nodes.iter().map(|node| node.level).max().unwrap_or(0);
+    let count = |level: u32| -> usize {
+        let mut labels = std::collections::HashSet::new();
+        for label in tree.cut(level) { labels.insert(label); }
+        labels.len()
+    };
+    let mut low = 0u32;
+    let mut high = max_level;
+    let mut answer = 0u32;
+    while low <= high {
+        let mid = low + (high - low) / 2;
+        if count(mid) <= max_layers { answer = mid; if mid == 0 { break; } high = mid - 1; }
+        else { low = mid + 1; }
+    }
+    answer
+}
+
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     let mut j = polygon.len().saturating_sub(1);
@@ -1570,5 +1587,20 @@ mod tests {
         }).expect("vectorize");
         let _ = std::fs::remove_file(&path);
         assert!(!scene.strokes.is_empty(), "expected boundary strokes");
+    }
+
+    #[test]
+    fn l3_label_map_drives_l4_l5_graph_and_faces() {
+        let mut image = image::RgbaImage::from_pixel(4, 2, image::Rgba([220, 40, 40, 255]));
+        for y in 0..2 { for x in 2..4 { image.put_pixel(x, y, image::Rgba([40, 40, 220, 255])); } }
+        let tree = cluster_tree::ClusterTree::build(&image, 8.0);
+        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
+        let map = hierarchy.to_label_map();
+        let label_map = mosaic_graph::LabelMap::new(map.width, map.height, map.labels.clone());
+        let graph = mosaic_graph::extract(&label_map);
+        let faces = mosaic_graph::faces(&graph, &label_map);
+        assert!(!graph.segments.is_empty(), "L4 should extract segments");
+        let regions: std::collections::HashSet<usize> = faces.iter().map(|face| face.region).collect();
+        assert!(regions.len() >= 2, "L5 should produce two face regions, got {:?}", regions);
     }
 }

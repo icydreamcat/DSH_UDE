@@ -136,14 +136,18 @@ impl ClusterTree {
 
     /// Assign each pixel to the highest ancestor whose merge level is <= level.
     pub fn cut(&self, level: u32) -> Vec<usize> {
-        self.leaf_labels.iter().map(|leaf| {
-            let mut node = *leaf;
-            while let Some(parent) = self.nodes[node].parent {
-                if self.nodes[parent].level > level { break; }
-                node = parent;
+        // Parent ids are always created after children, so descending id order
+        // resolves every parent before its children.  This is O(nodes), not
+        // O(pixels × tree depth).
+        let mut resolved: Vec<usize> = (0..self.nodes.len()).collect();
+        for id in (0..self.nodes.len()).rev() {
+            if let Some(parent) = self.nodes[id].parent {
+                if self.nodes[parent].level <= level {
+                    resolved[id] = resolved[parent];
+                }
             }
-            node
-        }).collect()
+        }
+        self.leaf_labels.iter().map(|leaf| resolved[*leaf]).collect()
     }
 }
 
