@@ -23,11 +23,12 @@ pub struct VectorizeOptions {
     pub detail_edges: bool,
     pub edge_percentile: f32,
     pub edge_threshold: f32,
+    pub min_stroke_support: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15 }
     }
 }
 
@@ -39,6 +40,7 @@ pub struct VectorStroke {
     pub width: f32,
     pub color: String,
     pub colors: Vec<String>,
+    pub support: f32,
     pub bbox: [f32; 4],
 }
 
@@ -81,7 +83,25 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
     let source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
-    let (labels, colors, mut components) = segment(&source, options.tolerance);
+    let mut strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
+    let mut barrier = vec![false; (width * height) as usize];
+    for stroke in &strokes {
+        for point in &stroke.points {
+            let x = point[0].round() as i32;
+            let y = point[1].round() as i32;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let nx = x + dx; let ny = y + dy;
+                if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32 {
+                    barrier[(ny as u32 * width + nx as u32) as usize] = true;
+                }
+            }
+        }
+    }
+    let (labels, colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
+    for stroke in &mut strokes {
+        stroke.support = stroke_support(stroke, &labels, width, height);
+    }
+    strokes.retain(|stroke| stroke.support >= options.min_stroke_support);
     components.sort_by_key(|component| std::cmp::Reverse(component.pixels.len()));
     let hit_limit = components.len() > options.max_objects;
     components.truncate(options.max_objects);
@@ -145,7 +165,6 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             holes,
         });
     }
-    let strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
     let metrics = VectorMetrics {
@@ -164,7 +183,7 @@ impl Component {
     fn len(&self) -> usize { self.pixels.len() }
 }
 
-fn segment(image: &image::RgbaImage, tolerance: f32) -> (Vec<usize>, Vec<(u8, u8, u8)>, Vec<Component>) {
+fn segment(image: &image::RgbaImage, tolerance: f32, barrier: Option<&[bool]>) -> (Vec<usize>, Vec<(u8, u8, u8)>, Vec<Component>) {
     let (width, height) = image.dimensions();
     let mut labels = vec![usize::MAX; (width * height) as usize];
     let tolerance = tolerance.max(1.0);
@@ -192,6 +211,7 @@ fn segment(image: &image::RgbaImage, tolerance: f32) -> (Vec<usize>, Vec<(u8, u8
                     if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
                     let ni = (ny as u32 * width + nx as u32) as usize;
                     if labels[ni] != usize::MAX { continue; }
+                    if barrier.map(|barrier| barrier[ni]).unwrap_or(false) { continue; }
                     let q = image.get_pixel(nx as u32, ny as u32);
                     let dr = q[0] as i32 - mean[0]; let dg = q[1] as i32 - mean[1]; let db = q[2] as i32 - mean[2];
                     if (dr * dr + dg * dg + db * db) as f32 > tolerance2 { continue; }
@@ -425,6 +445,7 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
             width: (stroke.radius * 1.7).clamp(0.8, 3.0),
             color,
             colors,
+            support: 0.0,
             bbox: [bx, by, bw, bh],
         })
     }).enumerate().map(|(index, mut stroke)| {
@@ -610,6 +631,31 @@ fn rdp(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
         if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
     }
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
+fn stroke_support(stroke: &VectorStroke, labels: &[usize], width: u32, height: u32) -> f32 {
+    if stroke.points.len() < 2 { return 0.0; }
+    let mut boundary = 0usize;
+    let mut total = 0usize;
+    for i in 0..stroke.points.len() {
+        let prev = stroke.points[i.saturating_sub(1)];
+        let next = stroke.points[(i + 1).min(stroke.points.len() - 1)];
+        let dx = next[0] - prev[0]; let dy = next[1] - prev[1];
+        let length = (dx * dx + dy * dy).sqrt().max(0.0001);
+        let nx = -dy / length; let ny = dx / length;
+        let p = stroke.points[i];
+        let sample = |offset: f32| -> Option<usize> {
+            let x = (p[0] + nx * offset).round();
+            let y = (p[1] + ny * offset).round();
+            if x < 0.0 || y < 0.0 || x >= width as f32 || y >= height as f32 { return None; }
+            Some(labels[y as usize * width as usize + x as usize])
+        };
+        if let (Some(a), Some(b)) = (sample(-2.0), sample(2.0)) {
+            total += 1;
+            if a != b { boundary += 1; }
+        }
+    }
+    if total == 0 { 0.0 } else { boundary as f32 / total as f32 }
 }
 
 fn sample_stroke_colors(image: &image::RgbaImage, points: &[[f32; 2]]) -> Vec<String> {

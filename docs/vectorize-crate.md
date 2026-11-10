@@ -108,6 +108,20 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 每条 stroke 带逐点颜色 profile（不再统一 #17161A），颜色从原图边缘像素采样。
 参数：`--edge-threshold` 控制 local contrast 阈值；`--edges` 默认关闭。
 
+## 线条 × 色块联合
+
+`--edges` 下先算 skeleton strokes，再：
+
+```text
+1. strokes 栅格化为 region-growing barrier
+2. 色块在 barrier 前停止，边界与线条对齐
+3. 色块边界反过来给 stroke 打 support
+4. support < min_stroke_support 的纹理线丢弃
+```
+
+实测 650×500 围巾：253 strokes → 245（低 support 过滤 8 条）。
+第一版是单向一次迭代；还没有 boundary snap / 交替收敛。
+
 ## 当前限制
 
 ```text
