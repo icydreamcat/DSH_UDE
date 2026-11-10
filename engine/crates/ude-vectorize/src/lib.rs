@@ -24,11 +24,12 @@ pub struct VectorizeOptions {
     pub edge_percentile: f32,
     pub edge_threshold: f32,
     pub min_stroke_support: f32,
+    pub snap_radius: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5 }
     }
 }
 
@@ -164,6 +165,10 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             outer,
             holes,
         });
+    }
+    let mut snapped = 0usize;
+    if options.detail_edges && !strokes.is_empty() {
+        snapped = snap_objects_to_strokes(&mut objects, &strokes, options.snap_radius);
     }
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
@@ -631,6 +636,41 @@ fn rdp(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
         if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
     }
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
+fn snap_objects_to_strokes(objects: &mut [VectorObject], strokes: &[VectorStroke], radius: f32) -> usize {
+    if strokes.is_empty() || radius <= 0.0 { return 0; }
+    let cell = radius.max(1.0);
+    let mut grid: std::collections::HashMap<(i32, i32), Vec<[f32; 2]>> = std::collections::HashMap::new();
+    for stroke in strokes {
+        for point in &stroke.points {
+            let key = ((point[0] / cell).floor() as i32, (point[1] / cell).floor() as i32);
+            grid.entry(key).or_default().push(*point);
+        }
+    }
+    let mut moved = 0usize;
+    for object in objects.iter_mut() {
+        for point in object.outer.iter_mut().chain(object.holes.iter_mut().flatten()) {
+            let key = ((point[0] / cell).floor() as i32, (point[1] / cell).floor() as i32);
+            let mut best = radius * radius;
+            let mut nearest = None;
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let Some(points) = grid.get(&(key.0 + dx, key.1 + dy)) else { continue; };
+                    for candidate in points {
+                        let d = (candidate[0] - point[0]).powi(2) + (candidate[1] - point[1]).powi(2);
+                        if d < best { best = d; nearest = Some(*candidate); }
+                    }
+                }
+            }
+            if let Some(target) = nearest {
+                point[0] = point[0] * 0.55 + target[0] * 0.45;
+                point[1] = point[1] * 0.55 + target[1] * 0.45;
+                moved += 1;
+            }
+        }
+    }
+    moved
 }
 
 fn stroke_support(stroke: &VectorStroke, labels: &[usize], width: u32, height: u32) -> f32 {

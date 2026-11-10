@@ -31,6 +31,8 @@ struct Args {
     edge_threshold: f32,
     #[arg(long, default_value_t = 0.15)]
     min_stroke_support: f32,
+    #[arg(long, default_value_t = 2.5)]
+    snap_radius: f32,
 }
 
 fn main() {
@@ -46,6 +48,7 @@ fn main() {
         edge_percentile: args.edge_percentile,
         edge_threshold: args.edge_threshold,
         min_stroke_support: args.min_stroke_support,
+        snap_radius: args.snap_radius,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,

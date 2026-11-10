@@ -120,7 +120,15 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 ```
 
 实测 650×500 围巾：253 strokes → 245（低 support 过滤 8 条）。
-第一版是单向一次迭代；还没有 boundary snap / 交替收敛。
+
+色块轮廓还会吸附到最近 stroke：
+
+```text
+snap radius 2.5px
+point = 0.55 * region_point + 0.45 * nearest_stroke_point
+```
+
+这就是线条和色块的第二次互相约束。仍是单轮，不是交替收敛。
 
 ## 当前限制
 
