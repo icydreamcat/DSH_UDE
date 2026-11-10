@@ -1,5 +1,9 @@
 # 手绘流程 / Hand-drawn pipeline
 
+> **DEPRECATED（实验，不是产品主路线）**
+> 主路线已改为 [矢量重建 / Vector Reconstruction](vector-reconstruction.md)。
+> 原因：线稿提取/refine/画线不可稳定交付；UDE 的差异化是可编辑矢量结构。
+
 This is the PM-facing name for the trace pipeline. It is not a hand-drawn filter.
 It reconstructs the *process* of drawing, so each stage can be reviewed and
 refined instead of judging one noisy output.
