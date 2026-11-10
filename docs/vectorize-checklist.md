@@ -24,9 +24,9 @@ REJECTED  已证明错误，不要再做
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PASS | flatten/union-find 单测；黑底 underlay 无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
-| F6 | Segment fit | `mosaic/fit.rs` | PARTIAL | 端点 pinned；反向 exact；矩形不变形 |
-| F7 | SVG compose | `mosaic/compose.rs` | PARTIAL | subpath 跳过首点；nonzero；无背景缝 |
-| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | 视觉/可编辑性单独验收 |
+| F6 | Segment fit | `mosaic/fit.rs` | PARTIAL | 端点 pinned 测试过；contour cubic；VT spline 未做 |
+| F7 | SVG compose | `mosaic/compose.rs` | PARTIAL | SVG cubic 输出测试过；nonzero 未切 |
+| F8 | UDE 扩展：gradient / line detail | 无（VT 只有 solid） | PARTIAL | gradient/stroke 单测过；视觉未验收 |
 
 ## F1 当前定义
 
@@ -77,6 +77,19 @@ F1/F2/F3 已过，可以进 F4/F5 复验。
 | 逐 segment curve 直接拼 contour | 端点跳变 | 撤 |
 | 用 bleed/同色 stroke 补缝 | 遮问题 | 禁止 |
 | 同时改颜色/缝/线描 | 无法定位 | 按本清单串行 |
+
+## 测试清单（18 passed）
+
+```text
+F1a layers/flatten          2
+F1b hierarchical clusters   3
+F2 layer order              1
+F3 flatten/merge            2
+F4/F5 graph/faces           6
+F6 endpoint pinned          1
+F7 SVG cubic                1
+F8 gradient/stroke          2
+```
 
 ## 当前稳定基线
 

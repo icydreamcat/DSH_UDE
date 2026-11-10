@@ -414,4 +414,18 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_segment_pins_node_endpoints() {
+        let mut values = vec![0usize; 64];
+        for y in 0..8 { for x in 0..8 { values[y * 8 + x] = usize::from(x < y); } }
+        let m = map(8, 8, &values);
+        let g = extract(&m);
+        for segment in &g.segments {
+            if let (Some(start), Some(end)) = (segment.start, segment.end) {
+                assert_eq!(segment.points.first().copied(), Some(g.nodes[start].corner));
+                assert_eq!(segment.points.last().copied(), Some(g.nodes[end].corner));
+            }
+        }
+    }
 }

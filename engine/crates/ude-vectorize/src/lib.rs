@@ -1368,4 +1368,64 @@ mod tests {
         assert_eq!(new_colors.len(), 2);
         assert!(merged[2] != merged[0]);
     }
+
+    #[test]
+    fn mosaic_svg_emits_cubic_commands() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
+        for y in 4..60 { for x in 4..60 { image.put_pixel(x, y, image::Rgba([220, 40, 40, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-vectorize-curve-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions {
+            max_dimension: 64,
+            min_area: 4,
+            hierarchical: "mosaic".to_string(),
+            ..Default::default()
+        }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(scene.objects.iter().any(|object| !object.outer_curves.is_empty()), "mosaic should emit curves");
+        assert!(to_svg(&scene).contains('C'), "SVG should contain cubic commands");
+    }
+
+    #[test]
+    fn mosaic_can_emit_a_region_gradient() {
+        let mut image = image::RgbaImage::new(64, 64);
+        for y in 0..64 {
+            for x in 0..64 {
+                let t = x as f32 / 63.0;
+                image.put_pixel(x, y, image::Rgba([(220.0 * (1.0 - t) + 40.0 * t) as u8, 80, (40.0 * (1.0 - t) + 220.0 * t) as u8, 255]));
+            }
+        }
+        let path = std::env::temp_dir().join(format!("ude-vectorize-grad-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions {
+            max_dimension: 64,
+            min_area: 4,
+            tolerance: 255.0,
+            good_min_area: 4,
+            merge_diff: 30.0,
+            hierarchical: "mosaic".to_string(),
+            ..Default::default()
+        }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(scene.objects.iter().any(|object| object.gradient.is_some()), "expected a regional gradient");
+    }
+
+    #[test]
+    fn edge_detail_can_emit_strokes() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
+        for y in 12..52 { for x in 12..52 { image.put_pixel(x, y, image::Rgba([20, 20, 20, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-vectorize-stroke-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions {
+            max_dimension: 64,
+            min_area: 4,
+            detail_edges: true,
+            edge_threshold: 10.0,
+            min_stroke_support: 0.0,
+            hierarchical: "mosaic".to_string(),
+            ..Default::default()
+        }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(!scene.strokes.is_empty(), "expected edge strokes");
+    }
 }
