@@ -207,7 +207,17 @@ objects 2029
 paths   2084
 ```
 
-误判 holes 已消除；黑底仍有少量暗线，下一步做 cubic shared fit。
+误判 holes 已消除；黑底仍有少量暗线。
+
+cubic shared fit 尝试失败，未合并：
+
+```text
+盲目 Catmull-Rom → 矩形直角被磨圆
+去掉 pre-smooth → 64×64 直接 0 objects
+```
+
+原因：当前 contour 点和 segment curve 序列不是同一套，曲线组装会跳变。
+下一步必须先统一 contour/curve 数据结构，再做 corner-aware cubic。
 
 ## 原生 half-edge 尝试结果（未合并）
 
