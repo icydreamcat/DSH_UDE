@@ -94,19 +94,42 @@ paths   3207
 
 已撤出主线，不保留坏默认。
 
+## 第一版原生 half-edge
+
+已实现：
+
+```text
+LabelMap
+→ unit boundary half-edge（每条边界只建一次）
+→ left-region successor（right/straight/left）
+→ face loops
+→ 全局晶格顶点 Laplacian（两侧共享坐标）
+```
+
+实测 650×500 围巾：
+
+```text
+objects 1200
+paths   1214
+holes   14
+```
+
+比伪 Mosaic 的 2529 objects / 3207 paths / 白块碎片稳定得多。
+但画面仍有白色细线；黑底实验确认其中一部分是背景透出，另一部分是
+近白抗锯齿 region，尚未完全归并。
+
 ## 原生实现清单
 
 ```text
-[ ] dense LabelMap + OUTSIDE
-[ ] 颜色相近邻接 region union-find 合并
-[ ] 像素角点 boundary graph
-[ ] degree>=3 junction 节点
-[ ] maximal boundary chain（带 left/right）
-[ ] left-region successor 追 face
-[ ] 每个 face 的 outer + holes（winding/nonzero）
-[ ] 每条 shared chain 只平滑/拟合一次
-[ ] 两侧 face 引用同一几何，一侧反向
-[ ] 黑色背景透缝测试
+[x] dense LabelMap + OUTSIDE
+[x] 像素角点 unit boundary half-edge
+[x] left-region successor 追 face
+[x] 每个 face 的 outer + holes
+[x] 全局晶格顶点平滑（两侧共享坐标）
+[ ] 颜色相近邻接 region 完整 union-find 合并
+[ ] degree>=3 junction / maximal chain（当前是 unit-edge 版）
+[ ] 近白抗锯齿 region 完全归并
+[ ] 黑色背景零透缝
 [ ] 相邻 face 共享边坐标逐点相等测试
 ```
 
