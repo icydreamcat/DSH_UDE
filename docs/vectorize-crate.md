@@ -110,17 +110,16 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 
 ## 原生 stacked / cutout
 
-`--hierarchical stacked|cutout|mosaic`，默认 `stacked`：
+`--hierarchical stacked|cutout`，默认 `stacked`：
 
 ```text
 stacked  清除 holes，按 containment depth 从后往前覆盖
 cutout   保留 holes，每块独立
-mosaic   half-edge 共享边界 + 全局晶格顶点平滑
+mosaic   实验未合并；见 vtracer-mosaic.md
 ```
 
-原生 stacked 已实现，不依赖 VTracer；mosaic 第一版 half-edge 也跑通，
-650×500 围巾输出 1200 objects / 1214 paths。mosaic 的共享边坐标已一致，
-但近白抗锯齿 region 仍产生白色细线，尚未完全清理。
+原生 stacked 已实现，不依赖 VTracer。mosaic half-edge 试了两版都失败，
+已撤出；当前没有可用 mosaic。
 
 ## 线条 × 色块联合
 

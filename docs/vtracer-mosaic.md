@@ -94,38 +94,27 @@ paths   3207
 
 已撤出主线，不保留坏默认。
 
-## 第一版原生 half-edge
+## 原生 half-edge 尝试结果（未合并）
 
-已实现：
-
-```text
-LabelMap
-→ unit boundary half-edge（每条边界只建一次）
-→ left-region successor（right/straight/left）
-→ face loops
-→ 全局晶格顶点 Laplacian（两侧共享坐标）
-```
-
-实测 650×500 围巾：
+试过两版：
 
 ```text
-objects 1200
-paths   1214
-holes   14
+第一版 unit half-edge：1200 objects / 1214 paths，白线仍在
+第二版 模块化 half-edge：1200 objects / 3792 paths，青色乱线
 ```
 
-比伪 Mosaic 的 2529 objects / 3207 paths / 白块碎片稳定得多。
-但画面仍有白色细线；黑底实验确认其中一部分是背景透出，另一部分是
-近白抗锯齿 region，尚未完全归并。
+第二版失败在 face 走向/边界闭合：successor 选择和 border half-edge 不完整，
+同一 label 被切成大量错误 loops。已全部撤出，`ude-vectorize` 当前没有
+可用的 mosaic 模式。
 
 ## 原生实现清单
 
 ```text
-[x] dense LabelMap + OUTSIDE
-[x] 像素角点 unit boundary half-edge
-[x] left-region successor 追 face
-[x] 每个 face 的 outer + holes
-[x] 全局晶格顶点平滑（两侧共享坐标）
+[ ] dense LabelMap + OUTSIDE
+[ ] 像素角点 unit boundary half-edge
+[ ] left-region successor 追 face
+[ ] 每个 face 的 outer + holes
+[ ] 全局晶格顶点平滑（两侧共享坐标）
 [ ] 颜色相近邻接 region 完整 union-find 合并
 [ ] degree>=3 junction / maximal chain（当前是 unit-edge 版）
 [ ] 近白抗锯齿 region 完全归并
