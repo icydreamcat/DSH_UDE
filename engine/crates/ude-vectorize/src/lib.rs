@@ -87,6 +87,9 @@ pub struct VectorMetrics {
     pub objects: usize,
     pub paths: usize,
     pub strokes: usize,
+    pub layers: usize,
+    pub coverage: usize,
+    pub uncovered: usize,
     pub hierarchical: String,
     pub mean_area: f32,
     pub max_objects_hit: bool,
@@ -146,6 +149,11 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         colors = merged_colors;
         if merged > 0 { components = rebuild_components(&labels); }
     }
+    let layered = layers::LayeredSegmentation::build(&labels, &colors, width, height)?;
+    let layers_count = layered.layers.len();
+    let coverage = layered.coverage();
+    labels = layered.flatten();
+    let uncovered = (width * height) as usize - coverage;
     for stroke in &mut strokes {
         stroke.support = stroke_support(stroke, &labels, width, height);
     }
@@ -269,7 +277,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
     let metrics = VectorMetrics {
-        width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), hierarchical: options.hierarchical.clone(),
+        width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), layers: layers_count, coverage, uncovered, hierarchical: options.hierarchical.clone(),
         mean_area: (mean_area * 100.0).round() / 100.0, max_objects_hit: hit_limit,
     };
     Ok(VectorScene { width, height, objects, strokes, metrics })

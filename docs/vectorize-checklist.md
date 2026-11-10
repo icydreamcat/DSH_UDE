@@ -18,8 +18,9 @@ REJECTED  已证明错误，不要再做
 
 | ID | 功能 | VT 对应 | 状态 | 验收 |
 |---|---|---|---|---|
-| F1 | Frontend 聚类 / layered masks | `frontend/color_cluster.rs` | ACTIVE | layers/flatten 单测过；scarf 覆盖待验 |
-| F2 | Segmentation bottom-to-top | `ir/region.rs` | TODO | 层序、面积、覆盖完整 |
+| F1a | Layered masks + topmost flatten | `ir/region.rs` | PASS | scarf coverage 325000/325000，uncovered 0 |
+| F1b | Hierarchical color clustering | `frontend/color_cluster.rs` | TODO | 聚类层数/近色合并/层序对照 VT |
+| F2 | Segmentation bottom-to-top | `ir/region.rs` | PARTIAL | 层序/面积/覆盖已有 |
 | F3 | LabelMap flatten + merge_similar | `mosaic.rs` | PARTIAL | topmost + union-find；黑底无透缝 |
 | F4 | BoundaryGraph | `mosaic/graph.rs` | PASS | node/segment/ring；8×8 棋盘/对角 |
 | F5 | Face assembly | `mosaic/face.rs` | PASS | `(region,island)`；contour 闭合 |
@@ -43,9 +44,9 @@ REJECTED  已证明错误，不要再做
 ```text
 [x] 64×64 三色块：layers 覆盖完整（单测）
 [x] 64×64 嵌套：中心色正确（单测）
-[ ] scarf：topmost LabelMap 与原图色块一致
-[ ] 黑底渲染无背景缝
-[ ] 层数/面积/覆盖率可查
+[x] scarf：topmost LabelMap 与原图色块一致（coverage 100%）
+[x] 黑底渲染无背景缝（underlay）
+[x] 层数/面积/覆盖率可查：layers=1706，coverage=325000，uncovered=0
 ```
 
 已新增独立 `layers.rs`：
@@ -59,7 +60,9 @@ coverage()
 
 单测 2 个；总计 8 passed。
 
-在 F1 PASS 前，不改 F4-F8。
+F1a 已 PASS；F1b（真 hierarchical clustering）仍未做。
+
+在 F1b PASS 前，不改 F4-F8。
 
 ## 做错清单（不要再犯）
 

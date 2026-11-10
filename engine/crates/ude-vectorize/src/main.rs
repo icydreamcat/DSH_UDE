@@ -87,8 +87,9 @@ fn main() {
         }
     }
     println!(
-        "objects={} paths={} strokes={} regions={} size={}x{}",
+        "objects={} paths={} strokes={} regions={} layers={} coverage={} uncovered={} size={}x{}",
         scene.metrics.objects, scene.metrics.paths, scene.metrics.strokes,
-        scene.metrics.regions, scene.metrics.width, scene.metrics.height
+        scene.metrics.regions, scene.metrics.layers, scene.metrics.coverage, scene.metrics.uncovered,
+        scene.metrics.width, scene.metrics.height
     );
 }

@@ -127,6 +127,9 @@ rejection 对应物），不动大面积衣服。scarf 实测 objects 4038 → 2
 `--color-bits` 对应 VT 的 `color_precision_loss`：先量化 RGB，再做 region growing。
 6 bit 更平滑；5 bit 细节损失明显，默认 8 bit（不量化）。
 
+F1a layers：`layers=1706`，`coverage=325000/325000`，`uncovered=0`。
+`flatten()` 输出 topmost LabelMap；真 hierarchical clustering（F1b）仍未实现。
+
 mosaic 区域输出 `gradient`：按 bbox 主轴取两端平均色，色差 >=18 时生成
 SVG `linearGradient`。scarf 当前 689 个渐变，但多数色差很小，视觉偏弱；
 下一步提高阈值并沿主变化方向拟合。
