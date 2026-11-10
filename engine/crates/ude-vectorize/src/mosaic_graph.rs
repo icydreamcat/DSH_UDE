@@ -1,0 +1,278 @@
+//! Minimal segment-graph mosaic core, for topology tests first.
+//!
+//! This is an independent implementation of the public VTracer Mosaic
+//! architecture (corner edge mask → nodes → maximal segments → faces).  It is
+//! deliberately not wired into the production vectorizer until the 4×4 tests
+//! pass.
+
+use std::collections::{HashMap, HashSet};
+
+pub const OUTSIDE: usize = usize::MAX;
+
+#[derive(Clone)]
+pub struct LabelMap {
+    pub width: u32,
+    pub height: u32,
+    pub labels: Vec<usize>,
+}
+
+impl LabelMap {
+    pub fn new(width: u32, height: u32, labels: Vec<usize>) -> Self {
+        assert_eq!(labels.len(), (width * height) as usize);
+        Self { width, height, labels }
+    }
+
+    pub fn label(&self, x: i32, y: i32) -> usize {
+        if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 { return OUTSIDE; }
+        self.labels[y as usize * self.width as usize + x as usize]
+    }
+
+    fn edge_mask(&self, x: i32, y: i32) -> u8 {
+        let nw = self.label(x - 1, y - 1);
+        let ne = self.label(x, y - 1);
+        let sw = self.label(x - 1, y);
+        let se = self.label(x, y);
+        let mut mask = 0u8;
+        if nw != ne { mask |= 1; }
+        if ne != se { mask |= 2; }
+        if sw != se { mask |= 4; }
+        if nw != sw { mask |= 8; }
+        mask
+    }
+
+    fn side(&self, x: i32, y: i32, d: u8) -> (usize, usize) {
+        let nw = self.label(x - 1, y - 1);
+        let ne = self.label(x, y - 1);
+        let sw = self.label(x - 1, y);
+        let se = self.label(x, y);
+        match d { 0 => (nw, ne), 1 => (ne, se), 2 => (se, sw), _ => (sw, nw) }
+    }
+
+    fn left_at(&self, x: i32, y: i32, d: u8) -> usize {
+        let (left, _) = self.side(x, y, d);
+        left
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SegRef {
+    pub seg: usize,
+    pub forward: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub corner: (i32, i32),
+    pub out: [Option<SegRef>; 4],
+}
+
+#[derive(Clone, Debug)]
+pub struct Segment {
+    pub points: Vec<(i32, i32)>,
+    pub start: Option<usize>,
+    pub end: Option<usize>,
+    pub left: usize,
+    pub right: usize,
+    pub first_dir: u8,
+    pub last_dir: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct Face {
+    pub region: usize,
+    pub contours: Vec<Vec<SegRef>>,
+}
+
+pub struct Graph {
+    pub nodes: Vec<Node>,
+    pub segments: Vec<Segment>,
+}
+
+fn delta(d: u8) -> (i32, i32) {
+    match d { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) }
+}
+fn reverse(d: u8) -> u8 { (d + 2) % 4 }
+fn right(d: u8) -> u8 { (d + 1) % 4 }
+fn left(d: u8) -> u8 { (d + 3) % 4 }
+
+pub fn extract(map: &LabelMap) -> Graph {
+    let w = map.width as i32;
+    let h = map.height as i32;
+    let mut nodes = Vec::new();
+    let mut node_at: HashMap<(i32, i32), usize> = HashMap::new();
+    for y in 0..=h {
+        for x in 0..=w {
+            if map.edge_mask(x, y).count_ones() >= 3 {
+                node_at.insert((x, y), nodes.len());
+                nodes.push(Node { corner: (x, y), out: [None; 4] });
+            }
+        }
+    }
+    let mut visited: HashSet<((i32, i32), (i32, i32))> = HashSet::new();
+    let mut segments = Vec::new();
+    let node_corners: Vec<(i32, i32)> = nodes.iter().map(|node| node.corner).collect();
+    for (nid, (sx, sy)) in node_corners.into_iter().enumerate() {
+        let mask = map.edge_mask(sx, sy);
+        for d in 0..4u8 {
+            if mask & (1 << d) == 0 { continue; }
+            let (dx, dy) = delta(d);
+            let edge = ((sx, sy), (sx + dx, sy + dy));
+            let key = if edge.0 <= edge.1 { edge } else { (edge.1, edge.0) };
+            if visited.contains(&key) { continue; }
+            let (left_label, right_label) = map.side(sx, sy, d);
+            let mut points = vec![(sx, sy)];
+            let (mut cx, mut cy, mut cd) = (sx, sy, d);
+            let (end, last_dir) = loop {
+                let (dx, dy) = delta(cd);
+                let next = (cx + dx, cy + dy);
+                let edge = ((cx, cy), next);
+                let key = if edge.0 <= edge.1 { edge } else { (edge.1, edge.0) };
+                visited.insert(key);
+                points.push(next);
+                if let Some(end) = node_at.get(&next).copied() {
+                    if end != nid || points.len() > 1 { break (end, cd); }
+                }
+                if next == (sx, sy) { break (nid, cd); }
+                let mask = map.edge_mask(next.0, next.1);
+                let rev = reverse(cd);
+                let mut nd = cd;
+                for cand in 0..4u8 {
+                    if cand != rev && mask & (1 << cand) != 0 { nd = cand; break; }
+                }
+                cx = next.0; cy = next.1; cd = nd;
+                if points.len() > (map.width * map.height * 4) as usize { panic!("walk did not terminate"); }
+            };
+            let seg_id = segments.len();
+            segments.push(Segment { points, start: Some(nid), end: Some(end), left: left_label, right: right_label, first_dir: d, last_dir });
+            nodes[nid].out[d as usize] = Some(SegRef { seg: seg_id, forward: true });
+            let back = reverse(last_dir);
+            nodes[end].out[back as usize] = Some(SegRef { seg: seg_id, forward: false });
+        }
+    }
+    // Rings: no node, closed boundary.
+    for y in 0..=h {
+        for x in 0..=w {
+            let mask = map.edge_mask(x, y);
+            for d in 0..4u8 {
+                if mask & (1 << d) == 0 { continue; }
+                let (dx, dy) = delta(d);
+                let edge = ((x, y), (x + dx, y + dy));
+                let key = if edge.0 <= edge.1 { edge } else { (edge.1, edge.0) };
+                if visited.contains(&key) { continue; }
+                let (left_label, right_label) = map.side(x, y, d);
+                let mut points = vec![(x, y)];
+                let (mut cx, mut cy, mut cd) = (x, y, d);
+                let mut last_dir = d;
+                for _ in 0..(map.width * map.height * 4) as usize {
+                    let (dx, dy) = delta(cd);
+                    let next = (cx + dx, cy + dy);
+                    let edge = ((cx, cy), next);
+                    let key = if edge.0 <= edge.1 { edge } else { (edge.1, edge.0) };
+                    if !visited.insert(key) && next == (x, y) { break; }
+                    points.push(next);
+                    last_dir = cd;
+                    if next == (x, y) { break; }
+                    let mask = map.edge_mask(next.0, next.1);
+                    let rev = reverse(cd);
+                    let mut nd = cd;
+                    for cand in 0..4u8 {
+                        if cand != rev && mask & (1 << cand) != 0 { nd = cand; break; }
+                    }
+                    cx = next.0; cy = next.1; cd = nd;
+                }
+                segments.push(Segment { points, start: None, end: None, left: left_label, right: right_label, first_dir: d, last_dir });
+            }
+        }
+    }
+    Graph { nodes, segments }
+}
+
+fn successor(map: &LabelMap, x: i32, y: i32, d_in: u8, region: usize) -> u8 {
+    for d in [right(d_in), d_in, left(d_in)] {
+        if map.edge_mask(x, y) & (1 << d) != 0 && map.left_at(x, y, d) == region {
+            return d;
+        }
+    }
+    panic!("no successor for region {region} at ({x},{y})");
+}
+
+pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
+    let mut used = vec![[false; 2]; graph.segments.len()];
+    let mut by_region: HashMap<usize, Vec<Vec<SegRef>>> = HashMap::new();
+    for seg_id in 0..graph.segments.len() {
+        let segment = &graph.segments[seg_id];
+        if segment.start.is_none() { continue; }
+        for forward in [true, false] {
+            let start = SegRef { seg: seg_id, forward };
+            let region = if forward { segment.left } else { segment.right };
+            if region == OUTSIDE || used[seg_id][forward as usize] { continue; }
+            let mut contour = Vec::new();
+            let mut current = start;
+            loop {
+                used[current.seg][current.forward as usize] = true;
+                contour.push(current);
+                let segment = &graph.segments[current.seg];
+                let (node_id, d_in) = if current.forward {
+                    (segment.end.unwrap(), segment.last_dir)
+                } else {
+                    (segment.start.unwrap(), reverse(segment.first_dir))
+                };
+                let corner = graph.nodes[node_id].corner;
+                let d_next = successor(map, corner.0, corner.1, d_in, region);
+                let Some(next) = graph.nodes[node_id].out[d_next as usize] else { break; };
+                current = next;
+                if current == start { break; }
+            }
+            if current == start { by_region.entry(region).or_default().push(contour); }
+        }
+    }
+    for segment in &graph.segments {
+        if segment.start.is_some() { continue; }
+        if segment.left != OUTSIDE { by_region.entry(segment.left).or_default().push(vec![SegRef { seg: 0, forward: true }]); }
+        if segment.right != OUTSIDE { by_region.entry(segment.right).or_default().push(vec![SegRef { seg: 0, forward: false }]); }
+    }
+    by_region.into_iter().map(|(region, contours)| Face { region, contours }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(w: u32, h: u32, values: &[usize]) -> LabelMap { LabelMap::new(w, h, values.to_vec()) }
+
+    #[test]
+    fn single_region_has_a_ring_or_face() {
+        let m = map(4, 4, &[0; 16]);
+        let g = extract(&m);
+        assert!(!g.segments.is_empty(), "boundary should exist");
+        let f = faces(&g, &m);
+        assert_eq!(f.len(), 1);
+        assert!(!f[0].contours.is_empty());
+    }
+
+    #[test]
+    fn vertical_split_has_two_regions() {
+        let mut values = vec![0; 16];
+        for y in 0..4 { values[y * 4 + 2] = 1; values[y * 4 + 3] = 1; }
+        let m = map(4, 4, &values);
+        let g = extract(&m);
+        assert!(!g.nodes.is_empty(), "split meets the border at degree-3 corners");
+        assert!(!g.segments.is_empty());
+        let f = faces(&g, &m);
+        let regions: HashSet<usize> = f.iter().map(|face| face.region).collect();
+        assert!(regions.contains(&0));
+        assert!(regions.contains(&1));
+    }
+
+    #[test]
+    fn hole_has_outer_and_inner_region() {
+        let mut values = vec![0; 25];
+        for y in 1..4 { for x in 1..4 { values[y * 5 + x] = 1; } }
+        let m = map(5, 5, &values);
+        let g = extract(&m);
+        let f = faces(&g, &m);
+        let regions: HashSet<usize> = f.iter().map(|face| face.region).collect();
+        assert!(regions.contains(&0));
+        assert!(regions.contains(&1));
+    }
+}

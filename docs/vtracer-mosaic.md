@@ -152,6 +152,29 @@ corner edge_mask
 断言 edge 数、segment 数、face 数、shared 坐标
 ```
 
+## Segment graph 核心（已通过单测）
+
+新增独立模块 `mosaic_graph.rs`：
+
+```text
+corner edge_mask
+→ degree>=3 node
+→ node→node maximal segment
+→ node successor（right/straight/left）
+→ face contours
+```
+
+单测：
+
+```text
+single_region_has_a_ring_or_face
+vertical_split_has_two_regions
+hole_has_outer_and_inner_region
+```
+
+全部通过（含原有 vectorize 测试共 4 passed）。
+当前只做拓扑核心，尚未接生产 vectorizer。
+
 ## 原生 half-edge 尝试结果（未合并）
 
 试过两版：
@@ -170,11 +193,11 @@ corner edge_mask
 ```text
 [ ] dense LabelMap + OUTSIDE
 [ ] 像素角点 unit boundary half-edge
-[ ] left-region successor 追 face
+[x] left-region successor 追 face(单测)
 [ ] 每个 face 的 outer + holes
 [ ] 全局晶格顶点平滑（两侧共享坐标）
 [ ] 颜色相近邻接 region 完整 union-find 合并
-[ ] degree>=3 junction / maximal chain（当前是 unit-edge 版）
+[x] degree>=3 junction / maximal chain
 [ ] 近白抗锯齿 region 完全归并
 [ ] 黑色背景零透缝
 [ ] 相邻 face 共享边坐标逐点相等测试

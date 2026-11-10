@@ -10,6 +10,8 @@ use std::path::Path;
 use image::GenericImageView;
 use serde::Serialize;
 
+mod mosaic_graph;
+
 pub type Result<T> = std::result::Result<T, String>;
 
 #[derive(Debug, Clone)]
