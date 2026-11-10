@@ -25,11 +25,12 @@ pub struct VectorizeOptions {
     pub edge_threshold: f32,
     pub min_stroke_support: f32,
     pub snap_radius: f32,
+    pub hierarchical: String,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string() }
     }
 }
 
@@ -64,6 +65,7 @@ pub struct VectorMetrics {
     pub objects: usize,
     pub paths: usize,
     pub strokes: usize,
+    pub hierarchical: String,
     pub mean_area: f32,
     pub max_objects_hit: bool,
 }
@@ -170,10 +172,29 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     if options.detail_edges && !strokes.is_empty() {
         snapped = snap_objects_to_strokes(&mut objects, &strokes, options.snap_radius);
     }
+    if options.hierarchical == "stacked" {
+        // Native stacked coverage: draw back-to-front silhouettes without
+        // holes.  A foreground region simply covers the regions below it, so
+        // no sibling contour can open a background seam.
+        for object in &mut objects {
+            object.holes.clear();
+        }
+        let centers: Vec<[f32; 2]> = objects.iter().map(|object| {
+            [object.bbox[0] + object.bbox[2] * 0.5, object.bbox[1] + object.bbox[3] * 0.5]
+        }).collect();
+        let depths: Vec<usize> = objects.iter().enumerate().map(|(index, object)| {
+            objects.iter().enumerate().filter(|(other, candidate)| {
+                *other != index && candidate.area > object.area && point_in_polygon(centers[index], &candidate.outer)
+            }).count()
+        }).collect();
+        let mut order: Vec<usize> = (0..objects.len()).collect();
+        order.sort_by_key(|index| (depths[*index], std::cmp::Reverse(objects[*index].area)));
+        objects = order.into_iter().map(|index| objects[index].clone()).collect();
+    }
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
     let metrics = VectorMetrics {
-        width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(),
+        width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), hierarchical: options.hierarchical.clone(),
         mean_area: (mean_area * 100.0).round() / 100.0, max_objects_hit: hit_limit,
     };
     Ok(VectorScene { width, height, objects, strokes, metrics })
@@ -806,6 +827,20 @@ fn simplify_closed(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
         if best > epsilon { keep[index] = true; stack.push((start, index)); stack.push((index, end)); }
     }
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
+}
+
+fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
+    let mut inside = false;
+    let mut j = polygon.len().saturating_sub(1);
+    for i in 0..polygon.len() {
+        let a = polygon[i]; let b = polygon[j];
+        if (a[1] > point[1]) != (b[1] > point[1]) {
+            let x = (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]).max(0.00001) + a[0];
+            if point[0] < x { inside = !inside; }
+        }
+        j = i;
+    }
+    inside
 }
 
 fn polygon_area(points: &[[f32; 2]]) -> f32 {

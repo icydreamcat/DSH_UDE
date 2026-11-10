@@ -53,6 +53,15 @@ Potrace 在单张二值 mask 上只用 53 paths 就得到干净轮廓；彩色�
   按颜色层跑，不进实时主路径
 ```
 
+## 原生 stacked 复测
+
+按 VTracer 原理实现原生 stacked（清 holes + depth 排序 + 覆盖），
+650×500 围巾仍然有白缝。原因不是 holes，而是独立 contour 不相交；
+黑底实验里缝变成黑色，确认是背景透出。
+
+结论：stacked 只能解决“挖洞”，不能解决“独立边界不重合”；
+原生版本还需要一张真正的 coverage base 或 shared boundary。
+
 ## 参考
 
 - [VTracer](https://github.com/visioncortex/vtracer)

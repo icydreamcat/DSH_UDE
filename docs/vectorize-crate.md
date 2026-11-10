@@ -108,6 +108,19 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 每条 stroke 带逐点颜色 profile（不再统一 #17161A），颜色从原图边缘像素采样。
 参数：`--edge-threshold` 控制 local contrast 阈值；`--edges` 默认关闭。
 
+## 原生 stacked / cutout
+
+`--hierarchical stacked|cutout`，默认 `stacked`：
+
+```text
+stacked  清除 holes，按 containment depth 从后往前覆盖
+cutout   保留 holes，每块独立
+```
+
+原生 stacked 已实现，不依赖 VTracer。实测 650×500 围巾在 stacked+bleed3 下
+白缝仍存在：清除 holes 只能去掉“大块挖洞”，不能让独立 contour 的边界重合。
+黑底实验确认缝是背景透出；下一步必须做 shared boundary 或真正的覆盖层。
+
 ## 线条 × 色块联合
 
 `--edges` 下先算 skeleton strokes，再：

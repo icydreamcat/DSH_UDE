@@ -33,6 +33,8 @@ struct Args {
     min_stroke_support: f32,
     #[arg(long, default_value_t = 2.5)]
     snap_radius: f32,
+    #[arg(long, default_value = "stacked")]
+    hierarchical: String,
 }
 
 fn main() {
@@ -49,6 +51,7 @@ fn main() {
         edge_threshold: args.edge_threshold,
         min_stroke_support: args.min_stroke_support,
         snap_radius: args.snap_radius,
+        hierarchical: args.hierarchical,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,
