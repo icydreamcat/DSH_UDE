@@ -8,7 +8,7 @@ fn normalize(points: &[[f32; 2]], bbox: [f32; 4]) -> Vec<[f32; 2]> {
     let w = bbox[2].max(0.001);
     let h = bbox[3].max(0.001);
     let max = 4096usize;
-    let step = (points.len() / max).max(1);
+    let step = ((points.len() + max - 1) / max).max(1);
     points.iter().enumerate().filter(|(i, _)| i % step == 0 || *i + 1 == points.len())
         .map(|(_, p)| [((p[0] - bbox[0]) / w).clamp(0.0, 1.0), ((p[1] - bbox[1]) / h).clamp(0.0, 1.0)])
         .collect()
@@ -17,7 +17,7 @@ fn normalize(points: &[[f32; 2]], bbox: [f32; 4]) -> Vec<[f32; 2]> {
 fn normalize_curves(curves: &[[f32; 6]], bbox: [f32; 4]) -> Vec<[f32; 6]> {
     let w = bbox[2].max(0.001);
     let h = bbox[3].max(0.001);
-    let step = (curves.len() / 1024).max(1);
+    let step = ((curves.len() + 1023) / 1024).max(1);
     curves.iter().enumerate().filter(|(i, _)| i % step == 0)
         .map(|(_, c)| [((c[0] - bbox[0]) / w).clamp(0.0, 1.0), ((c[1] - bbox[1]) / h).clamp(0.0, 1.0),
                        ((c[2] - bbox[0]) / w).clamp(0.0, 1.0), ((c[3] - bbox[1]) / h).clamp(0.0, 1.0),
