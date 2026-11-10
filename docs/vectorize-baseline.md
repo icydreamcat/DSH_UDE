@@ -2,7 +2,7 @@
 
 同一张 650×500 scarf crop，对比我们的独立 contour 与成熟工程。
 
-![baseline comparison](<D:/DSH_UDE/output/reference-analysis/observation-benchmark/compare-baselines.png>)
+![baseline comparison](../../output/reference-analysis/observation-benchmark/compare-baselines.png)
 
 ## 数据
 
