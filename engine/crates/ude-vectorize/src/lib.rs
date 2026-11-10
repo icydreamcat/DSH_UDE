@@ -354,14 +354,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut line_options = options.clone();
         line_options.edge_threshold = options.edge_threshold * 1.2;
         line_options.min_stroke_support = 0.0;
-        let line_limit = 1200u32;
-        let line_scale = (line_limit as f32 / sw.max(sh) as f32).min(1.0);
-        let lw = ((sw as f32 * line_scale).round() as u32).max(1);
-        let lh = ((sh as f32 * line_scale).round() as u32).max(1);
-        let line_image = image::imageops::resize(&original_source, lw, lh, image::imageops::FilterType::Lanczos3);
-        let mut line_strokes = edge_strokes(&line_image, &line_options);
-        let sx = width as f32 / lw as f32;
-        let sy = height as f32 / lh as f32;
+        let mut line_strokes = edge_strokes(&original_source, &line_options);
+        let sx = width as f32 / sw as f32;
+        let sy = height as f32 / sh as f32;
         scale_strokes(&mut line_strokes, sx, sy);
         strokes.extend(line_strokes);
     }
@@ -851,7 +846,9 @@ fn trace_skeleton(mask: &[u8], width: u32, height: u32, distances: &[f32], min_l
             let next: Vec<usize> = neighbours(current).into_iter().filter(|n| *n != previous).collect();
             if neighbours(current).len() != 2 || next.len() != 1 { break; }
             let next = next[0];
-            used.insert((current.min(next), current.max(next)));
+            let edge = (current.min(next), current.max(next));
+            if used.contains(&edge) { break; }
+            used.insert(edge);
             path.push(next);
             previous = current;
             current = next;
