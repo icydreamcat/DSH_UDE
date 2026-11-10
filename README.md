@@ -146,6 +146,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [vector-reconstruction.md](docs/vector-reconstruction.md) | **主路线**：可控、可拆解的矢量重建 |
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |
 | [vectorize-checklist.md](docs/vectorize-checklist.md) | F1-F8 串行功能清单、验收、做错记录 |
+| [vectorize-ab.md](docs/vectorize-ab.md) | 逐层 A/B 测试矩阵与 PSNR 基线 |
 | [planar-partition.md](docs/planar-partition.md) | 共享边界：消除色块白缝的拓扑方案 |
 | [vectorize-baseline.md](docs/vectorize-baseline.md) | VTracer/Potrace 外部基线对比 |
 | [vtracer-mosaic.md](docs/vtracer-mosaic.md) | VTracer Mosaic 源码结论 + 原生实现清单 |

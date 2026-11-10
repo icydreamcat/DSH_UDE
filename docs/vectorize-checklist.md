@@ -122,6 +122,11 @@ F1/F2/F3 已过，可以进 F4/F5 复验。
 | 用 bleed/同色 stroke 补缝 | 遮问题 | 禁止 |
 | 同时改颜色/缝/线描 | 无法定位 | 按本清单串行 |
 
+## 逐层 A/B
+
+见 [vectorize-ab.md](vectorize-ab.md)。整链 L1-L7 替换 PSNR 26.24→23.38，已拒绝；
+edges 单独验收。
+
 ## 测试清单（20 passed）
 
 ```text
