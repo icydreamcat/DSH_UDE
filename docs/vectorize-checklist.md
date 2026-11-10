@@ -174,6 +174,16 @@ P3：
 见 [vectorize-ab.md](vectorize-ab.md)。整链 L1-L7 替换 PSNR 26.24→23.38，已拒绝；
 edges 单独验收。
 
+## UDE 三层导出
+
+```text
+--ude-out
+background / subject / lines 三个 Group
+PathSpec points/curves/holes/fill_rule/width_profile
+```
+
+红线稿：130 / 432 / 854 个子层，126 MB。
+
 ## 线稿预设
 
 ```text

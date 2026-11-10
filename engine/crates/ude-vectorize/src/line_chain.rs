@@ -36,6 +36,7 @@ pub fn chain(pieces: Vec<LinePiece>, max_gap: f32, min_cos: f32) -> Vec<LinePiec
         let mut points = pieces[seed].points.clone();
         let mut widths = pieces[seed].widths.clone();
         loop {
+            if points.len() > 5000 { break; }
             let last = *points.last().unwrap_or(&[0.0, 0.0]);
             let dir = tangent(&points, true);
             let mut best: Option<(usize, bool, f32)> = None;

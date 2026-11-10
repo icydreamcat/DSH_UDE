@@ -1567,6 +1567,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "ude-core",
 ]
 
 [[package]]

@@ -18,6 +18,7 @@ pub mod layers;
 pub mod mesh;
 pub mod prefilter;
 pub mod segment_fit;
+pub mod ude_export;
 
 mod mosaic_graph;
 
