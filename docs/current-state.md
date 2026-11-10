@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-10，`v0.8.205`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-10，`v0.8.206`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。

@@ -141,6 +141,7 @@ L1-L7 数据层已实现，但生产接入已回退：area absorb 到 300 层会
 衣服细节，质量退化。`--frontend hierarchical` 仍走旧 hierarchical 聚类
 （约 1426 objects / 713 layers）。L6 closed ring 修复保留。
 
+P0 预处理：`--smooth bilateral` 实验，scarf 出现暗边/halo，默认关闭。
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`
 每个 component 只在自己的 mask 内插值，组件边界锐利，内部平滑。

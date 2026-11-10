@@ -14,6 +14,7 @@ pub mod cluster_tree;
 pub mod hierarchical;
 pub mod layers;
 pub mod mesh;
+pub mod prefilter;
 pub mod segment_fit;
 
 mod mosaic_graph;
@@ -43,11 +44,13 @@ pub struct VectorizeOptions {
     pub boundary_lines: bool,
     pub legacy_fit: bool,
     pub evenodd: bool,
+    pub smooth: String,
+    pub smooth_sigma: f32,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "none".to_string(), smooth_sigma: 24.0 }
     }
 }
 
@@ -120,6 +123,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
     let mut source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+    if options.smooth == "bilateral" {
+        source = prefilter::bilateral(&source, &prefilter::BilateralOptions { sigma_color: options.smooth_sigma, ..Default::default() });
+    }
     if options.color_bits > 0 && options.color_bits < 8 {
         let step = 1u16 << (8 - options.color_bits.min(7));
         for pixel in source.pixels_mut() {
