@@ -114,9 +114,11 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 `--merge-diff 12` 再做相邻 label 的 union-find 合并（VT 的 merge_similar 语义），
 颜色按面积加权重算。
 
-`--underlay` 生成 layered masks：只对带 holes 的 face 先画一份 solid silhouette，
+`--underlay` 生成 layered masks：每个 region 先画一份 solid silhouette（无洞），
 再画带 holes 的细节层。黑底渲染背景色缝消失，这是覆盖层，不是 bleed 补缝。
-围巾实测 underlay 对象从 2065（hole-only）而不是 4002（全量）。
+
+hole-only underlay 试过（只给带 holes 的 face），会将 scarf 从 4002 降到 2065，
+但复杂衣服区域失去覆盖、出现大面积崩溃，已退回全量 underlay。
 
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。
