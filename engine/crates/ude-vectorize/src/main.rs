@@ -43,6 +43,8 @@ struct Args {
     underlay: bool,
     #[arg(long)]
     absorb_thin: bool,
+    #[arg(long, default_value_t = 8)]
+    color_bits: u8,
 }
 
 fn main() {
@@ -64,6 +66,7 @@ fn main() {
         merge_diff: args.merge_diff,
         underlay: args.underlay,
         absorb_thin: args.absorb_thin,
+        color_bits: args.color_bits,
     };
     let scene = match vectorize(&args.input, &options) {
         Ok(scene) => scene,

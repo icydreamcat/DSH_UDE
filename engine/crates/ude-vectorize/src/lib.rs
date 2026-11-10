@@ -32,11 +32,12 @@ pub struct VectorizeOptions {
     pub merge_diff: f32,
     pub underlay: bool,
     pub absorb_thin: bool,
+    pub color_bits: u8,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8 }
     }
 }
 
@@ -93,7 +94,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let scale = (options.max_dimension as f32 / sw.max(sh) as f32).min(1.0);
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
-    let source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+    let mut source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+    if options.color_bits > 0 && options.color_bits < 8 {
+        let step = 1u16 << (8 - options.color_bits.min(7));
+        for pixel in source.pixels_mut() {
+            for channel in 0..3 {
+                let value = pixel[channel] as u16;
+                pixel[channel] = (((value + step / 2) / step) * step).min(255) as u8;
+            }
+        }
+    }
     let mut strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
     let mut barrier = vec![false; (width * height) as usize];
     for stroke in &strokes {

@@ -124,6 +124,9 @@ hole-only underlay 试过（只给带 holes 的 face），会将 scarf 从 4002 
 rejection 对应物），不动大面积衣服。scarf 实测 objects 4038 → 2522，黑锯齿
 基本消失。
 
+`--color-bits` 对应 VT 的 `color_precision_loss`：先量化 RGB，再做 region growing。
+6 bit 更平滑；5 bit 细节损失明显，默认 8 bit（不量化）。
+
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。
 
