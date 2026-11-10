@@ -221,7 +221,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         // Layered-mask coverage: a solid silhouette per region is painted
         // first, then the detailed holed shape on top.  This is the same
         // painter ordering the VT frontend uses; it is not a seam hack.
-        let mut underlays: Vec<VectorObject> = objects.iter().map(|object| VectorObject {
+        let mut underlays: Vec<VectorObject> = objects.iter().filter(|object| !object.holes.is_empty()).map(|object| VectorObject {
             object_id: format!("underlay-{}", object.object_id),
             kind: "underlay".to_string(),
             fill: object.fill.clone(),
