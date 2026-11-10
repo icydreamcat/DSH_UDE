@@ -144,9 +144,9 @@ L1-L7 数据层已实现，但生产接入已回退：area absorb 到 300 层会
 P0 预处理：`--smooth guided` 默认开启（A/B +0.32 dB）；
 `--smooth bilateral` 失败保留实验。
 
-线条层：默认 `line_layer=true`，从**平滑前原图**提取，
+线条层：`--line-layer` 显式开启，从**平滑前原图**提取，
 输出 `<g id="lines">`；每条线带 `widths` 和可变宽 outline cubic。
-`--no-line-layer` 可关闭。
+默认关闭：当前提线精度不足，会把色块边界当线。
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`
 每个 component 只在自己的 mask 内插值，组件边界锐利，内部平滑。

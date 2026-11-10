@@ -13,6 +13,7 @@ use serde::Serialize;
 pub mod cluster_tree;
 pub mod gradient_merge;
 pub mod hierarchical;
+pub mod line_chain;
 pub mod layers;
 pub mod mesh;
 pub mod prefilter;
@@ -55,7 +56,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: false }
     }
 }
 
@@ -342,7 +343,10 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
     if options.line_layer && !options.detail_edges {
-        strokes.extend(edge_strokes(&line_source, options));
+        let mut line_options = options.clone();
+        line_options.edge_threshold = options.edge_threshold * 1.2;
+        line_options.min_stroke_support = 0.0;
+        strokes.extend(edge_strokes(&line_source, &line_options));
     }
     let metrics = VectorMetrics {
         width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), layers: layers_count, coverage, uncovered, hierarchical: options.hierarchical.clone(),
@@ -614,11 +618,17 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
     let mut mask = vec![0u8; gray.len()];
     for i in 0..mask.len() {
         let contrast = brightest[i].saturating_sub(darkest[i]) as f32;
-        if contrast >= options.edge_threshold && gray[i] < 150 { mask[i] = 1; }
+        if contrast >= options.edge_threshold && gray[i] < brightest[i].saturating_sub(8) { mask[i] = 1; }
     }
     skeletonize(&mut mask, width, height);
     let distances = distance_transform(&mask, width, height);
     let mut raw = trace_skeleton(&mask, width, height, &distances, 6);
+    let pieces: Vec<line_chain::LinePiece> = raw.into_iter().map(|stroke| line_chain::LinePiece {
+        points: stroke.points, widths: stroke.radii,
+    }).collect();
+    raw = line_chain::chain(pieces, 2.0, 0.35).into_iter().map(|piece| RawStroke {
+        points: piece.points, radii: piece.widths,
+    }).collect();
     raw.sort_by(|a, b| {
         let length = |stroke: &RawStroke| stroke.points.windows(2).map(|pair| {
             ((pair[1][0] - pair[0][0]).powi(2) + (pair[1][1] - pair[0][1]).powi(2)).sqrt()

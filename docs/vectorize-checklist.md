@@ -140,9 +140,12 @@ P3：
 
 线层：
   原图（平滑前）→ local contrast mask → skeleton → EDT
-  → 逐点 width profile → 可变宽 outline cubic
+  → junction 端点链合并 → width profile → 可变宽 outline cubic
   → <g id="lines">
-  默认开启；line on/off PSNR 24.31 vs 26.09（线条是额外信息）
+
+  召回补完后精度不足：色块边界被当线，出现虚线噪声
+  → 默认关闭，`--line-layer` 实验开启
+  → 下一步需要“线/边界”判别，不是继续降阈值
 
 ## 做错清单（不要再犯）
 
