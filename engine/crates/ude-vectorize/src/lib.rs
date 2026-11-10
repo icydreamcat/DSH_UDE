@@ -59,7 +59,9 @@ pub struct VectorObject {
     pub bbox: [f32; 4],
     pub area: usize,
     pub outer: Vec<[f32; 2]>,
+    pub outer_curves: Vec<[f32; 6]>,
     pub holes: Vec<Vec<[f32; 2]>>,
+    pub hole_curves: Vec<Vec<[f32; 6]>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,7 +187,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             bbox: [bx, by, bw, bh],
             area: component.pixels.len(),
             outer,
+            outer_curves: Vec::new(),
             holes,
+            hole_curves: Vec::new(),
         });
     }
     objects
@@ -224,7 +228,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             bbox: object.bbox,
             area: object.area,
             outer: object.outer.clone(),
+            outer_curves: Vec::new(),
             holes: Vec::new(),
+            hole_curves: Vec::new(),
         }).collect();
         underlays.sort_by_key(|object| std::cmp::Reverse(object.area));
         underlays.extend(objects);
@@ -1028,12 +1034,41 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
             fill: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
             bbox: [bx, by, bw, bh],
             area: outer.len(),
+            outer_curves: curves_corner_aware(&outer),
             outer,
-            holes,
+            holes: holes.clone(),
+            hole_curves: holes.iter().map(|hole| curves_corner_aware(hole)).collect(),
         });
     }
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));
     objects
+}
+
+fn curves_corner_aware(points: &[[f32; 2]]) -> Vec<[f32; 6]> {
+    let mut curves = Vec::new();
+    if points.len() < 2 { return curves; }
+    let corner = |i: usize| -> bool {
+        if i == 0 || i + 1 >= points.len() { return true; }
+        let a = [points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]];
+        let b = [points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]];
+        let la = (a[0] * a[0] + a[1] * a[1]).sqrt().max(0.0001);
+        let lb = (b[0] * b[0] + b[1] * b[1]).sqrt().max(0.0001);
+        (a[0] * b[0] + a[1] * b[1]) / (la * lb) < 0.35
+    };
+    for i in 0..points.len() - 1 {
+        let p1 = points[i]; let p2 = points[i + 1];
+        if corner(i) || corner(i + 1) {
+            curves.push([p1[0] + (p2[0] - p1[0]) / 3.0, p1[1] + (p2[1] - p1[1]) / 3.0,
+                         p1[0] + (p2[0] - p1[0]) * 2.0 / 3.0, p1[1] + (p2[1] - p1[1]) * 2.0 / 3.0,
+                         p2[0], p2[1]]);
+        } else {
+            let p0 = points[i - 1]; let p3 = points[i + 2];
+            curves.push([p1[0] + (p2[0] - p0[0]) / 6.0, p1[1] + (p2[1] - p0[1]) / 6.0,
+                         p2[0] - (p3[0] - p1[0]) / 6.0, p2[1] - (p3[1] - p1[1]) / 6.0,
+                         p2[0], p2[1]]);
+        }
+    }
+    curves
 }
 
 fn smooth_contour_corner_aware(points: &[[f32; 2]], iterations: usize) -> Vec<[f32; 2]> {
@@ -1103,18 +1138,19 @@ pub fn to_svg(scene: &VectorScene) -> String {
     let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n", scene.width, scene.height, scene.width, scene.height);
     for object in &scene.objects {
         let mut d = String::new();
-        for (index, point) in object.outer.iter().enumerate() {
-            d.push(if index == 0 { 'M' } else { 'L' });
-            d.push_str(&format!("{:.2} {:.2} ", point[0], point[1]));
-        }
-        d.push('Z');
-        for hole in &object.holes {
-            d.push(' ');
-            for (index, point) in hole.iter().enumerate() {
-                d.push(if index == 0 { 'M' } else { 'L' });
-                d.push_str(&format!("{:.2} {:.2} ", point[0], point[1]));
+        let emit = |d: &mut String, points: &[[f32; 2]], curves: &[[f32; 6]]| {
+            if let Some(first) = points.first() { d.push_str(&format!("M{:.2} {:.2} ", first[0], first[1])); }
+            if curves.is_empty() {
+                for point in points.iter().skip(1) { d.push_str(&format!("L{:.2} {:.2} ", point[0], point[1])); }
+            } else {
+                for curve in curves { d.push_str(&format!("C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} ", curve[0], curve[1], curve[2], curve[3], curve[4], curve[5])); }
             }
             d.push('Z');
+        };
+        emit(&mut d, &object.outer, &object.outer_curves);
+        for (hole, curves) in object.holes.iter().zip(object.hole_curves.iter()) {
+            d.push(' ');
+            emit(&mut d, hole, curves);
         }
         out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, object.fill));
     }
