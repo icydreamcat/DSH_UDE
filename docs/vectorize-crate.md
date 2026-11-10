@@ -120,6 +120,10 @@ trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 �
 hole-only underlay 试过（只给带 holes 的 face），会将 scarf 从 4002 降到 2065，
 但复杂衣服区域失去覆盖、出现大面积崩溃，已退回全量 underlay。
 
+`--absorb-thin` 吸收“细长且偏暗”的 label 到邻接更亮色块（VT 的 thread-like
+rejection 对应物），不动大面积衣服。scarf 实测 objects 4038 → 2522，黑锯齿
+基本消失。
+
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。
 

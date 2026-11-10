@@ -31,11 +31,12 @@ pub struct VectorizeOptions {
     pub good_min_area: usize,
     pub merge_diff: f32,
     pub underlay: bool,
+    pub absorb_thin: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false }
     }
 }
 
@@ -110,6 +111,10 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let (mut labels, mut colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
     if options.good_min_area > 0 {
         let absorbed = absorb_small_labels(&mut labels, &colors, width, height, options.good_min_area);
+        if absorbed > 0 { components = rebuild_components(&labels); }
+    }
+    if options.absorb_thin {
+        let absorbed = absorb_thin_dark_labels(&mut labels, &colors, width, height);
         if absorbed > 0 { components = rebuild_components(&labels); }
     }
     if options.merge_diff >= 0.0 {
@@ -943,6 +948,51 @@ fn merge_similar_labels(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     let mut new_labels = labels.to_vec();
     for label in &mut new_labels { if *label != usize::MAX { *label = remap[*label]; } }
     (new_labels, new_colors, merged)
+}
+
+fn absorb_thin_dark_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32, height: u32) -> usize {
+    let mut groups: std::collections::HashMap<usize, (Vec<usize>, u32, u32, u32, u32, u64)> = std::collections::HashMap::new();
+    for (index, label) in labels.iter().enumerate() {
+        if *label == usize::MAX { continue; }
+        let x = (index % width as usize) as u32;
+        let y = (index / width as usize) as u32;
+        let entry = groups.entry(*label).or_insert((Vec::new(), u32::MAX, u32::MAX, 0, 0, 0));
+        entry.0.push(index);
+        entry.1 = entry.1.min(x); entry.2 = entry.2.min(y);
+        entry.3 = entry.3.max(x); entry.4 = entry.4.max(y);
+        entry.5 += 1;
+    }
+    let mut absorbed = 0usize;
+    for (label, (pixels, min_x, min_y, max_x, max_y, area)) in groups {
+        let Some(color) = colors.get(label).copied() else { continue; };
+        let luma = 0.299 * color.0 as f32 + 0.587 * color.1 as f32 + 0.114 * color.2 as f32;
+        if luma > 110.0 { continue; }
+        let span = (max_x - min_x + 1).max(max_y - min_y + 1).max(1);
+        let thickness = area as f32 / span as f32;
+        if thickness > 2.2 || area > 4000 { continue; }
+        let mut votes: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        for index in &pixels {
+            let x = (*index % width as usize) as i32;
+            let y = (*index / width as usize) as i32;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let nx = x + dx; let ny = y + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let other = labels[ny as usize * width as usize + nx as usize];
+                if other != label && other != usize::MAX { *votes.entry(other).or_default() += 1; }
+            }
+        }
+        // Brightest frequent neighbour: dark line-ends belong to the adjacent
+        // garment/skin layer, not to a separate black shape.
+        let target = votes.into_iter().max_by_key(|(other, count)| {
+            let luma = colors.get(*other).map(|c| 0.299 * c.0 as f32 + 0.587 * c.1 as f32 + 0.114 * c.2 as f32).unwrap_or(0.0);
+            (*count, luma as i32)
+        }).map(|(other, _)| other);
+        if let Some(target) = target {
+            for index in pixels { labels[index] = target; }
+            absorbed += 1;
+        }
+    }
+    absorbed
 }
 
 fn absorb_small_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32, height: u32, min_area: usize) -> usize {
