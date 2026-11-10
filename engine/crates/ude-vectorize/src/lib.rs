@@ -54,10 +54,21 @@ pub struct VectorStroke {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct GradientSpec {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub from: [u8; 3],
+    pub to: [u8; 3],
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct VectorObject {
     pub object_id: String,
     pub kind: String,
     pub fill: String,
+    pub gradient: Option<GradientSpec>,
     pub bbox: [f32; 4],
     pub area: usize,
     pub outer: Vec<[f32; 2]>,
@@ -144,7 +155,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
         let labels: Vec<usize> = labels.iter().map(|label| if allowed.contains(label) { *label } else { 0 }).collect();
-        mosaic_graph_objects(&labels, &colors, width, height)
+        mosaic_graph_objects(&labels, &colors, width, height, &source)
     } else {
     let mut objects = Vec::new();
     for (index, component) in components.iter().enumerate() {
@@ -199,6 +210,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             object_id: format!("region-{index:04}"),
             kind: "base".to_string(),
             fill: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
+            gradient: None,
             bbox: [bx, by, bw, bh],
             area: component.pixels.len(),
             outer,
@@ -240,6 +252,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             object_id: format!("underlay-{}", object.object_id),
             kind: "underlay".to_string(),
             fill: object.fill.clone(),
+            gradient: None,
             bbox: object.bbox,
             area: object.area,
             outer: object.outer.clone(),
@@ -1041,10 +1054,60 @@ fn rebuild_components(labels: &[usize]) -> Vec<Component> {
     components
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32) -> Vec<VectorObject> {
+fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, height: u32) -> std::collections::HashMap<usize, GradientSpec> {
+    let w = width as usize;
+    let h = height as usize;
+    let mut bounds: std::collections::HashMap<usize, (usize, usize, usize, usize)> = std::collections::HashMap::new();
+    for y in 0..h {
+        for x in 0..w {
+            let label = labels[y * w + x];
+            if label == usize::MAX { continue; }
+            let entry = bounds.entry(label).or_insert((x, x, y, y));
+            entry.0 = entry.0.min(x); entry.1 = entry.1.max(x);
+            entry.2 = entry.2.min(y); entry.3 = entry.3.max(y);
+        }
+    }
+    let mut sums: std::collections::HashMap<usize, ([u64; 3], u64, [u64; 3], u64)> = std::collections::HashMap::new();
+    for y in 0..h {
+        for x in 0..w {
+            let label = labels[y * w + x];
+            if label == usize::MAX { continue; }
+            let Some((min_x, max_x, min_y, max_y)) = bounds.get(&label).copied() else { continue; };
+            let horizontal = max_x - min_x >= max_y - min_y;
+            let low = if horizontal { x < (min_x + max_x) / 2 } else { y < (min_y + max_y) / 2 };
+            let p = source.get_pixel(x as u32, y as u32);
+            let entry = sums.entry(label).or_insert(([0; 3], 0, [0; 3], 0));
+            if low {
+                entry.0[0] += p[0] as u64; entry.0[1] += p[1] as u64; entry.0[2] += p[2] as u64; entry.1 += 1;
+            } else {
+                entry.2[0] += p[0] as u64; entry.2[1] += p[1] as u64; entry.2[2] += p[2] as u64; entry.3 += 1;
+            }
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    for (label, (min_x, max_x, min_y, max_y)) in bounds {
+        let Some((a, ca, b, cb)) = sums.get(&label).copied() else { continue; };
+        if ca == 0 || cb == 0 { continue; }
+        let from = [(a[0] / ca) as u8, (a[1] / ca) as u8, (a[2] / ca) as u8];
+        let to = [(b[0] / cb) as u8, (b[1] / cb) as u8, (b[2] / cb) as u8];
+        let diff = (from[0] as i32 - to[0] as i32).abs() + (from[1] as i32 - to[1] as i32).abs() + (from[2] as i32 - to[2] as i32).abs();
+        if diff < 18 { continue; }
+        let horizontal = max_x - min_x >= max_y - min_y;
+        let (x1, y1, x2, y2) = if horizontal {
+            (min_x as f32, ((min_y + max_y) / 2) as f32, max_x as f32, ((min_y + max_y) / 2) as f32)
+        } else {
+            (((min_x + max_x) / 2) as f32, min_y as f32, ((min_x + max_x) / 2) as f32, max_y as f32)
+        };
+        out.insert(label, GradientSpec { x1, y1, x2, y2, from, to });
+    }
+    out
+}
+
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage) -> Vec<VectorObject> {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
+    let gradients = region_gradients(source, labels, width, height);
     let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter().map(|segment| {
         let mut points: Vec<[f32; 2]> = segment.points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
         let ring = segment.start.is_none();
@@ -1092,6 +1155,7 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
             object_id: format!("mosaic-{:04}", objects.len()),
             kind: "mosaic".to_string(),
             fill: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
+            gradient: gradients.get(&face.region).cloned(),
             bbox: [bx, by, bw, bh],
             area: outer.len(),
             outer_curves: curves_corner_aware(&outer),
@@ -1196,7 +1260,17 @@ fn bbox(points: &[[f32; 2]]) -> (f32, f32, f32, f32) {
 
 pub fn to_svg(scene: &VectorScene) -> String {
     let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n", scene.width, scene.height, scene.width, scene.height);
-    for object in &scene.objects {
+    let mut defs = String::new();
+    for (index, object) in scene.objects.iter().enumerate() {
+        if let Some(gradient) = &object.gradient {
+            defs.push_str(&format!(
+                "<linearGradient id=\"grad{index}\" gradientUnits=\"userSpaceOnUse\" x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\"><stop offset=\"0\" stop-color=\"#{:02X}{:02X}{:02X}\"/><stop offset=\"1\" stop-color=\"#{:02X}{:02X}{:02X}\"/></linearGradient>\n",
+                gradient.x1, gradient.y1, gradient.x2, gradient.y2, gradient.from[0], gradient.from[1], gradient.from[2], gradient.to[0], gradient.to[1], gradient.to[2]
+            ));
+        }
+    }
+    if !defs.is_empty() { out.push_str("<defs>\n"); out.push_str(&defs); out.push_str("</defs>\n"); }
+    for (object_index, object) in scene.objects.iter().enumerate() {
         let mut d = String::new();
         let emit = |d: &mut String, points: &[[f32; 2]], curves: &[[f32; 6]]| {
             if let Some(first) = points.first() { d.push_str(&format!("M{:.2} {:.2} ", first[0], first[1])); }
@@ -1212,7 +1286,8 @@ pub fn to_svg(scene: &VectorScene) -> String {
             d.push(' ');
             emit(&mut d, hole, curves);
         }
-        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, object.fill));
+        let fill = if object.gradient.is_some() { format!("url(#grad{object_index})") } else { object.fill.clone() };
+        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, fill));
     }
     for stroke in &scene.strokes {
         if let Some(first) = stroke.points.first() {

@@ -127,6 +127,10 @@ rejection 对应物），不动大面积衣服。scarf 实测 objects 4038 → 2
 `--color-bits` 对应 VT 的 `color_precision_loss`：先量化 RGB，再做 region growing。
 6 bit 更平滑；5 bit 细节损失明显，默认 8 bit（不量化）。
 
+mosaic 区域输出 `gradient`：按 bbox 主轴取两端平均色，色差 >=18 时生成
+SVG `linearGradient`。scarf 当前 689 个渐变，但多数色差很小，视觉偏弱；
+下一步提高阈值并沿主变化方向拟合。
+
 mosaic contour 再做 corner-preserving Chaikin；随后从最终 contour 点生成
 corner-aware cubic。64×64 三色块直角不变；scarf 边界更顺。
 
