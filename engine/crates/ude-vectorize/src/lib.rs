@@ -671,7 +671,7 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
     let pieces: Vec<line_chain::LinePiece> = raw.into_iter().map(|stroke| line_chain::LinePiece {
         points: stroke.points, widths: stroke.radii,
     }).collect();
-    let pieces = if pieces.len() <= 300 { line_chain::chain(pieces, 2.0, 0.35) } else { pieces };
+    let pieces = if pieces.len() <= 100 { line_chain::chain(pieces, 2.0, 0.35) } else { pieces };
     raw = pieces.into_iter().map(|piece| RawStroke {
         points: piece.points, radii: piece.widths,
     }).collect();
