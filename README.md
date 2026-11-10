@@ -147,6 +147,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |
 | [vectorize-checklist.md](docs/vectorize-checklist.md) | F1-F8 串行功能清单、验收、做错记录 |
 | [vectorize-ab.md](docs/vectorize-ab.md) | 逐层 A/B 测试矩阵与 PSNR 基线 |
+| [vector-data-v2.md](docs/vector-data-v2.md) | 矢量数据 v2：三层/子路径 paint 全局同步清单（未实现） |
 | `tools/dev/vectorize-ab.py` | 逐层 A/B 自动跑分脚本 |
 | [planar-partition.md](docs/planar-partition.md) | 共享边界：消除色块白缝的拓扑方案 |
 | [vectorize-baseline.md](docs/vectorize-baseline.md) | VTracer/Potrace 外部基线对比 |

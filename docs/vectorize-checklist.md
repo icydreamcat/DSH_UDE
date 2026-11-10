@@ -174,6 +174,12 @@ P3：
 见 [vectorize-ab.md](vectorize-ab.md)。整链 L1-L7 替换 PSNR 26.24→23.38，已拒绝；
 edges 单独验收。
 
+## UDE 三层导出的前置
+
+严格三层 + 多色需要 PathSpec v4（逐 subpath paint），
+当前 242 子 path 只是过渡。全局同步清单见
+[vector-data-v2.md](vector-data-v2.md)。
+
 ## UDE 三层导出
 
 ```text

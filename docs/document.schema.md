@@ -1,5 +1,8 @@
 # Document schema v3（M3.6）
 
+> ⚠ 矢量数据 v2（三层 + 逐 subpath paint）计划升到 schema v4；
+> 实施前先看 [vector-data-v2.md](vector-data-v2.md)。本页仍描述当前 v3。
+
 > 状态：M3.6（M3.5 + 可编辑参数 + 时间轴）；`schema_version = 3`。  
 > 代码：`engine/crates/ude-core/src/document.rs`、`mask.rs`、`effect.rs`、`filter.rs`。  
 > 范围：meta / 单 composition / duration / assets / extensions；layer transform、mask、keyframes；effect/filter scope。  
