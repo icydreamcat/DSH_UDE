@@ -188,8 +188,9 @@ background / subject / lines 三个 Group
 PathSpec points/curves/holes/fill_rule/width_profile
 ```
 
-红线稿：130 / 432 / 2000 个子层；压缩后 42 MB。
-UDE doc_load layerCount=3；lines 组可隐藏并保存。
+v4 严格三层：3 个顶层 PathSpec，无 children；
+红线稿 230/444/1999 subpaths，约 28 MB。
+当前 core 校验 schema=4 layers=3；旧 UDE MCP 进程需重启。
 
 ## 多图回归
 

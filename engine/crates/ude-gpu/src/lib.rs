@@ -3040,58 +3040,49 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
         .path
         .as_ref()
         .ok_or_else(|| UdeError::InvalidDocument("path layer has no path".to_string()))?;
-    let Some(fill) = &path.fill else {
-        return Ok(Vec::new());
-    };
     if path.progress < 0.999 {
         return Ok(Vec::new());
     }
-    let mut contours: Vec<Vec<(f32, f32)>> = vec![path_doc_points(layer, path)];
+    let cw = doc.canvas().width as f32;
+    let ch = doc.canvas().height as f32;
+    let nonzero = path.fill_rule == "nonzero";
+    let base_fill = path.fill.clone();
+    let mut groups: std::collections::BTreeMap<String, Vec<Vec<(f32, f32)>>> = Default::default();
+    let to_contour = |points: &[[f32; 2]]| -> Vec<(f32, f32)> {
+        points.iter().map(|point| transform_point(layer, layer.x + point[0] * layer.w, layer.y + point[1] * layer.h)).collect()
+    };
+    let top = path_doc_points(layer, path);
+    if let Some(fill) = base_fill.as_ref() {
+        groups.entry(fill.clone()).or_default().push(top);
+    }
     for subpath in &path.subpaths {
-        if subpath.len() < 3 {
-            continue;
+        if subpath.points.len() < 3 { continue; }
+        let fill = subpath.fill.as_ref().or(base_fill.as_ref());
+        if let Some(fill) = fill {
+            groups.entry(fill.clone()).or_default().push(to_contour(&subpath.points));
         }
-        contours.push(
-            subpath
-                .iter()
-                .map(|point| {
-                    transform_point(
-                        layer,
-                        layer.x + point[0] * layer.w,
-                        layer.y + point[1] * layer.h,
-                    )
-                })
-                .collect(),
-        );
     }
     for hole in &path.holes {
-        if hole.len() < 3 {
-            continue;
-        }
-        contours.push(
-            hole.iter()
-                .map(|point| {
-                    transform_point(
-                        layer,
-                        layer.x + point[0] * layer.w,
-                        layer.y + point[1] * layer.h,
-                    )
-                })
-                .collect(),
-        );
-    }
-    // Remove the duplicated closing point from the outer contour.
-    for contour in &mut contours {
-        if contour.len() > 1 && contour.first() == contour.last() {
-            contour.pop();
+        if hole.len() < 3 { continue; }
+        if let Some(fill) = base_fill.as_ref() {
+            groups.entry(fill.clone()).or_default().push(to_contour(hole));
         }
     }
+    let mut vertices = Vec::new();
+    for (fill, mut contours) in groups {
+        for contour in &mut contours {
+            if contour.len() > 1 && contour.first() == contour.last() { contour.pop(); }
+        }
+        vertices.extend(tessellate_contours(&contours, &fill, nonzero, cw, ch)?);
+    }
+    Ok(vertices)
+}
+
+fn tessellate_contours(contours: &[Vec<(f32, f32)>], fill: &str, nonzero: bool, cw: f32, ch: f32) -> Result<Vec<SolidVertex>> {
     let mut edges: Vec<((f32, f32), (f32, f32))> = Vec::new();
     let mut ys: Vec<f32> = Vec::new();
-    for contour in &contours {
-        if contour.len() < 3 {
-            continue;
-        }
+    for contour in contours {
+        if contour.len() < 3 { continue; }
         for i in 0..contour.len() {
             let a = contour[i];
             let b = contour[(i + 1) % contour.len()];
@@ -3099,20 +3090,14 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
             ys.push(a.1);
         }
     }
-    if edges.is_empty() {
-        return Ok(Vec::new());
-    }
-    // Split bands at self-intersections too; otherwise a trapezoid can span
-    // across a crossing and produce the wrong even-odd result.
+    if edges.is_empty() { return Ok(Vec::new()); }
     if edges.len() <= 512 {
         for i in 0..edges.len() {
             for j in (i + 1)..edges.len() {
                 let (a, b) = edges[i];
                 let (c, d) = edges[j];
                 let denom = (b.0 - a.0) * (d.1 - c.1) - (b.1 - a.1) * (d.0 - c.0);
-                if denom.abs() < 0.0001 {
-                    continue;
-                }
+                if denom.abs() < 0.0001 { continue; }
                 let t = ((c.0 - a.0) * (d.1 - c.1) - (c.1 - a.1) * (d.0 - c.0)) / denom;
                 let u = ((c.0 - a.0) * (b.1 - a.1) - (c.1 - a.1) * (b.0 - a.0)) / denom;
                 if (0.001..0.999).contains(&t) && (0.001..0.999).contains(&u) {
@@ -3124,27 +3109,18 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
     ys.sort_by(|a, b| a.total_cmp(b));
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.01);
     let color = hex_to_linear_rgba(fill)?;
-    let cw = doc.canvas().width as f32;
-    let ch = doc.canvas().height as f32;
-    let nonzero = path.fill_rule == "nonzero";
     let mut vertices = Vec::new();
     for band in ys.windows(2) {
         let y0 = band[0];
         let y1 = band[1];
-        if y1 - y0 < 0.01 {
-            continue;
-        }
+        if y1 - y0 < 0.01 { continue; }
         let ymid = (y0 + y1) * 0.5;
         let mut crossings: Vec<FillCross> = Vec::new();
         for (a, b) in &edges {
             let crosses = (a.1 <= ymid && b.1 > ymid) || (b.1 <= ymid && a.1 > ymid);
-            if !crosses {
-                continue;
-            }
+            if !crosses { continue; }
             let dy = b.1 - a.1;
-            if dy.abs() < 0.0001 {
-                continue;
-            }
+            if dy.abs() < 0.0001 { continue; }
             let x_at = |y: f32| {
                 let t = ((y - a.1) / dy).clamp(0.0, 1.0);
                 a.0 + (b.0 - a.0) * t
@@ -3160,21 +3136,11 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
         let mut winding = 0;
         for i in 0..crossings.len().saturating_sub(1) {
             winding += crossings[i].direction;
-            let inside = if nonzero {
-                winding != 0
-            } else {
-                winding % 2 != 0
-            };
-            if !inside {
-                continue;
-            }
+            let inside = if nonzero { winding != 0 } else { winding % 2 != 0 };
+            if !inside { continue; }
             let left = crossings[i];
             let right = crossings[i + 1];
-            if (right.x_top - left.x_top).abs() < 0.001
-                && (right.x_bottom - left.x_bottom).abs() < 0.001
-            {
-                continue;
-            }
+            if (right.x_top - left.x_top).abs() < 0.001 && (right.x_bottom - left.x_bottom).abs() < 0.001 { continue; }
             let points = [
                 (left.x_top, y0),
                 (right.x_top, y0),

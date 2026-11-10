@@ -86,7 +86,8 @@ fn fills_self_intersection_by_rule() {
         shape.id = Some("star".into());
         shape.path = Some(PathSpec {
             points: star.clone(),
-            fill: Some("#C83232".into()),
+            subpaths: Vec::new(),
+        fill: Some("#C83232".into()),
             holes: Vec::new(),
             fill_rule: rule.into(),
             stroke: "#00000000".into(),
@@ -113,6 +114,7 @@ fn renders_path_with_hole() {
     ring.id = Some("ring".into());
     ring.path = Some(PathSpec {
         points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        subpaths: Vec::new(),
         fill: Some("#C83232".into()),
         holes: vec![vec![[0.35, 0.35], [0.65, 0.35], [0.65, 0.65], [0.35, 0.65]]],
         fill_rule: "evenodd".into(),
@@ -173,6 +175,7 @@ fn renders_filled_path() {
     shape.id = Some("tri".into());
     shape.path = Some(PathSpec {
         points: vec![[0.5, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        subpaths: Vec::new(),
         fill: Some("#C83232".into()),
         holes: Vec::new(),
         fill_rule: "evenodd".into(),
@@ -294,6 +297,7 @@ fn renders_path_progress() {
     path.id = Some("line".into());
     path.path = Some(PathSpec {
         points: vec![[0.1, 0.8]],
+        subpaths: Vec::new(),
         fill: None,
         holes: Vec::new(),
         fill_rule: "evenodd".into(),

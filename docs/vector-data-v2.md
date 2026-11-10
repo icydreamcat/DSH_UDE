@@ -1,6 +1,6 @@
 # Vector Data v2 全局同步清单
 
-> 状态：**DRAFT / NOT IMPLEMENTED**  
+> 状态：**CORE/GPU/PROJECT/MCP/EXPORT DONE**  
 > 目标：PDF/PS 式矢量层模型——**三个顶层 Layer**（background / subject / lines），每层内部是多个带独立 paint 的矢量形状，不产生子 Layer。  
 > 原则：先改 core，再改 renderer，再改工具/项目/导出；禁止只在 `ude-vectorize` 导出器里加字段。
 
@@ -230,12 +230,13 @@ core 与 GPU 同分支提交；schema v4 读写开关先保留 v3 fallback
 
 ```text
 [x] 全局清单
-[ ] core schema v4
-[ ] GPU subpath paint
-[ ] project/service
-[ ] MCP tools
-[ ] vectorize 三层导出
-[ ] 文档/全量验收
+[x] core schema v4（VectorSubpath + 迁移 + validate）
+[x] GPU subpath paint（按 fill 分组 tessellate）
+[x] project/service（v4 读写，旧项目测试通过）
+[x] MCP 构造器（trace/region_fill 适配）
+[x] vectorize 三层导出（严格 3 Layer，无 children）
+[ ] SVG importer 同步（仓库未发现 importer，待确认）
+[ ] 全量跨包验收/UDE render
 ```
 
 **在 core/GPU 完成前，不修改 `ude_export` 的三层实现。**

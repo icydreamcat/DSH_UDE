@@ -22,7 +22,7 @@ pub const MAX_CANVAS: u32 = 8192;
 pub const MAX_LAYERS: usize = 500;
 
 /// Current document schema version.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// A UDE document: metadata, one composition, assets and extension fields.
 #[derive(Debug, Clone, Serialize)]
@@ -370,14 +370,60 @@ fn default_particle_alpha_max() -> f32 {
     1.0
 }
 
+/// One painted contour of a compound path.
+#[derive(Debug, Clone, Serialize)]
+pub struct VectorSubpath {
+    pub points: Vec<[f32; 2]>,
+    #[serde(default)]
+    pub curves: Vec<[f32; 6]>,
+    #[serde(default)]
+    pub fill: Option<String>,
+    #[serde(default)]
+    pub stroke: Option<String>,
+    #[serde(default)]
+    pub width: f32,
+    #[serde(default)]
+    pub width_profile: Vec<f32>,
+}
+
+impl Default for VectorSubpath {
+    fn default() -> Self {
+        Self { points: Vec::new(), curves: Vec::new(), fill: None, stroke: None, width: 0.0, width_profile: Vec::new() }
+    }
+}
+
+impl<'de> Deserialize<'de> for VectorSubpath {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where D: Deserializer<'de> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Legacy(Vec<[f32; 2]>),
+            Object {
+                #[serde(default)] points: Vec<[f32; 2]>,
+                #[serde(default)] curves: Vec<[f32; 6]>,
+                #[serde(default)] fill: Option<String>,
+                #[serde(default)] stroke: Option<String>,
+                #[serde(default)] width: f32,
+                #[serde(default)] width_profile: Vec<f32>,
+            },
+        }
+        match Raw::deserialize(deserializer)? {
+            Raw::Legacy(points) => Ok(Self { points, ..Default::default() }),
+            Raw::Object { points, curves, fill, stroke, width, width_profile } => Ok(Self { points, curves, fill, stroke, width, width_profile }),
+        }
+    }
+}
+
 /// A polyline stroke with a progress reveal.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PathSpec {
     /// Normalized points in the layer box, 0..=1.
     pub points: Vec<[f32; 2]>,
-    /// Additional normalized contours for compound paths (nonzero fill).
+    /// Painted subpaths for compound paths.  Legacy array entries deserialize
+    /// into fill-less VectorSubpath and inherit the top-level paint.
     #[serde(default)]
-    pub subpaths: Vec<Vec<[f32; 2]>>,
+    pub subpaths: Vec<VectorSubpath>,
     /// Optional closed fill colour; none = stroke only.
     #[serde(default)]
     pub fill: Option<String>,
@@ -468,14 +514,29 @@ impl PathSpec {
             ));
         }
         for subpath in &self.subpaths {
-            if subpath.len() < 3 || subpath.len() > 4096 {
+            if subpath.points.len() < 3 || subpath.points.len() > 4096 {
                 return Err(UdeError::InvalidDocument(
                     "path subpath needs 3..=4096 points".to_string(),
                 ));
             }
-            for point in subpath {
+            for point in &subpath.points {
                 if !point[0].is_finite() || !point[1].is_finite() || !(0.0..=1.0).contains(&point[0]) || !(0.0..=1.0).contains(&point[1]) {
                     return Err(UdeError::InvalidDocument("path subpath points must be normalized 0..=1".to_string()));
+                }
+            }
+            if subpath.curves.len() > 1024 {
+                return Err(UdeError::InvalidDocument("path subpath supports at most 1024 curves".to_string()));
+            }
+            if let Some(fill) = &subpath.fill { parse_hex(fill)?; }
+            if let Some(stroke) = &subpath.stroke { parse_hex(stroke)?; }
+            if !subpath.width_profile.is_empty() {
+                if subpath.width_profile.len() < 2 || subpath.width_profile.len() > 64 {
+                    return Err(UdeError::InvalidDocument("subpath width_profile needs 2..=64 samples".to_string()));
+                }
+                for value in &subpath.width_profile {
+                    if !value.is_finite() || *value <= 0.0 || *value > 8.0 {
+                        return Err(UdeError::InvalidDocument("subpath width_profile values must be in (0, 8]".to_string()));
+                    }
                 }
             }
         }
@@ -2511,6 +2572,28 @@ struct DocumentCompat {
     filters: Vec<FilterEntry>,
 }
 
+fn inherit_subpath_paint(path: &mut PathSpec) {
+    for subpath in &mut path.subpaths {
+        if subpath.fill.is_none() { subpath.fill = path.fill.clone(); }
+        if subpath.stroke.is_none() && !path.stroke.is_empty() { subpath.stroke = Some(path.stroke.clone()); }
+        if subpath.width == 0.0 { subpath.width = path.width; }
+        if subpath.width_profile.is_empty() { subpath.width_profile = path.width_profile.clone(); }
+    }
+}
+
+impl Document {
+    fn canonicalize_vectors(&mut self) {
+        fn walk(layers: &mut [Layer]) {
+            for layer in layers {
+                if let Some(path) = layer.path.as_mut() { inherit_subpath_paint(path); }
+                walk(&mut layer.children);
+            }
+        }
+        walk(&mut self.composition.layers);
+        for composition in self.precomps.values_mut() { walk(&mut composition.layers); }
+    }
+}
+
 impl From<DocumentCompat> for Document {
     fn from(value: DocumentCompat) -> Self {
         let composition = value.composition.unwrap_or_else(|| Composition {
@@ -2541,6 +2624,7 @@ impl From<DocumentCompat> for Document {
             extensions: value.extensions,
         };
         document.ensure_ids();
+        document.canonicalize_vectors();
         document
     }
 }
@@ -2859,6 +2943,7 @@ mod tests {
         let mut spec = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 100.0, 100.0);
         spec.path = Some(PathSpec {
             points: vec![[0.1, 0.8], [0.4, 0.2], [0.9, 0.6]],
+            subpaths: Vec::new(),
             fill: None,
             holes: Vec::new(),
             fill_rule: "evenodd".into(),
@@ -2881,6 +2966,7 @@ mod tests {
         let mut spec = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 100.0, 100.0);
         spec.path = Some(PathSpec {
             points: vec![[0.1, 1.2]],
+            subpaths: Vec::new(),
             fill: None,
             holes: Vec::new(),
             fill_rule: "evenodd".into(),

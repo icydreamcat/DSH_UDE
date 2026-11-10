@@ -1,7 +1,7 @@
-# Document schema v3（M3.6）
+# Document schema v4（矢量 subpath paint）
 
-> ⚠ 矢量数据 v2（三层 + 逐 subpath paint）计划升到 schema v4；
-> 实施前先看 [vector-data-v2.md](vector-data-v2.md)。本页仍描述当前 v3。
+> v4 已实现：`VectorSubpath` 支持逐 subpath fill/stroke/width，
+> 三层文档不再产生子 Layer。全局同步记录见 [vector-data-v2.md](vector-data-v2.md)。
 
 > 状态：M3.6（M3.5 + 可编辑参数 + 时间轴）；`schema_version = 3`。  
 > 代码：`engine/crates/ude-core/src/document.rs`、`mask.rs`、`effect.rs`、`filter.rs`。  
@@ -12,7 +12,7 @@
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "meta": {
     "title": "M3.5 plate",
     "author": "",
@@ -200,22 +200,30 @@ filters.<filter_id>.<numericField>
 - `vertical: true` 为 CJK 竖排；`text_on_path` 是 macro，不是 content 字段。
 - 字体来自 OS fontdb，无内置字体；未知显式 family 会被拒绝。
 
-### PathSpec
+### PathSpec v4
 
 ```json
 {
-  "points": [[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]],
-  "fill": "#D4AF37",
-  "holes": [[[0.35,0.35],[0.65,0.35],[0.65,0.65],[0.35,0.65]]],
   "fill_rule": "evenodd",
-  "stroke": "#00000000",
-  "width": 0,
-  "closed": true
+  "progress": 1.0,
+  "points": [[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]],
+  "subpaths": [
+    {
+      "points": [[0.35,0.35],[0.65,0.35],[0.65,0.65],[0.35,0.65]],
+      "curves": [],
+      "fill": "#D4AF37",
+      "stroke": null,
+      "width": 0,
+      "width_profile": []
+    }
+  ]
 }
 ```
 
-- points 归一化 0–1；`width: 0` 表示 fill-only。
-- `fill_rule` 支持 evenodd/nonzero；curves 用 cubic 数组。
+- `points` 是第一轮廓；`subpaths` 中每个 `VectorSubpath` 有自己的 fill/stroke/width。
+- 旧 v1-v3 的 `subpaths: [[...]]` 数组仍可读，迁移时继承顶层 fill/stroke/width。
+- 线性轮廓归一化 0–1；`fill_rule` 支持 evenodd/nonzero。
+- 三层文档：background / subject / lines 各一个 PathSpec，无 children。
 
 ### EffectEntry / FilterEntry
 
@@ -241,8 +249,7 @@ filters.<filter_id>.<numericField>
 
 ## 兼容
 
-- v1/v2 扁平文档（`canvas/layers/filters`）反序列化时包装成 `composition`；schema_version 保留原值，`validate` 接受 ≤3。
-- v2 的 effect/filter 平铺条目变成 no-scope 条目。
-- 新文档写 v3；`doc_save` 输出嵌套结构。
-- 不认识的 `schema_version > 3` 报 `invalid_document`。
+- v1/v2 扁平文档（`canvas/layers/filters`）反序列化时包装成 `composition`。
+- v3 的 PathSpec 数组 subpaths 迁移为 v4 `VectorSubpath`，继承顶层 paint。
+- 新文档写 v4；v1-v3 可读；不认识的 `schema_version > 4` 报 `invalid_document`。
 - `revision` / undo/redo 栈是 **Session 状态**，不写进 document JSON；保存的文档可直接重新打开。

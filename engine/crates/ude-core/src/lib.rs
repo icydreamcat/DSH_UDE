@@ -14,7 +14,7 @@ pub use color::{hex_to_linear_rgba, parse_hex, srgb_to_linear};
 pub use document::{
     Asset, AudioKeyframe, AudioTrack, Canvas, Composition, Document, Duration, Easing, ImageFit,
     ImageSpec, Keyframe, Layer, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS, MAX_LAYERS, Meta,
-    ParticleSpec, PathSpec, RectSpec, SCHEMA_VERSION, TextAlign, TextRun, TextSpec, Transform,
+    ParticleSpec, PathSpec, RectSpec, SCHEMA_VERSION, VectorSubpath, TextAlign, TextRun, TextSpec, Transform,
     VideoSpec,
 };
 pub use effect::{BevelStyle, EffectEntry, GradientSpec, LayerEffect, PatternKind, StrokePosition};

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use image::{GenericImageView, RgbaImage};
+use ude_core::VectorSubpath;
 use ude_core::{Document, Layer, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 
 pub struct RegionOutput {
@@ -98,7 +99,7 @@ pub fn fill(
         spec.name = Some(format!("region/#{:02X}{:02X}{:02X}", color.0, color.1, color.2));
         spec.path = Some(PathSpec {
             points: normalize(&outer),
-            subpaths: simplified.iter().map(|points| normalize(points)).collect(),
+            subpaths: simplified.iter().map(|points| VectorSubpath { points: normalize(points), ..Default::default() }).collect(),
             fill: Some(format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2)),
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),

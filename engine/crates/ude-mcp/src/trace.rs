@@ -10,6 +10,7 @@ use std::path::Path;
 use image::{GenericImageView, RgbaImage};
 use serde_json::{Value, json};
 
+use ude_core::VectorSubpath;
 use ude_core::{EffectEntry, GradientSpec, LayerEffect, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 
 #[derive(Debug, Clone)]
@@ -412,7 +413,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
         spec.name = Some(if is_line { "lineart".to_string() } else { format!("family/{}", base.hex()) });
         spec.path = Some(PathSpec {
             points: runs[0].clone(),
-            subpaths: runs.into_iter().skip(1).collect(),
+            subpaths: runs.into_iter().skip(1).map(|points| VectorSubpath { points, ..Default::default() }).collect(),
             fill: Some(base.hex()),
             holes: Vec::new(),
             fill_rule: "nonzero".to_string(),
@@ -455,7 +456,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
                 detail.opacity = 0.55;
                 detail.path = Some(PathSpec {
                     points: first.clone(),
-                    subpaths: runs.into_iter().skip(1).collect(),
+                    subpaths: runs.into_iter().skip(1).map(|points| VectorSubpath { points, ..Default::default() }).collect(),
                     fill: Some(color.hex()),
                     holes: Vec::new(),
                     fill_rule: "nonzero".to_string(),

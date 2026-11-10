@@ -1,115 +1,104 @@
-//! Export a VectorScene as a UDE Document with three editable groups:
-//! background, subject and lines.
+//! PS-style UDE export: exactly three vector layers.
+//!
+//! Each layer is a single compound path.  Individual contours carry their own
+//! paint through `VectorSubpath`, so a layer stays one editable layer instead
+//! of exploding into hundreds of child layers.
 
 use crate::{VectorObject, VectorScene, VectorStroke};
 use serde_json::{json, Value};
 
-fn normalize(points: &[[f32; 2]], bbox: [f32; 4]) -> Vec<[f32; 2]> {
-    let w = bbox[2].max(0.001);
-    let h = bbox[3].max(0.001);
-    let max = 512usize;
-    let step = ((points.len() + max - 1) / max).max(1);
+const MAX_POINTS: usize = 512;
+
+fn normalize(points: &[[f32; 2]], w: f32, h: f32) -> Vec<[f32; 2]> {
+    let step = ((points.len() + MAX_POINTS - 1) / MAX_POINTS).max(1);
     points.iter().enumerate().filter(|(i, _)| i % step == 0 || *i + 1 == points.len())
-        .map(|(_, p)| [((p[0] - bbox[0]) / w).clamp(0.0, 1.0), ((p[1] - bbox[1]) / h).clamp(0.0, 1.0)])
+        .map(|(_, p)| [(p[0] / w).clamp(0.0, 1.0), (p[1] / h).clamp(0.0, 1.0)])
         .collect()
 }
 
-fn normalize_curves(curves: &[[f32; 6]], bbox: [f32; 4]) -> Vec<[f32; 6]> {
-    let w = bbox[2].max(0.001);
-    let h = bbox[3].max(0.001);
-    let step = ((curves.len() + 255) / 256).max(1);
-    curves.iter().enumerate().filter(|(i, _)| i % step == 0)
-        .map(|(_, c)| [((c[0] - bbox[0]) / w).clamp(0.0, 1.0), ((c[1] - bbox[1]) / h).clamp(0.0, 1.0),
-                       ((c[2] - bbox[0]) / w).clamp(0.0, 1.0), ((c[3] - bbox[1]) / h).clamp(0.0, 1.0),
-                       ((c[4] - bbox[0]) / w).clamp(0.0, 1.0), ((c[5] - bbox[1]) / h).clamp(0.0, 1.0)])
-        .collect()
-}
-
-fn width_profile(widths: &[f32], average: f32) -> Vec<f32> {
-    if widths.len() < 2 { return Vec::new(); }
-    let step = ((widths.len() / 64).max(1)) as usize;
-    let mut values: Vec<f32> = widths.iter().step_by(step).take(64)
-        .map(|w| (w / average.max(0.01)).clamp(0.1, 8.0)).collect();
-    if values.len() < 2 { values.push(values[0]); }
-    values
-}
-
-fn object_layer(object: &VectorObject, index: usize) -> Value {
-    let bbox = object.bbox;
-    let points = normalize(&object.outer, bbox);
-    let curves = normalize_curves(&object.outer_curves, bbox);
-    let holes: Vec<Vec<[f32; 2]>> = object.holes.iter().map(|hole| normalize(hole, bbox)).collect();
+fn subpath(points: &[[f32; 2]], fill: Option<&str>, w: f32, h: f32) -> Value {
     json!({
-        "id": format!("vec-obj-{index:05}"),
-        "name": object.object_id,
+        "points": normalize(points, w, h),
+        "curves": [],
+        "fill": fill,
+        "stroke": null,
+        "width": 0.0,
+        "width_profile": []
+    })
+}
+
+fn compound_layer(id: &str, mut subpaths: Vec<Value>, w: f32, h: f32) -> Value {
+    subpaths.retain(|subpath| subpath["points"].as_array().map(|points| points.len() >= 3).unwrap_or(false));
+    let first = subpaths.first().cloned().unwrap_or_else(|| json!({
+        "points": [[0.0, 0.0]], "curves": [], "fill": null, "stroke": null, "width": 0.0, "width_profile": []
+    }));
+    let rest: Vec<Value> = subpaths.into_iter().skip(1).collect();
+    let base_fill = first["fill"].clone();
+    json!({
+        "id": id,
+        "name": id,
         "kind": "path",
-        "x": bbox[0], "y": bbox[1], "w": bbox[2].max(0.001), "h": bbox[3].max(0.001),
         "visible": true,
+        "x": 0.0, "y": 0.0, "w": w, "h": h,
         "path": {
-            "points": points,
-            "curves": curves,
-            "holes": holes,
-            "fill": object.fill,
+            "points": first["points"],
+            "subpaths": rest,
+            "curves": [],
+            "holes": [],
+            "fill": base_fill,
             "stroke": "#00000000",
             "width": 0.0,
             "closed": true,
-            "fill_rule": "nonzero"
+            "fill_rule": "evenodd"
         }
     })
 }
 
-fn stroke_layer(stroke: &VectorStroke, index: usize) -> Value {
-    let bbox = stroke.bbox;
-    let points = normalize(&stroke.points, bbox);
-    let curves = normalize_curves(&stroke.curves, bbox);
-    let profile = width_profile(&stroke.widths, stroke.width);
-    json!({
-        "id": format!("vec-line-{index:05}"),
-        "name": stroke.stroke_id,
-        "kind": "path",
-        "x": bbox[0], "y": bbox[1], "w": bbox[2].max(0.001), "h": bbox[3].max(0.001),
-        "visible": true,
-        "path": {
-            "points": points,
-            "curves": curves,
-            "fill": null,
-            "stroke": stroke.color,
-            "width": stroke.width.max(0.1),
-            "width_profile": profile,
-            "closed": false,
-            "progress": 1.0
+fn object_subpaths(objects: &[&VectorObject], w: f32, h: f32) -> Vec<Value> {
+    let mut out = Vec::new();
+    for object in objects {
+        out.push(subpath(&object.outer, Some(&object.fill), w, h));
+        for hole in &object.holes {
+            out.push(subpath(hole, Some(&object.fill), w, h));
         }
-    })
+    }
+    out
+}
+
+fn line_subpaths(strokes: &[&VectorStroke], w: f32, h: f32) -> Vec<Value> {
+    let mut out = Vec::new();
+    for stroke in strokes {
+        if stroke.outline.len() >= 3 {
+            out.push(subpath(&stroke.outline, Some(&stroke.color), w, h));
+        } else if stroke.points.len() >= 3 {
+            out.push(subpath(&stroke.points, Some(&stroke.color), w, h));
+        }
+    }
+    out
 }
 
 pub fn to_ude_document(scene: &VectorScene) -> Value {
+    let w = scene.width as f32;
+    let h = scene.height as f32;
     let border = |object: &VectorObject| {
         object.bbox[0] <= 1.0 || object.bbox[1] <= 1.0
-            || object.bbox[0] + object.bbox[2] >= scene.width as f32 - 1.0
-            || object.bbox[1] + object.bbox[3] >= scene.height as f32 - 1.0
+            || object.bbox[0] + object.bbox[2] >= w - 1.0
+            || object.bbox[1] + object.bbox[3] >= h - 1.0
     };
-    let background: Vec<Value> = scene.objects.iter().filter(|object| border(object))
-        .enumerate().map(|(i, object)| object_layer(object, i)).collect();
-    let subject: Vec<Value> = scene.objects.iter().filter(|object| !border(object))
-        .enumerate().map(|(i, object)| object_layer(object, 10000 + i)).collect();
-    let lines: Vec<Value> = scene.strokes.iter().enumerate()
-        .map(|(i, stroke)| stroke_layer(stroke, i)).collect();
-    let group = |id: &str, name: &str, children: Vec<Value>| json!({
-        "id": id, "name": name, "kind": "group", "visible": true,
-        "x": 0.0, "y": 0.0, "w": scene.width as f32, "h": scene.height as f32,
-        "children": children
-    });
+    let background: Vec<&VectorObject> = scene.objects.iter().filter(|object| border(object)).collect();
+    let subject: Vec<&VectorObject> = scene.objects.iter().filter(|object| !border(object)).collect();
+    let strokes: Vec<&VectorStroke> = scene.strokes.iter().collect();
     json!({
-        "schema_version": 1,
+        "schema_version": 4,
         "meta": {"title": "UDE vectorize", "author": "ude-vectorize"},
         "composition": {
             "id": "vectorize",
             "name": "Vectorize",
             "canvas": {"width": scene.width, "height": scene.height, "background": "#FFFFFF"},
             "layers": [
-                group("background", "background", background),
-                group("subject", "subject", subject),
-                group("lines", "lines", lines)
+                compound_layer("background", object_subpaths(&background, w, h), w, h),
+                compound_layer("subject", object_subpaths(&subject, w, h), w, h),
+                compound_layer("lines", line_subpaths(&strokes, w, h), w, h)
             ]
         }
     })
@@ -121,7 +110,7 @@ mod tests {
     use crate::{to_svg, vectorize, VectorizeOptions};
 
     #[test]
-    fn udedocument_has_three_editable_groups() {
+    fn udedocument_is_exactly_three_compound_layers() {
         let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([250, 250, 250, 255]));
         for x in 8..56 { for y in 30..33 { image.put_pixel(x, y, image::Rgba([20, 20, 20, 255])); } }
         let path = std::env::temp_dir().join(format!("ude-export-{}.png", std::process::id()));
@@ -131,12 +120,10 @@ mod tests {
         let doc = to_ude_document(&scene);
         let layers = doc["composition"]["layers"].as_array().expect("layers");
         assert_eq!(layers.len(), 3);
-        assert_eq!(layers[0]["name"], "background");
-        assert_eq!(layers[1]["name"], "subject");
-        assert_eq!(layers[2]["name"], "lines");
-        assert!(!layers[2]["children"].as_array().expect("line children").is_empty());
+        assert!(layers.iter().all(|layer| layer.get("children").is_none()));
+        assert!(layers.iter().all(|layer| layer["path"]["subpaths"].is_array()));
         let _ = to_svg(&scene);
-        let document: ude_core::document::Document = serde_json::from_value(doc.clone()).expect("UDE document deserialize");
-        document.validate().expect("UDE document validate");
+        let document: ude_core::document::Document = serde_json::from_value(doc.clone()).expect("UDE deserialize");
+        document.validate().expect("UDE validate");
     }
 }
