@@ -135,8 +135,14 @@ P2 boundary chain：
   → `--boundary-chains` 实验，默认关闭
 
 P3：
-  underlay coverage 已验证（关掉 25.57，明显退步）
-  supersampling 抗锯齿仍未实现，不能冒充完成
+  underlay coverage 已验证（关掉明显退步）
+  supersampling 仍未实现；SVG 用 geometricPrecision
+
+线层：
+  原图（平滑前）→ local contrast mask → skeleton → EDT
+  → 逐点 width profile → 可变宽 outline cubic
+  → <g id="lines">
+  默认开启；line on/off PSNR 24.31 vs 26.09（线条是额外信息）
 
 ## 做错清单（不要再犯）
 

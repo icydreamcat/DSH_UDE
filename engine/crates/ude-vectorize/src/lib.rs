@@ -50,11 +50,12 @@ pub struct VectorizeOptions {
     pub no_underlay: bool,
     pub boundary_chains: bool,
     pub gradient_merge: bool,
+    pub line_layer: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true }
     }
 }
 
@@ -66,6 +67,9 @@ pub struct VectorStroke {
     pub width: f32,
     pub color: String,
     pub colors: Vec<String>,
+    pub widths: Vec<f32>,
+    pub outline: Vec<[f32; 2]>,
+    pub outline_curves: Vec<[f32; 6]>,
     pub support: f32,
     pub bbox: [f32; 4],
 }
@@ -127,6 +131,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let width = ((sw as f32 * scale).round() as u32).max(1);
     let height = ((sh as f32 * scale).round() as u32).max(1);
     let mut source = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+    let line_source = source.clone();
     if options.smooth == "bilateral" {
         source = prefilter::bilateral(&source, &prefilter::BilateralOptions { sigma_color: options.smooth_sigma, ..Default::default() });
     } else if options.smooth == "guided" {
@@ -141,7 +146,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
-    let mut strokes = if options.detail_edges { edge_strokes(&source, options) } else { Vec::new() };
+    let mut strokes = if options.detail_edges { edge_strokes(&line_source, options) } else { Vec::new() };
     let mut barrier = vec![false; (width * height) as usize];
     for stroke in &strokes {
         for point in &stroke.points {
@@ -336,6 +341,9 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     let paths = objects.iter().map(|object| 1 + object.holes.len()).sum();
     let mean_area = if objects.is_empty() { 0.0 } else { objects.iter().map(|o| o.area as f32).sum::<f32>() / objects.len() as f32 };
+    if options.line_layer && !options.detail_edges {
+        strokes.extend(edge_strokes(&line_source, options));
+    }
     let metrics = VectorMetrics {
         width, height, regions: components.len(), objects: objects.len(), paths, strokes: strokes.len(), layers: layers_count, coverage, uncovered, hierarchical: options.hierarchical.clone(),
         mean_area: (mean_area * 100.0).round() / 100.0, max_objects_hit: hit_limit,
@@ -568,9 +576,27 @@ fn distance_to(inside: &[bool], width: usize, height: usize, target_inside: bool
     distance
 }
 
+fn stroke_outline(points: &[[f32; 2]], widths: &[f32]) -> Vec<[f32; 2]> {
+    if points.len() < 2 { return Vec::new(); }
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    for i in 0..points.len() {
+        let prev = points[i.saturating_sub(1)];
+        let next = points[(i + 1).min(points.len() - 1)];
+        let dx = next[0] - prev[0]; let dy = next[1] - prev[1];
+        let len = (dx * dx + dy * dy).sqrt().max(0.0001);
+        let nx = -dy / len; let ny = dx / len;
+        let half = widths.get(i).copied().unwrap_or(1.0) * 0.5;
+        left.push([points[i][0] + nx * half, points[i][1] + ny * half]);
+        right.push([points[i][0] - nx * half, points[i][1] - ny * half]);
+    }
+    left.extend(right.into_iter().rev());
+    left
+}
+
 struct RawStroke {
     points: Vec<[f32; 2]>,
-    radius: f32,
+    radii: Vec<f32>,
 }
 
 fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<VectorStroke> {
@@ -600,20 +626,35 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
         length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
     });
     raw.into_iter().take(options.max_objects).filter_map(|stroke| {
-        let color = sample_stroke_color(image, &stroke.points);
+        let sampled = sample_stroke_color(image, &stroke.points);
+        let color = darken_hex(&sampled, 0.35);
         let smoothed = smooth_points(&stroke.points, 2);
         let points = rdp(&smoothed, 0.7);
         if points.len() < 2 { return None; }
         let curves = catmull_rom(&points);
         let colors = sample_stroke_colors(image, &points);
         let (bx, by, bw, bh) = bbox(&points);
+        let widths: Vec<f32> = points.iter().map(|p| {
+            let nearest = stroke.points.iter().enumerate().min_by(|(_, a), (_, b)| {
+                let da = (a[0] - p[0]).powi(2) + (a[1] - p[1]).powi(2);
+                let db = (b[0] - p[0]).powi(2) + (b[1] - p[1]).powi(2);
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            }).map(|(i, _)| i).unwrap_or(0);
+            (stroke.radii.get(nearest).copied().unwrap_or(1.0) * 1.8).clamp(0.8, 4.0)
+        }).collect();
+        let outline = stroke_outline(&points, &widths);
+        let outline_curves = if outline.len() >= 3 { curves_corner_aware(&outline) } else { Vec::new() };
+        let width = widths.iter().copied().sum::<f32>() / widths.len().max(1) as f32;
         Some(VectorStroke {
             stroke_id: String::new(),
             points,
             curves,
-            width: (stroke.radius * 1.7).clamp(0.8, 3.0),
+            width,
             color,
             colors,
+            widths,
+            outline,
+            outline_curves,
             support: 0.0,
             bbox: [bx, by, bw, bh],
         })
@@ -759,8 +800,8 @@ fn trace_skeleton(mask: &[u8], width: u32, height: u32, distances: &[f32], min_l
         }
         if path.len() < min_length { return; }
         let points: Vec<[f32; 2]> = path.iter().map(|index| [(*index % w) as f32, (*index / w) as f32]).collect();
-        let radius = path.iter().map(|index| distances[*index]).fold(0.0f32, f32::max);
-        strokes.push(RawStroke { points, radius });
+        let radii = path.iter().map(|index| distances[*index]).collect::<Vec<_>>();
+        strokes.push(RawStroke { points, radii });
     };
     for index in 0..mask.len() {
         if mask[index] == 0 || neighbours(index).len() == 2 { continue; }
@@ -1343,6 +1384,9 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
                 width: 1.2,
                 color: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
                 colors: Vec::new(),
+                widths: Vec::new(),
+                outline: Vec::new(),
+                outline_curves: Vec::new(),
                 support: 1.0,
                 bbox: [bx, by, bw, bh],
             });
@@ -1366,6 +1410,9 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
                 width: 1.0,
                 color: format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2),
                 colors: Vec::new(),
+                widths: Vec::new(),
+                outline: Vec::new(),
+                outline_curves: Vec::new(),
                 support: 1.0,
                 bbox: [bx, by, bw, bh],
             });
@@ -1452,6 +1499,15 @@ fn legacy_fit(points: &[(i32, i32)]) -> Vec<[f32; 2]> {
     points
 }
 
+fn darken_hex(color: &str, factor: f32) -> String {
+    let hex = color.trim_start_matches('#');
+    if hex.len() != 6 { return "#1A1A1A".to_string(); }
+    let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0);
+    let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
+    let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
+    format!("#{:02X}{:02X}{:02X}", (r as f32 * factor) as u8, (g as f32 * factor) as u8, (b as f32 * factor) as u8)
+}
+
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     let mut j = polygon.len().saturating_sub(1);
@@ -1482,7 +1538,6 @@ fn bbox(points: &[[f32; 2]]) -> (f32, f32, f32, f32) {
 }
 
 pub fn to_svg(scene: &VectorScene) -> String {
-    let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n", scene.width, scene.height, scene.width, scene.height);
     let mut defs = String::new();
     for (index, object) in scene.objects.iter().enumerate() {
         if let Some(gradient) = &object.gradient {
@@ -1492,7 +1547,8 @@ pub fn to_svg(scene: &VectorScene) -> String {
             ));
         }
     }
-    if !defs.is_empty() { out.push_str("<defs>\n"); out.push_str(&defs); out.push_str("</defs>\n"); }
+    let mut background = String::new();
+    let mut subject = String::new();
     for (object_index, object) in scene.objects.iter().enumerate() {
         let mut d = String::new();
         let emit = |d: &mut String, points: &[[f32; 2]], curves: &[[f32; 6]]| {
@@ -1510,21 +1566,48 @@ pub fn to_svg(scene: &VectorScene) -> String {
             emit(&mut d, hole, curves);
         }
         let fill = if object.gradient.is_some() { format!("url(#grad{object_index})") } else { object.fill.clone() };
-        out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"{}\"/>\n", d, fill, scene.fill_rule));
+        let path = format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"{}\"/>\n", d, fill, scene.fill_rule);
+        let border = object.bbox[0] <= 1.0 || object.bbox[1] <= 1.0
+            || object.bbox[0] + object.bbox[2] >= scene.width as f32 - 1.0
+            || object.bbox[1] + object.bbox[3] >= scene.height as f32 - 1.0;
+        if border { background.push_str(&path); } else { subject.push_str(&path); }
     }
+
+    let mut lines = String::new();
     for stroke in &scene.strokes {
+        if !stroke.outline.is_empty() {
+            let mut d = String::new();
+            if let Some(first) = stroke.outline.first() { d.push_str(&format!("M{:.2} {:.2} ", first[0], first[1])); }
+            if stroke.outline_curves.is_empty() {
+                for point in stroke.outline.iter().skip(1) { d.push_str(&format!("L{:.2} {:.2} ", point[0], point[1])); }
+            } else {
+                for curve in &stroke.outline_curves {
+                    d.push_str(&format!("C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2} ", curve[0], curve[1], curve[2], curve[3], curve[4], curve[5]));
+                }
+            }
+            d.push('Z');
+            lines.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"nonzero\"/>\n", d, stroke.color));
+            continue;
+        }
         if let Some(first) = stroke.points.first() {
             for (index, curve) in stroke.curves.iter().enumerate() {
                 let color = stroke.colors.get(index + 1).unwrap_or(&stroke.color);
-                out.push_str(&format!(
+                let width = stroke.widths.get(index + 1).copied().unwrap_or(stroke.width);
+                lines.push_str(&format!(
                     "<path d=\"M{:.2} {:.2} C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n",
                     if index == 0 { first[0] } else { stroke.points[index][0] },
                     if index == 0 { first[1] } else { stroke.points[index][1] },
-                    curve[0], curve[1], curve[2], curve[3], curve[4], curve[5], color, stroke.width
+                    curve[0], curve[1], curve[2], curve[3], curve[4], curve[5], color, width
                 ));
             }
         }
     }
+
+    let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" shape-rendering=\"geometricPrecision\">\n", scene.width, scene.height, scene.width, scene.height);
+    if !defs.is_empty() { out.push_str("<defs>\n"); out.push_str(&defs); out.push_str("</defs>\n"); }
+    if !background.is_empty() { out.push_str("<g id=\"background\">\n"); out.push_str(&background); out.push_str("</g>\n"); }
+    if !subject.is_empty() { out.push_str("<g id=\"subject\">\n"); out.push_str(&subject); out.push_str("</g>\n"); }
+    if !lines.is_empty() { out.push_str("<g id=\"lines\">\n"); out.push_str(&lines); out.push_str("</g>\n"); }
     out.push_str("</svg>\n");
     out
 }
@@ -1696,5 +1779,21 @@ mod tests {
         assert!(!graph.segments.is_empty(), "L4 should extract segments");
         let regions: std::collections::HashSet<usize> = faces.iter().map(|face| face.region).collect();
         assert!(regions.len() >= 2, "L5 should produce two face regions, got {:?}", regions);
+    }
+
+    #[test]
+    fn exports_background_subject_and_lines_with_width_profiles() {
+        let mut image = image::RgbaImage::from_pixel(64, 64, image::Rgba([245, 245, 245, 255]));
+        for x in 8..56 { for y in 30..33 { image.put_pixel(x, y, image::Rgba([30, 30, 30, 255])); } }
+        let path = std::env::temp_dir().join(format!("ude-line-layer-{}.png", std::process::id()));
+        image.save(&path).expect("save fixture");
+        let scene = vectorize(&path, &VectorizeOptions { max_dimension: 64, min_area: 3, detail_edges: true, min_stroke_support: 0.0, ..Default::default() }).expect("vectorize");
+        let _ = std::fs::remove_file(&path);
+        assert!(!scene.strokes.is_empty(), "synthetic line should produce strokes");
+        assert!(scene.strokes.iter().any(|stroke| !stroke.outline.is_empty()), "line must have a variable-width outline");
+        let svg = to_svg(&scene);
+        assert!(svg.contains("<g id=\"background\">"));
+        assert!(svg.contains("<g id=\"subject\">"));
+        assert!(svg.contains("<g id=\"lines\">"));
     }
 }
