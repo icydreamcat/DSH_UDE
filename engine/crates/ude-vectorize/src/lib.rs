@@ -35,8 +35,10 @@ impl Default for VectorizeOptions {
 pub struct VectorStroke {
     pub stroke_id: String,
     pub points: Vec<[f32; 2]>,
+    pub curves: Vec<[f32; 6]>,
     pub width: f32,
     pub color: String,
+    pub colors: Vec<String>,
     pub bbox: [f32; 4],
 }
 
@@ -409,14 +411,20 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
         length(b).partial_cmp(&length(a)).unwrap_or(std::cmp::Ordering::Equal)
     });
     raw.into_iter().take(options.max_objects).filter_map(|stroke| {
-        let points = rdp(&stroke.points, 0.8);
+        let color = sample_stroke_color(image, &stroke.points);
+        let smoothed = smooth_points(&stroke.points, 2);
+        let points = rdp(&smoothed, 0.7);
         if points.len() < 2 { return None; }
+        let curves = catmull_rom(&points);
+        let colors = sample_stroke_colors(image, &points);
         let (bx, by, bw, bh) = bbox(&points);
         Some(VectorStroke {
             stroke_id: String::new(),
             points,
-            width: (stroke.radius * 2.0).clamp(1.0, 3.5),
-            color: "#17161A".to_string(),
+            curves,
+            width: (stroke.radius * 1.7).clamp(0.8, 3.0),
+            color,
+            colors,
             bbox: [bx, by, bw, bh],
         })
     }).enumerate().map(|(index, mut stroke)| {
@@ -604,6 +612,71 @@ fn rdp(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {
     points.iter().enumerate().filter_map(|(i, p)| keep[i].then_some(*p)).collect()
 }
 
+fn sample_stroke_colors(image: &image::RgbaImage, points: &[[f32; 2]]) -> Vec<String> {
+    let (width, height) = image.dimensions();
+    points.iter().map(|point| {
+        let x = (point[0].round() as u32).min(width.saturating_sub(1));
+        let y = (point[1].round() as u32).min(height.saturating_sub(1));
+        let p = image.get_pixel(x, y);
+        let mut rgb = [p[0], p[1], p[2]];
+        let luma = 0.299 * rgb[0] as f32 + 0.587 * rgb[1] as f32 + 0.114 * rgb[2] as f32;
+        if luma > 225.0 { rgb = rgb.map(|v| ((v as f32) * 0.6).round() as u8); }
+        format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+    }).collect()
+}
+
+fn sample_stroke_color(image: &image::RgbaImage, points: &[[f32; 2]]) -> String {
+    let (width, height) = image.dimensions();
+    let mut sum = [0u64; 3];
+    let mut count = 0u64;
+    for point in points {
+        let x = (point[0].round() as u32).min(width.saturating_sub(1));
+        let y = (point[1].round() as u32).min(height.saturating_sub(1));
+        let p = image.get_pixel(x, y);
+        sum[0] += p[0] as u64; sum[1] += p[1] as u64; sum[2] += p[2] as u64;
+        count += 1;
+    }
+    if count == 0 { return "#17161A".to_string(); }
+    let mut rgb = [sum[0] / count, sum[1] / count, sum[2] / count].map(|v| v as u8);
+    // Very light edge samples are usually anti-aliasing; darken toward the
+    // local line colour instead of emitting near-white strokes.
+    let luma = 0.299 * rgb[0] as f32 + 0.587 * rgb[1] as f32 + 0.114 * rgb[2] as f32;
+    if luma > 225.0 {
+        rgb = rgb.map(|v| ((v as f32) * 0.55).round() as u8);
+    }
+    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
+fn smooth_points(points: &[[f32; 2]], radius: usize) -> Vec<[f32; 2]> {
+    if points.len() < 3 { return points.to_vec(); }
+    let mut out = Vec::with_capacity(points.len());
+    for i in 0..points.len() {
+        let start = i.saturating_sub(radius);
+        let end = (i + radius + 1).min(points.len());
+        let mut sum = [0.0f32; 2];
+        for p in &points[start..end] { sum[0] += p[0]; sum[1] += p[1]; }
+        let n = (end - start) as f32;
+        out.push([sum[0] / n, sum[1] / n]);
+    }
+    let last = out.len() - 1;
+    out[0] = points[0]; out[last] = points[points.len() - 1];
+    out
+}
+
+fn catmull_rom(points: &[[f32; 2]]) -> Vec<[f32; 6]> {
+    let mut curves = Vec::new();
+    for i in 0..points.len().saturating_sub(1) {
+        let p0 = points[i.saturating_sub(1)];
+        let p1 = points[i];
+        let p2 = points[i + 1];
+        let p3 = points[(i + 2).min(points.len() - 1)];
+        let c1 = [p1[0] + (p2[0] - p0[0]) / 6.0, p1[1] + (p2[1] - p0[1]) / 6.0];
+        let c2 = [p2[0] - (p3[0] - p1[0]) / 6.0, p2[1] - (p3[1] - p1[1]) / 6.0];
+        curves.push([c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]]);
+    }
+    curves
+}
+
 fn edge_mask(image: &image::RgbaImage, percentile: f32) -> Vec<f32> {
     let (width, height) = image.dimensions();
     let mut luma = vec![0.0f32; (width * height) as usize];
@@ -684,12 +757,17 @@ pub fn to_svg(scene: &VectorScene) -> String {
         out.push_str(&format!("<path d=\"{}\" fill=\"{}\" fill-rule=\"evenodd\"/>\n", d, object.fill));
     }
     for stroke in &scene.strokes {
-        let mut d = String::new();
-        for (index, point) in stroke.points.iter().enumerate() {
-            d.push(if index == 0 { 'M' } else { 'L' });
-            d.push_str(&format!("{:.2} {:.2} ", point[0], point[1]));
+        if let Some(first) = stroke.points.first() {
+            for (index, curve) in stroke.curves.iter().enumerate() {
+                let color = stroke.colors.get(index + 1).unwrap_or(&stroke.color);
+                out.push_str(&format!(
+                    "<path d=\"M{:.2} {:.2} C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n",
+                    if index == 0 { first[0] } else { stroke.points[index][0] },
+                    if index == 0 { first[1] } else { stroke.points[index][1] },
+                    curve[0], curve[1], curve[2], curve[3], curve[4], curve[5], color, stroke.width
+                ));
+            }
         }
-        out.push_str(&format!("<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n", d, stroke.color, stroke.width));
     }
     out.push_str("</svg>\n");
     out

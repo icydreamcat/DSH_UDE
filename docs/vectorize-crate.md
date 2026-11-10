@@ -102,15 +102,16 @@ total         1341
 ```
 
 现在边缘 detail 复用 `lineart.rs` 的思路：local contrast → skeletonize →
-trace skeleton → RDP → stroke。650×500 围巾输出 253 条 strokes，不再把边缘带填成黑块。
+trace skeleton → smooth → RDP → Catmull-Rom cubic → stroke。650×500 围巾输出
+253 条 strokes，不再把边缘带填成黑块。
 
+每条 stroke 带逐点颜色 profile（不再统一 #17161A），颜色从原图边缘像素采样。
 参数：`--edge-threshold` 控制 local contrast 阈值；`--edges` 默认关闭。
-当前 stroke 还是折线，尚未拟合 cubic。
 
 ## 当前限制
 
 ```text
-没有 gradient/stroke 属性；边缘层还不是骨架中心线
+stroke 仍是单色 profile 近似；没有 width profile / gradient 对象
 没有渐变/描边属性
 没有 component hierarchy
 没有 UDE LayerSpec 适配层
