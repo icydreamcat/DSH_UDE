@@ -32,6 +32,7 @@ REJECTED   方案被否决，不再作为主路径
 | 把 crop 图/contact sheet 作为 Executor 几何输入 | REJECTED | 模型会把图当画看，凭印象；图只给 PM 做语义 | 带 componentId 的 seed line data |
 | Executor 手写逐点坐标 | REJECTED | 584–668 点/线，context 爆炸且不可编辑 | 函数/控制点表示，先做数据压缩 |
 | 手绘流程（完整线稿→refine→color） | REJECTED | 线稿提取、refine、模型画线都无法稳定达到可交付；投入产出比低 | 矢量重建：区域→SDF→原生 path |
+| 独立 region contour + bleed/同色 stroke 补缝 | REJECTED | 每块独立平滑/吸附，边界不共享；白缝是拓扑错误，overlap 只是遮住 | 共享 boundary graph |
 
 ## 仍然保留的基础设施
 
