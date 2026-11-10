@@ -7,12 +7,15 @@
 use crate::{VectorObject, VectorScene, VectorStroke};
 use serde_json::{json, Value};
 
-const MAX_POINTS: usize = 512;
+const MAX_POINTS: usize = 256;
 
 fn normalize(points: &[[f32; 2]], w: f32, h: f32) -> Vec<[f32; 2]> {
     let step = ((points.len() + MAX_POINTS - 1) / MAX_POINTS).max(1);
     points.iter().enumerate().filter(|(i, _)| i % step == 0 || *i + 1 == points.len())
-        .map(|(_, p)| [(p[0] / w).clamp(0.0, 1.0), (p[1] / h).clamp(0.0, 1.0)])
+        .map(|(_, p)| {
+            let q = |v: f32| ((v * 100000.0).round() / 100000.0).clamp(0.0, 1.0);
+            [q(p[0] / w), q(p[1] / h)]
+        })
         .collect()
 }
 

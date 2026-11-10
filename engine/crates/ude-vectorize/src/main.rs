@@ -222,7 +222,7 @@ fn main() {
     }
     if let Some(path) = &args.ude_out {
         let document = ude_vectorize::ude_export::to_ude_document(&scene);
-        if let Err(error) = std::fs::write(path, serde_json::to_vec_pretty(&document).unwrap_or_default()) {
+        if let Err(error) = std::fs::write(path, serde_json::to_vec(&document).unwrap_or_default()) {
             eprintln!("ude-vectorize: cannot write UDE document: {error}");
             std::process::exit(1);
         }
