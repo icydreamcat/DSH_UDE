@@ -9,6 +9,7 @@ members = [
     "crates/ude-mcp",
     "crates/ude-service",
     "crates/ude-cli",
+    "crates/ude-vectorize",
 ]
 
 [workspace.package]

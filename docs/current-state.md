@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-10，`v0.8.153`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-10，`v0.8.154`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
@@ -8,7 +8,7 @@
 ## 已经能跑
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli`，实验 `ude-scene3d`。
-- MCP stdio：**112 tools / 12 resources / 157 tests / jobs**；`mcp-ude` active。
+- MCP stdio：**112 tools / 12 resources / 158 tests / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。

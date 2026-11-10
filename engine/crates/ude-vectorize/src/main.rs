@@ -1,0 +1,58 @@
+use std::path::PathBuf;
+
+use clap::Parser;
+use ude_vectorize::{vectorize, write_svg, VectorizeOptions};
+
+#[derive(Parser)]
+#[command(name = "ude-vectorize", about = "Standalone raster to editable vector regions")]
+struct Args {
+    input: PathBuf,
+    #[arg(long, default_value = "scene.json")]
+    out: PathBuf,
+    #[arg(long)]
+    svg: Option<PathBuf>,
+    #[arg(long, default_value_t = 18.0)]
+    tolerance: f32,
+    #[arg(long, default_value_t = 24)]
+    min_area: usize,
+    #[arg(long, default_value_t = 300)]
+    max_objects: usize,
+    #[arg(long, default_value_t = 768)]
+    max_dimension: u32,
+    #[arg(long, default_value_t = 1.2)]
+    simplify: f32,
+}
+
+fn main() {
+    let args = Args::parse();
+    let options = VectorizeOptions {
+        tolerance: args.tolerance,
+        min_area: args.min_area,
+        max_objects: args.max_objects,
+        max_dimension: args.max_dimension,
+        simplify: args.simplify,
+    };
+    let scene = match vectorize(&args.input, &options) {
+        Ok(scene) => scene,
+        Err(error) => {
+            eprintln!("ude-vectorize: {error}");
+            std::process::exit(1);
+        }
+    };
+    let json = serde_json::to_string_pretty(&scene).expect("serialize scene");
+    if let Err(error) = std::fs::write(&args.out, json) {
+        eprintln!("ude-vectorize: cannot write {}: {error}", args.out.display());
+        std::process::exit(1);
+    }
+    if let Some(svg) = &args.svg {
+        if let Err(error) = write_svg(&scene, svg) {
+            eprintln!("ude-vectorize: {error}");
+            std::process::exit(1);
+        }
+    }
+    println!(
+        "objects={} paths={} regions={} size={}x{}",
+        scene.metrics.objects, scene.metrics.paths, scene.metrics.regions,
+        scene.metrics.width, scene.metrics.height
+    );
+}
