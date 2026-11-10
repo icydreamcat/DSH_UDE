@@ -60,8 +60,8 @@ coverage()
 
 单测 2 个；总计 8 passed。
 
-F1a / F1b / F2 已 PASS。F2 用 `LayeredSegmentation::from_layers` 统一层序，
-`merge_similar` 后 scarf 244 layers，flatten coverage 100%。
+F1a / F1b / F2 已 PASS。F1b 已通过 `--frontend hierarchical` 接主流程：
+scarf 241 layers，coverage 100%，objects 从 2500+ 降到 482。
 
 F1/F2/F3 已过，可以进 F4/F5 复验。
 

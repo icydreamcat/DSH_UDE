@@ -47,6 +47,8 @@ struct Args {
     color_bits: u8,
     #[arg(long)]
     report_clusters: bool,
+    #[arg(long, default_value = "regions")]
+    frontend: String,
 }
 
 fn main() {
@@ -69,6 +71,7 @@ fn main() {
         underlay: args.underlay,
         absorb_thin: args.absorb_thin,
         color_bits: args.color_bits,
+        frontend: args.frontend,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

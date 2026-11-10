@@ -36,11 +36,12 @@ pub struct VectorizeOptions {
     pub underlay: bool,
     pub absorb_thin: bool,
     pub color_bits: u8,
+    pub frontend: String,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 768, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string() }
     }
 }
 
@@ -135,20 +136,37 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
-    let (mut labels, mut colors, mut components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
-    if options.good_min_area > 0 {
-        let absorbed = absorb_small_labels(&mut labels, &colors, width, height, options.good_min_area);
-        if absorbed > 0 { components = rebuild_components(&labels); }
-    }
-    if options.absorb_thin {
-        let absorbed = absorb_thin_dark_labels(&mut labels, &colors, width, height);
-        if absorbed > 0 { components = rebuild_components(&labels); }
-    }
-    if options.merge_diff >= 0.0 {
-        let (merged_labels, merged_colors, merged) = merge_similar_labels(&labels, &colors, width, height, options.merge_diff);
-        labels = merged_labels;
-        colors = merged_colors;
-        if merged > 0 { components = rebuild_components(&labels); }
+    let (mut labels, mut colors, mut components);
+    if options.frontend == "hierarchical" {
+        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
+            tolerance: options.tolerance,
+            merge_diff: options.merge_diff,
+            good_min_area: options.good_min_area,
+        });
+        labels = segmented.flatten();
+        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
+        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
+        for layer in &segmented.layers { colors[layer.label] = layer.color; }
+        components = rebuild_components(&labels);
+    } else {
+        let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
+        if options.good_min_area > 0 {
+            let absorbed = absorb_small_labels(&mut region_labels, &region_colors, width, height, options.good_min_area);
+            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        if options.absorb_thin {
+            let absorbed = absorb_thin_dark_labels(&mut region_labels, &region_colors, width, height);
+            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        if options.merge_diff >= 0.0 {
+            let (merged_labels, merged_colors, merged) = merge_similar_labels(&region_labels, &region_colors, width, height, options.merge_diff);
+            region_labels = merged_labels;
+            region_colors = merged_colors;
+            if merged > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        labels = region_labels;
+        colors = region_colors;
+        components = region_components;
     }
     let layered = layers::LayeredSegmentation::build(&labels, &colors, width, height)?;
     let layers_count = layered.layers.len();
