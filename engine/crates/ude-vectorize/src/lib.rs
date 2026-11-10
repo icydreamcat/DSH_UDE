@@ -961,29 +961,23 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
-    let mut vertex_map: std::collections::HashMap<(i32, i32), [f32; 2]> = std::collections::HashMap::new();
-    let mut neighbours: std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> = std::collections::HashMap::new();
-    for segment in &graph.segments {
-        for point in &segment.points {
-            vertex_map.entry(*point).or_insert([point.0 as f32, point.1 as f32]);
+    let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter().map(|segment| {
+        let mut points: Vec<[f32; 2]> = segment.points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
+        let ring = segment.start.is_none();
+        if points.len() > 2 {
+            let original = points.clone();
+            let count = points.len();
+            for i in 0..count {
+                if !ring && (i == 0 || i == count - 1) { continue; }
+                let prev = original[(i + count - 1) % count];
+                let next = original[(i + 1) % count];
+                points[i] = [original[i][0] * 0.5 + (prev[0] + next[0]) * 0.25, original[i][1] * 0.5 + (prev[1] + next[1]) * 0.25];
+            }
+            let simplified = rdp(&points, 0.8);
+            if simplified.len() >= 2 { points = simplified; }
         }
-        for pair in segment.points.windows(2) {
-            neighbours.entry(pair[0]).or_default().push(pair[1]);
-            neighbours.entry(pair[1]).or_default().push(pair[0]);
-        }
-    }
-    for _ in 0..2 {
-        let mut next = vertex_map.clone();
-        for (vertex, point) in &vertex_map {
-            let Some(near) = neighbours.get(vertex) else { continue; };
-            if near.is_empty() { continue; }
-            let mut sum = [0.0f32; 2];
-            for n in near { let p = vertex_map[n]; sum[0] += p[0]; sum[1] += p[1]; }
-            let count = near.len() as f32;
-            next.insert(*vertex, [point[0] * 0.4 + (sum[0] / count) * 0.6, point[1] * 0.4 + (sum[1] / count) * 0.6]);
-        }
-        vertex_map = next;
-    }
+        points
+    }).collect();
     let mut objects = Vec::new();
     for face in faces {
         if face.region == mosaic_graph::OUTSIDE { continue; }
@@ -991,15 +985,15 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         for contour in face.contours {
             let mut points: Vec<[f32; 2]> = Vec::new();
             for reference in contour {
-                let segment = &graph.segments[reference.seg];
-                let ordered: Vec<&(i32, i32)> = if reference.forward {
-                    segment.points.iter().collect()
+                let geometry = &fitted[reference.seg];
+                let ordered: Vec<&[f32; 2]> = if reference.forward {
+                    geometry.iter().collect()
                 } else {
-                    segment.points.iter().rev().collect()
+                    geometry.iter().rev().collect()
                 };
                 for point in ordered {
-                    if points.last() == Some(&[point.0 as f32, point.1 as f32]) { continue; }
-                    points.push(vertex_map.get(point).copied().unwrap_or([point.0 as f32, point.1 as f32]));
+                    if points.last() == Some(point) { continue; }
+                    points.push(*point);
                 }
             }
             if points.len() >= 4 { paths.push(points); }

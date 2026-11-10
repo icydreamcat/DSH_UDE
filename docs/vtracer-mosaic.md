@@ -192,15 +192,22 @@ scarf：1200 objects / 3033 paths
 8×8 对角/棋盘几何测试已通过；之前“face 不闭合”是测试把 outer+holes
 拼在一起导致的误报，不是 graph 错。
 
-已补 `(region, island)` 分组（对应 VT 的 Face key）。scarf 输出：
+已补 `(region, island)` 分组（对应 VT 的 Face key），并接上
+shared segment fit once：
 
 ```text
-objects 2649
-paths   2896
+每条 node→node segment 只平滑/RDP 一次
+两个 face 引用同一几何，一侧反向
 ```
 
-误判 holes 已消除，整体形状稳定；黑底仍有细黑缝，属于共享边/antialias
-收尾问题，尚未完成。
+scarf 输出：
+
+```text
+objects 2029
+paths   2084
+```
+
+误判 holes 已消除；黑底仍有少量暗线，下一步做 cubic shared fit。
 
 ## 原生 half-edge 尝试结果（未合并）
 
