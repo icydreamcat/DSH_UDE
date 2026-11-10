@@ -215,52 +215,146 @@ fn blur(field: &mut [f32], width: usize, height: usize) {
 }
 
 fn contours(field: &[f32], width: usize, height: usize, offset_x: f32, offset_y: f32, simplify: f32) -> Vec<Vec<[f32; 2]>> {
-    if width < 2 || height < 2 { return Vec::new(); }
-    let inside = |x: usize, y: usize| field[y * width + x] >= 0.5;
-    let mut edges: HashMap<(i32, i32), (i32, i32)> = HashMap::new();
+    if width < 3 || height < 3 { return Vec::new(); }
+    let mut inside = vec![false; width * height];
+    for (index, value) in field.iter().enumerate() { inside[index] = *value >= 0.5; }
+    // A finite outer boundary keeps the distance field bounded when a
+    // component fills its bbox; otherwise INF interpolation flies off-canvas.
+    for x in 0..width {
+        inside[x] = false;
+        inside[(height - 1) * width + x] = false;
+    }
     for y in 0..height {
-        for x in 0..width {
-            if !inside(x, y) { continue; }
-            let (xi, yi) = (x as i32, y as i32);
-            if y == 0 || !inside(x, y - 1) { edges.insert((xi, yi), (xi + 1, yi)); }
-            if x + 1 == width || !inside(x + 1, y) { edges.insert((xi + 1, yi), (xi + 1, yi + 1)); }
-            if y + 1 == height || !inside(x, y + 1) { edges.insert((xi + 1, yi + 1), (xi, yi + 1)); }
-            if x == 0 || !inside(x - 1, y) { edges.insert((xi, yi + 1), (xi, yi)); }
+        inside[y * width] = false;
+        inside[y * width + width - 1] = false;
+    }
+    let sdf = signed_distance(&inside, width, height);
+    // Edge IDs: (x, y, 0=horizontal cell edge, 1=vertical cell edge).
+    type Edge = (i32, i32, u8);
+    let point = |edge: Edge| -> (f32, f32) {
+        let (x, y, kind) = edge;
+        let interpolate = |a: f32, b: f32| -> f32 {
+            let denom = b - a;
+            if denom.abs() < 0.000001 { 0.5 } else { (-a / denom).clamp(0.0, 1.0) }
+        };
+        if kind == 0 {
+            let a = sdf[y as usize * width + x as usize];
+            let b = sdf[y as usize * width + x as usize + 1];
+            ((x as f32) + interpolate(a, b), y as f32)
+        } else {
+            let a = sdf[y as usize * width + x as usize];
+            let b = sdf[(y as usize + 1) * width + x as usize];
+            (x as f32, (y as f32) + interpolate(a, b))
+        }
+    };
+    let mut segments: Vec<(Edge, Edge)> = Vec::new();
+    for y in 0..height - 1 {
+        for x in 0..width - 1 {
+            let tl = sdf[y * width + x];
+            let tr = sdf[y * width + x + 1];
+            let br = sdf[(y + 1) * width + x + 1];
+            let bl = sdf[(y + 1) * width + x];
+            let mut case = 0u8;
+            if tl >= 0.0 { case |= 1; }
+            if tr >= 0.0 { case |= 2; }
+            if br >= 0.0 { case |= 4; }
+            if bl >= 0.0 { case |= 8; }
+            let top: Edge = (x as i32, y as i32, 0);
+            let right: Edge = (x as i32 + 1, y as i32, 1);
+            let bottom: Edge = (x as i32, y as i32 + 1, 0);
+            let left: Edge = (x as i32, y as i32, 1);
+            match case {
+                1 | 14 => segments.push((left, top)),
+                2 | 13 => segments.push((top, right)),
+                3 | 12 => segments.push((left, right)),
+                4 | 11 => segments.push((right, bottom)),
+                6 | 9 => segments.push((top, bottom)),
+                7 | 8 => segments.push((left, bottom)),
+                5 => { segments.push((left, bottom)); segments.push((top, right)); }
+                10 => { segments.push((top, left)); segments.push((right, bottom)); }
+                _ => {}
+            }
         }
     }
+    let mut graph: HashMap<Edge, Vec<usize>> = HashMap::new();
+    for (index, (a, b)) in segments.iter().enumerate() {
+        graph.entry(*a).or_default().push(index);
+        graph.entry(*b).or_default().push(index);
+    }
+    let mut used = vec![false; segments.len()];
     let mut loops = Vec::new();
-    while let Some(start) = edges.keys().next().copied() {
-        let mut points = Vec::new();
-        let mut current = start;
-        for _ in 0..edges.len() * 2 {
-            let Some(next) = edges.remove(&current) else { break; };
-            points.push([current.0 as f32 + offset_x, current.1 as f32 + offset_y]);
-            current = next;
-            if current == start { break; }
-        }
-        if points.len() >= 4 {
-            let smooth = chaikin(&points, 2);
-            let simplified = simplify_closed(&smooth, simplify);
+    for start in 0..segments.len() {
+        if used[start] { continue; }
+        used[start] = true;
+        let (start_edge, mut current_edge) = segments[start];
+        let mut points = vec![[point(start_edge).0 + offset_x, point(start_edge).1 + offset_y]];
+        let closed = loop {
+            let current_point = point(current_edge);
+            points.push([current_point.0 + offset_x, current_point.1 + offset_y]);
+            let Some(candidates) = graph.get(&current_edge) else { break false; };
+            let Some(next_index) = candidates.iter().copied().find(|index| !used[*index]) else { break false; };
+            used[next_index] = true;
+            let (a, b) = segments[next_index];
+            current_edge = if a == current_edge { b } else { a };
+            if current_edge == start_edge { break true; }
+            if points.len() > segments.len() * 2 + 4 { break false; }
+        };
+        if closed && points.len() >= 4 {
+            let simplified = simplify_closed(&points, simplify.max(0.4));
             if simplified.len() >= 3 { loops.push(simplified); }
         }
     }
     loops
 }
 
-fn chaikin(points: &[[f32; 2]], iterations: usize) -> Vec<[f32; 2]> {
-    let mut current = points.to_vec();
-    for _ in 0..iterations {
-        if current.len() < 3 { break; }
-        let mut next = Vec::with_capacity(current.len() * 2);
-        for i in 0..current.len() {
-            let a = current[i];
-            let b = current[(i + 1) % current.len()];
-            next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
-            next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-        }
-        current = next;
+
+fn signed_distance(inside: &[bool], width: usize, height: usize) -> Vec<f32> {
+    let inside_distance = distance_to(inside, width, height, false);
+    let outside_distance = distance_to(inside, width, height, true);
+    let mut sdf = vec![0.0f32; width * height];
+    for i in 0..sdf.len() {
+        sdf[i] = inside_distance[i] - outside_distance[i];
     }
-    current
+    // Slight smoothing of the distance field removes single-pixel steps while
+    // keeping the zero level set in place.
+    let mut smooth = sdf.clone();
+    for y in 1..height - 1 {
+        for x in 1..width - 1 {
+            let i = y * width + x;
+            smooth[i] = (sdf[i] * 4.0 + sdf[i - 1] + sdf[i + 1] + sdf[i - width] + sdf[i + width]) / 8.0;
+        }
+    }
+    smooth
+}
+
+fn distance_to(inside: &[bool], width: usize, height: usize, target_inside: bool) -> Vec<f32> {
+    let finite_max = (width + height) as f32;
+    let mut distance = vec![finite_max; width * height];
+    for i in 0..inside.len() {
+        if inside[i] == target_inside { distance[i] = 0.0; }
+    }
+    let diagonal = std::f32::consts::SQRT_2;
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x;
+            if distance[i] == 0.0 { continue; }
+            if x > 0 { distance[i] = distance[i].min(distance[i - 1] + 1.0); }
+            if y > 0 { distance[i] = distance[i].min(distance[i - width] + 1.0); }
+            if x > 0 && y > 0 { distance[i] = distance[i].min(distance[i - width - 1] + diagonal); }
+            if x + 1 < width && y > 0 { distance[i] = distance[i].min(distance[i - width + 1] + diagonal); }
+        }
+    }
+    for y in (0..height).rev() {
+        for x in (0..width).rev() {
+            let i = y * width + x;
+            if distance[i] == 0.0 { continue; }
+            if x + 1 < width { distance[i] = distance[i].min(distance[i + 1] + 1.0); }
+            if y + 1 < height { distance[i] = distance[i].min(distance[i + width] + 1.0); }
+            if x + 1 < width && y + 1 < height { distance[i] = distance[i].min(distance[i + width + 1] + diagonal); }
+            if x > 0 && y + 1 < height { distance[i] = distance[i].min(distance[i + width - 1] + diagonal); }
+        }
+    }
+    distance
 }
 
 fn simplify_closed(points: &[[f32; 2]], epsilon: f32) -> Vec<[f32; 2]> {

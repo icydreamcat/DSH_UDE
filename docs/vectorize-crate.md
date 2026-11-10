@@ -7,7 +7,7 @@
 ```text
 输入     PNG/JPEG/WebP
 分割     容差 region growing
-边界     软 mask(blur) → 二值边界 → Chaikin 平滑 → RDP
+边界     soft mask → SDF → 0.5 iso-contour(edge-ID marching squares) → RDP
 输出     VectorScene JSON
          SVG preview
          每个区域 outer + holes
@@ -18,7 +18,7 @@
 ```text
 objectId / fill / bbox / area
 outer path / holes
-metrics
+SDF + 0.5 iso-contour
 1px bleed，让相邻区域叠住
 单元测试
 ```
@@ -54,7 +54,7 @@ cargo run --offline -p ude-vectorize -- input.png \
 
 ```text
 objects   298
-paths     316
+paths     312
 regions   300
 size      650×500
 ```
@@ -86,7 +86,7 @@ let scene = ude_vectorize::vectorize(
 ## 当前限制
 
 ```text
-不是 SDF / marching squares；先用二值边界 + Chaikin
+没有 gradient/stroke 属性；SDF 轮廓已完成
 没有渐变/描边属性
 没有 component hierarchy
 没有 UDE LayerSpec 适配层
