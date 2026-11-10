@@ -142,26 +142,15 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     let (mut labels, mut colors, mut components);
     if options.frontend == "hierarchical" {
-        // L1 tree leaves → L2 cut0 masks → L3 dense map.  High cut levels can
-        // collapse foreground and background into one patch, so production
-        // starts from leaves and performs area/colour absorption explicitly.
-        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
-        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
-        let map = hierarchy.to_label_map();
-        labels = map.labels;
-        colors = map.colors;
-        let mut min_area = options.good_min_area.max(1);
-        for _ in 0..12 {
-            absorb_small_labels(&mut labels, &colors, width, height, min_area);
-            let count = labels.iter().copied().filter(|label| *label != usize::MAX).collect::<std::collections::HashSet<_>>().len();
-            if count <= options.max_objects.max(1) { break; }
-            min_area = (min_area * 2).max(2);
-        }
-        if options.merge_diff >= 0.0 {
-            let (merged_labels, merged_colors, _) = merge_similar_labels(&labels, &colors, width, height, options.merge_diff);
-            labels = merged_labels;
-            colors = merged_colors;
-        }
+        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
+            tolerance: options.tolerance,
+            merge_diff: options.merge_diff,
+            good_min_area: options.good_min_area,
+        });
+        labels = segmented.flatten();
+        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
+        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
+        for layer in &segmented.layers { colors[layer.label] = layer.color; }
         components = rebuild_components(&labels);
     } else {
         let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });

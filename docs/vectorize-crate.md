@@ -137,20 +137,9 @@ mosaic 区域输出 `gradient`：逐通道最小二乘平面拟合求颜色变�
 `--boundary-lines` 从共享 segment 生成强色块边界 stroke（色差 >=60），
 不再用随机 skeleton。线宽固定 1.0，方向/颜色与色块一致。
 
-L1-L7 已接 `--frontend hierarchical`：
-
-```text
-ClusterTree leaves
-→ LayerMaskHierarchy cut0
-→ TreeLabelMap
-→ area absorb
-→ graph/faces
-→ FittedSegment
-→ cubic + nonzero
-```
-
-scarf 220 objects / 91 layers / coverage 100%。不再用高层 cut。
-L6 closed ring 不做开放 RDP（否则首尾同点被压成 1 点）。
+L1-L7 数据层已实现，但生产接入已回退：area absorb 到 300 层会吸收发丝/
+衣服细节，质量退化。`--frontend hierarchical` 仍走旧 hierarchical 聚类
+（约 1426 objects / 713 layers）。L6 closed ring 修复保留。
 
 连续色场原型：`--mesh-preview` 是整图 mesh，验证过但会糊。
 现在正确单位是**组件**：`--component-preview out.png --mesh-cols 12 --mesh-rows 12`

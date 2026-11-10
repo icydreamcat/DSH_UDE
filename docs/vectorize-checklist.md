@@ -35,7 +35,11 @@ REJECTED  已证明错误，不要再做
 
 ## 层级接入状态
 
-L1-L7 已串进生产：
+生产接入已回退：L1-L7 的 area absorb 到 300 层会把发丝/衣服细节吸收，
+质量明显退化。`--frontend hierarchical` 现在回到旧 hierarchical 聚类
+（约 1426 objects / 713 layers，保留细节）；L1-L7 仅保留数据层与单测。
+
+回退前链路：
 
 ```text
 ClusterTree leaves
@@ -47,7 +51,10 @@ ClusterTree leaves
 → cubic + nonzero compose
 ```
 
-scarf 实测：220 objects / 91 layers / coverage 325000 / uncovered 0。
+回退后 scarf 实测（good10/merge15/edges）：1426 objects / 713 layers /
+coverage 325000 / uncovered 0。
+
+L1-L7 数据层仍 PASS，但生产接入不算完成；不能为了层级牺牲质量。
 
 closed ring bug：L6 的开放 RDP 会把首尾同点的 ring 压成 1 点；已修
 （closed ring 不做开放 RDP），红块 mosaic 恢复 2 objects。
