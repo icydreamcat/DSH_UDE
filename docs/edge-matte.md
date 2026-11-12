@@ -404,6 +404,17 @@ faces 193 → 194
 说明黑带不是单段 cubic 自交，而是跨 edge 的 face loop/孔洞问题。
 tube edge 仍不接默认。
 
+进一步实验：closed segment 禁用 tube（孔洞/边界保持点拟合），
+只让开放 edge 走 tube：
+
+```text
+躯干黑带明显缩小
+但仍有残留黑区
+```
+
+说明 closed 孔洞是主要原因之一，不是全部；
+开放 edge 仍可能跨 loop 自交。tube 仍为实验，不接默认。
+
 ## Coverage 双边交叉验证实验
 
 新增：

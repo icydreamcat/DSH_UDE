@@ -517,7 +517,13 @@ pub fn fit_graph_edges_tube(graph: &mut Graph, tolerance: f32) {
         }
         let epsilon = local_tube_epsilon(&points);
         let closed = points.first() == points.last();
-        let pen = if closed { fit_pen_tube(&points, tolerance, epsilon) } else { fit_pen_tube_open(&points, tolerance, epsilon) };
+        let pen = if closed {
+            // Closed single segments are complete holes/borders; changing their
+            // area flips evenodd fill.  Keep the point-fit geometry for them.
+            fit_pen(&points, tolerance)
+        } else {
+            fit_pen_tube_open(&points, tolerance, epsilon)
+        };
         if pen.nodes.len() >= 2 {
             let function = PathFunction::from_pen(&pen);
             if function.is_self_intersecting() {
