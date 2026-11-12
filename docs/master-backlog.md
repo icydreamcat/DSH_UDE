@@ -327,6 +327,7 @@ Design: [recording.md](recording.md).
 | B0 | `ude-matte` EdgeField + trimap alpha | DONE | crate + 4 tests；未接 vectorize/mask |
 | B1 | 0.5 iso-contour / shared boundary | PARTIAL | iso-contour + RDP 已跑；共享 boundary 未接 |
 | B2 | Chamfer 精度门 + 约束拟合 | MISSING | 目前仅 RDP，无约束拟合 |
+| B3 | 原理验收 A/B/C | MISSING | 见 matte-acceptance.md；未过门前不接生产 |
 
 ## S. Selection / Mask architecture
 
