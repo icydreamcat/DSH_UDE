@@ -302,6 +302,41 @@ Segment.function → face_loop_paths → 每 face 一个 evenodd path
 
 1–2 gate 通过；剩余边缘粗糙属于 coverage 拟合（未做）。
 
+## Tube fit（死区最小二乘）
+
+新增：
+
+```rust
+fit_pen_tube(points, tolerance, epsilon)
+fit_pen_tube_open(points, tolerance, epsilon)
+```
+
+目标：
+
+```text
+管内：dist <= epsilon → weight 0
+管外：才计入最小二乘
+每段迭代重加权 6 次
+```
+
+性质：
+
+```text
+不是强制穿过每个像素中心
+管内不惩罚，曲线可选择更平滑的解
+epsilon 由调用方给（后续接 confidence/edge）
+```
+
+测试：
+
+```text
+64 点圆 + 交替 0.35px 噪声
+epsilon 0.6 → max_error <= 1.5
+通过
+```
+
+默认 `fit_pen` 未改；tube 仍是独立 API。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：

@@ -167,6 +167,11 @@ fn fit_span(points: &[[f32; 2]], tol: f32, depth: usize) -> Vec<Cubic> {
 }
 
 fn solve_cubic(points: &[[f32; 2]]) -> Cubic {
+    let weights = vec![1.0f32; points.len()];
+    solve_cubic_weighted(points, &weights)
+}
+
+fn solve_cubic_weighted(points: &[[f32; 2]], weights: &[f32]) -> Cubic {
     let a = points[0]; let b = *points.last().unwrap();
     if points.len() < 3 {
         return Cubic { p0: a, c1: lerp(a, b, 1.0 / 3.0), c2: lerp(a, b, 2.0 / 3.0), p3: b, corner_start: true, corner_end: true };
@@ -178,7 +183,10 @@ fn solve_cubic(points: &[[f32; 2]]) -> Cubic {
     let total = lengths[lengths.len() - 1].max(1e-6);
     let mut a11 = 0.0f64; let mut a12 = 0.0f64; let mut a22 = 0.0f64;
     let mut b1v = 0.0f64; let mut b2v = 0.0f64;
+    let mut weight_sum = 0.0f64;
     for (i, p) in points.iter().enumerate() {
+        let w = weights.get(i).copied().unwrap_or(1.0).max(0.0) as f64;
+        weight_sum += w;
         let t = (lengths[i] / total) as f64;
         let mt = 1.0 - t;
         let b1 = 3.0 * mt * mt * t;
@@ -190,18 +198,19 @@ fn solve_cubic(points: &[[f32; 2]]) -> Cubic {
         let rhs = [p[0] as f64 - known[0], p[1] as f64 - known[1]];
         let c1 = [b1 * t0[0] as f64, b1 * t0[1] as f64];
         let c2 = [-b2 * tn[0] as f64, -b2 * tn[1] as f64];
-        a11 += c1[0] * c1[0] + c1[1] * c1[1];
-        a12 += c1[0] * c2[0] + c1[1] * c2[1];
-        a22 += c2[0] * c2[0] + c2[1] * c2[1];
-        b1v += c1[0] * rhs[0] + c1[1] * rhs[1];
-        b2v += c2[0] * rhs[0] + c2[1] * rhs[1];
+        a11 += w * (c1[0] * c1[0] + c1[1] * c1[1]);
+        a12 += w * (c1[0] * c2[0] + c1[1] * c2[1]);
+        a22 += w * (c2[0] * c2[0] + c2[1] * c2[1]);
+        b1v += w * (c1[0] * rhs[0] + c1[1] * rhs[1]);
+        b2v += w * (c2[0] * rhs[0] + c2[1] * rhs[1]);
     }
     let det = a11 * a22 - a12 * a12;
     let (len_a, len_b) = if det.abs() > 1e-6 {
-        let la = ((b1v * a22 - b2v * a12) / det) as f32;
-        let lb = ((b2v * a11 - b1v * a12) / det) as f32;
-        (la.clamp(total * 0.02, total * 1.5), lb.clamp(total * 0.02, total * 1.5))
+        (((b1v * a22 - b2v * a12) / det) as f32, ((b2v * a11 - b1v * a12) / det) as f32)
     } else { (total / 3.0, total / 3.0) };
+    let len_a = len_a.clamp(total * 0.02, total * 1.5);
+    let len_b = len_b.clamp(total * 0.02, total * 1.5);
+    let _ = weight_sum;
     Cubic {
         p0: a,
         c1: add(a, mul(t0, len_a)),
@@ -210,6 +219,80 @@ fn solve_cubic(points: &[[f32; 2]]) -> Cubic {
         corner_start: false,
         corner_end: false,
     }
+}
+
+fn fit_span_tube(points: &[[f32; 2]], epsilon: f32, tol: f32, depth: usize) -> Vec<Cubic> {
+    if points.len() < 3 { return fit_span(points, tol, depth); }
+    let mut cubic = solve_cubic(points);
+    let mut lengths = vec![0.0f32];
+    for i in 1..points.len() { lengths.push(lengths[i - 1] + dist(points[i - 1], points[i])); }
+    let total = lengths[lengths.len() - 1].max(1e-6);
+    for _ in 0..6 {
+        let weights: Vec<f32> = points.iter().enumerate().map(|(i, p)| {
+            let t = lengths[i] / total;
+            let q = bezier(&cubic, t);
+            let d = dist(*p, q);
+            if d <= epsilon { 0.0 } else { 1.0 }
+        }).collect();
+        let next = solve_cubic_weighted(points, &weights);
+        let moved = dist(cubic.c1, next.c1) + dist(cubic.c2, next.c2);
+        cubic = next;
+        if moved < 1e-4 { break; }
+    }
+    let mut worst = 0.0f32; let mut worst_i = 1;
+    for i in 0..points.len() {
+        let e = polyline_distance(points, bezier(&cubic, lengths[i] / total), false);
+        if e > worst { worst = e; worst_i = i; }
+    }
+    if worst <= tol || depth >= 8 || points.len() < 5 { return vec![cubic]; }
+    let split = worst_i.clamp(1, points.len() - 2);
+    let mut left = fit_span_tube(&points[..=split], epsilon, tol, depth + 1);
+    let right = fit_span_tube(&points[split..], epsilon, tol, depth + 1);
+    left.extend(right);
+    left
+}
+
+fn fit_pen_tube_mode(points: &[[f32; 2]], tolerance: f32, epsilon: f32, closed: bool) -> PenPath {
+    if points.len() < 4 { return PenPath { nodes: Vec::new(), closed: false, max_error: f32::MAX }; }
+    let mut input = points.to_vec();
+    if input.first() == input.last() { input.pop(); }
+    let mut anchors = rdp_open(&input, (tolerance * 2.0).max(0.8));
+    if anchors.first() != Some(&0) { anchors.insert(0, 0); }
+    if anchors.last() != Some(&(input.len() - 1)) { anchors.push(input.len() - 1); }
+    let mut cubics = Vec::new();
+    for pair in anchors.windows(2) {
+        cubics.extend(fit_span_tube(&input[pair[0]..=pair[1]], epsilon, tolerance * 0.8, 0));
+    }
+    if closed && input.len() > 2 {
+        cubics.extend(fit_span_tube(&[*input.last().unwrap(), input[0]], epsilon, tolerance * 0.8, 0));
+    }
+    if cubics.is_empty() { return PenPath { nodes: Vec::new(), closed: false, max_error: f32::MAX }; }
+    let mut nodes = Vec::with_capacity(cubics.len() + 1);
+    nodes.push(PenNode { point: cubics[0].p0, in_handle: Some(cubics[cubics.len() - 1].c2), out_handle: Some(cubics[0].c1), corner: cubics[0].corner_start });
+    for i in 0..cubics.len() {
+        let out_handle = if i + 1 < cubics.len() { Some(cubics[i + 1].c1) } else { Some(cubics[0].c1) };
+        nodes.push(PenNode { point: cubics[i].p3, in_handle: Some(cubics[i].c2), out_handle, corner: cubics[i].corner_end });
+    }
+    if nodes.len() > 1 && dist(nodes[0].point, nodes[nodes.len() - 1].point) < 0.05 {
+        let last = nodes.pop().unwrap();
+        nodes[0].in_handle = last.in_handle;
+    }
+    let mut max_error = 0.0f32;
+    for c in &cubics {
+        for k in 0..=32 { max_error = max_error.max(polyline_distance(&input, bezier(c, k as f32 / 32.0), true)); }
+    }
+    PenPath { nodes, closed, max_error }
+}
+
+/// Tube fit: points inside `epsilon` do not pull the curve; only points
+/// outside the tube are weighted.  This is the dead-zone / minimal-curvature
+/// formulation, not interpolation through pixel centres.
+pub fn fit_pen_tube(points: &[[f32; 2]], tolerance: f32, epsilon: f32) -> PenPath {
+    fit_pen_tube_mode(points, tolerance, epsilon, true)
+}
+
+pub fn fit_pen_tube_open(points: &[[f32; 2]], tolerance: f32, epsilon: f32) -> PenPath {
+    fit_pen_tube_mode(points, tolerance, epsilon, false)
 }
 
 fn catmull_node(input: &[[f32; 2]], anchors: &[usize], i: usize) -> PenNode {
@@ -359,6 +442,19 @@ mod tests {
             let a = i as f32 / size as f32 * std::f32::consts::TAU;
             [64.0 + r * a.cos(), 64.0 + r * a.sin()]
         }).collect()
+    }
+
+    #[test]
+    fn tube_fit_ignores_sub_epsilon_noise() {
+        let mut points = Vec::new();
+        for i in 0..64 {
+            let a = i as f32 / 64.0 * std::f32::consts::TAU;
+            let r = 20.0 + if i % 2 == 0 { 0.35 } else { -0.35 };
+            points.push([r * a.cos(), r * a.sin()]);
+        }
+        let path = fit_pen_tube(&points, 0.8, 0.6);
+        assert!(!path.nodes.is_empty());
+        assert!(path.max_error <= 1.5, "tube max_error {}", path.max_error);
     }
 
     #[test]
