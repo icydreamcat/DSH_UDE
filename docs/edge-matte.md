@@ -415,6 +415,18 @@ tube edge 仍不接默认。
 说明 closed 孔洞是主要原因之一，不是全部；
 开放 edge 仍可能跨 loop 自交。tube 仍为实验，不接默认。
 
+隔离实验（同图、同 k=10、同 min_area=24）：
+
+```text
+左：fit_graph_edges（点拟合）
+右：fit_graph_edges_tube（closed 禁 tube）
+```
+
+结果：两边都有黑区，位置/形状不同。
+→ 黑区不是 tube 独有，标记 NON-TUBE-SPECIFIC；
+后续不再用 tube 假设解释全部黑区。
+真正原因更可能在 region label / face hole / 绘制顺序。
+
 ## Coverage 双边交叉验证实验
 
 新增：
