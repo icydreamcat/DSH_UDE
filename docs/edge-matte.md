@@ -242,15 +242,17 @@ F4 函数域合并已接：
 相邻 cubic → G1 检查 → 单 cubic 近似 → 误差门
 ```
 
-真实图 `color-photo`：
+真实图 `color-photo`（固定窄带 trimap）：
 
 ```text
-segments 734 → 622（-15%）
-pen_max_err 1.35
+segments 979 → 784（-20%）
+pen_max_err 1.31
 ```
 
-段数下降，但视觉仍有折线/大直线；合并只是近似，不会自动变成钢笔平滑曲线。
-F4 记 **PARTIAL**，不接默认。
+合并已改为对两段采样做 LS 重拟合，不是复用旧手柄；
+但视觉仍有折线/大直线。F4 记 **PARTIAL**，不接默认。
+
+![function](<workspace>/output/reference-analysis/observation-benchmark/function-photo3.png)
 
 ## 算法阶段
 

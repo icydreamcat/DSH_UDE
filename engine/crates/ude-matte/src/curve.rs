@@ -104,6 +104,62 @@ pub struct PathFunction {
     pub closed: bool,
 }
 
+fn fit_cubic_ls(points: &[[f32; 2]]) -> CubicBezier {
+    let a = points[0];
+    let b = *points.last().unwrap();
+    if points.len() < 3 {
+        return CubicBezier {
+            p0: a,
+            p1: [a[0] + (b[0] - a[0]) / 3.0, a[1] + (b[1] - a[1]) / 3.0],
+            p2: [a[0] + (b[0] - a[0]) * 2.0 / 3.0, a[1] + (b[1] - a[1]) * 2.0 / 3.0],
+            p3: b,
+        };
+    }
+    let norm = |v: [f32; 2]| {
+        let l = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-6);
+        [v[0] / l, v[1] / l]
+    };
+    let t0 = norm([points[1][0] - a[0], points[1][1] - a[1]]);
+    let tn = norm([b[0] - points[points.len() - 2][0], b[1] - points[points.len() - 2][1]]);
+    let mut lengths = vec![0.0f32];
+    for i in 1..points.len() {
+        let d = ((points[i][0]-points[i-1][0]).powi(2) + (points[i][1]-points[i-1][1]).powi(2)).sqrt();
+        lengths.push(lengths[i-1] + d);
+    }
+    let total = lengths[lengths.len()-1].max(1e-6);
+    let (mut a11, mut a12, mut a22, mut b1v, mut b2v) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    for (i, p) in points.iter().enumerate() {
+        let t = (lengths[i] / total) as f64;
+        let mt = 1.0 - t;
+        let b1 = 3.0 * mt * mt * t;
+        let b2 = 3.0 * mt * t * t;
+        let known = [
+            (mt*mt*mt + b1) * a[0] as f64 + (b2 + t*t*t) * b[0] as f64,
+            (mt*mt*mt + b1) * a[1] as f64 + (b2 + t*t*t) * b[1] as f64,
+        ];
+        let rhs = [p[0] as f64 - known[0], p[1] as f64 - known[1]];
+        let c1 = [b1 * t0[0] as f64, b1 * t0[1] as f64];
+        let c2 = [-b2 * tn[0] as f64, -b2 * tn[1] as f64];
+        a11 += c1[0]*c1[0] + c1[1]*c1[1];
+        a12 += c1[0]*c2[0] + c1[1]*c2[1];
+        a22 += c2[0]*c2[0] + c2[1]*c2[1];
+        b1v += c1[0]*rhs[0] + c1[1]*rhs[1];
+        b2v += c2[0]*rhs[0] + c2[1]*rhs[1];
+    }
+    let det = a11*a22 - a12*a12;
+    let (la, lb) = if det.abs() > 1e-6 {
+        (((b1v*a22 - b2v*a12)/det) as f32, ((b2v*a11 - b1v*a12)/det) as f32)
+    } else { (total/3.0, total/3.0) };
+    let la = la.clamp(total*0.02, total*1.2);
+    let lb = lb.clamp(total*0.02, total*1.2);
+    CubicBezier {
+        p0: a,
+        p1: [a[0] + t0[0]*la, a[1] + t0[1]*la],
+        p2: [b[0] - tn[0]*lb, b[1] - tn[1]*lb],
+        p3: b,
+    }
+}
+
 impl PathFunction {
     pub fn from_pen(path: &PenPath) -> Self {
         let mut segments = Vec::new();
@@ -161,7 +217,10 @@ impl PathFunction {
                 let lb = (tb[0] * tb[0] + tb[1] * tb[1]).sqrt().max(1e-6);
                 let cos = ((ta[0] * tb[0] + ta[1] * tb[1]) / (la * lb)).clamp(-1.0, 1.0);
                 if cos < 0.85 { continue; } // not G1 enough
-                let merged = CubicBezier { p0: a.p0, p1: a.p1, p2: b.p2, p3: b.p3 };
+                let mut support = Vec::new();
+                for k in 0..=12 { support.push(a.eval(k as f32 / 12.0)); }
+                for k in 0..=12 { support.push(b.eval(k as f32 / 12.0)); }
+                let merged = fit_cubic_ls(&support);
                 let mut worst = 0.0f32;
                 for (curve, steps) in [(&a, 8usize), (&b, 8usize)] {
                     for k in 0..=steps {
