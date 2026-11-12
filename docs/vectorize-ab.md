@@ -62,7 +62,7 @@ PSNR 不能单独当质量门，但足以否掉明显退步的整链替换。
 | 输入 | 模式 | PSNR | outer points | outer curves |
 |---|---|---:|---:|---:|
 | lineart | base | 19.15 | 536,974 | 268,207 |
-| lineart | geo | 18.96 | 66,200 | 33,629 |
+| lineart | geo | 19.07 | 93,072 | 47,000 |
 | color-sea | base | 25.49 | 158,218 | 78,549 |
 | color-sea | geo | 25.11 | 42,030 | 21,189 |
 | color-book | base | 28.70 | 137,122 | 68,196 |

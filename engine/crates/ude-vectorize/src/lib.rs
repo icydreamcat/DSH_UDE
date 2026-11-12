@@ -702,8 +702,14 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
             }).map(|(i, _)| i).unwrap_or(0);
             (stroke.radii.get(nearest).copied().unwrap_or(1.0) * 1.8).clamp(0.8, 4.0)
         }).collect();
-        let outline = stroke_outline(&points, &widths);
-        let outline_curves = if outline.len() >= 3 { curves_corner_aware(&outline) } else { Vec::new() };
+        let raw_outline = stroke_outline(&points, &widths);
+        let (outline, outline_curves) = if options.geometric && raw_outline.len() >= 3 {
+            let fitted = geometric::fit_closed(&raw_outline, 0.8);
+            (fitted.points, fitted.curves)
+        } else {
+            let curves = if raw_outline.len() >= 3 { curves_corner_aware(&raw_outline) } else { Vec::new() };
+            (raw_outline, curves)
+        };
         let width = widths.iter().copied().sum::<f32>() / widths.len().max(1) as f32;
         Some(VectorStroke {
             stroke_id: String::new(),

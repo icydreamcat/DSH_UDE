@@ -150,7 +150,8 @@ PSNR          19.151 → 19.102
 ```
 
 `preset lineart` 默认开启；其他模式默认关闭。
-红线稿 preset：PSNR 19.059（base 19.151），outer 点 -82%。
+红线稿 preset：PSNR 19.073（base 19.151），outer 点约 -83%；
+线层 outline 也走图元拟合，2000 条线 outline 9,075 点（base 9,572）。
 
 ## 亚像素修正实验
 
