@@ -144,6 +144,51 @@ impl PathFunction {
         out
     }
 
+    /// Merge adjacent cubic segments when the join is G1-continuous and one
+    /// cubic stays within `tolerance` of the two originals.
+    pub fn merge_adjacent(&self, tolerance: f32) -> Self {
+        let mut segments = self.segments.clone();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            let mut best: Option<(usize, f32)> = None;
+            for i in 0..segments.len().saturating_sub(1) {
+                let a = segments[i];
+                let b = segments[i + 1];
+                let ta = a.derivative(1.0);
+                let tb = b.derivative(0.0);
+                let la = (ta[0] * ta[0] + ta[1] * ta[1]).sqrt().max(1e-6);
+                let lb = (tb[0] * tb[0] + tb[1] * tb[1]).sqrt().max(1e-6);
+                let cos = ((ta[0] * tb[0] + ta[1] * tb[1]) / (la * lb)).clamp(-1.0, 1.0);
+                if cos < 0.85 { continue; } // not G1 enough
+                let merged = CubicBezier { p0: a.p0, p1: a.p1, p2: b.p2, p3: b.p3 };
+                let mut worst = 0.0f32;
+                for (curve, steps) in [(&a, 8usize), (&b, 8usize)] {
+                    for k in 0..=steps {
+                        let p = curve.eval(k as f32 / steps as f32);
+                        let mut best_d = f32::MAX;
+                        for j in 0..=32 {
+                            let q = merged.eval(j as f32 / 32.0);
+                            best_d = best_d.min(((p[0]-q[0]).powi(2)+(p[1]-q[1]).powi(2)).sqrt());
+                        }
+                        worst = worst.max(best_d);
+                    }
+                }
+                if worst <= tolerance && best.map(|(_, e)| worst < e).unwrap_or(true) {
+                    best = Some((i, worst));
+                }
+            }
+            if let Some((i, _)) = best {
+                let a = segments[i];
+                let b = segments[i + 1];
+                segments[i] = CubicBezier { p0: a.p0, p1: a.p1, p2: b.p2, p3: b.p3 };
+                segments.remove(i + 1);
+                changed = true;
+            }
+        }
+        Self { segments, closed: self.closed }
+    }
+
     pub fn bounds(&self) -> [f32; 4] {
         let mut min = [f32::MAX; 2]; let mut max = [f32::MIN; 2];
         for segment in &self.segments {
@@ -175,6 +220,22 @@ mod tests {
             let p = a.eval(t); let q = c.eval(t * 0.5);
             assert!(((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() < 1e-4);
         }
+    }
+
+    #[test]
+    fn collinear_segments_merge() {
+        let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,0.0], p3: [3.0,0.0] };
+        let b = CubicBezier { p0: [3.0,0.0], p1: [4.0,0.0], p2: [5.0,0.0], p3: [6.0,0.0] };
+        let path = PathFunction { segments: vec![a,b], closed: false }.merge_adjacent(0.1);
+        assert_eq!(path.segments.len(), 1);
+    }
+
+    #[test]
+    fn corner_is_not_merged() {
+        let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,0.0], p3: [3.0,0.0] };
+        let b = CubicBezier { p0: [3.0,0.0], p1: [3.0,1.0], p2: [3.0,2.0], p3: [3.0,3.0] };
+        let path = PathFunction { segments: vec![a,b], closed: false }.merge_adjacent(0.5);
+        assert_eq!(path.segments.len(), 2);
     }
 
     #[test]

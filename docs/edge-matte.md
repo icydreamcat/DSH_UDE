@@ -236,6 +236,22 @@ BoundaryGraph::path_function(loop)
 
 loop 直接组装 `PathFunction`，反向量段时翻转 Bezier 控制点。
 
+F4 函数域合并已接：
+
+```text
+相邻 cubic → G1 检查 → 单 cubic 近似 → 误差门
+```
+
+真实图 `color-photo`：
+
+```text
+segments 734 → 622（-15%）
+pen_max_err 1.35
+```
+
+段数下降，但视觉仍有折线/大直线；合并只是近似，不会自动变成钢笔平滑曲线。
+F4 记 **PARTIAL**，不接默认。
+
 ## 算法阶段
 
 ```text
