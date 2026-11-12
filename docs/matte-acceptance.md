@@ -176,8 +176,6 @@ PSNR 下降 <= 0.2
 边缘连续性目视更好
 ```
 
-> 基本纪律见 [development-discipline.md](development-discipline.md)。
-
 ## 视觉优先（开发阶段）
 
 开发阶段必须先看，不是先读 PSNR/Chamfer：

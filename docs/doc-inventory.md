@@ -17,7 +17,6 @@
 | [edge-matte.md](edge-matte.md) | EdgeField / AlphaMatte 边界基座 | 当前 |
 | [selection-architecture.md](selection-architecture.md) | Selection/Mask 架构契约 | 当前 |
 | [matte-acceptance.md](matte-acceptance.md) | 原理验收协议（可证伪） | 当前 |
-| [development-discipline.md](development-discipline.md) | 开发纪律：视觉优先 | 当前 |
 
 ## B. 矢量专题：当前 / 历史
 
