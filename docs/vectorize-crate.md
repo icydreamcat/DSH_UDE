@@ -164,6 +164,8 @@ RDP 下限          0.4px
 --contour-smoothing N    contour 平滑次数，默认 2
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
+--region-denoise         区域自适应降噪；默认关
+--denoise-detail N       降噪后重采样回填高频，默认 0.25
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
@@ -203,6 +205,25 @@ PSNR 28.69 → 28.58（-0.11）
 ```
 
 这是“图元先验”，不是继续描像素边；大形状不走这条路径。
+
+## 区域自适应降噪实验
+
+```text
+按每个 label 的面积/颜色方差选半径
+只在本 label 内平均，边界不跨区
+低频降噪 → 2× 降采样 → 回采样 → 高频回填
+```
+
+color-sea3：
+
+| detail | PSNR |
+|---|---:|
+| 0 | 30.79 |
+| 0.25 | 31.21 |
+| 0.5 | 31.55 |
+| base | 32.25 |
+
+区域降噪没有超过 baseline；保留 `--region-denoise` opt-in，不默认。
 
 ## 亚像素修正实验
 
