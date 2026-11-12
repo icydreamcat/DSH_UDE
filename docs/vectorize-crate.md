@@ -111,6 +111,7 @@ coverage  325000 / 325000
 --fit-epsilon N          mosaic segment 拟合误差，默认 0.8
 --contour-smoothing N    contour 平滑次数，默认 2
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
+--subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
@@ -137,6 +138,19 @@ PSNR          19.151 → 19.102
 
 `preset lineart` 默认开启；其他模式默认关闭。
 红线稿 preset：PSNR 19.059（base 19.151），outer 点 -82%。
+
+## 亚像素修正实验
+
+`--subpixel` 沿轮廓法线找亮度梯度峰值，做亚像素偏移：
+
+```text
+color-sea  25.294 → 25.679 (+0.39)
+color-book 28.403 → 28.058 (-0.35)
+lineart    19.086 → 18.812 (-0.27)
+```
+
+结果不稳定：平滑彩图可能受益，硬边线稿会被推歪。默认关闭，
+不进入 preset；需要按图类型判定后再启用。
 
 ## 线层
 

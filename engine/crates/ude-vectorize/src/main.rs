@@ -88,6 +88,8 @@ struct Args {
     #[arg(long)]
     geometric: bool,
     #[arg(long)]
+    subpixel: bool,
+    #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
@@ -165,6 +167,7 @@ fn main() {
         fit_epsilon: args.fit_epsilon,
         contour_smoothing: args.contour_smoothing,
         geometric: args.geometric,
+        subpixel: args.subpixel,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

@@ -83,6 +83,16 @@ color-sea PSNR 持平
 
 因此 geometric 只进 `preset lineart`，不全局默认。
 
+亚像素实验：
+
+| 输入 | base | +subpixel |
+|---|---:|---:|
+| color-sea | 25.294 | 25.679 |
+| color-book | 28.403 | 28.058 |
+| lineart | 19.086 | 18.812 |
+
+结论：不稳定，保持 opt-in，不进 preset。
+
 矢量局部实验：
 
 ```text
