@@ -328,6 +328,17 @@ Design: [recording.md](recording.md).
 | B1 | 0.5 iso-contour / shared boundary | MISSING | M4/M5 |
 | B2 | Chamfer 精度门 + 约束拟合 | MISSING | M6 |
 
+## S. Selection / Mask architecture
+
+| id | item | status | notes |
+|---|---|---|---|
+| S1 | Selection/AlphaPlane 类型 | MISSING | 文档契约已定 |
+| S2 | MatteService | PARTIAL | ude-matte crate 已有 EdgeField/alpha |
+| S3 | vectorize 消费 Selection | MISSING | 未迁移 |
+| S4 | Mask 引用 Selection | MISSING | 现 MaskSpec 仍是几何 |
+| S5 | AI 工具操作 SelectionId | MISSING | 未接 |
+| S6 | 旧 mask/path 降为 fallback | MISSING | 未迁移 |
+
 ## V. Vectorization current debts
 
 | id | item | status | notes |
