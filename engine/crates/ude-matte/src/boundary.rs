@@ -159,6 +159,49 @@ mod tests {
         assert_eq!(graph.dropped_segments, 0);
     }
 
+    fn from_alpha(size: u32, f: impl Fn(f32, f32) -> f32) -> AlphaPlane {
+        let mut alpha = vec![0.0; (size * size) as usize];
+        for y in 0..size { for x in 0..size { alpha[(y * size + x) as usize] = f(x as f32, y as f32); } }
+        AlphaPlane { width: size, height: size, alpha, confidence: vec![1.0; (size * size) as usize] }
+    }
+
+    #[test]
+    fn annulus_has_two_loops_without_dropped_segments() {
+        let alpha = from_alpha(96, |x, y| {
+            let d = ((x - 48.0).powi(2) + (y - 48.0).powi(2)).sqrt();
+            if (22.0..34.0).contains(&d) { 1.0 } else { 0.0 }
+        });
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        assert_eq!(graph.loops.len(), 2, "annulus must have outer + inner loop");
+        assert_eq!(graph.dropped_segments, 0, "clean fixture must not drop segments");
+    }
+
+    #[test]
+    fn thin_shape_keeps_its_loop() {
+        let alpha = from_alpha(64, |x, y| {
+            if (28.0..36.0).contains(&x) && (8.0..56.0).contains(&y) { 1.0 } else { 0.0 }
+        });
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        assert_eq!(graph.loops.len(), 1);
+        assert_eq!(graph.dropped_segments, 0);
+        let points = graph.loop_points(0);
+        let min_x = points.iter().map(|p| p[0]).fold(f32::MAX, f32::min);
+        let max_x = points.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+        assert!((max_x - min_x - 8.0).abs() < 1.2, "width {}", max_x - min_x);
+    }
+
+    #[test]
+    fn concave_c_shape_stays_one_loop() {
+        let alpha = from_alpha(96, |x, y| {
+            let outer = (20.0..76.0).contains(&x) && (20.0..76.0).contains(&y);
+            let notch = (52.0..76.0).contains(&x) && (36.0..60.0).contains(&y);
+            if outer && !notch { 1.0 } else { 0.0 }
+        });
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        assert_eq!(graph.loops.len(), 1, "C-shape is one concave loop");
+        assert_eq!(graph.dropped_segments, 0);
+    }
+
     #[test]
     fn reverse_reference_keeps_loop_closed() {
         let alpha = circle_alpha(64, 32.0, 32.0, 20.0);

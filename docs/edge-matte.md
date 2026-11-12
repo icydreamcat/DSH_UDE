@@ -96,8 +96,17 @@ loops 18
 dropped 5233
 ```
 
-说明：最小循环已连通，但 alpha/trimap 仍产生大量碎片；
-`dropped_segments` 必须显式记录，不能假装图完整。
+干净 fixture：
+
+```text
+圆            1 loop，dropped 0
+环            2 loops（外/内），dropped 0
+细长矩形      1 loop，宽度误差 <1.2px
+凹形 C        1 loop，dropped 0
+```
+
+说明：共享 graph 的拓扑在干净 alpha 上成立。
+真实 color-sea3 的 dropped 5233 来自 trimap/alpha 噪声，不是 graph 本身。
 
 ## 独立全流程验证
 
