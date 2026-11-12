@@ -85,6 +85,7 @@ line layer on
 ```
 
 特点：边缘更整、更图形化；颜色/细节会丢，PSNR 21–22（color-book），
+复杂卷发/缎带会被并掉（color-sea3 PSNR 21.3 vs preset color 32.25）。
 不适合高保真。保留为实验前端，不替换 `--preset color`。
 
 ## 输出

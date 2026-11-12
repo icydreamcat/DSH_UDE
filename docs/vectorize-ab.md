@@ -83,6 +83,17 @@ color-sea PSNR 持平
 
 因此 geometric 只进 `preset lineart`，不全局默认。
 
+蓝色复杂图 color-sea3：
+
+| 模式 | PSNR | objects | outer points | 视觉 |
+|---|---:|---:|---:|---|
+| preset color | 32.25 | 884 | 67,424 | 卷发/缎带完整 |
+| pixel palette48 fit2.5 | 21.31 | 401 | 6,290 | 卷发/缎带并掉，袖子黑洞 |
+| pixel palette96 fit0.5 | 21.46 | 620 | 7,759 | 细节略回，但拓扑仍错 |
+
+结论：大容差不是通用解；复杂卷发/缎带会被当作同色块合并。
+下一步必须按组件复杂度自适应，而不是全局 2.0–2.5px。
+
 pixel 前端（palette64 + fit 2.0）：
 
 ```text
