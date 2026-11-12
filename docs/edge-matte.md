@@ -207,6 +207,26 @@ loops 17 / points 1095
 自动 trimap 很粗，只作可视化样本，不是质量门
 ```
 
+## F1/F2：连续函数层
+
+```text
+CubicBezier { p0, p1, p2, p3 }
+ParametricCurve { eval, derivative, second_derivative, split, bounds }
+PathFunction { segments, closed }
+```
+
+`PenPath → PathFunction` 是无损转换：
+
+```text
+node[i].point
+node[i].out_handle
+node[i+1].in_handle
+node[i+1].point
+→ 一个 CubicBezier
+```
+
+点列只保留为 debug/预览；canonical 几何开始转为函数。
+
 ## 算法阶段
 
 ```text

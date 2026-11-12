@@ -1,0 +1,192 @@
+//! Continuous geometry: vector is a parametric function, not a point cloud.
+//!
+//! `PenPath` and `BoundaryGraph` may keep point caches for previews, but the
+//! canonical geometry here is a piecewise cubic function.
+
+use crate::pen::{PenNode, PenPath};
+
+pub trait ParametricCurve {
+    fn eval(&self, t: f32) -> [f32; 2];
+    fn derivative(&self, t: f32) -> [f32; 2];
+    fn second_derivative(&self, t: f32) -> [f32; 2];
+    fn split(&self, t: f32) -> (Self, Self) where Self: Sized;
+    fn bounds(&self) -> [f32; 4];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CubicBezier {
+    pub p0: [f32; 2],
+    pub p1: [f32; 2],
+    pub p2: [f32; 2],
+    pub p3: [f32; 2],
+}
+
+impl CubicBezier {
+    pub fn from_nodes(a: &PenNode, b: &PenNode) -> Self {
+        let c1 = a.out_handle.unwrap_or([
+            a.point[0] + (b.point[0] - a.point[0]) / 3.0,
+            a.point[1] + (b.point[1] - a.point[1]) / 3.0,
+        ]);
+        let c2 = b.in_handle.unwrap_or([
+            a.point[0] + (b.point[0] - a.point[0]) * 2.0 / 3.0,
+            a.point[1] + (b.point[1] - a.point[1]) * 2.0 / 3.0,
+        ]);
+        Self { p0: a.point, p1: c1, p2: c2, p3: b.point }
+    }
+}
+
+fn lerp(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+impl ParametricCurve for CubicBezier {
+    fn eval(&self, t: f32) -> [f32; 2] {
+        let mt = 1.0 - t;
+        let a = mt * mt * mt;
+        let b = 3.0 * mt * mt * t;
+        let c = 3.0 * mt * t * t;
+        let d = t * t * t;
+        [
+            a * self.p0[0] + b * self.p1[0] + c * self.p2[0] + d * self.p3[0],
+            a * self.p0[1] + b * self.p1[1] + c * self.p2[1] + d * self.p3[1],
+        ]
+    }
+
+    fn derivative(&self, t: f32) -> [f32; 2] {
+        let mt = 1.0 - t;
+        let a = 3.0 * mt * mt;
+        let b = 6.0 * mt * t;
+        let c = 3.0 * t * t;
+        [
+            a * (self.p1[0] - self.p0[0]) + b * (self.p2[0] - self.p1[0]) + c * (self.p3[0] - self.p2[0]),
+            a * (self.p1[1] - self.p0[1]) + b * (self.p2[1] - self.p1[1]) + c * (self.p3[1] - self.p2[1]),
+        ]
+    }
+
+    fn second_derivative(&self, t: f32) -> [f32; 2] {
+        let mt = 1.0 - t;
+        let a = 6.0 * mt;
+        let b = 6.0 * t;
+        [
+            a * (self.p2[0] - 2.0 * self.p1[0] + self.p0[0])
+                + b * (self.p3[0] - 2.0 * self.p2[0] + self.p1[0]),
+            a * (self.p2[1] - 2.0 * self.p1[1] + self.p0[1])
+                + b * (self.p3[1] - 2.0 * self.p2[1] + self.p1[1]),
+        ]
+    }
+
+    fn split(&self, t: f32) -> (Self, Self) {
+        let a = lerp(self.p0, self.p1, t);
+        let b = lerp(self.p1, self.p2, t);
+        let c = lerp(self.p2, self.p3, t);
+        let d = lerp(a, b, t);
+        let e = lerp(b, c, t);
+        let f = lerp(d, e, t);
+        (
+            Self { p0: self.p0, p1: a, p2: d, p3: f },
+            Self { p0: f, p1: e, p2: c, p3: self.p3 },
+        )
+    }
+
+    fn bounds(&self) -> [f32; 4] {
+        let mut min = self.p0; let mut max = self.p0;
+        for p in [self.p1, self.p2, self.p3] {
+            min[0] = min[0].min(p[0]); min[1] = min[1].min(p[1]);
+            max[0] = max[0].max(p[0]); max[1] = max[1].max(p[1]);
+        }
+        [min[0], min[1], max[0], max[1]]
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PathFunction {
+    pub segments: Vec<CubicBezier>,
+    pub closed: bool,
+}
+
+impl PathFunction {
+    pub fn from_pen(path: &PenPath) -> Self {
+        let mut segments = Vec::new();
+        let n = path.nodes.len();
+        if n >= 2 {
+            for i in 0..n {
+                if !path.closed && i + 1 == n { break; }
+                segments.push(CubicBezier::from_nodes(&path.nodes[i], &path.nodes[(i + 1) % n]));
+            }
+        }
+        Self { segments, closed: path.closed }
+    }
+
+    pub fn eval(&self, t: f32) -> Option<[f32; 2]> {
+        if self.segments.is_empty() { return None; }
+        let t = t.clamp(0.0, 1.0);
+        let segments = self.segments.len() as f32;
+        let scaled = (t * segments).min(segments - 1e-6);
+        let index = scaled.floor() as usize;
+        let local = scaled - index as f32;
+        Some(self.segments[index].eval(local))
+    }
+
+    /// Sample for preview/SVG.  `steps` is per segment, not a resolution cap.
+    pub fn sample(&self, steps: usize) -> Vec<[f32; 2]> {
+        let steps = steps.max(2);
+        let mut out = Vec::new();
+        for segment in &self.segments {
+            for i in 0..steps {
+                let p = segment.eval(i as f32 / steps as f32);
+                if out.last() != Some(&p) { out.push(p); }
+            }
+        }
+        if let Some(last) = self.segments.last() {
+            let p = last.eval(1.0);
+            if out.last() != Some(&p) { out.push(p); }
+        }
+        out
+    }
+
+    pub fn bounds(&self) -> [f32; 4] {
+        let mut min = [f32::MAX; 2]; let mut max = [f32::MIN; 2];
+        for segment in &self.segments {
+            let b = segment.bounds();
+            min[0] = min[0].min(b[0]); min[1] = min[1].min(b[1]);
+            max[0] = max[0].max(b[2]); max[1] = max[1].max(b[3]);
+        }
+        [min[0], min[1], max[0], max[1]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pen::PenNode;
+
+    fn cubic() -> CubicBezier {
+        CubicBezier { p0: [0.0, 0.0], p1: [1.0, 2.0], p2: [3.0, 2.0], p3: [4.0, 0.0] }
+    }
+
+    #[test]
+    fn endpoints_and_split_are_exact() {
+        let c = cubic();
+        assert_eq!(c.eval(0.0), c.p0);
+        assert_eq!(c.eval(1.0), c.p3);
+        let (a, b) = c.split(0.5);
+        assert_eq!(a.p3, b.p0);
+        for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let p = a.eval(t); let q = c.eval(t * 0.5);
+            assert!(((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn pen_to_function_keeps_endpoints() {
+        let nodes = vec![
+            PenNode { point: [0.0, 0.0], in_handle: None, out_handle: Some([1.0, 0.0]), corner: true },
+            PenNode { point: [2.0, 0.0], in_handle: Some([1.0, 1.0]), out_handle: None, corner: true },
+        ];
+        let pen = PenPath { nodes, closed: false, max_error: 0.0 };
+        let func = PathFunction::from_pen(&pen);
+        assert_eq!(func.segments.len(), 1);
+        assert_eq!(func.segments[0].p0, [0.0, 0.0]);
+        assert_eq!(func.segments[0].p3, [2.0, 0.0]);
+    }
+}

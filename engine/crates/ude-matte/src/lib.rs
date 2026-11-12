@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 pub mod boundary;
 pub mod boundary_denoise;
 pub mod contour;
+pub mod curve;
 pub mod pen;
 pub mod selection;
 pub mod trimap;
