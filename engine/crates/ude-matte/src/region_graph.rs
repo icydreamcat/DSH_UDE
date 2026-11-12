@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::curve::{CubicBezier, PathFunction};
+use crate::curve::{CubicBezier, JoinKind, PathFunction};
 use crate::pen::{fit_pen, fit_pen_open};
 
 pub const OUTSIDE: usize = usize::MAX;
@@ -101,6 +101,21 @@ pub struct Face {
     pub region: usize,
     pub island: u32,
     pub contours: Vec<Vec<SegRef>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct FaceLoop {
+    pub edges: Vec<SegRef>,
+    pub closed: bool,
+}
+
+impl Face {
+    pub fn loops(&self, graph: &Graph) -> Vec<FaceLoop> {
+        self.contours.iter().map(|edges| FaceLoop {
+            edges: edges.clone(),
+            closed: contour_is_closed(graph, edges),
+        }).collect()
+    }
 }
 
 pub struct Graph {
@@ -403,6 +418,65 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
     total_merged
 }
 
+/// Whether an ordered face contour closes on itself.  This is a topology
+/// check only; it does not fit or smooth anything.
+pub fn contour_is_closed(graph: &Graph, contour: &[SegRef]) -> bool {
+    if contour.len() < 2 { return false; }
+    let endpoint = |reference: &SegRef, at_end: bool| -> (i32, i32) {
+        let segment = &graph.segments[reference.seg];
+        let forward = reference.forward;
+        let use_end = at_end == forward;
+        let point = if use_end { *segment.points.last().unwrap() } else { segment.points[0] };
+        point
+    };
+    for i in 0..contour.len() {
+        let a = &contour[i];
+        let b = &contour[(i + 1) % contour.len()];
+        if endpoint(a, true) != endpoint(b, false) { return false; }
+    }
+    true
+}
+
+pub fn face_open_contours(graph: &Graph, face: &Face) -> usize {
+    face.contours.iter().filter(|c| !contour_is_closed(graph, c)).count()
+}
+
+/// Assemble closed face loops from shared segment functions.  Open border
+/// loops are intentionally skipped: filling them with Z invents a diagonal.
+/// No fitting happens here; every curve comes from `Segment.function`.
+pub fn face_loop_paths(graph: &Graph, face: &Face) -> Vec<PathFunction> {
+    let mut out = Vec::new();
+    for loop_ in face.loops(graph) {
+        if !loop_.closed { continue; }
+        let mut segments = Vec::new();
+        let mut joins = Vec::new();
+        let mut last: Option<[f32; 2]> = None;
+        let mut connected = true;
+        for reference in &loop_.edges {
+            let Some(function) = &graph.segments[reference.seg].function else {
+                connected = false; break;
+            };
+            let function = if reference.forward { function.clone() } else { function.reversed() };
+            if function.segments.is_empty() { connected = false; break; }
+            if let Some(p) = last {
+                let q = function.segments[0].p0;
+                if ((p[0]-q[0]).powi(2)+(p[1]-q[1]).powi(2)).sqrt() > 0.05 {
+                    connected = false; break;
+                }
+            }
+            for segment in &function.segments {
+                if !segments.is_empty() { joins.push(JoinKind::Smooth); }
+                segments.push(*segment);
+            }
+            last = segments.last().map(|s| s.p3);
+        }
+        if connected && !segments.is_empty() {
+            out.push(PathFunction { segments, joins, closed: true });
+        }
+    }
+    out
+}
+
 /// Fit every maximal shared segment exactly once.  Faces only reference the
 /// segment, so both sides consume the same function.
 pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
@@ -525,6 +599,18 @@ mod tests {
         assert!(chains.len() <= g.segments.len(), "chains {} segments {}", chains.len(), g.segments.len());
         let fitted = fit_edge_chains(&g, 0.5);
         assert!(fitted.iter().any(|c| c.function.is_some()));
+    }
+
+    #[test]
+    fn border_contours_are_explicitly_open() {
+        let values = vec![0usize; 8 * 8];
+        let m = map(8, 8, &values);
+        let g = extract(&m);
+        let f = faces(&g, &m);
+        assert!(!f.is_empty());
+        let loops: Vec<FaceLoop> = f.iter().flat_map(|face| face.loops(&g)).collect();
+        assert!(!loops.is_empty());
+        assert!(loops.iter().all(|l| !l.closed), "single border loop must be open");
     }
 
     #[test]

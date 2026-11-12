@@ -254,6 +254,31 @@ fit_graph_edges(&mut Graph, tol)
 同时确认：组装错误之外，原分割的噪点仍然存在。
 噪点来自 region/topology，不是 face 渲染。
 
+## FaceLoop 拓扑层
+
+新增：
+
+```text
+FaceLoop { edges, closed }
+Face::loops(graph)
+face_loop_paths(graph, face)
+contour_is_closed(graph, contour)
+```
+
+- 闭合 loop 只从 Segment.function 组装
+- 开放 border loop 不再用 Z 硬闭合
+- face 组装不做任何 fit
+
+验收结果：
+
+```text
+1. FaceLoop/闭合检查：通过（10 tests）
+2. shared-edge face fill：仍失败
+   大片黑区，loop 方向/孔洞未完全正确
+```
+
+按 gate 停在第 1 步，不继续 coverage/merge。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：
