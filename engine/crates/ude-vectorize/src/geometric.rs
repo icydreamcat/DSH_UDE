@@ -150,6 +150,46 @@ fn span_cubics(points: &[[f32; 2]]) -> Vec<[f32; 6]> {
 
 /// Fit a closed contour.  Straight spans become exact lines, near-circular
 /// spans become arc cubics, everything else becomes a single cubic span.
+fn span_points(input: &[[f32; 2]], start: usize, end: usize) -> Vec<[f32; 2]> {
+    if end >= start { input[start..=end].to_vec() } else {
+        let mut v = input[start..].to_vec();
+        v.extend_from_slice(&input[..=end]);
+        v
+    }
+}
+
+fn line_error(points: &[[f32; 2]], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let dx = b[0] - a[0]; let dy = b[1] - a[1];
+    let denom = (dx * dx + dy * dy).sqrt().max(0.0001);
+    points.iter().map(|p| ((dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / denom).abs()).fold(0.0, f32::max)
+}
+
+fn span_points_error(points: &[[f32; 2]], a: [f32; 2], b: [f32; 2]) -> f32 {
+    points.iter().map(|p| {
+        let dx = b[0] - a[0]; let dy = b[1] - a[1];
+        let len2 = (dx * dx + dy * dy).max(0.0001);
+        let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0);
+        dist(*p, [a[0] + dx * t, a[1] + dy * t])
+    }).fold(0.0, f32::max)
+}
+
+#[derive(Clone, Copy)]
+enum SpanKind {
+    Line,
+    Arc { center: [f32; 2], radius: f32 },
+    Cubic,
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    start: usize,
+    end: usize,
+    kind: SpanKind,
+}
+
+/// Fit a closed contour to line / arc / cubic primitives.  Consecutive
+/// collinear spans are merged into one long line; consecutive arcs on the same
+/// circle are merged into one arc.
 pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
     let mut input = points.to_vec();
     if input.len() > 1 && input.first() == input.last() { input.pop(); }
@@ -160,51 +200,90 @@ pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
     if indices.len() < 2 {
         return FittedContour { points: input, curves: Vec::new(), primitives: Vec::new() };
     }
-    let mut anchors: Vec<[f32; 2]> = indices.iter().map(|i| input[*i]).collect();
+    let anchors: Vec<[f32; 2]> = indices.iter().map(|i| input[*i]).collect();
+    let mut spans = Vec::with_capacity(indices.len());
+    for pair in 0..indices.len() {
+        let start = indices[pair];
+        let end = indices[(pair + 1) % indices.len()];
+        let span = span_points(&input, start, end);
+        let a = anchors[pair];
+        let b = anchors[(pair + 1) % anchors.len()];
+        let chord = dist(a, b).max(0.001);
+        let mut kind = SpanKind::Cubic;
+        let sweep = fit_circle(&span).and_then(|(center, radius, residual)| {
+            let sweep = signed_sweep(center, &span);
+            (residual <= 1.2 && chord > 4.0 && sweep.abs() > 0.25).then_some((center, radius, sweep))
+        });
+        if let Some((center, radius, _)) = sweep {
+            kind = SpanKind::Arc { center, radius };
+        } else if span_points_error(&span, a, b) <= tolerance.max(0.5) {
+            kind = SpanKind::Line;
+        }
+        spans.push(Span { start, end, kind });
+    }
+
+    let mut out_points = Vec::new();
     let mut curves = Vec::new();
     let mut primitives = Vec::new();
-    for pair in 0..anchors.len() {
-        let next = (pair + 1) % anchors.len();
-        let start_index = indices[pair];
-        let end_index = indices[next];
-        let span: Vec<[f32; 2]> = if end_index > start_index {
-            input[start_index..=end_index].to_vec()
-        } else {
-            let mut v = input[start_index..].to_vec();
-            v.extend_from_slice(&input[..=end_index]);
-            v
-        };
-        let a = anchors[pair];
-        let b = anchors[next];
-        let chord = dist(a, b).max(0.001);
-        let line_error = span.iter().map(|p| {
-            let t = (((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (chord * chord)).clamp(0.0, 1.0);
-            dist(*p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
-        }).fold(0.0f32, f32::max);
-        if let Some((center, radius, residual)) = fit_circle(&span) {
-            let sweep = signed_sweep(center, &span);
-            if residual <= 1.2 && chord > 4.0 && sweep.abs() > 0.25 {
+    let mut i = 0usize;
+    while i < spans.len() {
+        match spans[i].kind {
+            SpanKind::Line => {
+                let mut end = i;
+                while end + 1 < spans.len() && matches!(spans[end + 1].kind, SpanKind::Line) {
+                    let candidate = spans[end + 1].end;
+                    let span = span_points(&input, spans[i].start, candidate);
+                    let b = anchors[(end + 2) % anchors.len()];
+                    if span_points_error(&span, anchors[i], b) <= tolerance.max(1.0) {
+                        end += 1;
+                    } else { break; }
+                }
+                let a = anchors[i];
+                let b = anchors[(end + 1) % anchors.len()];
+                out_points.push(a);
+                curves.push([a[0] + (b[0] - a[0]) / 3.0, a[1] + (b[1] - a[1]) / 3.0,
+                             a[0] + (b[0] - a[0]) * 2.0 / 3.0, a[1] + (b[1] - a[1]) * 2.0 / 3.0, b[0], b[1]]);
+                primitives.push(Primitive::Line);
+                i = end + 1;
+            }
+            SpanKind::Arc { center, radius } => {
+                let mut end = i;
+                while end + 1 < spans.len() {
+                    let SpanKind::Arc { center: next_center, radius: next_radius } = spans[end + 1].kind else { break; };
+                    let candidate = spans[end + 1].end;
+                    let span = span_points(&input, spans[i].start, candidate);
+                    let same_circle = dist(center, next_center) <= 1.5 && (radius - next_radius).abs() <= 1.5;
+                    if same_circle && fit_circle(&span).map(|(_, _, residual)| residual <= 1.2).unwrap_or(false) {
+                        end += 1;
+                    } else { break; }
+                }
+                let a = anchors[i];
+                let b = anchors[(end + 1) % anchors.len()];
+                let combined = span_points(&input, spans[i].start, spans[end].end);
+                let sweep = signed_sweep(center, &combined);
                 let arc = arc_curves(center, radius, a, b, sweep);
-                if !arc.is_empty() {
+                if arc.is_empty() {
+                    out_points.push(a);
+                    curves.extend(span_cubics(&combined));
+                    primitives.push(Primitive::Cubic);
+                } else {
+                    out_points.push(a);
                     curves.extend(arc);
                     primitives.push(Primitive::Arc);
-                    continue;
                 }
+                i = end + 1;
+            }
+            SpanKind::Cubic => {
+                out_points.push(anchors[i]);
+                let span = span_points(&input, spans[i].start, spans[i].end);
+                curves.extend(span_cubics(&span));
+                primitives.push(Primitive::Cubic);
+                i += 1;
             }
         }
-        if line_error <= tolerance.max(0.5) {
-            curves.push([a[0] + (b[0] - a[0]) / 3.0, a[1] + (b[1] - a[1]) / 3.0,
-                         a[0] + (b[0] - a[0]) * 2.0 / 3.0, a[1] + (b[1] - a[1]) * 2.0 / 3.0, b[0], b[1]]);
-            primitives.push(Primitive::Line);
-            continue;
-        }
-        // Curved spans must follow their original points; a chord-only cubic
-        // would cut across hair strands and thin structures.
-        curves.extend(span_cubics(&span));
-        primitives.push(Primitive::Cubic);
     }
-    if anchors.len() > 1 && anchors.first() == anchors.last() { anchors.pop(); }
-    FittedContour { points: anchors, curves, primitives }
+    if out_points.len() > 1 && out_points.first() == out_points.last() { out_points.pop(); }
+    FittedContour { points: out_points, curves, primitives }
 }
 
 #[cfg(test)]
