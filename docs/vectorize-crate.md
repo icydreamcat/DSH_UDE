@@ -165,6 +165,7 @@ RDP 下限          0.4px
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
 --region-denoise         区域自适应降噪；默认关
+--edge-refine            共享 segment 梯度脊线亚像素修正；默认关
 --denoise-detail N       降噪后重采样回填高频，默认 0.25
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
@@ -205,6 +206,24 @@ PSNR 28.69 → 28.58（-0.11）
 ```
 
 这是“图元先验”，不是继续描像素边；大形状不走这条路径。
+
+## 共享边梯度修正
+
+```text
+每条 graph segment 只修一次
+沿法线找亮度梯度脊线
+端点固定
+```
+
+color-sea3：
+
+```text
+强度 1.0   30.28
+强度 0.35  32.09
+base       32.25
+```
+
+方向对，但收益不足；保留 opt-in，不默认。
 
 ## 区域自适应降噪实验
 

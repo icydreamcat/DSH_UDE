@@ -66,11 +66,12 @@ pub struct VectorizeOptions {
     pub subpixel: bool,
     pub region_denoise: bool,
     pub denoise_detail: f32,
+    pub edge_refine: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
     }
 }
 
@@ -265,7 +266,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut filled = labels.clone();
         fill_dropped_labels(&mut filled, &allowed, width, height);
         let labels: Vec<usize> = filled;
-        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains, options.fit_epsilon, options.contour_smoothing, options.geometric, options.subpixel);
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains, options.fit_epsilon, options.contour_smoothing, options.geometric, options.subpixel, options.edge_refine);
         strokes.extend(boundary);
         objects
     } else {
@@ -1427,13 +1428,17 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize, geometric: bool, subpixel: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize, geometric: bool, subpixel: bool, edge_refine: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
     let gradients = region_gradients(source, labels, width, height);
     let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter()
-        .map(|segment| if legacy_fit_mode { legacy_fit(&segment.points) } else { segment_fit::fit(&segment.points, fit_epsilon.max(0.2)).points })
+        .map(|segment| {
+            let mut points: Vec<[f32; 2]> = segment.points.iter().map(|(x, y)| [*x as f32, *y as f32]).collect();
+            if edge_refine && points.len() >= 3 { subpixel::refine_open(source, &mut points, 0.35); }
+            if legacy_fit_mode { legacy_fit(&segment.points) } else { segment_fit::fit_f32(&points, fit_epsilon.max(0.2)).points }
+        })
         .collect();
     let mut objects = Vec::new();
     for face in faces {

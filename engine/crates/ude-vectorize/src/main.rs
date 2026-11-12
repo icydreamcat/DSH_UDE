@@ -94,6 +94,8 @@ struct Args {
     #[arg(long, default_value_t = 0.25)]
     denoise_detail: f32,
     #[arg(long)]
+    edge_refine: bool,
+    #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
@@ -191,6 +193,7 @@ fn main() {
         subpixel: args.subpixel,
         region_denoise: args.region_denoise,
         denoise_detail: args.denoise_detail,
+        edge_refine: args.edge_refine,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

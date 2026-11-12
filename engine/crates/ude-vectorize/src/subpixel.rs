@@ -62,6 +62,25 @@ fn refine_point(image: &RgbaImage, point: [f32; 2], normal: [f32; 2], strength: 
     [point[0] + normal[0] * offset, point[1] + normal[1] * offset]
 }
 
+/// Refine an open shared boundary segment in place.  Endpoints stay pinned so
+/// adjacent segments still meet.
+pub fn refine_open(image: &RgbaImage, points: &mut [[f32; 2]], strength: f32) {
+    if points.len() < 3 { return; }
+    let n = points.len();
+    let mut out = points.to_vec();
+    for i in 1..n - 1 {
+        let prev = points[i - 1];
+        let next = points[i + 1];
+        let dx = next[0] - prev[0];
+        let dy = next[1] - prev[1];
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 0.001 { continue; }
+        let normal = [-dy / len, dx / len];
+        out[i] = refine_point(image, points[i], normal, strength);
+    }
+    points.copy_from_slice(&out);
+}
+
 /// Refine a closed contour in place.  Endpoints are not duplicated.
 pub fn refine_closed(image: &RgbaImage, points: &mut [[f32; 2]], strength: f32) {
     if points.len() < 4 { return; }
