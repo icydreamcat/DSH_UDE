@@ -27,6 +27,8 @@ pub struct SegmentRef {
 #[derive(Debug, Clone, Default)]
 pub struct BoundaryLoop {
     pub segments: Vec<SegmentRef>,
+    /// False when the chain ends at the image border.
+    pub closed: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -73,7 +75,7 @@ impl BoundaryGraph {
                 CubicBezier { p0: segment.curve.p3, p1: segment.curve.p2, p2: segment.curve.p1, p3: segment.curve.p0 }
             });
         }
-        Some(PathFunction { segments, closed: true })
+        Some(PathFunction { segments, closed: loop_ref.closed })
     }
 }
 
@@ -161,8 +163,8 @@ pub fn build_boundary_graph(alpha: &AlphaPlane, _policy: FitPolicy) -> BoundaryG
             end = if forward { segments[next].points[1] } else { segments[next].points[0] };
             refs.push(SegmentRef { segment: next, forward });
         }
-        if refs.len() >= 3 && close(end, start) {
-            loops.push(BoundaryLoop { segments: refs });
+        if refs.len() >= 2 {
+            loops.push(BoundaryLoop { segments: refs, closed: close(end, start) });
         }
     }
     let used: std::collections::HashSet<usize> = loops.iter()

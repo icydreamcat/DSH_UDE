@@ -136,6 +136,37 @@ mean confidence     0.988
 
 叠加图：轮廓贴住人物剪影，不再跟着 seed 多边形。
 
+## 多区域划分验收台
+
+新增 `examples/partition_validation`：
+
+```text
+checkerboard / concentric rings / four blocks / 2px thin gap
+每个 region 单独建 alpha → BoundaryGraph
+统计 loops / dropped / 到真实 label 边界的距离
+```
+
+首轮：
+
+```text
+checker   loops 28  dropped 224
+rings     loops 26  dropped 10
+blocks    loops 4   dropped 127
+thin_gap  loops 4   dropped 0
+```
+
+结构发现：
+
+```text
+image-border 边界是开放链
+之前只保留闭合 loop → loops=0
+现已保留 BoundaryLoop.closed=false
+```
+
+注意：这些 fixture 的 contour 点本来就在像素边界上，Chamfer=0
+不代表几何质量；真正要看的是 dropped、共享边和 coverage。
+当前仍是每 region 独立，**共享 edge graph 未做**。
+
 ## 真实图固定 trimap（B4）
 
 `color-photo` 用手工多边形 trimap（外圈 unknown，内圈 foreground）：
