@@ -69,6 +69,36 @@ MatteService::refine(&Selection, RefineSpec) -> Selection
 | 图形优化 | 已有 path 贴回 alpha 等值线 |
 | 合成 | 边缘去污/羽化/半透明一致 |
 
+## 最小共享边界循环
+
+```text
+alpha
+→ iso_segments
+→ SharedSegment（每条只存一次）
+→ BoundaryLoop（只存 segment 引用，forward/backward）
+→ SVG
+```
+
+`BoundaryGraph` 当前字段：
+
+```text
+segments          共享 segment
+loops             segment 引用环
+dropped_segments  未进入任何 loop 的碎片
+```
+
+`color-sea3` example：
+
+```text
+raw/ shared segments 6749
+refs 1516
+loops 18
+dropped 5233
+```
+
+说明：最小循环已连通，但 alpha/trimap 仍产生大量碎片；
+`dropped_segments` 必须显式记录，不能假装图完整。
+
 ## 独立全流程验证
 
 ```bash

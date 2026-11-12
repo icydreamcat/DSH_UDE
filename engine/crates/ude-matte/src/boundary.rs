@@ -1,0 +1,174 @@
+//! Shared boundary graph: the minimal structural loop.
+//!
+//! A segment is fitted/stored once.  Each loop only stores segment references,
+//! so adjacent loops share the exact same geometry instead of re-tracing it.
+
+use crate::contour::iso_segments;
+use crate::{AlphaPlane, FitPolicy};
+
+#[derive(Debug, Clone)]
+pub struct SharedSegment {
+    pub id: usize,
+    pub points: Vec<[f32; 2]>,
+    pub confidence: f32,
+    pub left: u32,
+    pub right: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SegmentRef {
+    pub segment: usize,
+    pub forward: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BoundaryLoop {
+    pub segments: Vec<SegmentRef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BoundaryGraph {
+    pub segments: Vec<SharedSegment>,
+    pub loops: Vec<BoundaryLoop>,
+    /// Iso segments not used by any accepted loop (fragments/noise).
+    pub dropped_segments: usize,
+    pub revision: u64,
+}
+
+impl BoundaryGraph {
+    pub fn loop_points(&self, loop_index: usize) -> Vec<[f32; 2]> {
+        let Some(loop_ref) = self.loops.get(loop_index) else { return Vec::new(); };
+        let mut points = Vec::new();
+        for reference in &loop_ref.segments {
+            let Some(segment) = self.segments.get(reference.segment) else { continue; };
+            let ordered: Vec<[f32; 2]> = if reference.forward {
+                segment.points.clone()
+            } else {
+                segment.points.iter().rev().copied().collect()
+            };
+            for p in ordered {
+                if points.last() != Some(&p) { points.push(p); }
+            }
+        }
+        if points.len() > 1 && points.first() == points.last() { points.pop(); }
+        points
+    }
+
+    pub fn all_points(&self) -> Vec<Vec<[f32; 2]>> {
+        (0..self.loops.len()).map(|i| self.loop_points(i)).collect()
+    }
+}
+
+fn close(a: [f32; 2], b: [f32; 2]) -> bool {
+    (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01
+}
+
+fn orientation(alpha: &AlphaPlane, a: [f32; 2], b: [f32; 2]) -> (u32, u32) {
+    let dx = b[0] - a[0]; let dy = b[1] - a[1];
+    let len = (dx * dx + dy * dy).sqrt().max(0.001);
+    let n = [-dy / len, dx / len];
+    let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+    let sample = |p: [f32; 2]| {
+        let x = p[0].round().clamp(0.0, alpha.width as f32 - 1.0) as usize;
+        let y = p[1].round().clamp(0.0, alpha.height as f32 - 1.0) as usize;
+        alpha.alpha[y * alpha.width as usize + x]
+    };
+    let left = sample([mid[0] - n[0] * 0.6, mid[1] - n[1] * 0.6]);
+    let right = sample([mid[0] + n[0] * 0.6, mid[1] + n[1] * 0.6]);
+    if left >= right { (1, 0) } else { (0, 1) }
+}
+
+/// Build a shared segment graph from alpha at 0.5.  Each iso segment is stored
+/// once; loops reference it forward or backward.
+pub fn build_boundary_graph(alpha: &AlphaPlane, _policy: FitPolicy) -> BoundaryGraph {
+    let raw = iso_segments(alpha, 0.5);
+    let mut segments = Vec::with_capacity(raw.len());
+    for (a, b) in raw {
+        let confidence = {
+            let at = |p: [f32; 2]| {
+                let x = p[0].round().clamp(0.0, alpha.width as f32 - 1.0) as usize;
+                let y = p[1].round().clamp(0.0, alpha.height as f32 - 1.0) as usize;
+                alpha.confidence[y * alpha.width as usize + x]
+            };
+            at(a).min(at(b))
+        };
+        let (left, right) = orientation(alpha, a, b);
+        segments.push(SharedSegment {
+            id: segments.len(),
+            points: vec![a, b],
+            confidence,
+            left,
+            right,
+        });
+    }
+    let mut unused = vec![true; segments.len()];
+    let mut loops = Vec::new();
+    for seed in 0..segments.len() {
+        if !unused[seed] { continue; }
+        unused[seed] = false;
+        let mut refs = vec![SegmentRef { segment: seed, forward: true }];
+        let start = segments[seed].points[0];
+        let mut end = segments[seed].points[1];
+        loop {
+            if refs.len() > 2 && close(end, start) { break; }
+            let next = (0..segments.len()).find(|i| unused[*i]
+                && (close(segments[*i].points[0], end) || close(segments[*i].points[1], end)));
+            let Some(next) = next else { break; };
+            unused[next] = false;
+            let forward = close(segments[next].points[0], end);
+            end = if forward { segments[next].points[1] } else { segments[next].points[0] };
+            refs.push(SegmentRef { segment: next, forward });
+        }
+        if refs.len() >= 3 && close(end, start) {
+            loops.push(BoundaryLoop { segments: refs });
+        }
+    }
+    let used: std::collections::HashSet<usize> = loops.iter()
+        .flat_map(|l| l.segments.iter().map(|r| r.segment))
+        .collect();
+    let dropped_segments = segments.len().saturating_sub(used.len());
+    BoundaryGraph { segments, loops, dropped_segments, revision: alpha.width as u64 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn circle_alpha(size: u32, cx: f32, cy: f32, r: f32) -> AlphaPlane {
+        let mut alpha = vec![0.0; (size * size) as usize];
+        for y in 0..size {
+            for x in 0..size {
+                let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+                alpha[(y * size + x) as usize] = (1.0 - (d - r)).clamp(0.0, 1.0);
+            }
+        }
+        AlphaPlane { width: size, height: size, alpha, confidence: vec![1.0; (size * size) as usize] }
+    }
+
+    #[test]
+    fn circle_is_one_shared_loop() {
+        let alpha = circle_alpha(64, 32.0, 32.0, 20.0);
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        assert_eq!(graph.loops.len(), 1);
+        assert!(!graph.segments.is_empty());
+        let points = graph.loop_points(0);
+        let mean_r = points.iter().map(|p| ((p[0] - 32.0).powi(2) + (p[1] - 32.0).powi(2)).sqrt()).sum::<f32>() / points.len() as f32;
+        assert!((mean_r - 20.0).abs() < 1.5, "mean radius {mean_r}");
+        let ids: std::collections::HashSet<_> = graph.loops[0].segments.iter().map(|r| r.segment).collect();
+        assert_eq!(ids.len(), graph.loops[0].segments.len(), "a shared segment must not repeat in one loop");
+        assert_eq!(graph.dropped_segments, 0);
+    }
+
+    #[test]
+    fn reverse_reference_keeps_loop_closed() {
+        let alpha = circle_alpha(64, 32.0, 32.0, 20.0);
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        let refs = &graph.loops[0].segments;
+        let first = &graph.segments[refs[0].segment];
+        let last = &graph.segments[refs[refs.len() - 1].segment];
+        let start = if refs[0].forward { first.points[0] } else { first.points[1] };
+        let end = if refs[refs.len() - 1].forward { last.points[1] } else { last.points[0] };
+        assert!(close(start, end));
+        assert!(graph.loop_points(0).len() > 3);
+    }
+}

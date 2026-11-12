@@ -7,7 +7,8 @@
 //! prints loop/point counts plus mean confidence.
 
 use image::RgbaImage;
-use ude_matte::contour::{alpha_to_boundary, iso_segments};
+use ude_matte::boundary::build_boundary_graph;
+use ude_matte::contour::iso_segments;
 use ude_matte::selection::{MatteService, RefineSpec};
 use ude_matte::{FitPolicy, MatteOptions, TrimapValue};
 
@@ -33,20 +34,22 @@ fn main() {
     let selection = MatteService::select("validate", &image, &trimap, MatteOptions::default());
     let refined = MatteService::refine(&selection, RefineSpec { smoothness: 1.0, ..Default::default() });
     let segments = iso_segments(&refined.alpha, 0.5);
-    let boundary = alpha_to_boundary(&refined.alpha, FitPolicy::default());
-    write_svg(&args[2], &image, &boundary);
-    let points: usize = boundary.loops.iter().map(|l| l.len()).sum();
+    let graph = build_boundary_graph(&refined.alpha, FitPolicy::default());
+    let loops = graph.all_points();
+    write_svg(&args[2], &image, &loops);
+    let points: usize = loops.iter().map(|l| l.len()).sum();
+    let refs: usize = graph.loops.iter().map(|l| l.segments.len()).sum();
     let mean_conf = refined.alpha.confidence.iter().copied().sum::<f32>() / refined.alpha.confidence.len().max(1) as f32;
-    println!("image={}x{} revision={} segments={} loops={} points={} mean_conf={:.3}",
-        image.width(), image.height(), refined.revision, segments.len(), boundary.loops.len(), points, mean_conf);
+    println!("image={}x{} revision={} raw_segments={} shared_segments={} refs={} loops={} dropped={} points={} mean_conf={:.3}",
+        image.width(), image.height(), refined.revision, segments.len(), graph.segments.len(), refs, graph.loops.len(), graph.dropped_segments, points, mean_conf);
 }
 
-fn write_svg(path: &str, image: &RgbaImage, boundary: &ude_matte::selection::VectorBoundary) {
+fn write_svg(path: &str, image: &RgbaImage, loops: &[Vec<[f32; 2]>]) {
     let mut svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
         image.width(), image.height(), image.width(), image.height()
     );
-    for loop_points in &boundary.loops {
+    for loop_points in loops {
         if loop_points.is_empty() { continue; }
         svg.push_str("<path d=\"");
         for (i, p) in loop_points.iter().enumerate() {

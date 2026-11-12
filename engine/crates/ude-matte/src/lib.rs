@@ -6,6 +6,7 @@
 
 use image::RgbaImage;
 
+pub mod boundary;
 pub mod contour;
 pub mod selection;
 pub use selection::*;
