@@ -187,7 +187,53 @@ checker 渲染出现：
 segment 共享成立，face 闭合/边界 face 还没补齐。
 `region_graph` 仍是点段，尚未接 PathFunction。
 
-### 全图所有区域实验
+### 局部色域 vs 全局量化实验
+
+合成 128×128：
+
+```text
+A 大红块 x<48
+B 小红条 48<=x<72   (只比 A 深一点)
+C 大蓝块 x>=72
+```
+
+全局 2 色 palette：
+
+```text
+A、B 都被分到 label 0
+B 被 A 吞掉
+边界落在 B/C 之间
+```
+
+局部分割（4 邻接 + 颜色距离 <= 8）：
+
+```text
+A label 0
+B label 1
+C label 2
+B 保留
+```
+
+图像：
+
+```text
+local-source.png
+local-global.png
+local-local.png
+```
+
+结论：
+
+```text
+全局量化会把“小色差区域”并进大色差邻居
+局部决策能保留
+```
+
+限制：这个局部实验用的是固定距离阈值 8，
+只能证明问题存在和方向可行，**不是尺度自适应 RAG**。
+R6 记 PARTIAL。
+
+## 全图所有区域实验
 
 `all_regions`：整图 k-means → LabelMap → shared graph → 所有 face。
 
