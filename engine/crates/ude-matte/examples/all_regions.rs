@@ -4,6 +4,8 @@
 //! graph, and render every face/segment.  No subject/background selection.
 
 use image::RgbaImage;
+use ude_matte::curve::PathFunction;
+use ude_matte::pen::fit_pen;
 use ude_matte::region_graph::{extract, faces, Face, Graph, LabelMap, OUTSIDE};
 
 fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
@@ -82,10 +84,15 @@ fn main() {
         let c = colors.get(face.region).copied().unwrap_or([128,128,128]);
         svg.push_str("<path fill-rule=\"evenodd\" d=\"");
         for points in &contours {
-            svg.push('M');
-            for (i,p) in points.iter().enumerate() {
-                if i > 0 { svg.push('L'); }
-                svg.push_str(&format!("{:.2},{:.2} ", p[0], p[1]));
+            let pen = fit_pen(points, 0.5);
+            if pen.nodes.len() < 2 { continue; }
+            let func = PathFunction::from_pen(&pen);
+            for (si, segment) in func.segments.iter().enumerate() {
+                if si == 0 {
+                    svg.push_str(&format!("M{:.2},{:.2} ", segment.p0[0], segment.p0[1]));
+                }
+                svg.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",
+                    segment.p1[0], segment.p1[1], segment.p2[0], segment.p2[1], segment.p3[0], segment.p3[1]));
             }
             svg.push('Z');
         }

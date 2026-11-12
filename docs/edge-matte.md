@@ -201,9 +201,25 @@ lineart k=4
   视觉：接近线稿，但严重过分割
 ```
 
-结论：全图划分不是“能出图”就算完成；
-k-means + 原始 face 会产生大量碎片，必须做 region merge / area model。
-R2 仍 PARTIAL，R3 全图区域合并不存在。
+全图 face 接 `fit_pen` 后：
+
+```text
+faces 仍为 2551
+视觉比 raw segment 平滑
+但区域块状、孔洞/错位仍在
+```
+
+结论：
+
+```text
+函数拟合只能平滑单个 face
+不能消除拓扑碎片
+必须同时有：
+  曲线容差（<=0.5px）
+  拓扑容差（最小面积/edge support）
+```
+
+R2 仍 PARTIAL，R3 全图 region merge 不存在。
 
 ## 真实图固定 trimap（B4）
 
