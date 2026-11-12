@@ -274,6 +274,17 @@ merged    5335 个碎片
 
 视觉明显干净；但仍是每 face 独立拟合，shared edge 组装未接。
 
+per-face `denoise_boundary(sigma=2)` 实验：
+
+```text
+边缘变顺
+但脸/头发/手臂形状整体漂移
+coverage 位置没有被约束
+```
+
+结论：per-face 平滑不可用；必须做 shared edge 的受约束拟合。
+记 NEGATIVE，不接默认。
+
 ![merge](<workspace>/output/reference-analysis/observation-benchmark/all-regions-merge24.png)
 
 R2 仍 PARTIAL，R3 全图 region merge 不存在。
