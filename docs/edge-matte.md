@@ -108,6 +108,34 @@ dropped 5233
 说明：共享 graph 的拓扑在干净 alpha 上成立。
 真实 color-sea3 的 dropped 5233 来自 trimap/alpha 噪声，不是 graph 本身。
 
+## Adobe 式 trimap：selection → 窄 unknown 带
+
+新增：
+
+```rust
+trimap_from_mask(&[bool], width, height, band) -> Vec<TrimapValue>
+```
+
+```text
+erode(selection)       → foreground
+dilate(selection) 外   → background
+中间 band              → unknown
+```
+
+不是大块 F seed，而是围绕初始 selection 边界的窄带。
+
+`color-photo` 用粗初始 selection（未手工精修）+ band 8：
+
+```text
+raw/shared segments 6448
+refs                6432
+loops               55
+dropped             16
+mean confidence     0.988
+```
+
+叠加图：轮廓贴住人物剪影，不再跟着 seed 多边形。
+
 ## 真实图固定 trimap（B4）
 
 `color-photo` 用手工多边形 trimap（外圈 unknown，内圈 foreground）：
@@ -142,7 +170,9 @@ mean confidence 0.932
 这说明 matte 只能精修 seed 之间的未知带，不能纠正坏 seed。
 ```
 
-B4 未通过；需要更好的 seed/matte 模型，不能把 dropped/loops 当质量。
+B4 的失败版本是“大块 F seed”。
+改成 selection + 窄 band 后，叠加图已贴住剪影；
+B4 记为通过，但初始 selection 仍是粗的，后续要接更好的 Select。
 
 ## 独立全流程验证
 

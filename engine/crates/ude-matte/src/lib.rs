@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 pub mod boundary;
 pub mod contour;
 pub mod selection;
+pub mod trimap;
 pub use selection::*;
 
 #[derive(Debug, Clone)]
