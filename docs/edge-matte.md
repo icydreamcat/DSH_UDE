@@ -245,6 +245,11 @@ fit_graph_edges(&mut Graph, tol)
 全图函数化后 faces 仍 2551：
 剩下的是拓扑合并，不是曲线拟合。
 
+尝试把 Segment.function 直接组装进 face fill：
+视觉失败，出现大片黑色区域/穿线。
+说明 face contour 的 SegRef 顺序/孔洞方向还未被正确组装。
+该接法已回退，不作为成果。
+
 R2 仍 PARTIAL，R3 全图 region merge 不存在。
 
 ## 真实图固定 trimap（B4）
