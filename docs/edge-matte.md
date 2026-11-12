@@ -1,0 +1,103 @@
+# Edge / Matte 边界基座
+
+> 定位：**引擎能力，不是 vectorize 私有功能**。  
+> 所有需要“边界”的工具消费同一套连续边缘/alpha，而不是各写一套像素规则。
+
+## 为什么
+
+当前问题不是某个阈值不对，而是边界表示不统一：
+
+```text
+矢量化：label → 像素边 → 拟合
+抠图：mask → 硬边/羽化
+AI 设计：selection → bbox/硬 mask
+图形优化：path → 重新贴边
+```
+
+每个工具各自决定“边在哪”，结果互相不一致。
+
+## 统一表示
+
+```text
+EdgeField   0..1 连续边缘概率
+AlphaMatte  0..1 软 alpha + confidence
+Boundary    亚像素等值线 + 共享 segment
+```
+
+## Crate
+
+```text
+engine/crates/ude-matte
+```
+
+当前 API：
+
+```rust
+EdgeField::from_image(&RgbaImage) -> EdgeField
+
+alpha_from_trimap(
+    &RgbaImage,
+    &[TrimapValue],   // Background / Foreground / Unknown
+    MatteOptions,
+) -> AlphaMatte
+```
+
+`AlphaMatte` 带 `confidence`；低置信度不能当硬几何边界。
+
+## 消费者
+
+| 消费者 | 用法 |
+|---|---|
+| `ude-vectorize` | 边界带 matte → 0.5 iso-contour → 图元拟合 |
+| 抠图 / mask | 直接输出 alpha；mask feather 来自同一场 |
+| AI 设计操作 | 选区/替换/擦除/生成填充共用 alpha 边界 |
+| 图形优化 | 已有 path 贴回 alpha 等值线 |
+| 合成 | 边缘去污/羽化/半透明一致 |
+
+## 算法阶段
+
+```text
+M1 EdgeField
+   luminance + chroma gradient + structure coherence
+
+M2 Boundary band
+   dilate(E > t, 2–3px)
+
+M3 Alpha matte
+   F/B color line projection + guided smoothing
+
+M4 0.5 iso-contour
+   marching squares + bilinear subpixel
+
+M5 Shared boundary graph
+   segment 只算一次，face 正反复用
+
+M6 Constrained fit
+   line / arc / cubic，权重 = confidence
+   Chamfer < 0.35px，否则细分
+
+M7 Golden set
+   lineart / color / sea3 / scarf
+```
+
+## 非目标
+
+```text
+不做语义分割
+不做 AI Select Subject 模型
+不把 alpha 当最终图层
+```
+
+它只回答“边界在哪、有多确定”，语义由上层决定。
+
+## 迁移顺序
+
+```text
+1. ude-matte 独立测试
+2. ude-vectorize 接 EdgeField/AlphaMatte
+3. mask/cutout 接 AlphaMatte
+4. AI selection 接 Boundary
+5. 最后才替换旧边界逻辑
+```
+
+在 M4/M6 稳定前，不改现有生产默认。

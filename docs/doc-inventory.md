@@ -14,6 +14,7 @@
 | [project-format.md](project-format.md) | `.udep` 工程容器 | v0.1 + vector snapshot |
 | [vector-data-v2.md](vector-data-v2.md) | VectorSubpath / 三层迁移清单 | core/GPU/MCP/export 完成 |
 | [vectorize-crate.md](vectorize-crate.md) | 独立矢量化组件现状 | 当前 |
+| [edge-matte.md](edge-matte.md) | EdgeField / AlphaMatte 边界基座 | 当前 |
 
 ## B. 矢量专题：当前 / 历史
 

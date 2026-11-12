@@ -1508,6 +1508,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ude-matte"
+version = "0.1.0"
+dependencies = [
+ "image",
+]
+
+[[package]]
 name = "ude-mcp"
 version = "0.1.0"
 dependencies = [

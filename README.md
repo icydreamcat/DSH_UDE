@@ -124,7 +124,7 @@ env:
 ## 仓库结构
 
 ```text
-engine/      Rust workspace：core / gpu / encode / mcp / cli
+engine/      Rust workspace：core / gpu / encode / mcp / cli / matte / vectorize
 agent/       DSH preset、policy、MCP client 配置
 knowledge/   logic / profile / style / technique 四层 skill
 tools/       Skill Factory 与开发脚本
@@ -145,6 +145,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [rejected.md](docs/rejected.md) | **已推翻方案清单**：不要再绕回去的路线与原因 |
 | [vector-reconstruction.md](docs/vector-reconstruction.md) | **主路线**：可控、可拆解的矢量重建 |
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |
+| [edge-matte.md](docs/edge-matte.md) | 边界基座：EdgeField / AlphaMatte / 共享边界契约 |
 | [vectorize-checklist.md](docs/vectorize-checklist.md) | F1-F8 串行功能清单、验收、做错记录 |
 | [vectorize-ab.md](docs/vectorize-ab.md) | 逐层 A/B 测试矩阵与 PSNR 基线 |
 | [vector-data-v2.md](docs/vector-data-v2.md) | 矢量数据 v2：三层/子路径 paint 全局同步清单 |

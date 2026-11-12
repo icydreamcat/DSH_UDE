@@ -320,6 +320,14 @@ Design: [recording.md](recording.md).
 
 ---
 
+## V0. Boundary substrate
+
+| id | item | status | notes |
+|---|---|---|---|
+| B0 | `ude-matte` EdgeField + trimap alpha | PARTIAL | crate + 2 tests；未接 vectorize/mask |
+| B1 | 0.5 iso-contour / shared boundary | MISSING | M4/M5 |
+| B2 | Chamfer 精度门 + 约束拟合 | MISSING | M6 |
+
 ## V. Vectorization current debts
 
 | id | item | status | notes |
