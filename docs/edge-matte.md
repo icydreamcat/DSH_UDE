@@ -312,6 +312,35 @@ segments 552 → 730
 
 标记 NEGATIVE：局部 unsharp 不适用于这类硬边/压缩线稿。
 
+### 2× 超分 + 降噪 + 局部 unsharp
+
+流程：
+
+```text
+Lanczos 2×
+→ 低梯度区中值降噪
+→ 高梯度难区窄带 unsharp（band 2.0%）
+→ all_regions k=10, min_area=96
+```
+
+结果：
+
+```text
+faces 124
+segments 217
+视觉：大面积头发被并成黑色
+```
+
+结论：
+
+```text
+SR 让边界更平滑，但解决不了区域颜色归并
+全局 palette 在 2× 图上仍错误合并
+SR 不能替代 region colour model
+```
+
+标记 NEGATIVE / PARTIAL。
+
 ![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
 
 ## 同等复杂度组合图：纯色 vs 散点失真
