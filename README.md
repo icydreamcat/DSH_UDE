@@ -147,6 +147,7 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |
 | [edge-matte.md](docs/edge-matte.md) | 边界基座：EdgeField / AlphaMatte / 共享边界契约 |
 | [selection-architecture.md](docs/selection-architecture.md) | Selection/Mask 非破坏架构（Adobe-informed） |
+| [development-discipline.md](docs/development-discipline.md) | 开发纪律：视觉优先，指标只作 guardrail |
 | [vectorize-checklist.md](docs/vectorize-checklist.md) | F1-F8 串行功能清单、验收、做错记录 |
 | [vectorize-ab.md](docs/vectorize-ab.md) | 逐层 A/B 测试矩阵与 PSNR 基线 |
 | [vector-data-v2.md](docs/vector-data-v2.md) | 矢量数据 v2：三层/子路径 paint 全局同步清单 |
