@@ -200,6 +200,17 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         colors = vec![(0u8, 0u8, 0u8); max_label + 1];
         for layer in &segmented.layers { colors[layer.label] = layer.color; }
         components = rebuild_components(&labels);
+    } else if options.frontend == "pixel" {
+        let (mut pixel_labels, mut pixel_colors) = pixel_components(&source);
+        if options.good_min_area > 0 {
+            absorb_small_labels(&mut pixel_labels, &pixel_colors, width, height, options.good_min_area);
+        }
+        if options.merge_diff >= 0.0 {
+            let (merged_labels, merged_colors, _) = merge_similar_labels(&pixel_labels, &pixel_colors, width, height, options.merge_diff);
+            pixel_labels = merged_labels; pixel_colors = merged_colors;
+        }
+        labels = pixel_labels; colors = pixel_colors;
+        components = rebuild_components(&labels);
     } else {
         let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
         if options.good_min_area > 0 {
@@ -1255,6 +1266,42 @@ fn fill_dropped_labels(labels: &mut [usize], allowed: &std::collections::HashSet
             queue.push_back((nx, ny));
         }
     }
+}
+
+fn pixel_components(source: &image::RgbaImage) -> (Vec<usize>, Vec<(u8, u8, u8)>) {
+    let width = source.width() as usize;
+    let height = source.height() as usize;
+    let n = width * height;
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x { parent[x] = parent[parent[x]]; x = parent[x]; }
+        x
+    }
+    fn union(parent: &mut [usize], a: usize, b: usize) {
+        let ra = find(parent, a); let rb = find(parent, b);
+        if ra != rb { parent[rb] = ra; }
+    }
+    let px = |x: usize, y: usize| source.get_pixel(x as u32, y as u32).0;
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x;
+            if x + 1 < width && px(x, y)[..3] == px(x + 1, y)[..3] { union(&mut parent, i, i + 1); }
+            if y + 1 < height && px(x, y)[..3] == px(x, y + 1)[..3] { union(&mut parent, i, i + width); }
+        }
+    }
+    let mut roots: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    let mut labels = vec![0usize; n];
+    let mut colors = Vec::new();
+    for i in 0..n {
+        let root = find(&mut parent, i);
+        let label = *roots.entry(root).or_insert_with(|| {
+            let p = source.get_pixel((i % width) as u32, (i / width) as u32).0;
+            colors.push((p[0], p[1], p[2]));
+            colors.len() - 1
+        });
+        labels[i] = label;
+    }
+    (labels, colors)
 }
 
 fn rebuild_components(labels: &[usize]) -> Vec<Component> {

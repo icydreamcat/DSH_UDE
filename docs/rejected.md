@@ -34,7 +34,7 @@ REJECTED   方案被否决，不再作为主路径
 | 手绘流程（完整线稿→refine→color） | REJECTED | 线稿提取、refine、模型画线都无法稳定达到可交付；投入产出比低 | 矢量重建：区域→SDF→原生 path |
 | 独立 region contour + bleed/同色 stroke 补缝 | REJECTED | 每块独立平滑/吸附，边界不共享；白缝是拓扑错误，overlap 只是遮住 | 共享 boundary graph |
 | pixel-loop 伪 Mosaic + 全局顶点平滑 | REJECTED | 没有 boundary graph/face successor；2529 objects、3207 paths、白块碎片，已撤出 | 真 boundary graph + faces |
-| 像素单元 exact 同色 union → mosaic 拟合 | REVERTED | anti-alias 形成颜色带，洞/边缘碎片独立成区；color-book PSNR 21.7（现管线 28.7），线稿 17.3（19.1），视觉丢细节 | 保留 label/mosaic + 图元拟合；若要重试，先做颜色去污与共享边界网络 |
+| 像素单元 exact 同色 union → mosaic 拟合 | REVERTED | exact RGB 版本 anti-alias 形成颜色带，洞/碎片独立；PSNR 21.7。palette+大容差版本视觉更整但偏色，保留为实验前端 | 保留 label/mosaic；pixel 前端仅实验，不进 preset |
 | segment 级图元曲线拼装 | REVERTED | 反向曲线/背景面拼装错误，lineart PSNR 13、book 1.5；已回退，未提交 | face 级拟合保留；共享边界需在 graph 层重做 |
 
 ## 仍然保留的基础设施

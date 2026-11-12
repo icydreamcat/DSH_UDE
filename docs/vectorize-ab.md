@@ -83,6 +83,15 @@ color-sea PSNR 持平
 
 因此 geometric 只进 `preset lineart`，不全局默认。
 
+pixel 前端（palette64 + fit 2.0）：
+
+```text
+color-book PSNR 21.66
+objects 438，outer points 5,261
+视觉更整/更图形化，但偏色、细节丢失
+→ 实验模式，不进 preset
+```
+
 小图形椭圆先验：
 
 ```text

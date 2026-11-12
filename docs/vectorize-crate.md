@@ -64,6 +64,29 @@ line layer on
 
 适合浅灰铅笔线稿；palette 4 会把浅线压没。
 
+## 实验：pixel 前端
+
+```bash
+--frontend pixel
+--palette-colors 24
+--good-min-area 50
+--merge-diff 30
+--geometric --fit-epsilon 2.0
+```
+
+流程：
+
+```text
+调色板量化
+→ 每像素单元
+→ 同色 4 邻接 union
+→ 小区域吸收
+→ 大容差图元简化
+```
+
+特点：边缘更整、更图形化；颜色/细节会丢，PSNR 21–22（color-book），
+不适合高保真。保留为实验前端，不替换 `--preset color`。
+
 ## 输出
 
 ```bash

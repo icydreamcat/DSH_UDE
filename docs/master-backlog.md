@@ -1,6 +1,6 @@
 # UDE Master Backlog
 
-> Single active backlog. Snapshot: 2026-11-12, `v0.8.245`.
+> Single active backlog. Snapshot: 2026-11-12, `v0.8.246`.
 > Counts are not frozen here; re-measure per crate. Last measured:
 > vectorize 43, encode 9, project 18 + compat 9, mcp 44.
 > Engine version source is `engine/Cargo.toml`.
@@ -324,7 +324,7 @@ Design: [recording.md](recording.md).
 
 | id | item | status | notes |
 |---|---|---|---|
-| V1 | subpixel contour / edge anti-alias | PARTIAL | geometric + 小图形椭圆先验；绝对容差仍未按尺寸自适应 |
+| V1 | subpixel contour / edge anti-alias | PARTIAL | geometric + 椭圆先验；pixel 大容差实验（偏色，不进 preset） |
 | V2 | hair line density / long-line chain | PARTIAL | 线层全原图可跑；复杂头发仍偏密 |
 | V3 | line/color boundary consistency | PARTIAL | 线层与色块边界仍是两条路径 |
 | V4 | SVG importer | MISSING | 仓库未发现 importer；只确认 SVG 输出 |
