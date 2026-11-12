@@ -10,7 +10,7 @@ use ude_matte::region_graph::{extract, faces, LabelMap, OUTSIDE};
 const W: u32 = 128;
 
 fn validate(name: &str, labels: Vec<usize>) {
-    let map = LabelMap::new(W, W, labels);
+    let map = LabelMap::new(W, W, labels).padded(1);
     let graph = extract(&map);
     let face_list = faces(&graph, &map);
     let mut refs: HashMap<usize, usize> = HashMap::new();

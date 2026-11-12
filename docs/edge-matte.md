@@ -165,18 +165,27 @@ image-border 边界是开放链
 
 注意：这些 fixture 的 contour 点本来就在像素边界上，Chamfer=0
 不代表几何质量；真正要看的是 dropped、共享边和 coverage。
-共享 edge graph 已接入 `region_graph`（复用平面图实现）：
+共享 edge graph 已接入 `region_graph`，但视觉验收发现 face 仍不完整：
 
 ```text
-checker   140 segments / 2 faces / 112 shared
-rings      29 / 14
-blocks      8 / 4
-thin        6 / 3
+checker  140 segments / 37 faces（应 64 个方块）
+rings     29 / 14
+blocks     8 / 4
+thin       6 / 3
 over_referenced = 0
 ```
 
-每条 interior segment 有 left/right，face 引用共享 segment。
-注意：`region_graph` 目前仍是点段，尚未接 PathFunction。
+checker 渲染出现：
+
+```text
+缺块
+灰/粉叠色
+贴图像边界的 face 缺失
+```
+
+所以 R2 只能记 **PARTIAL**：
+segment 共享成立，face 闭合/边界 face 还没补齐。
+`region_graph` 仍是点段，尚未接 PathFunction。
 
 ## 真实图固定 trimap（B4）
 

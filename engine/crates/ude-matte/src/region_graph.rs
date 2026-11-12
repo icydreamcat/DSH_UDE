@@ -22,6 +22,20 @@ impl LabelMap {
         Self { width, height, labels }
     }
 
+    /// Add an OUTSIDE border so regions touching the image edge get closed
+    /// faces instead of disappearing from the face traversal.
+    pub fn padded(&self, pad: u32) -> Self {
+        let w = self.width + pad * 2;
+        let h = self.height + pad * 2;
+        let mut labels = vec![OUTSIDE; (w * h) as usize];
+        for y in 0..self.height {
+            for x in 0..self.width {
+                labels[((y + pad) * w + x + pad) as usize] = self.labels[(y * self.width + x) as usize];
+            }
+        }
+        Self { width: w, height: h, labels }
+    }
+
     pub fn label(&self, x: i32, y: i32) -> usize {
         if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 { return OUTSIDE; }
         self.labels[y as usize * self.width as usize + x as usize]
@@ -214,16 +228,13 @@ fn island_ids(map: &LabelMap) -> Vec<u32> {
         ids[start] = id;
         let mut stack = vec![(start % w, start / w)];
         while let Some((x, y)) = stack.pop() {
-            for dy in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    if dx == 0 && dy == 0 { continue; }
-                    let nx = x as i32 + dx; let ny = y as i32 + dy;
-                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
-                    let ni = ny as usize * w + nx as usize;
-                    if ids[ni] == u32::MAX && map.labels[ni] == label {
-                        ids[ni] = id;
-                        stack.push((nx as usize, ny as usize));
-                    }
+            for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                let nx = x as i32 + dx; let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                let ni = ny as usize * w + nx as usize;
+                if ids[ni] == u32::MAX && map.labels[ni] == label {
+                    ids[ni] = id;
+                    stack.push((nx as usize, ny as usize));
                 }
             }
         }
