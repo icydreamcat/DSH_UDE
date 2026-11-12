@@ -1,7 +1,8 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-10，`v0.8.236`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-12，`v0.8.236`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
+> **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
@@ -11,6 +12,7 @@
 - MCP stdio：**112 tools / 12 resources / 158 tests / jobs**；`mcp-ude` active。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
+- 矢量：schema v4 `VectorSubpath`；三层导出（无 children）；`.udep` 约 1.1MB；PSD 三层。
 - 文字：rich runs、vertical CJK、`text_on_path`、`text_split/reflow`。
 - 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
 - 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。

@@ -196,17 +196,18 @@ schema_version > 4 拒绝
 ## 7. 验收矩阵
 
 ```text
-[ ] v3 PathSpec 读入 → v4 subpaths，几何/颜色不丢
-[ ] v4 round-trip 完全一致
-[ ] schema_version 5 被拒绝
-[ ] 三层文档 layerCount=3，无 children
-[ ] background/subject 多色 subpaths GPU 正确
-[ ] lines 每段 outline fill 正确，宽度来自 EDT
-[ ] layer_update 只改整层，不新增子 Layer
-[ ] project 保存/加载 v4 一致
-[ ] MCP path_add/layer_update 参数兼容
-[ ] SVG 输出仍正常；若有 SVG import 同步
-[ ] 旧测试全过 + 新迁移/渲染测试
+[ ] v3 PathSpec 读入 → v4 subpaths（迁移代码已有，显式测试未补）
+[x] v4 .udep round-trip（ude-vectorize + ude-project 测试）
+[ ] schema_version 5 被拒绝（旧测试覆盖，需补 v4 专项）
+[x] 三层文档 layerCount=3，无 children
+[x] background/subject 多色 subpaths GPU 正确
+[x] lines outline fill 渲染（UDE Vulkan/PSD）
+[x] project 保存/加载 v4 一致
+[ ] layer_update 只改整层（v4 专项未跑）
+[ ] MCP path_add/layer_update 参数兼容（旧测试通过，新 subpath 参数未覆盖）
+[x] SVG 输出仍正常
+[x] 核心/GPU/vectorize/project/MCP 旧测试通过
+[ ] SVG importer（仓库未发现 importer，待确认）
 ```
 
 ## 8. 明确禁止
@@ -236,7 +237,8 @@ core 与 GPU 同分支提交；schema v4 读写开关先保留 v3 fallback
 [x] MCP 构造器（trace/region_fill 适配）
 [x] vectorize 三层导出（严格 3 Layer，无 children；.udep 1.1MB）
 [ ] SVG importer 同步（仓库未发现 importer，待确认）
-[ ] 全量跨包验收/UDE render
+[x] UDE project_checkout + Vulkan render（fromSnapshot=true, layers=3）
+[x] PSD 三层导出（PIL 解析层名/bbox）
 ```
 
 **在 core/GPU 完成前，不修改 `ude_export` 的三层实现。**

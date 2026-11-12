@@ -2,6 +2,10 @@
 
 > 规则：一次只做一个功能，过验收才进下一个。
 > 不再把 F1-F8 混在一起修改。
+>
+> **当前基线（2026-11-12）**：默认原图分辨率；`--preset lineart` /
+> `--preset sketch`；线条层全原图提取；输出 `.udep` 三层（无 children）
+> 和 PSD 三层。F1-F8 表保留为历史验收链，当前状态见文末。
 
 ## 状态图例
 
@@ -35,42 +39,17 @@ REJECTED  已证明错误，不要再做
 
 ## 层级接入状态
 
-生产接入已回退：L1-L7 的 area absorb 到 300 层会把发丝/衣服细节吸收，
-质量明显退化。`--frontend hierarchical` 现在回到旧 hierarchical 聚类
-（约 1426 objects / 713 layers，保留细节）；L1-L7 仅保留数据层与单测。
-
-回退前链路：
-
 ```text
-ClusterTree leaves
-→ LayerMaskHierarchy cut0
-→ TreeLabelMap
-→ area absorb to target
-→ graph/faces
-→ FittedSegment
-→ cubic + nonzero compose
+生产 --frontend hierarchical：旧 hierarchical 聚类
+L1-L7 数据层：保留、单测通过
+L1-L7 整链接生产：已回退（area absorb 牺牲细节）
 ```
 
-回退后 scarf 实测（good10/merge15/edges）：1426 objects / 713 layers /
-coverage 325000 / uncovered 0。
+当前生产不依赖 L1-L7 的 cut/area absorb。
+矢量输出重点是：原图分辨率 + preset + 线层 + v4 三层导出，
+不是继续追 VT 的层级树。
 
-L1-L7 数据层仍 PASS，但生产接入不算完成；不能为了层级牺牲质量。
-
-closed ring bug：L6 的开放 RDP 会把首尾同点的 ring 压成 1 点；已修
-（closed ring 不做开放 RDP），红块 mosaic 恢复 2 objects。
-
-历史实验：
-
-```text
-ClusterTree
-→ LayerMaskHierarchy(cut)
-→ TreeLabelMap
-→ graph/faces 接入测试
-→ FittedSegment 契约
-```
-
-早期 cut 选择会让前景/背景并成一大块；最终改为 cut0 + area absorb，
-不再用高层 cut。`--frontend hierarchical` 现在走 L1-L7 链路。
+closed ring bug：L6 的开放 RDP 会把首尾同点的 ring 压成 1 点；已修。
 
 ## F1 当前定义
 
@@ -232,42 +211,44 @@ max_objects 截断：丢弃 label 用 BFS 回填最近保留区域
 红线稿：2254 → 476 objects；PSNR 17.18 → 16.97（视觉更干净）
 ```
 
-## 测试清单（20 passed）
+## 测试清单（43 passed）
 
 ```text
-F1a layers/flatten          2
-F1b hierarchical clusters   3
-F2 layer order              1
-F3 flatten/merge            2
-F4/F5 graph/faces           6
-F6 endpoint pinned          1
-F7 SVG cubic              1
-F8 gradient/stroke        2
-F1b 整体集成              1
-F8 boundary strokes       1
+cargo test --offline -p ude-vectorize
+43 passed
 ```
 
-## 当前稳定基线（整体集成）
+覆盖：聚类/cut/label map、graph/faces/closed ring、
+线层三组/可变宽 outline、v4 PathSpec、.udep round-trip。
+PSD writer 测试在 ude-encode（9 passed）。
+
+## 当前稳定基线
 
 ```text
-frontend hierarchical
-→ layers bottom-to-top
+原图（默认不缩放）
+→ guided + 可选 palette
+→ hierarchical / regions
 → mosaic graph/faces
-→ shared contour cubic + nonzero
-→ underlay + gradient + edge strokes
+→ cubic + nonzero
+→ background/subject/lines 三层
 
-scarf:
-  objects 480
-  strokes 208
-  layers 240
+红线稿 1672×2508:
+  objects 560
+  strokes 2000
+  .udep  约 1.1 MB
+
+scarf 650×500:
+  objects 452
+  strokes 53
   coverage 325000/325000
-  uncovered 0
 ```
 
 ## F1-F8 状态
 
 ```text
-F1a/F1b/F2/F3/F4/F5/F6/F7/F8  全部 PASS（有残余质量项）
+F1a/F1b/F2/F3/F4/F5/F6/F7  PASS
+F8                         PARTIAL（gradient/线层仍有质量项）
 ```
 
-残余：VT 的精确 spline 拟合未逐位复刻；gradient 方向/阈值仍粗；线描视觉还可继续调。
+残余：色块边缘像素台阶、复杂头发线密度、SVG importer 未确认。
+VT 的精确 spline 未逐位复刻，但不再作为当前主线。
