@@ -303,6 +303,23 @@ pen_max_err 1.31
 合并已改为对两段采样做 LS 重拟合，不是复用旧手柄；
 但视觉仍有折线/大直线。F4 记 **PARTIAL**，不接默认。
 
+JoinKind 已进 PathFunction：
+
+```text
+Corner：手柄独立
+Smooth：enforce_g1() 共线
+from_pen / boundary / merge 后都执行
+```
+
+真实图 `color-photo`：
+
+```text
+segments 979 → 571
+pen_max_err 1.31
+```
+
+段数下降，但视觉仍有折线；G1 接缝成立，拟合质量仍 PARTIAL。
+
 新增函数覆盖率评估：
 
 ```text

@@ -4,7 +4,7 @@
 //! so adjacent loops share the exact same geometry instead of re-tracing it.
 
 use crate::contour::iso_segments;
-use crate::curve::{CubicBezier, PathFunction};
+use crate::curve::{CubicBezier, JoinKind, ParametricCurve, PathFunction};
 use crate::{AlphaPlane, FitPolicy};
 
 #[derive(Debug, Clone)]
@@ -75,7 +75,18 @@ impl BoundaryGraph {
                 CubicBezier { p0: segment.curve.p3, p1: segment.curve.p2, p2: segment.curve.p1, p3: segment.curve.p0 }
             });
         }
-        Some(PathFunction { segments, closed: loop_ref.closed })
+        let joins = (0..segments.len()).map(|i| {
+            let prev = if i == 0 { segments.len() - 1 } else { i - 1 };
+            let ta = segments[prev].derivative(1.0);
+            let tb = segments[i].derivative(0.0);
+            let la = (ta[0]*ta[0]+ta[1]*ta[1]).sqrt().max(1e-6);
+            let lb = (tb[0]*tb[0]+tb[1]*tb[1]).sqrt().max(1e-6);
+            let cos = ((ta[0]*tb[0]+ta[1]*tb[1])/(la*lb)).clamp(-1.0,1.0);
+            if cos < 0.85 { JoinKind::Corner } else { JoinKind::Smooth }
+        }).collect();
+        let mut function = PathFunction { segments, joins, closed: loop_ref.closed };
+        function.enforce_g1();
+        Some(function)
     }
 }
 

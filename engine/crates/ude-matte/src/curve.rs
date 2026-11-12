@@ -100,9 +100,18 @@ impl ParametricCurve for CubicBezier {
 
 use crate::AlphaPlane;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinKind {
+    Corner,
+    Smooth,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PathFunction {
     pub segments: Vec<CubicBezier>,
+    /// Join at the start of each segment.  For an open path, joins[0] is a
+    /// synthetic endpoint.
+    pub joins: Vec<JoinKind>,
     pub closed: bool,
 }
 
@@ -172,7 +181,12 @@ impl PathFunction {
                 segments.push(CubicBezier::from_nodes(&path.nodes[i], &path.nodes[(i + 1) % n]));
             }
         }
-        Self { segments, closed: path.closed }
+        let joins = (0..segments.len()).map(|i| {
+            if path.nodes.get(i).map(|n| n.corner).unwrap_or(false) { JoinKind::Corner } else { JoinKind::Smooth }
+        }).collect();
+        let mut function = Self { segments, joins, closed: path.closed };
+        function.enforce_g1();
+        function
     }
 
     pub fn eval(&self, t: f32) -> Option<[f32; 2]> {
@@ -202,15 +216,40 @@ impl PathFunction {
         out
     }
 
+    /// Make handles collinear at every Smooth join. Corner joins are untouched.
+    pub fn enforce_g1(&mut self) {
+        if self.segments.len() < 2 { return; }
+        let n = self.segments.len();
+        for i in 0..n {
+            if self.joins.get(i).copied() != Some(JoinKind::Smooth) { continue; }
+            let prev = (i + n - 1) % n;
+            if !self.closed && i == 0 { continue; }
+            let p = self.segments[i].p0;
+            let a = self.segments[prev].p2;
+            let b = self.segments[i].p1;
+            let ta = [p[0] - a[0], p[1] - a[1]];
+            let tb = [b[0] - p[0], b[1] - p[1]];
+            let la = (ta[0]*ta[0] + ta[1]*ta[1]).sqrt().max(1e-6);
+            let lb = (tb[0]*tb[0] + tb[1]*tb[1]).sqrt().max(1e-6);
+            let mut tangent = [ta[0]/la + tb[0]/lb, ta[1]/la + tb[1]/lb];
+            let lt = (tangent[0]*tangent[0] + tangent[1]*tangent[1]).sqrt().max(1e-6);
+            tangent = [tangent[0]/lt, tangent[1]/lt];
+            self.segments[prev].p2 = [p[0] - tangent[0]*la, p[1] - tangent[1]*la];
+            self.segments[i].p1 = [p[0] + tangent[0]*lb, p[1] + tangent[1]*lb];
+        }
+    }
+
     /// Merge adjacent cubic segments when the join is G1-continuous and one
     /// cubic stays within `tolerance` of the two originals.
     pub fn merge_adjacent(&self, tolerance: f32) -> Self {
         let mut segments = self.segments.clone();
+        let mut joins = self.joins.clone();
         let mut changed = true;
         while changed {
             changed = false;
-            let mut best: Option<(usize, f32)> = None;
+            let mut best: Option<(usize, f32, CubicBezier)> = None;
             for i in 0..segments.len().saturating_sub(1) {
+                if joins.get(i).copied() == Some(JoinKind::Corner) { continue; }
                 let a = segments[i];
                 let b = segments[i + 1];
                 let ta = a.derivative(1.0);
@@ -218,15 +257,15 @@ impl PathFunction {
                 let la = (ta[0] * ta[0] + ta[1] * ta[1]).sqrt().max(1e-6);
                 let lb = (tb[0] * tb[0] + tb[1] * tb[1]).sqrt().max(1e-6);
                 let cos = ((ta[0] * tb[0] + ta[1] * tb[1]) / (la * lb)).clamp(-1.0, 1.0);
-                if cos < 0.85 { continue; } // not G1 enough
+                if cos < 0.85 { continue; }
                 let mut support = Vec::new();
                 for k in 0..=12 { support.push(a.eval(k as f32 / 12.0)); }
                 for k in 0..=12 { support.push(b.eval(k as f32 / 12.0)); }
                 let merged = fit_cubic_ls(&support);
                 let mut worst = 0.0f32;
-                for (curve, steps) in [(&a, 8usize), (&b, 8usize)] {
-                    for k in 0..=steps {
-                        let p = curve.eval(k as f32 / steps as f32);
+                for curve in [&a, &b] {
+                    for k in 0..=12 {
+                        let p = curve.eval(k as f32 / 12.0);
                         let mut best_d = f32::MAX;
                         for j in 0..=32 {
                             let q = merged.eval(j as f32 / 32.0);
@@ -235,19 +274,20 @@ impl PathFunction {
                         worst = worst.max(best_d);
                     }
                 }
-                if worst <= tolerance && best.map(|(_, e)| worst < e).unwrap_or(true) {
-                    best = Some((i, worst));
+                if worst <= tolerance && best.map(|(_, e, _)| worst < e).unwrap_or(true) {
+                    best = Some((i, worst, merged));
                 }
             }
-            if let Some((i, _)) = best {
-                let a = segments[i];
-                let b = segments[i + 1];
-                segments[i] = CubicBezier { p0: a.p0, p1: a.p1, p2: b.p2, p3: b.p3 };
+            if let Some((i, _, merged)) = best {
+                segments[i] = merged;
                 segments.remove(i + 1);
+                if i + 1 < joins.len() { joins.remove(i + 1); }
                 changed = true;
             }
         }
-        Self { segments, closed: self.closed }
+        let mut result = Self { segments, joins, closed: self.closed };
+        result.enforce_g1();
+        result
     }
 
     pub fn bounds(&self) -> [f32; 4] {
@@ -344,7 +384,7 @@ mod tests {
     fn collinear_segments_merge() {
         let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,0.0], p3: [3.0,0.0] };
         let b = CubicBezier { p0: [3.0,0.0], p1: [4.0,0.0], p2: [5.0,0.0], p3: [6.0,0.0] };
-        let path = PathFunction { segments: vec![a,b], closed: false }.merge_adjacent(0.1);
+        let path = PathFunction { segments: vec![a,b], joins: vec![JoinKind::Smooth; 2], closed: false }.merge_adjacent(0.1);
         assert_eq!(path.segments.len(), 1);
     }
 
@@ -352,15 +392,27 @@ mod tests {
     fn corner_is_not_merged() {
         let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,0.0], p3: [3.0,0.0] };
         let b = CubicBezier { p0: [3.0,0.0], p1: [3.0,1.0], p2: [3.0,2.0], p3: [3.0,3.0] };
-        let path = PathFunction { segments: vec![a,b], closed: false }.merge_adjacent(0.5);
+        let path = PathFunction { segments: vec![a,b], joins: vec![JoinKind::Smooth; 2], closed: false }.merge_adjacent(0.5);
         assert_eq!(path.segments.len(), 2);
+    }
+
+    #[test]
+    fn smooth_join_becomes_collinear() {
+        let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,1.0], p3: [3.0,1.0] };
+        let b = CubicBezier { p0: [3.0,1.0], p1: [3.5,2.0], p2: [4.0,2.0], p3: [5.0,2.0] };
+        let mut path = PathFunction { segments: vec![a,b], joins: vec![JoinKind::Smooth; 2], closed: false };
+        path.enforce_g1();
+        let ta = [path.segments[0].p3[0]-path.segments[0].p2[0], path.segments[0].p3[1]-path.segments[0].p2[1]];
+        let tb = [path.segments[1].p1[0]-path.segments[1].p0[0], path.segments[1].p1[1]-path.segments[1].p0[1]];
+        let cross = ta[0]*tb[1] - ta[1]*tb[0];
+        assert!(cross.abs() < 1e-3, "cross {cross}");
     }
 
     #[test]
     fn coverage_matches_square_alpha() {
         let c = CubicBezier { p0: [10.0,10.0], p1: [20.0,10.0], p2: [30.0,10.0], p3: [30.0,30.0] };
         let d = CubicBezier { p0: [30.0,30.0], p1: [30.0,40.0], p2: [10.0,40.0], p3: [10.0,30.0] };
-        let path = PathFunction { segments: vec![c, d], closed: true };
+        let path = PathFunction { segments: vec![c, d], joins: vec![JoinKind::Smooth; 2], closed: true };
         let mut alpha = crate::AlphaPlane { width: 40, height: 40, alpha: vec![0.0; 1600], confidence: vec![1.0; 1600] };
         for y in 10..30 { for x in 10..30 { alpha.alpha[y*40+x] = 1.0; } }
         assert!(path.coverage_error(&alpha) < 0.15, "error {}", path.coverage_error(&alpha));
