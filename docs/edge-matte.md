@@ -187,7 +187,51 @@ checker 渲染出现：
 segment 共享成立，face 闭合/边界 face 还没补齐。
 `region_graph` 仍是点段，尚未接 PathFunction。
 
-### 局部色域 vs 全局量化实验
+### 同等复杂度组合图：纯色 vs 散点失真
+
+同一张 6 区域组合图（背景/矩形/圆/三角/细条/小圆盘），
+只改变渲染失真：
+
+```text
+pure：纯色
+speckle：30% 像素色度噪声 + 4% 盐椒 + 0.4px blur
+```
+
+两套算法：
+
+```text
+A 全局 k-means (k=6)
+B 中值滤波 → 8×8 超像素 → 邻接颜色合并 → 小分量合并
+```
+
+数字：
+
+| 图 | 算法 | 区域数 | 色彩泄露率 |
+|---|---|---:|---:|
+| pure | global | 4 | 0.000 |
+| pure | local | 8 | 0.001 |
+| speckle | global | 6 | 0.095 |
+| speckle | local | 10 | 0.007 |
+
+视觉：
+
+```text
+pure global：把蓝圆/绿三角并成同色（6→4）
+speckle global：小圆盘/细条被邻区吞并，泄露明显
+local：区域保留，但过分割
+```
+
+![compare](<workspace>/output/reference-analysis/observation-benchmark/combo-compare.png)
+
+结论：
+
+```text
+散点失真下，全局 palette 的色彩泄露是结构性的
+局部超像素/RAG 能显著降低泄露
+但当前 local 仍是固定阈值、会过分割，不是最终模型
+```
+
+## 局部色域 vs 全局量化实验
 
 合成 128×128：
 
