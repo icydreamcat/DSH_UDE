@@ -1,8 +1,9 @@
 # UDE Master Backlog
 
-> Single active backlog. Snapshot: 2026-11-06, `v0.8.71`.
-> Current facts: **112 MCP tools / 158 tests**. Engine version source is
-> `engine/Cargo.toml`; tool/test counts must be re-measured after changes.
+> Single active backlog. Snapshot: 2026-11-12, `v0.8.237`.
+> Counts are not frozen here; re-measure per crate. Last measured:
+> vectorize 43, encode 9, project 18 + compat 9, mcp 44.
+> Engine version source is `engine/Cargo.toml`.
 >
 > Status: `DONE` / `PARTIAL` / `MISSING` / `BLOCKED` / `DEFERRED`.
 > This document replaces ad-hoc gap lists. Historical analyses stay as history,
@@ -22,6 +23,7 @@ production workflows must not be forced into UDE. Active work is §0.2/§0.3 and
 ## 0.1 Priority summary
 
 ```text
+P0  Vector: golden set + subpixel contour + hair line density
 P0  Mask production layer + DSH plugin shell + plan/free mode
 P0  Vulkan material parameter completion (specular/IOR/transmission/HDRI)
 P0  Skill runtime + draft triage
@@ -317,6 +319,23 @@ Design: [recording.md](recording.md).
 | H11 | hardware ray query | BLOCKED | wgpu 30 no ray-query API; Vulkan RT interface reserved |
 
 ---
+
+## V. Vectorization current debts
+
+| id | item | status | notes |
+|---|---|---|---|
+| V1 | subpixel contour / edge anti-alias | MISSING | 当前色块边界来自整数 label；台阶根因 |
+| V2 | hair line density / long-line chain | PARTIAL | 线层全原图可跑；复杂头发仍偏密 |
+| V3 | line/color boundary consistency | PARTIAL | 线层与色块边界仍是两条路径 |
+| V4 | SVG importer | MISSING | 仓库未发现 importer；只确认 SVG 输出 |
+| V5 | PSD vector smart object | MISSING | 当前 PSD 是栅格层，不是矢量对象 |
+| V6 | v3→v4 migration explicit test | MISSING | 迁移代码有，专项测试未补 |
+| V7 | golden benchmark | MISSING | 需要固定图集 + 边缘 F1/PSNR/成本 |
+| V8 | fit / contour controls | DONE | `--fit-epsilon` / `--contour-smoothing`；A/B 无收益 |
+| V9 | `.udep` vector snapshot | DONE | 三层、无 children、约 1.1MB |
+| V10 | UDE v4 checkout/render/PSD | DONE | project_checkout + Vulkan + PSD 已验证 |
+
+Vector is the current focus; other P0/P1 items are not cancelled.
 
 ## I. Documentation cleanup
 
