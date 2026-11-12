@@ -341,6 +341,31 @@ SR 不能替代 region colour model
 
 标记 NEGATIVE / PARTIAL。
 
+### 直接对 2× 图全局 unsharp
+
+```text
+UnsharpMask radius 2.0
+amount 120%
+threshold 2
+```
+
+结果：
+
+```text
+局部脸更清楚
+全图 faces 124 → 198
+头发仍被并成黑色
+```
+
+结论：
+
+```text
+锐化改善观感，不改善区域颜色归并
+反而增加碎片
+```
+
+标记 NEGATIVE。
+
 ![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
 
 ## 同等复杂度组合图：纯色 vs 散点失真
