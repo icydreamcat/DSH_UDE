@@ -421,7 +421,11 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
 /// Whether an ordered face contour closes on itself.  This is a topology
 /// check only; it does not fit or smooth anything.
 pub fn contour_is_closed(graph: &Graph, contour: &[SegRef]) -> bool {
-    if contour.len() < 2 { return false; }
+    if contour.is_empty() { return false; }
+    if contour.len() == 1 {
+        let segment = &graph.segments[contour[0].seg];
+        return segment.points.len() >= 3 && segment.points.first() == segment.points.last();
+    }
     let endpoint = |reference: &SegRef, at_end: bool| -> (i32, i32) {
         let segment = &graph.segments[reference.seg];
         let forward = reference.forward;
@@ -610,7 +614,7 @@ mod tests {
         assert!(!f.is_empty());
         let loops: Vec<FaceLoop> = f.iter().flat_map(|face| face.loops(&g)).collect();
         assert!(!loops.is_empty());
-        assert!(loops.iter().all(|l| !l.closed), "single border loop must be open");
+        assert!(loops.iter().all(|l| l.closed), "full-region border must close around canvas");
     }
 
     #[test]

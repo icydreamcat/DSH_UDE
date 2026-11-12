@@ -277,7 +277,30 @@ contour_is_closed(graph, contour)
    大片黑区，loop 方向/孔洞未完全正确
 ```
 
-按 gate 停在第 1 步，不继续 coverage/merge。
+单段闭合修正：
+
+```text
+孔的边界可能是一个 Segment（start=None）
+但 points 首尾相同
+→ contour_is_closed 必须按 points 判断，不能按段数
+```
+
+修正后：
+
+```text
+blocks  4 faces / 4 loops，全闭合
+rings  14 faces / 19 loops，全闭合
+color-photo 193 faces
+```
+
+face fill 已改为：
+
+```text
+Segment.function → face_loop_paths → 每 face 一个 evenodd path
+不再 per-face fit
+```
+
+1–2 gate 通过；剩余边缘粗糙属于 coverage 拟合（未做）。
 
 ## R3 最小区域合并
 

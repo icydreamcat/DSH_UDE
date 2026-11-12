@@ -4,9 +4,7 @@
 //! graph, and render every face/segment.  No subject/background selection.
 
 use image::RgbaImage;
-use ude_matte::curve::PathFunction;
-use ude_matte::pen::fit_pen;
-use ude_matte::region_graph::{extract, faces, fit_edge_chains, merge_small_regions, Face, Graph, LabelMap, OUTSIDE};
+use ude_matte::region_graph::{extract, face_loop_paths, faces, fit_graph_edges, merge_small_regions, Face, Graph, LabelMap, OUTSIDE};
 
 fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
     let w = image.width() as usize;
@@ -66,6 +64,23 @@ fn face_points(graph: &Graph, face: &Face) -> Vec<Vec<[f32; 2]>> {
     out
 }
 
+fn face_area(graph: &Graph, face: &Face) -> f32 {
+    let mut area = 0.0f32;
+    for contour in &face.contours {
+        let mut pts = Vec::new();
+        for reference in contour {
+            let s = &graph.segments[reference.seg];
+            let iter: Vec<(i32, i32)> = if reference.forward { s.points.clone() } else { s.points.iter().rev().copied().collect() };
+            for p in iter { if pts.last() != Some(&p) { pts.push(p); } }
+        }
+        for i in 0..pts.len() {
+            let a = pts[i]; let b = pts[(i + 1) % pts.len()];
+            area += a.0 as f32 * b.1 as f32 - b.0 as f32 * a.1 as f32;
+        }
+    }
+    area.abs() * 0.5
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 { eprintln!("usage: all_regions <image> <out.svg> [k] [min_area]"); std::process::exit(2); }
@@ -76,34 +91,30 @@ fn main() {
     let mut map = LabelMap::new(image.width(), image.height(), labels);
     let merged = merge_small_regions(&mut map, min_area);
     let map = map.padded(1);
-    let graph = extract(&map);
-    let chains = fit_edge_chains(&graph, 0.5);
-    let face_list = faces(&graph, &map);
+    let mut graph = extract(&map);
+    fit_graph_edges(&mut graph, 0.5);
+    let mut face_list = faces(&graph, &map);
+    face_list.sort_by(|a, b| face_area(&graph, b).partial_cmp(&face_area(&graph, a)).unwrap_or(std::cmp::Ordering::Equal));
     let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
         image.width(), image.height(), image.width(), image.height());
     for face in &face_list {
         if face.region == OUTSIDE { continue; }
-        let contours = face_points(&graph, face);
-        if contours.is_empty() { continue; }
         let c = colors.get(face.region).copied().unwrap_or([128,128,128]);
-        svg.push_str("<path fill-rule=\"evenodd\" d=\"");
-        for points in &contours {
-            let pen = fit_pen(points, 0.5);
-            if pen.nodes.len() < 2 { continue; }
-            let func = PathFunction::from_pen(&pen);
-            for (si, segment) in func.segments.iter().enumerate() {
-                if si == 0 {
-                    svg.push_str(&format!("M{:.2},{:.2} ", segment.p0[0], segment.p0[1]));
-                }
-                svg.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",
-                    segment.p1[0], segment.p1[1], segment.p2[0], segment.p2[1], segment.p3[0], segment.p3[1]));
+        let mut d = String::new();
+        for function in face_loop_paths(&graph, face) {
+            if function.segments.is_empty() { continue; }
+            for (i, curve) in function.segments.iter().enumerate() {
+                if i == 0 { d.push_str(&format!("M{:.2},{:.2} ", curve.p0[0], curve.p0[1])); }
+                d.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",
+                    curve.p1[0], curve.p1[1], curve.p2[0], curve.p2[1], curve.p3[0], curve.p3[1]));
             }
-            svg.push('Z');
+            d.push('Z');
         }
-        svg.push_str(&format!("\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"0.9\" stroke=\"none\"/>", c[0], c[1], c[2]));
+        if d.is_empty() { continue; }
+        svg.push_str(&format!("<path fill-rule=\"evenodd\" d=\"{d}\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"0.92\" stroke=\"none\"/>", c[0], c[1], c[2]));
     }
-    for chain in &chains {
-        let Some(function) = &chain.function else { continue; };
+    for segment in &graph.segments {
+        let Some(function) = &segment.function else { continue; };
         if function.segments.is_empty() { continue; }
         svg.push_str("<path d=\"");
         for (i, curve) in function.segments.iter().enumerate() {
@@ -115,5 +126,5 @@ fn main() {
     }
     svg.push_str("</svg>");
     std::fs::write(&args[2], svg).unwrap();
-    println!("image={}x{} regions={} merged={} min_area={} segments={} chains={} faces={}", image.width(), image.height(), k, merged, min_area, graph.segments.len(), chains.len(), face_list.len());
+    println!("image={}x{} regions={} merged={} min_area={} segments={} faces={}", image.width(), image.height(), k, merged, min_area, graph.segments.len(), face_list.len());
 }
