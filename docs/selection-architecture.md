@@ -152,6 +152,7 @@ AI 不直接写最终 path；它只产生 Selection 的初稿。
 S1 Selection/AlphaPlane      DONE（ude-matte::selection）
 S2 MatteService              DONE（select/refine 最小版）
 S3 vectorize 消费 Selection  MISSING
+   独立 matte→contour 全流程已验证（合成圆）
 S4 Mask 引用 Selection       MISSING
 S5 AI 工具操作 SelectionId    MISSING
 S6 旧逻辑 fallback           MISSING

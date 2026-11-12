@@ -1,0 +1,60 @@
+//! Independent matte -> contour validation.
+//!
+//! `cargo run -p ude-matte --example validate -- <image> <out.svg>`
+//!
+//! Builds a trimap from luminance (foreground / background / unknown band),
+//! runs Selection -> alpha -> 0.5 iso-contour -> RDP boundary, writes SVG, and
+//! prints loop/point counts plus mean confidence.
+
+use image::RgbaImage;
+use ude_matte::contour::{alpha_to_boundary, iso_segments};
+use ude_matte::selection::{MatteService, RefineSpec};
+use ude_matte::{FitPolicy, MatteOptions, TrimapValue};
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 {
+        eprintln!("usage: validate <image> <out.svg> [threshold]");
+        std::process::exit(2);
+    }
+    let image = image::open(&args[1]).expect("open image").to_rgba8();
+    let threshold = args.get(3).and_then(|v| v.parse::<f32>().ok()).unwrap_or(40.0);
+    let mut trimap = Vec::with_capacity((image.width() * image.height()) as usize);
+    for p in image.pixels() {
+        let luma = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+        trimap.push(if luma > threshold + 30.0 {
+            TrimapValue::Foreground
+        } else if luma < threshold {
+            TrimapValue::Background
+        } else {
+            TrimapValue::Unknown
+        });
+    }
+    let selection = MatteService::select("validate", &image, &trimap, MatteOptions::default());
+    let refined = MatteService::refine(&selection, RefineSpec { smoothness: 1.0, ..Default::default() });
+    let segments = iso_segments(&refined.alpha, 0.5);
+    let boundary = alpha_to_boundary(&refined.alpha, FitPolicy::default());
+    write_svg(&args[2], &image, &boundary);
+    let points: usize = boundary.loops.iter().map(|l| l.len()).sum();
+    let mean_conf = refined.alpha.confidence.iter().copied().sum::<f32>() / refined.alpha.confidence.len().max(1) as f32;
+    println!("image={}x{} revision={} segments={} loops={} points={} mean_conf={:.3}",
+        image.width(), image.height(), refined.revision, segments.len(), boundary.loops.len(), points, mean_conf);
+}
+
+fn write_svg(path: &str, image: &RgbaImage, boundary: &ude_matte::selection::VectorBoundary) {
+    let mut svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
+        image.width(), image.height(), image.width(), image.height()
+    );
+    for loop_points in &boundary.loops {
+        if loop_points.is_empty() { continue; }
+        svg.push_str("<path d=\"");
+        for (i, p) in loop_points.iter().enumerate() {
+            let cmd = if i == 0 { "M" } else { "L" };
+            svg.push_str(&format!("{cmd}{:.3},{:.3} ", p[0], p[1]));
+        }
+        svg.push_str("Z\" fill=\"none\" stroke=\"#ff3355\" stroke-width=\"1.2\"/>");
+    }
+    svg.push_str("</svg>");
+    std::fs::write(path, svg).expect("write svg");
+}

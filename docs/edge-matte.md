@@ -69,6 +69,39 @@ MatteService::refine(&Selection, RefineSpec) -> Selection
 | 图形优化 | 已有 path 贴回 alpha 等值线 |
 | 合成 | 边缘去污/羽化/半透明一致 |
 
+## 独立全流程验证
+
+```bash
+cargo run -p ude-matte --example validate -- <image> <out.svg> [threshold]
+```
+
+链路：
+
+```text
+自动/给定 trimap
+→ MatteService.select
+→ MatteService.refine
+→ alpha 0.5 marching-squares
+→ loop chain
+→ RDP
+→ SVG
+```
+
+合成圆（128×128）单测：
+
+```text
+trimap → alpha → contour
+loops 1
+mean radius 误差 < 2px
+```
+
+真实图（color-sea3）example：
+
+```text
+loops 17 / points 1095
+自动 trimap 很粗，只作可视化样本，不是质量门
+```
+
 ## 算法阶段
 
 ```text

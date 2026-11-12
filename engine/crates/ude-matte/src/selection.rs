@@ -190,6 +190,34 @@ mod tests {
     }
 
     #[test]
+    fn synthetic_circle_full_pipeline_preserves_radius() {
+        use crate::contour::alpha_to_boundary;
+        use crate::FitPolicy;
+        let size = 128u32;
+        let mut image = RgbaImage::from_pixel(size, size, Rgba([0, 0, 255, 255]));
+        let mut trimap = vec![TrimapValue::Background; (size * size) as usize];
+        for y in 0..size {
+            for x in 0..size {
+                let d = ((x as f32 - 64.0).powi(2) + (y as f32 - 64.0).powi(2)).sqrt();
+                if d < 25.0 {
+                    image.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+                    trimap[(y * size + x) as usize] = TrimapValue::Foreground;
+                } else if d < 35.0 {
+                    image.put_pixel(x, y, Rgba([(255.0 * (35.0 - d) / 10.0) as u8, 0, (255.0 * (d - 25.0) / 10.0) as u8, 255]));
+                    trimap[(y * size + x) as usize] = TrimapValue::Unknown;
+                }
+            }
+        }
+        let selection = MatteService::select("circle", &image, &trimap, MatteOptions::default());
+        let refined = MatteService::refine(&selection, RefineSpec { smoothness: 1.0, ..Default::default() });
+        let boundary = alpha_to_boundary(&refined.alpha, FitPolicy::default());
+        assert_eq!(boundary.loops.len(), 1);
+        let points = &boundary.loops[0];
+        let mean_r = points.iter().map(|p| ((p[0] - 64.0).powi(2) + (p[1] - 64.0).powi(2)).sqrt()).sum::<f32>() / points.len() as f32;
+        assert!((mean_r - 30.0).abs() < 2.0, "mean radius {mean_r}");
+    }
+
+    #[test]
     fn refine_increments_revision_and_invalidates_vector() {
         let (image, trimap) = fixture();
         let selection = MatteService::select("sel-1", &image, &trimap, MatteOptions::default());
