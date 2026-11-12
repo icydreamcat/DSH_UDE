@@ -216,6 +216,18 @@ impl PathFunction {
         out
     }
 
+    /// Reverse traversal without changing geometry.
+    pub fn reversed(&self) -> Self {
+        let segments: Vec<CubicBezier> = self.segments.iter().rev().map(|c| CubicBezier {
+            p0: c.p3, p1: c.p2, p2: c.p1, p3: c.p0,
+        }).collect();
+        let n = self.joins.len();
+        let joins = if n == 0 { Vec::new() } else {
+            (0..n).map(|i| self.joins[(n + n - 1 - i) % n]).collect()
+        };
+        Self { segments, joins, closed: self.closed }
+    }
+
     /// Make handles collinear at every Smooth join. Corner joins are untouched.
     pub fn enforce_g1(&mut self) {
         if self.segments.len() < 2 { return; }
@@ -378,6 +390,16 @@ mod tests {
             let p = a.eval(t); let q = c.eval(t * 0.5);
             assert!(((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() < 1e-4);
         }
+    }
+
+    #[test]
+    fn reversed_path_has_same_endpoints() {
+        let a = CubicBezier { p0: [0.0,0.0], p1: [1.0,0.0], p2: [2.0,0.0], p3: [3.0,0.0] };
+        let b = CubicBezier { p0: [3.0,0.0], p1: [4.0,0.0], p2: [5.0,0.0], p3: [6.0,0.0] };
+        let path = PathFunction { segments: vec![a,b], joins: vec![JoinKind::Smooth; 2], closed: false };
+        let rev = path.reversed();
+        assert_eq!(rev.segments[0].p0, [6.0,0.0]);
+        assert_eq!(rev.segments[1].p3, [0.0,0.0]);
     }
 
     #[test]

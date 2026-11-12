@@ -350,6 +350,59 @@ pub fn fit_edge_chains(graph: &Graph, tolerance: f32) -> Vec<EdgeChain> {
     chains
 }
 
+/// Reassign connected components smaller than `min_area` to their dominant
+/// 4-neighbour. This is a topology filter, not a colour/threshold parameter.
+pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
+    let w = map.width as usize;
+    let h = map.height as usize;
+    let mut total_merged = 0usize;
+    loop {
+        let mut comp = vec![usize::MAX; w * h];
+        let mut area: Vec<usize> = Vec::new();
+        let mut label: Vec<usize> = Vec::new();
+        for start in 0..w * h {
+            if comp[start] != usize::MAX || map.labels[start] == OUTSIDE { continue; }
+            let id = area.len();
+            let l = map.labels[start];
+            let mut stack = vec![start];
+            comp[start] = id;
+            let mut count = 0usize;
+            while let Some(i) = stack.pop() {
+                count += 1;
+                let x = i % w; let y = i / w;
+                for (dx, dy) in [(1i32,0i32),(-1,0),(0,1),(0,-1)] {
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                    let ni = ny as usize * w + nx as usize;
+                    if comp[ni] == usize::MAX && map.labels[ni] == l { comp[ni] = id; stack.push(ni); }
+                }
+            }
+            area.push(count); label.push(l);
+        }
+        let mut changed = false;
+        for id in 0..area.len() {
+            if area[id] >= min_area { continue; }
+            let mut votes: HashMap<usize, usize> = HashMap::new();
+            for i in 0..w * h {
+                if comp[i] != id { continue; }
+                let x = i % w; let y = i / w;
+                for (dx, dy) in [(1i32,0i32),(-1,0),(0,1),(0,-1)] {
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
+                    let ni = ny as usize * w + nx as usize;
+                    if comp[ni] != id && map.labels[ni] != OUTSIDE { *votes.entry(map.labels[ni]).or_default() += 1; }
+                }
+            }
+            if let Some((&target, _)) = votes.iter().max_by_key(|(_, n)| *n) {
+                for i in 0..w * h { if comp[i] == id { map.labels[i] = target; } }
+                total_merged += 1; changed = true;
+            }
+        }
+        if !changed { break; }
+    }
+    total_merged
+}
+
 /// Fit every maximal shared segment exactly once.  Faces only reference the
 /// segment, so both sides consume the same function.
 pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
@@ -472,6 +525,16 @@ mod tests {
         assert!(chains.len() <= g.segments.len(), "chains {} segments {}", chains.len(), g.segments.len());
         let fitted = fit_edge_chains(&g, 0.5);
         assert!(fitted.iter().any(|c| c.function.is_some()));
+    }
+
+    #[test]
+    fn small_component_merges_into_neighbour() {
+        let mut values = vec![0; 16 * 16];
+        for y in 8..10 { for x in 8..10 { values[y*16+x] = 1; } }
+        let mut m = map(16, 16, &values);
+        let merged = merge_small_regions(&mut m, 10);
+        assert_eq!(merged, 1);
+        assert!(m.labels.iter().all(|l| *l == 0));
     }
 
     #[test]

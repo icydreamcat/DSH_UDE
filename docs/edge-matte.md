@@ -254,6 +254,28 @@ fit_graph_edges(&mut Graph, tol)
 同时确认：组装错误之外，原分割的噪点仍然存在。
 噪点来自 region/topology，不是 face 渲染。
 
+## R3 最小区域合并
+
+`merge_small_regions(map, min_area)`：
+
+```text
+4 邻接 connected component
+面积 < min_area
+→ 并入邻接主区域
+```
+
+color-photo，k=10，min_area=24：
+
+```text
+faces     2551 → 193
+segments 12340 → 550
+merged    5335 个碎片
+```
+
+视觉明显干净；但仍是每 face 独立拟合，shared edge 组装未接。
+
+![merge](<workspace>/output/reference-analysis/observation-benchmark/all-regions-merge24.png)
+
 R2 仍 PARTIAL，R3 全图 region merge 不存在。
 
 ## 真实图固定 trimap（B4）

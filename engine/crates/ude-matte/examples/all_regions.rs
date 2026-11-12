@@ -6,7 +6,7 @@
 use image::RgbaImage;
 use ude_matte::curve::PathFunction;
 use ude_matte::pen::fit_pen;
-use ude_matte::region_graph::{extract, faces, fit_edge_chains, Face, Graph, LabelMap, OUTSIDE};
+use ude_matte::region_graph::{extract, faces, fit_edge_chains, merge_small_regions, Face, Graph, LabelMap, OUTSIDE};
 
 fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
     let w = image.width() as usize;
@@ -68,11 +68,14 @@ fn face_points(graph: &Graph, face: &Face) -> Vec<Vec<[f32; 2]>> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 3 { eprintln!("usage: all_regions <image> <out.svg> [k]"); std::process::exit(2); }
+    if args.len() < 3 { eprintln!("usage: all_regions <image> <out.svg> [k] [min_area]"); std::process::exit(2); }
     let image = image::open(&args[1]).expect("image").to_rgba8();
     let k = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
+    let min_area = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(24);
     let (labels, colors) = quantize(&image, k);
-    let map = LabelMap::new(image.width(), image.height(), labels).padded(1);
+    let mut map = LabelMap::new(image.width(), image.height(), labels);
+    let merged = merge_small_regions(&mut map, min_area);
+    let map = map.padded(1);
     let graph = extract(&map);
     let chains = fit_edge_chains(&graph, 0.5);
     let face_list = faces(&graph, &map);
@@ -112,5 +115,5 @@ fn main() {
     }
     svg.push_str("</svg>");
     std::fs::write(&args[2], svg).unwrap();
-    println!("image={}x{} regions={} segments={} chains={} faces={}", image.width(), image.height(), k, graph.segments.len(), chains.len(), face_list.len());
+    println!("image={}x{} regions={} merged={} min_area={} segments={} chains={} faces={}", image.width(), image.height(), k, merged, min_area, graph.segments.len(), chains.len(), face_list.len());
 }
