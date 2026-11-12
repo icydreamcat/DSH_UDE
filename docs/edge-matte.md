@@ -257,6 +257,33 @@ interface curve → 用两侧 core 的 coverage 交叉验证
 
 双边滤波只是压症状；必须把 boundary band 从区域颜色估计中排除。
 
+### core / boundary 分离实验
+
+```text
+梯度 > 14 → band（膨胀 2）
+其余 → core
+core 88.6%，band 11.4%
+```
+
+band 只用 5×5 中值填充，core 不动：
+
+```text
+结果：黑色描边被中值扩散进头发
+黑带更严重
+faces 171 / segments 496
+```
+
+结论：
+
+```text
+core/band 分离方向成立
+但“band 单侧中值填充”失败
+band 里包含真实暗部，不能用一个中值替代
+必须用两侧区域颜色模型 + coverage，不是图像修补
+```
+
+标记 NEGATIVE。
+
 ![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
 
 ## 同等复杂度组合图：纯色 vs 散点失真
