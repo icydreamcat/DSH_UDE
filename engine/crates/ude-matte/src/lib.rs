@@ -12,6 +12,7 @@ pub mod boundary_denoise;
 pub mod contour;
 pub mod curve;
 pub mod pen;
+pub mod region_graph;
 pub mod selection;
 pub mod trimap;
 pub use selection::*;
