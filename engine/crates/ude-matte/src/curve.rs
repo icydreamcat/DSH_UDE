@@ -251,6 +251,27 @@ impl PathFunction {
         }
     }
 
+    /// Detect a self-crossing flattened path.  A tube fit can produce a loop
+    /// even when both endpoints are fixed; such a loop flips evenodd fill.
+    pub fn is_self_intersecting(&self) -> bool {
+        let poly = self.flattened(12);
+        if poly.len() < 4 { return false; }
+        let n = poly.len();
+        let edges = if self.closed { n } else { n - 1 };
+        let cross = |a: [f32;2], b: [f32;2], c: [f32;2]| (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
+        for i in 0..edges {
+            let a = poly[i]; let b = poly[(i + 1) % n];
+            for j in (i + 1)..edges {
+                if j == i + 1 || (self.closed && i == 0 && j == edges - 1) { continue; }
+                let c = poly[j]; let d = poly[(j + 1) % n];
+                let d1 = cross(a, b, c); let d2 = cross(a, b, d);
+                let d3 = cross(c, d, a); let d4 = cross(c, d, b);
+                if (d1 * d2 < 0.0) && (d3 * d4 < 0.0) { return true; }
+            }
+        }
+        false
+    }
+
     /// Merge adjacent cubic segments when the join is G1-continuous and one
     /// cubic stays within `tolerance` of the two originals.
     pub fn merge_adjacent(&self, tolerance: f32) -> Self {
@@ -444,6 +465,26 @@ mod tests {
         let rev = path.reversed();
         assert_eq!(rev.segments[0].p0, [6.0,0.0]);
         assert_eq!(rev.segments[1].p3, [0.0,0.0]);
+    }
+
+    #[test]
+    fn self_intersection_is_detected() {
+        let line = |a: [f32;2], b: [f32;2]| CubicBezier {
+            p0: a,
+            p1: [a[0] + (b[0]-a[0])/3.0, a[1] + (b[1]-a[1])/3.0],
+            p2: [a[0] + (b[0]-a[0])*2.0/3.0, a[1] + (b[1]-a[1])*2.0/3.0],
+            p3: b,
+        };
+        let bow = PathFunction {
+            segments: vec![line([0.0,0.0],[10.0,10.0]), line([10.0,10.0],[0.0,10.0]), line([0.0,11.0],[11.0,0.0]), line([11.0,0.0],[0.0,0.0])],
+            joins: vec![JoinKind::Corner; 4], closed: true,
+        };
+        assert!(bow.is_self_intersecting());
+        let square = PathFunction {
+            segments: vec![line([0.0,0.0],[10.0,0.0]), line([10.0,0.0],[10.0,10.0]), line([10.0,10.0],[0.0,10.0]), line([0.0,10.0],[0.0,0.0])],
+            joins: vec![JoinKind::Corner; 4], closed: true,
+        };
+        assert!(!square.is_self_intersecting());
     }
 
     #[test]

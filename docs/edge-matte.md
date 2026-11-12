@@ -394,6 +394,16 @@ cubic 自交 / evenodd 反转
 结论：tube 方向成立，但缺 coverage/自交约束；当前不能接默认。
 F5 记 PARTIAL，负结果保留。
 
+加入 `PathFunction::is_self_intersecting()` + 单段自交回退后：
+
+```text
+躯干黑带仍在
+faces 193 → 194
+```
+
+说明黑带不是单段 cubic 自交，而是跨 edge 的 face loop/孔洞问题。
+tube edge 仍不接默认。
+
 ## Coverage 双边交叉验证实验
 
 新增：
