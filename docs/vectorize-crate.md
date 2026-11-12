@@ -39,6 +39,19 @@ max_objects >= 2000
 
 适合黑/白/红硬边线稿。
 
+### `--preset color`
+
+```text
+palette 0
+good_min_area 30 / merge_diff 30
+guided radius 4 / eps 100
+geometric on / fit_epsilon 0.5
+line layer on
+```
+
+适合彩色平涂/插画。color-book PSNR 28.69（base 28.70），
+outer 点 -65%；color-sea 25.45（base 25.49），点 -51%。
+
 ### `--preset sketch`
 
 ```text

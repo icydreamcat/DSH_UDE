@@ -1399,7 +1399,7 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         paths.sort_by_key(|points| std::cmp::Reverse(polygon_area(points).abs() as i64));
         let (outer, outer_curves, holes, hole_curves) = if geometric {
             let first = paths.remove(0);
-            let fitted = geometric::fit_closed(&first, 0.8);
+            let fitted = geometric::fit_closed(&first, fit_epsilon.max(0.3));
             let holes: Vec<_> = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, contour_smoothing.max(1))).collect();
             let hole_curves = holes.iter().map(|hole| curves_corner_aware(hole)).collect();
             (fitted.points, fitted.curves, holes, hole_curves)

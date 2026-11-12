@@ -93,6 +93,14 @@ color-sea PSNR 持平
 
 结论：不稳定，保持 opt-in，不进 preset。
 
+彩色几何容差：
+
+```text
+fit 0.8：过度合并，PSNR 降 0.38–1.15
+fit 0.5：PSNR 与 base 持平，点 -51~65%
+→ 彩色用 --preset color，线稿用 --preset lineart（0.8）
+```
+
 矢量局部实验：
 
 ```text

@@ -212,7 +212,7 @@ pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
         let mut kind = SpanKind::Cubic;
         let sweep = fit_circle(&span).and_then(|(center, radius, residual)| {
             let sweep = signed_sweep(center, &span);
-            (residual <= 1.2 && chord > 4.0 && sweep.abs() > 0.25).then_some((center, radius, sweep))
+            (residual <= (tolerance * 1.5).max(0.6) && chord > 4.0 && sweep.abs() > 0.25).then_some((center, radius, sweep))
         });
         if let Some((center, radius, _)) = sweep {
             kind = SpanKind::Arc { center, radius };
@@ -234,7 +234,7 @@ pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
                     let candidate = spans[end + 1].end;
                     let span = span_points(&input, spans[i].start, candidate);
                     let b = anchors[(end + 2) % anchors.len()];
-                    if span_points_error(&span, anchors[i], b) <= tolerance.max(1.0) {
+                    if span_points_error(&span, anchors[i], b) <= tolerance {
                         end += 1;
                     } else { break; }
                 }
@@ -252,8 +252,8 @@ pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
                     let SpanKind::Arc { center: next_center, radius: next_radius } = spans[end + 1].kind else { break; };
                     let candidate = spans[end + 1].end;
                     let span = span_points(&input, spans[i].start, candidate);
-                    let same_circle = dist(center, next_center) <= 1.5 && (radius - next_radius).abs() <= 1.5;
-                    if same_circle && fit_circle(&span).map(|(_, _, residual)| residual <= 1.2).unwrap_or(false) {
+                    let same_circle = dist(center, next_center) <= tolerance * 2.0 && (radius - next_radius).abs() <= tolerance * 2.0;
+                    if same_circle && fit_circle(&span).map(|(_, _, residual)| residual <= (tolerance * 1.5).max(0.6)).unwrap_or(false) {
                         end += 1;
                     } else { break; }
                 }
