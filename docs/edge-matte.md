@@ -220,6 +220,43 @@ sigma_color 22
 清理后仍需局部颜色区域模型
 ```
 
+## 更准确的根因：交界混合像素
+
+放大看，黑区不是真实黑色物体，而是分辨率压缩/缩放后
+在色块交界产生的混合像素：
+
+```text
+A 色 + B 色 + 压缩 ringing
+→ 低亮/低饱和混合色
+→ 被硬 label 当成独立颜色
+→ 再被全局 palette 吸到黑色/邻区
+→ 色彩泄露继续扩散
+```
+
+所以：
+
+```text
+黑区、色彩泄露、边缘毛躁
+是同一个问题的不同表现
+根因是 boundary pixel 被当成纯色区域像素
+```
+
+正确模型：
+
+```text
+core pixels（腐蚀后的区域内部）→ 估计区域颜色
+boundary band（混合像素）→ unknown，不参与硬分类
+interface curve → 用两侧 core 的 coverage 交叉验证
+```
+
+不是：
+
+```text
+全图像素一视同仁 → 全局 palette
+```
+
+双边滤波只是压症状；必须把 boundary band 从区域颜色估计中排除。
+
 ![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
 
 ## 同等复杂度组合图：纯色 vs 散点失真
