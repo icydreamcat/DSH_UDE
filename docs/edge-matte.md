@@ -337,6 +337,17 @@ epsilon 0.6 → max_error <= 1.5
 
 默认 `fit_pen` 未改；tube 仍是独立 API。
 
+接入 shared edge（局部 epsilon = 尺度空间残差）实测：
+
+```text
+边缘更顺
+但躯干出现黑色缺口
+cubic 自交 / evenodd 反转
+```
+
+结论：tube 方向成立，但缺 coverage/自交约束；当前不能接默认。
+F5 记 PARTIAL，负结果保留。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：

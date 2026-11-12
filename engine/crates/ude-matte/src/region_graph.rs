@@ -7,8 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::boundary_denoise::{denoise_boundary, BoundaryDenoiseOptions};
 use crate::curve::{CubicBezier, JoinKind, PathFunction};
-use crate::pen::{fit_pen, fit_pen_open};
+use crate::pen::{fit_pen, fit_pen_open, fit_pen_tube, fit_pen_tube_open};
 
 pub const OUTSIDE: usize = usize::MAX;
 
@@ -479,6 +480,46 @@ pub fn face_loop_paths(graph: &Graph, face: &Face) -> Vec<PathFunction> {
         }
     }
     out
+}
+
+fn local_tube_epsilon(points: &[[f32; 2]]) -> f32 {
+    if points.len() < 5 { return 0.35; }
+    let regular = denoise_boundary(points, BoundaryDenoiseOptions { sigma: 2.0, ..Default::default() });
+    let mut residuals: Vec<f32> = points.iter().zip(regular.points.iter()).map(|(a, b)| {
+        ((a[0]-b[0]).powi(2) + (a[1]-b[1]).powi(2)).sqrt()
+    }).collect();
+    residuals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median = residuals[residuals.len() / 2];
+    // Pixel-centre sampling has an irreducible ~0.35px uncertainty; above that
+    // the local scale-space residual sets the tube width.
+    (median * 1.4826).max(0.35)
+}
+
+/// Tube-fit every maximal shared segment once.  Epsilon is local: the
+/// scale-space residual of that edge, not a global smoothing constant.
+pub fn fit_graph_edges_tube(graph: &mut Graph, tolerance: f32) {
+    for segment in &mut graph.segments {
+        let points: Vec<[f32; 2]> = segment.points.iter().map(|(x, y)| [*x as f32, *y as f32]).collect();
+        if points.len() < 2 { continue; }
+        if points.len() == 2 {
+            let a = points[0]; let b = points[1];
+            segment.function = Some(PathFunction {
+                segments: vec![CubicBezier {
+                    p0: a,
+                    p1: [a[0] + (b[0]-a[0])/3.0, a[1] + (b[1]-a[1])/3.0],
+                    p2: [a[0] + (b[0]-a[0])*2.0/3.0, a[1] + (b[1]-a[1])*2.0/3.0],
+                    p3: b,
+                }],
+                joins: vec![crate::curve::JoinKind::Corner],
+                closed: false,
+            });
+            continue;
+        }
+        let epsilon = local_tube_epsilon(&points);
+        let closed = points.first() == points.last();
+        let pen = if closed { fit_pen_tube(&points, tolerance, epsilon) } else { fit_pen_tube_open(&points, tolerance, epsilon) };
+        if pen.nodes.len() >= 2 { segment.function = Some(PathFunction::from_pen(&pen)); }
+    }
 }
 
 /// Fit every maximal shared segment exactly once.  Faces only reference the
