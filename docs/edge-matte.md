@@ -284,6 +284,34 @@ band 里包含真实暗部，不能用一个中值替代
 
 标记 NEGATIVE。
 
+### 局部 blur + unsharp 实验
+
+只在梯度 band 内做：
+
+```text
+GaussianBlur sigma 1.0
+unsharp amount 0.7
+band mask 羽化
+core 不动
+```
+
+结果：
+
+```text
+faces 195 → 251
+segments 552 → 730
+黑区更严重
+```
+
+原因：
+
+```text
+锐化把压缩黑边/ringing 一起放大
+不是连续色调照片的反锐化场景
+```
+
+标记 NEGATIVE：局部 unsharp 不适用于这类硬边/压缩线稿。
+
 ![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
 
 ## 同等复杂度组合图：纯色 vs 散点失真
