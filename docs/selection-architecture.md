@@ -146,6 +146,17 @@ AI 不直接写最终 path；它只产生 Selection 的初稿。
 
 这些应该是 Policy 的内部推导结果，不是用户/Agent 的接口。
 
+## 当前进度
+
+```text
+S1 Selection/AlphaPlane      DONE（ude-matte::selection）
+S2 MatteService              DONE（select/refine 最小版）
+S3 vectorize 消费 Selection  MISSING
+S4 Mask 引用 Selection       MISSING
+S5 AI 工具操作 SelectionId    MISSING
+S6 旧逻辑 fallback           MISSING
+```
+
 ## 迁移顺序
 
 ```text

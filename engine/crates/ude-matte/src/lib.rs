@@ -6,6 +6,9 @@
 
 use image::RgbaImage;
 
+pub mod selection;
+pub use selection::*;
+
 #[derive(Debug, Clone)]
 pub struct EdgeField {
     pub width: u32,
@@ -64,6 +67,8 @@ impl EdgeField {
     }
 }
 
+pub type AlphaMatte = AlphaPlane;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrimapValue {
     Background,
@@ -72,7 +77,7 @@ pub enum TrimapValue {
 }
 
 #[derive(Debug, Clone)]
-pub struct AlphaMatte {
+pub struct AlphaPlane {
     pub width: u32,
     pub height: u32,
     /// 0 = background, 1 = foreground, soft in between.
@@ -158,7 +163,7 @@ pub fn alpha_from_trimap(
             }
         }
     }
-    AlphaMatte { width, height, alpha, confidence }
+    AlphaPlane { width, height, alpha, confidence }
 }
 
 #[cfg(test)]

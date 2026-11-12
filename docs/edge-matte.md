@@ -44,6 +44,21 @@ alpha_from_trimap(
 
 `AlphaMatte` 带 `confidence`；低置信度不能当硬几何边界。
 
+S1/S2 最小对象：
+
+```rust
+Selection {
+    id, alpha: AlphaPlane, confidence,
+    vector: Option<VectorBoundary>,
+    provenance, revision,
+}
+
+MatteService::select(...) -> Selection
+MatteService::refine(&Selection, RefineSpec) -> Selection
+```
+
+`refine` 会递增 revision 并清空 `vector` 缓存。
+
 ## 消费者
 
 | 消费者 | 用法 |

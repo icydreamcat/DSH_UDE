@@ -324,7 +324,7 @@ Design: [recording.md](recording.md).
 
 | id | item | status | notes |
 |---|---|---|---|
-| B0 | `ude-matte` EdgeField + trimap alpha | PARTIAL | crate + 2 tests；未接 vectorize/mask |
+| B0 | `ude-matte` EdgeField + trimap alpha | DONE | crate + 4 tests；未接 vectorize/mask |
 | B1 | 0.5 iso-contour / shared boundary | MISSING | M4/M5 |
 | B2 | Chamfer 精度门 + 约束拟合 | MISSING | M6 |
 
@@ -332,8 +332,8 @@ Design: [recording.md](recording.md).
 
 | id | item | status | notes |
 |---|---|---|---|
-| S1 | Selection/AlphaPlane 类型 | MISSING | 文档契约已定 |
-| S2 | MatteService | PARTIAL | ude-matte crate 已有 EdgeField/alpha |
+| S1 | Selection/AlphaPlane 类型 | DONE | id/alpha/confidence/vector/provenance/revision |
+| S2 | MatteService | DONE | select/refine 最小版；refine 失效 vector |
 | S3 | vectorize 消费 Selection | MISSING | 未迁移 |
 | S4 | Mask 引用 Selection | MISSING | 现 MaskSpec 仍是几何 |
 | S5 | AI 工具操作 SelectionId | MISSING | 未接 |
