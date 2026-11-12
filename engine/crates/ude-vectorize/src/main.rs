@@ -92,6 +92,8 @@ struct Args {
     #[arg(long, default_value_t = 0.0)]
     preprocess_blur: f32,
     #[arg(long)]
+    palette_interior: bool,
+    #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
@@ -188,6 +190,7 @@ fn main() {
         geometric: args.geometric,
         subpixel: args.subpixel,
         preprocess_blur: args.preprocess_blur,
+        palette_interior: args.palette_interior,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

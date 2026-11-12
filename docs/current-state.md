@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-12，`v0.8.248`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-12，`v0.8.249`。**AI 恢复上下文**：本页 → [master-backlog.md](master-backlog.md) → [architecture.md](architecture.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 

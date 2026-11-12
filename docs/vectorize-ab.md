@@ -104,6 +104,14 @@ color-sea PSNR 持平
 | guided 4,50 | 32.16 |
 
 全图降噪没有超过 baseline；问题在区域合并/拓扑，不是单纯噪声。
+
+内部调色板去污：
+
+```text
+color-sea3 palette32  32.15 vs 32.16
+lineart               18.73 vs 19.11（退步）
+→ 不默认
+```
 下一步必须按组件复杂度自适应，而不是全局 2.0–2.5px。
 
 pixel 前端（palette64 + fit 2.0）：
