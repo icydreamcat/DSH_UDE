@@ -6,6 +6,7 @@
 pub enum Primitive {
     Line,
     Arc,
+    Ellipse,
     Cubic,
 }
 
@@ -150,6 +151,40 @@ fn span_cubics(points: &[[f32; 2]]) -> Vec<[f32; 6]> {
 
 /// Fit a closed contour.  Straight spans become exact lines, near-circular
 /// spans become arc cubics, everything else becomes a single cubic span.
+fn fit_small_ellipse(points: &[[f32; 2]], tolerance: f32) -> Option<(f32, f32, f32, f32, Vec<[f32; 2]>, Vec<[f32; 6]>)> {
+    if points.len() < 8 { return None; }
+    let mut min = points[0]; let mut max = points[0];
+    for p in points {
+        min[0] = min[0].min(p[0]); min[1] = min[1].min(p[1]);
+        max[0] = max[0].max(p[0]); max[1] = max[1].max(p[1]);
+    }
+    let rx = (max[0] - min[0]) * 0.5; let ry = (max[1] - min[1]) * 0.5;
+    if rx < 2.5 || ry < 2.5 || rx.min(ry) > 12.0 { return None; }
+    let ratio = rx.max(ry) / rx.min(ry);
+    if ratio > 2.5 { return None; }
+    let cx = (min[0] + max[0]) * 0.5; let cy = (min[1] + max[1]) * 0.5;
+    let mut mean = 0.0; let mut worst = 0.0f32;
+    for p in points {
+        let v = ((p[0] - cx) / rx).powi(2) + ((p[1] - cy) / ry).powi(2);
+        let err = (v - 1.0).abs() * rx.min(ry) * 0.5;
+        mean += err; worst = worst.max(err);
+    }
+    mean /= points.len() as f32;
+    if mean > (tolerance * 1.5).max(0.7) || worst > 3.0 { return None; }
+    let k = 0.55228475;
+    let curves = vec![
+        [cx + rx, cy - k * ry, cx + k * rx, cy - ry, cx, cy - ry],
+        [cx - k * rx, cy - ry, cx - rx, cy - k * ry, cx - rx, cy],
+        [cx - rx, cy + k * ry, cx - k * rx, cy + ry, cx, cy + ry],
+        [cx + k * rx, cy + ry, cx + rx, cy + k * ry, cx + rx, cy],
+    ];
+    let samples = (0..32).map(|i| {
+        let a = i as f32 / 32.0 * std::f32::consts::TAU;
+        [cx + rx * a.cos(), cy + ry * a.sin()]
+    }).collect();
+    Some((cx, cy, rx, ry, samples, curves))
+}
+
 fn span_points(input: &[[f32; 2]], start: usize, end: usize) -> Vec<[f32; 2]> {
     if end >= start { input[start..=end].to_vec() } else {
         let mut v = input[start..].to_vec();
@@ -195,6 +230,9 @@ pub fn fit_closed(points: &[[f32; 2]], tolerance: f32) -> FittedContour {
     if input.len() > 1 && input.first() == input.last() { input.pop(); }
     if input.len() < 3 {
         return FittedContour { points: input, curves: Vec::new(), primitives: Vec::new() };
+    }
+    if let Some((_, _, _, _, points, curves)) = fit_small_ellipse(&input, tolerance) {
+        return FittedContour { points, curves, primitives: vec![Primitive::Ellipse; 4] };
     }
     let indices = rdp(&input, tolerance.max(0.4));
     if indices.len() < 2 {
@@ -299,13 +337,24 @@ mod tests {
     }
 
     #[test]
+    fn small_blob_becomes_ellipse() {
+        let points: Vec<[f32; 2]> = (0..24).map(|i| {
+            let a = i as f32 / 24.0 * std::f32::consts::TAU;
+            [20.0 + 5.0 * a.cos(), 20.0 + 4.0 * a.sin()]
+        }).collect();
+        let fitted = fit_closed(&points, 0.5);
+        assert_eq!(fitted.primitives[0], Primitive::Ellipse);
+        assert_eq!(fitted.curves.len(), 4);
+    }
+
+    #[test]
     fn circle_becomes_arcs() {
         let points: Vec<[f32; 2]> = (0..64).map(|i| {
             let a = i as f32 / 64.0 * std::f32::consts::TAU;
             [50.0 + 20.0 * a.cos(), 50.0 + 20.0 * a.sin()]
         }).collect();
         let fitted = fit_closed(&points, 1.0);
-        assert!(fitted.primitives.contains(&Primitive::Arc), "{:?}", fitted.primitives);
+        assert!(matches!(fitted.primitives[0], Primitive::Arc | Primitive::Ellipse), "{:?}", fitted.primitives);
         assert!(fitted.curves.len() < 24);
     }
 }

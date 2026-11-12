@@ -83,6 +83,14 @@ color-sea PSNR 持平
 
 因此 geometric 只进 `preset lineart`，不全局默认。
 
+小图形椭圆先验：
+
+```text
+color-book 28.69 → 28.58（-0.11）
+短边 <10px 对象 230/730
+目的：小眼睛/圆点走图元，而不是像素边
+```
+
 亚像素实验：
 
 | 输入 | base | +subpixel |
