@@ -98,6 +98,8 @@ impl ParametricCurve for CubicBezier {
     }
 }
 
+use crate::AlphaPlane;
+
 #[derive(Debug, Clone, Default)]
 pub struct PathFunction {
     pub segments: Vec<CubicBezier>,
@@ -259,6 +261,63 @@ impl PathFunction {
     }
 }
 
+impl PathFunction {
+    /// Flatten for coverage evaluation only; canonical geometry stays cubic.
+    pub fn flattened(&self, steps: usize) -> Vec<[f32; 2]> {
+        let steps = steps.max(2);
+        let mut out = Vec::new();
+        for segment in &self.segments {
+            for i in 0..steps {
+                let p = segment.eval(i as f32 / steps as f32);
+                if out.last() != Some(&p) { out.push(p); }
+            }
+        }
+        if let Some(last) = self.segments.last() {
+            let p = last.eval(1.0);
+            if out.last() != Some(&p) { out.push(p); }
+        }
+        out
+    }
+
+    /// Nonzero-winding coverage at pixel centres, in [0,1].
+    pub fn coverage(&self, width: u32, height: u32) -> Vec<f32> {
+        let mut coverage = vec![0.0f32; (width * height) as usize];
+        if !self.closed || self.segments.is_empty() { return coverage; }
+        let poly = self.flattened(16);
+        if poly.len() < 3 { return coverage; }
+        let mut min_y = f32::MAX; let mut max_y = f32::MIN;
+        for p in &poly { min_y = min_y.min(p[1]); max_y = max_y.max(p[1]); }
+        let y0 = min_y.floor().max(0.0) as u32;
+        let y1 = max_y.ceil().min(height as f32) as u32;
+        for y in y0..y1 {
+            let py = y as f32 + 0.5;
+            let mut xs = Vec::new();
+            for i in 0..poly.len() {
+                let a = poly[i]; let b = poly[(i + 1) % poly.len()];
+                if (a[1] <= py) != (b[1] <= py) {
+                    let t = (py - a[1]) / (b[1] - a[1]);
+                    xs.push(a[0] + (b[0] - a[0]) * t);
+                }
+            }
+            xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            for pair in xs.chunks_exact(2) {
+                let x0 = pair[0].max(0.0).floor() as u32;
+                let x1 = pair[1].min(width as f32).ceil() as u32;
+                for x in x0..x1 {
+                    if x < width { coverage[(y * width + x) as usize] = 1.0; }
+                }
+            }
+        }
+        coverage
+    }
+
+    pub fn coverage_error(&self, alpha: &AlphaPlane) -> f32 {
+        let coverage = self.coverage(alpha.width, alpha.height);
+        let n = coverage.len().max(1) as f32;
+        coverage.iter().zip(alpha.alpha.iter()).map(|(c, a)| (c - a).abs()).sum::<f32>() / n
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,6 +354,16 @@ mod tests {
         let b = CubicBezier { p0: [3.0,0.0], p1: [3.0,1.0], p2: [3.0,2.0], p3: [3.0,3.0] };
         let path = PathFunction { segments: vec![a,b], closed: false }.merge_adjacent(0.5);
         assert_eq!(path.segments.len(), 2);
+    }
+
+    #[test]
+    fn coverage_matches_square_alpha() {
+        let c = CubicBezier { p0: [10.0,10.0], p1: [20.0,10.0], p2: [30.0,10.0], p3: [30.0,30.0] };
+        let d = CubicBezier { p0: [30.0,30.0], p1: [30.0,40.0], p2: [10.0,40.0], p3: [10.0,30.0] };
+        let path = PathFunction { segments: vec![c, d], closed: true };
+        let mut alpha = crate::AlphaPlane { width: 40, height: 40, alpha: vec![0.0; 1600], confidence: vec![1.0; 1600] };
+        for y in 10..30 { for x in 10..30 { alpha.alpha[y*40+x] = 1.0; } }
+        assert!(path.coverage_error(&alpha) < 0.15, "error {}", path.coverage_error(&alpha));
     }
 
     #[test]

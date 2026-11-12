@@ -252,6 +252,15 @@ pen_max_err 1.31
 合并已改为对两段采样做 LS 重拟合，不是复用旧手柄；
 但视觉仍有折线/大直线。F4 记 **PARTIAL**，不接默认。
 
+新增函数覆盖率评估：
+
+```text
+PathFunction::coverage(width,height)
+PathFunction::coverage_error(alpha)
+```
+
+这样后续合并/拟合可以直接看 alpha 覆盖率误差，而不是只看节点数。
+
 ![function](<workspace>/output/reference-analysis/observation-benchmark/function-photo3.png)
 
 ## 算法阶段
