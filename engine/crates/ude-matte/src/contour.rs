@@ -29,10 +29,11 @@ pub fn iso_segments(alpha: &AlphaPlane, level: f32) -> Vec<([f32; 2], [f32; 2])>
             let v0 = at(x, y); let v1 = at(x + 1, y);
             let v2 = at(x + 1, y + 1); let v3 = at(x, y + 1);
             let mut edges = Vec::new();
-            let top = [x as f32 + lerp(0.0, 1.0, v0, v1, level), y as f32];
-            let right = [x as f32 + 1.0, y as f32 + lerp(0.0, 1.0, v1, v2, level)];
-            let bottom = [x as f32 + lerp(0.0, 1.0, v3, v2, level), y as f32 + 1.0];
-            let left = [x as f32, y as f32 + lerp(0.0, 1.0, v0, v3, level)];
+            // Alpha samples live at pixel centres (x + 0.5, y + 0.5).
+            let top = [x as f32 + 0.5 + lerp(0.0, 1.0, v0, v1, level), y as f32 + 0.5];
+            let right = [x as f32 + 1.5, y as f32 + 0.5 + lerp(0.0, 1.0, v1, v2, level)];
+            let bottom = [x as f32 + 0.5 + lerp(0.0, 1.0, v3, v2, level), y as f32 + 1.5];
+            let left = [x as f32 + 0.5, y as f32 + 0.5 + lerp(0.0, 1.0, v0, v3, level)];
             if (v0 >= level) != (v1 >= level) { edges.push(top); }
             if (v1 >= level) != (v2 >= level) { edges.push(right); }
             if (v3 >= level) != (v2 >= level) { edges.push(bottom); }

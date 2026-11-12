@@ -195,31 +195,53 @@ C 失败：端到端无收益 → 保留旧管线
 
 失败记录进 [rejected.md](rejected.md)，不进入局部优化。
 
-## A 首轮结果（合成，128px）
+## A 结果（合成，128px，坐标修正后）
+
+问题根因不是拟合参数，而是坐标约定：
+alpha 样本在像素中心 `(x+0.5,y+0.5)`，iso-contour 却输出整数坐标。
+修正后：
 
 ```text
 fixture      IoU     Chamfer  loops  dropped
-circle       1.000   0.452    1      0
-ellipse      1.000   0.471    1      0
-concave_c    0.999   0.501    1      0
-thin         0.995   0.505    1      0
+circle       1.000   0.178    1      0
+ellipse      1.000   0.196    1      0
+concave_c    1.000   0.066    1      0
+thin         1.000   0.093    1      0
 ```
 
 判定：
 
 ```text
-IoU：4/4 过
-Chamfer <= 0.5：2/4 过
-凹形/细线差 0.001–0.005，A 仍为 PARTIAL
+IoU >= 0.98       4/4 过
+Chamfer <= 0.5px  4/4 过
+A：PASS
 ```
 
-不调阈值；下一步查半像素偏差来源。
+## B 首轮（真实图 color-photo）
+
+固定 selection + 窄带 trimap，原图梯度支持度：
+
+```text
+边界                  mean gradient  top-10% 命中
+硬 selection 边界       1.59           99.7%
+当前 vector baseline    0.56           86.4%
+matte 边界              1.25           98.7%
+```
+
+判定：
+
+```text
+matte 赢 vector baseline
+但没有赢硬 selection 边界
+```
+
+因此 B 记为 **PARTIAL**，不宣称结构优势。
 
 ## 当前状态
 
 ```text
 A：4 fixture，IoU 过；Chamfer 2/4 过，凹形/细线 0.501/0.505 → PARTIAL
-B：未做固定 trimap 对照 → 未过门
+B：matte 赢 vector baseline，未赢硬 selection → PARTIAL
 C：未接 vectorize → 未过门
 ```
 
