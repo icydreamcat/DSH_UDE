@@ -108,6 +108,33 @@ dropped 5233
 说明：共享 graph 的拓扑在干净 alpha 上成立。
 真实 color-sea3 的 dropped 5233 来自 trimap/alpha 噪声，不是 graph 本身。
 
+## 真实图固定 trimap（B4）
+
+`color-photo` 用手工多边形 trimap（外圈 unknown，内圈 foreground）：
+
+```text
+loops 2
+dropped 1
+alpha 在 F seed 内恒为 1
+```
+
+叠加图显示：
+
+```text
+0.5 等值线跟着 F seed 多边形走
+不是人物真实剪影
+```
+
+结论：
+
+```text
+当前 alpha_from_trimap 只是 color-line 投影
+不是边缘精修
+F seed 一旦包含背景，轮廓就锁在 seed 边界
+```
+
+B4 未通过；需要更好的 seed/matte 模型，不能把 dropped/loops 当质量。
+
 ## 独立全流程验证
 
 ```bash

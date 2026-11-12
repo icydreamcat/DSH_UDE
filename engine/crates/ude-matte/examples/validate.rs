@@ -21,15 +21,29 @@ fn main() {
     let image = image::open(&args[1]).expect("open image").to_rgba8();
     let threshold = args.get(3).and_then(|v| v.parse::<f32>().ok()).unwrap_or(40.0);
     let mut trimap = Vec::with_capacity((image.width() * image.height()) as usize);
-    for p in image.pixels() {
-        let luma = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
-        trimap.push(if luma > threshold + 30.0 {
-            TrimapValue::Foreground
-        } else if luma < threshold {
-            TrimapValue::Background
-        } else {
-            TrimapValue::Unknown
-        });
+    if let Some(path) = args.get(4) {
+        let map = image::open(path).expect("open trimap").to_rgba8();
+        assert_eq!(map.dimensions(), image.dimensions(), "trimap size mismatch");
+        for p in map.pixels() {
+            trimap.push(if p[0] > 200 && p[1] > 200 && p[2] > 200 {
+                TrimapValue::Foreground
+            } else if p[0] < 50 && p[1] < 50 && p[2] < 50 {
+                TrimapValue::Background
+            } else {
+                TrimapValue::Unknown
+            });
+        }
+    } else {
+        for p in image.pixels() {
+            let luma = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+            trimap.push(if luma > threshold + 30.0 {
+                TrimapValue::Foreground
+            } else if luma < threshold {
+                TrimapValue::Background
+            } else {
+                TrimapValue::Unknown
+            });
+        }
     }
     let selection = MatteService::select("validate", &image, &trimap, MatteOptions::default());
     let refined = MatteService::refine(&selection, RefineSpec { smoothness: 1.0, ..Default::default() });
@@ -37,6 +51,16 @@ fn main() {
     let graph = build_boundary_graph(&refined.alpha, FitPolicy::default());
     let loops = graph.all_points();
     write_svg(&args[2], &image, &loops);
+    if let Some(alpha_path) = args[2].strip_suffix(".svg") {
+        let mut gray = image::GrayImage::new(refined.alpha.width, refined.alpha.height);
+        for y in 0..refined.alpha.height {
+            for x in 0..refined.alpha.width {
+                let v = (refined.alpha.alpha[(y * refined.alpha.width + x) as usize] * 255.0).clamp(0.0, 255.0) as u8;
+                gray.put_pixel(x, y, image::Luma([v]));
+            }
+        }
+        gray.save(format!("{alpha_path}-alpha.png")).ok();
+    }
     let points: usize = loops.iter().map(|l| l.len()).sum();
     let refs: usize = graph.loops.iter().map(|l| l.segments.len()).sum();
     let mean_conf = refined.alpha.confidence.iter().copied().sum::<f32>() / refined.alpha.confidence.len().max(1) as f32;
