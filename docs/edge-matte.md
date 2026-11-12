@@ -427,6 +427,41 @@ tube edge 仍不接默认。
 后续不再用 tube 假设解释全部黑区。
 真正原因更可能在 region label / face hole / 绘制顺序。
 
+## 输入色彩泄露（已确认）
+
+原图不是纯色块：渲染/压缩把单个色块变成复杂颜色散点。
+全局 k-means 把这些散点吸到黑色/邻区，造成黑色区域与色彩泄露。
+
+证据：
+
+```text
+同一 k=10 / min_area
+点拟合和 tube 都有黑区
+→ 与曲线拟合无关
+```
+
+结论：
+
+```text
+黑区不是 face hole
+是 region colour model 错误
+```
+
+正确模型必须是：
+
+```text
+局部颜色分布（均值 + 方差/主色）
++ 空间连通/边界支持
+```
+
+不是：
+
+```text
+全局 palette 最近颜色
+```
+
+在修 region colour model 前，不再查 face hole / tube 黑区。
+
 ## Coverage 双边交叉验证实验
 
 新增：
