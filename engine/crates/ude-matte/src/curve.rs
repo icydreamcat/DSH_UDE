@@ -363,6 +363,50 @@ impl PathFunction {
         coverage
     }
 
+    /// Area coverage of each pixel, estimated by supersampling.  This is the
+    /// two-sided data term: both foreground and background pixels contribute.
+    pub fn coverage_soft(&self, width: u32, height: u32, samples: u32) -> Vec<f32> {
+        let mut coverage = vec![0.0f32; (width * height) as usize];
+        if !self.closed || self.segments.is_empty() { return coverage; }
+        let poly = self.flattened(16);
+        if poly.len() < 3 { return coverage; }
+        let s = samples.max(1);
+        let inv = 1.0 / (s * s) as f32;
+        for y in 0..height {
+            for x in 0..width {
+                let mut inside = 0u32;
+                for sy in 0..s {
+                    let py = y as f32 + (sy as f32 + 0.5) / s as f32;
+                    let mut xs = Vec::new();
+                    for i in 0..poly.len() {
+                        let a = poly[i]; let b = poly[(i + 1) % poly.len()];
+                        if (a[1] <= py) != (b[1] <= py) {
+                            let t = (py - a[1]) / (b[1] - a[1]);
+                            xs.push(a[0] + (b[0] - a[0]) * t);
+                        }
+                    }
+                    xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    for sx in 0..s {
+                        let px = x as f32 + (sx as f32 + 0.5) / s as f32;
+                        let mut wind = 0i32;
+                        for pair in xs.chunks_exact(2) {
+                            if px >= pair[0] && px < pair[1] { wind += 1; }
+                        }
+                        if wind % 2 == 1 { inside += 1; }
+                    }
+                }
+                coverage[(y * width + x) as usize] = inside as f32 * inv;
+            }
+        }
+        coverage
+    }
+
+    pub fn coverage_error_soft(&self, alpha: &AlphaPlane, samples: u32) -> f32 {
+        let coverage = self.coverage_soft(alpha.width, alpha.height, samples);
+        let n = coverage.len().max(1) as f32;
+        coverage.iter().zip(alpha.alpha.iter()).map(|(c, a)| (c - a).abs()).sum::<f32>() / n
+    }
+
     pub fn coverage_error(&self, alpha: &AlphaPlane) -> f32 {
         let coverage = self.coverage(alpha.width, alpha.height);
         let n = coverage.len().max(1) as f32;

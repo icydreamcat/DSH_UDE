@@ -348,6 +348,43 @@ cubic 自交 / evenodd 反转
 结论：tube 方向成立，但缺 coverage/自交约束；当前不能接默认。
 F5 记 PARTIAL，负结果保留。
 
+## Coverage 双边交叉验证实验
+
+新增：
+
+```text
+PathFunction::coverage_soft(width,height,samples)
+PathFunction::coverage_error_soft(alpha,samples)
+```
+
+不是只看边界的 iso 点，而是统计曲线覆盖每个像素的面积，
+前景和背景像素都参与误差。
+
+64×64 圆，半径 20：
+
+| 候选 | 段数 | 中心 coverage | soft 1x | soft 4x |
+|---|---:|---:|---:|---:|
+| point fit | 25 | 0.01807 | 0.01001 | 0.01172 |
+| tube fit | 25 | 0.01880 | 0.01099 | 0.01149 |
+| smooth fit | 17 | 0.00684 | 0.00000 | 0.00674 |
+
+视觉：
+
+```text
+point fit：多边形
+smooth fit：圆滑
+```
+
+结论：
+
+```text
+双边 coverage 能选中更平滑且覆盖更准的候选
+但 smooth 候选用了固定 sigma=2
+这只是评价函数有效，不是可推广的拟合器
+```
+
+F6 记 PARTIAL：metric 成立，coverage optimizer 未做。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：
