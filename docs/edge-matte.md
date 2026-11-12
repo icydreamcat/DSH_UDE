@@ -247,8 +247,12 @@ fit_graph_edges(&mut Graph, tol)
 
 尝试把 Segment.function 直接组装进 face fill：
 视觉失败，出现大片黑色区域/穿线。
-说明 face contour 的 SegRef 顺序/孔洞方向还未被正确组装。
+第二次修正 contour M/Z 后仍有黑色三角/斜带。
+说明 face contour 的 SegRef 顺序/方向还没对齐。
 该接法已回退，不作为成果。
+
+同时确认：组装错误之外，原分割的噪点仍然存在。
+噪点来自 region/topology，不是 face 渲染。
 
 R2 仍 PARTIAL，R3 全图 region merge 不存在。
 
