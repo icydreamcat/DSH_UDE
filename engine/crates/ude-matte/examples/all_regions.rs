@@ -6,7 +6,7 @@
 use image::RgbaImage;
 use ude_matte::curve::PathFunction;
 use ude_matte::pen::fit_pen;
-use ude_matte::region_graph::{extract, faces, fit_graph_edges, Face, Graph, LabelMap, OUTSIDE};
+use ude_matte::region_graph::{extract, faces, fit_edge_chains, Face, Graph, LabelMap, OUTSIDE};
 
 fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
     let w = image.width() as usize;
@@ -73,8 +73,8 @@ fn main() {
     let k = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
     let (labels, colors) = quantize(&image, k);
     let map = LabelMap::new(image.width(), image.height(), labels).padded(1);
-    let mut graph = extract(&map);
-    fit_graph_edges(&mut graph, 0.5);
+    let graph = extract(&map);
+    let chains = fit_edge_chains(&graph, 0.5);
     let face_list = faces(&graph, &map);
     let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
         image.width(), image.height(), image.width(), image.height());
@@ -99,8 +99,8 @@ fn main() {
         }
         svg.push_str(&format!("\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"0.9\" stroke=\"none\"/>", c[0], c[1], c[2]));
     }
-    for segment in &graph.segments {
-        let Some(function) = &segment.function else { continue; };
+    for chain in &chains {
+        let Some(function) = &chain.function else { continue; };
         if function.segments.is_empty() { continue; }
         svg.push_str("<path d=\"");
         for (i, curve) in function.segments.iter().enumerate() {
@@ -112,5 +112,5 @@ fn main() {
     }
     svg.push_str("</svg>");
     std::fs::write(&args[2], svg).unwrap();
-    println!("image={}x{} regions={} segments={} faces={}", image.width(), image.height(), k, graph.segments.len(), face_list.len());
+    println!("image={}x{} regions={} segments={} chains={} faces={}", image.width(), image.height(), k, graph.segments.len(), chains.len(), face_list.len());
 }

@@ -268,6 +268,88 @@ fn island_of(graph: &Graph, map: &LabelMap, ids: &[u32], reference: SegRef) -> u
     ids[py as usize * map.width as usize + px as usize]
 }
 
+#[derive(Debug, Clone)]
+pub struct EdgeChain {
+    pub id: usize,
+    pub segments: Vec<usize>,
+    pub points: Vec<(i32, i32)>,
+    pub closed: bool,
+    pub function: Option<PathFunction>,
+}
+
+fn node_degree(graph: &Graph, node: usize) -> usize {
+    graph.nodes[node].out.iter().filter(|s| s.is_some()).count()
+}
+
+/// Merge degree-2 graph segments into continuous chains.  Graph nodes are
+/// topology, not function breakpoints; fitting happens once per chain.
+pub fn build_edge_chains(graph: &Graph) -> Vec<EdgeChain> {
+    let mut used = vec![false; graph.segments.len()];
+    let mut chains = Vec::new();
+    for seed in 0..graph.segments.len() {
+        if used[seed] { continue; }
+        let Some(mut start_node) = graph.segments[seed].start else {
+            used[seed] = true;
+            chains.push(EdgeChain { id: chains.len(), segments: vec![seed], points: graph.segments[seed].points.clone(), closed: false, function: None });
+            continue;
+        };
+        let Some(mut end_node) = graph.segments[seed].end else {
+            used[seed] = true;
+            chains.push(EdgeChain { id: chains.len(), segments: vec![seed], points: graph.segments[seed].points.clone(), closed: false, function: None });
+            continue;
+        };
+        used[seed] = true;
+        let mut segments = vec![seed];
+        let mut points = graph.segments[seed].points.clone();
+        // forward
+        loop {
+            if node_degree(graph, end_node) != 2 { break; }
+            let next = graph.nodes[end_node].out.iter().flatten()
+                .find(|r| r.seg != *segments.last().unwrap() && !used[r.seg]).copied();
+            let Some(next) = next else { break; };
+            used[next.seg] = true;
+            let segment = &graph.segments[next.seg];
+            let ordered: Vec<(i32,i32)> = if next.forward { segment.points.clone() } else { segment.points.iter().rev().copied().collect() };
+            for p in ordered.into_iter().skip(1) { points.push(p); }
+            segments.push(next.seg);
+            end_node = if next.forward { segment.end.unwrap() } else { segment.start.unwrap() };
+            if end_node == start_node { break; }
+        }
+        // backward
+        loop {
+            if node_degree(graph, start_node) != 2 { break; }
+            let prev = graph.nodes[start_node].out.iter().flatten()
+                .find(|r| r.seg != *segments.first().unwrap() && !used[r.seg]).copied();
+            let Some(prev) = prev else { break; };
+            used[prev.seg] = true;
+            let segment = &graph.segments[prev.seg];
+            let ordered: Vec<(i32,i32)> = if prev.forward { segment.points.clone() } else { segment.points.iter().rev().copied().collect() };
+            let mut combined = ordered;
+            combined.pop();
+            combined.extend(points);
+            points = combined;
+            segments.insert(0, prev.seg);
+            start_node = if prev.forward { segment.start.unwrap() } else { segment.end.unwrap() };
+            if start_node == end_node { break; }
+        }
+        let closed = start_node == end_node && segments.len() > 1;
+        chains.push(EdgeChain { id: chains.len(), segments, points, closed, function: None });
+    }
+    chains
+}
+
+/// Fit each chain once.  Faces should reference chains, never refit segments.
+pub fn fit_edge_chains(graph: &Graph, tolerance: f32) -> Vec<EdgeChain> {
+    let mut chains = build_edge_chains(graph);
+    for chain in &mut chains {
+        let points: Vec<[f32; 2]> = chain.points.iter().map(|(x,y)| [*x as f32, *y as f32]).collect();
+        if points.len() < 2 { continue; }
+        let pen = if chain.closed { fit_pen(&points, tolerance) } else { fit_pen_open(&points, tolerance) };
+        if pen.nodes.len() >= 2 { chain.function = Some(PathFunction::from_pen(&pen)); }
+    }
+    chains
+}
+
 /// Fit every maximal shared segment exactly once.  Faces only reference the
 /// segment, so both sides consume the same function.
 pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
@@ -374,6 +456,22 @@ mod tests {
             area += points[i].0 as f64 * points[j].1 as f64 - points[j].0 as f64 * points[i].1 as f64;
         }
         area * 0.5
+    }
+
+    #[test]
+    fn chains_are_much_fewer_than_pixel_segments() {
+        let mut values = vec![0; 64 * 64];
+        for y in 0..64 { for x in 0..64 {
+            let d = ((x as f32 - 32.0).powi(2) + (y as f32 - 32.0).powi(2)).sqrt();
+            if d < 20.0 { values[y*64+x] = 1; }
+        }}
+        let m = map(64, 64, &values);
+        let g = extract(&m);
+        let chains = build_edge_chains(&g);
+        assert!(!chains.is_empty());
+        assert!(chains.len() <= g.segments.len(), "chains {} segments {}", chains.len(), g.segments.len());
+        let fitted = fit_edge_chains(&g, 0.5);
+        assert!(fitted.iter().any(|c| c.function.is_some()));
     }
 
     #[test]

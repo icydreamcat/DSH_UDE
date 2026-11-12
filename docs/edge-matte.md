@@ -219,6 +219,18 @@ faces 仍为 2551
   拓扑容差（最小面积/edge support）
 ```
 
+EdgeChain 实验（degree-2 节点合并）：
+
+```text
+color-photo k=10
+segments 12,340
+chains   12,340
+```
+
+没有减少。原因：region_graph 只在 degree>=3 建 node，
+Segment 已经是 maximal，degree-2 合并是空操作。
+毛边不在 chain 层，在 face 级重复拟合。
+
 共享 edge 已函数化：
 
 ```text
