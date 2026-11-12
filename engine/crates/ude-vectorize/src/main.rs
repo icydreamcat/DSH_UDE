@@ -128,6 +128,7 @@ fn main() {
         args.max_objects = args.max_objects.max(2000);
         args.line_layer = true;
         args.no_line_layer = false;
+        args.geometric = true;
     }
     let options = VectorizeOptions {
         tolerance: args.tolerance,

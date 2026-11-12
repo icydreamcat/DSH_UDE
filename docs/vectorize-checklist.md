@@ -248,7 +248,7 @@ scarf 650×500:
 ```text
 F1a/F1b/F2/F3/F4/F5/F6/F7  PASS
 F8                         PARTIAL（gradient/线层仍有质量项）
-G1 geometric primitive fit PARTIAL（--geometric；点/曲线 -82%，PSNR -0.05）
+G1 geometric primitive fit PASS（preset lineart；点/曲线 -82%，PSNR -0.09）
 ```
 
 残余：色块边缘像素台阶、复杂头发线密度、SVG importer 未确认。

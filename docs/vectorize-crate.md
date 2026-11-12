@@ -110,7 +110,7 @@ coverage  325000 / 325000
 --ude-point-budget N     UDE 路径点数预算，默认 120000
 --fit-epsilon N          mosaic segment 拟合误差，默认 0.8
 --contour-smoothing N    contour 平滑次数，默认 2
---geometric              图元拟合（直线/圆弧/三次）原型，默认关
+--geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
@@ -135,7 +135,8 @@ PSNR          19.151 → 19.102
 4× 放大边缘更连续
 ```
 
-默认关闭；需要更多图验证后再决定是否进 preset。
+`preset lineart` 默认开启；其他模式默认关闭。
+红线稿 preset：PSNR 19.059（base 19.151），outer 点 -82%。
 
 ## 线层
 
