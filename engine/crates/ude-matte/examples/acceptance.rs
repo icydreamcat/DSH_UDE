@@ -6,7 +6,8 @@
 
 use image::{Rgba, RgbaImage};
 use ude_matte::boundary::build_boundary_graph;
-use ude_matte::pen::fit_pen;
+use ude_matte::boundary_denoise::{denoise_boundary, BoundaryDenoiseOptions};
+use ude_matte::pen::{fit_pen, fit_pen_cornered, path_max_error};
 use ude_matte::selection::{MatteService, RefineSpec};
 use ude_matte::trimap::trimap_from_mask;
 use ude_matte::{FitPolicy, MatteOptions};
@@ -121,7 +122,7 @@ fn chamfer(points: &[[f32; 2]], truth: &[[f32; 2]]) -> f32 {
 }
 
 fn main() {
-    println!("fixture       IoU     chamfer  loops  dropped  refs  pen_nodes  pen_err");
+    println!("fixture       IoU     chamfer  loops  dropped  refs  pen_nodes  pen_err  dn_nodes  dn_err  corners  cn_nodes  cn_err");
     for fixture in fixtures() {
         let trimap = trimap_from_mask(&fixture.initial_mask, 128, 128, 5);
         let selection = MatteService::select(fixture.name, &fixture.image, &trimap, MatteOptions::default());
@@ -131,13 +132,37 @@ fn main() {
         let refs: usize = graph.loops.iter().map(|l| l.segments.len()).sum();
         let mut pen_nodes = 0;
         let mut pen_error = 0.0f32;
+        let mut denoise_nodes = 0;
+        let mut denoise_error = 0.0f32;
+        let mut cornered_nodes = 0;
+        let mut cornered_error = 0.0f32;
+        let mut corner_count = 0;
         for loop_index in 0..graph.loops.len() {
             let loop_points = graph.loop_points(loop_index);
             let pen = fit_pen(&loop_points, 0.5);
             pen_nodes += pen.nodes.len();
             pen_error = pen_error.max(pen.max_error);
+            let regular = denoise_boundary(&loop_points, BoundaryDenoiseOptions { sigma: 4.0, ..Default::default() });
+            corner_count += regular.corners.len();
+            let smooth_pen = fit_pen(&regular.points, 0.5);
+            denoise_nodes += smooth_pen.nodes.len();
+            let original_error = path_max_error(&smooth_pen, &loop_points);
+            denoise_error = denoise_error.max(original_error);
+            let mut original_corners = Vec::new();
+            for corner in &regular.corners {
+                let c = regular.points[*corner];
+                let mut best = 0usize; let mut best_d = f32::MAX;
+                for (i, p) in loop_points.iter().enumerate() {
+                    let d = (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2);
+                    if d < best_d { best_d = d; best = i; }
+                }
+                original_corners.push(best);
+            }
+            let cornered = fit_pen_cornered(&loop_points, &original_corners, 0.5);
+            cornered_nodes += cornered.nodes.len();
+            cornered_error = cornered_error.max(cornered.max_error);
         }
-        println!("{:<12} {:.3}  {:.3}    {:<5}  {:<7}  {:<4}  {:<9}  {:.3}",
+        println!("{:<12} {:.3}  {:.3}    {:<5}  {:<7}  {:<4}  {:<9}  {:.3}  {:<6}  {:<9}  {:.3}  {:<8}  {:.3}",
             fixture.name,
             alpha_iou(&refined.alpha.alpha, &fixture.true_alpha),
             chamfer(&points, &fixture.truth),
@@ -146,6 +171,11 @@ fn main() {
             refs,
             pen_nodes,
             pen_error,
+            denoise_nodes,
+            denoise_error,
+            corner_count,
+            cornered_nodes,
+            cornered_error,
         );
     }
 }

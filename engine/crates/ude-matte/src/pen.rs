@@ -287,6 +287,60 @@ pub fn fit_pen(points: &[[f32; 2]], tolerance: f32) -> PenPath {
     PenPath { nodes, closed: true, max_error }
 }
 
+/// Fit original boundary points, but only split at detected corners/anchors.
+/// Denoising is used for segmentation, never as the fitting target.
+pub fn fit_pen_cornered(points: &[[f32; 2]], corners: &[usize], tolerance: f32) -> PenPath {
+    let mut input = points.to_vec();
+    if input.first() == input.last() { input.pop(); }
+    let mut anchors: Vec<usize> = corners.iter().copied().filter(|i| *i < input.len()).collect();
+    anchors.sort_unstable(); anchors.dedup();
+    if anchors.len() < 3 {
+        return fit_pen(points, tolerance);
+    }
+    if anchors[0] != 0 { anchors.insert(0, 0); }
+    if anchors.last() != Some(&(input.len() - 1)) { anchors.push(input.len() - 1); }
+    let mut cubics = Vec::new();
+    for pair in anchors.windows(2) {
+        cubics.extend(fit_span(&input[pair[0]..=pair[1]], tolerance * 0.8, 0));
+    }
+    if input.len() > 2 {
+        let a = *input.last().unwrap();
+        let b = input[0];
+        cubics.extend(fit_span(&[a, b], tolerance * 0.8, 0));
+    }
+    let mut nodes = Vec::with_capacity(cubics.len() + 1);
+    nodes.push(PenNode { point: cubics[0].p0, in_handle: Some(cubics[cubics.len() - 1].c2), out_handle: Some(cubics[0].c1), corner: true });
+    for i in 0..cubics.len() {
+        let out_handle = if i + 1 < cubics.len() { Some(cubics[i + 1].c1) } else { Some(cubics[0].c1) };
+        nodes.push(PenNode { point: cubics[i].p3, in_handle: Some(cubics[i].c2), out_handle, corner: cubics[i].corner_end });
+    }
+    if nodes.len() > 1 && dist(nodes[0].point, nodes[nodes.len() - 1].point) < 0.05 {
+        let last = nodes.pop().unwrap();
+        nodes[0].in_handle = last.in_handle;
+    }
+    let path = PenPath { nodes, closed: true, max_error: 0.0 };
+    let max_error = path_max_error(&path, &input);
+    PenPath { max_error, ..path }
+}
+
+/// Max distance from a pen path to an original dense boundary.
+pub fn path_max_error(path: &PenPath, original: &[[f32; 2]]) -> f32 {
+    if path.nodes.len() < 2 { return f32::MAX; }
+    let n = path.nodes.len();
+    let mut max_error = 0.0f32;
+    for i in 0..n {
+        let a = path.nodes[i].point;
+        let b = path.nodes[(i + 1) % n].point;
+        let c1 = path.nodes[i].out_handle.unwrap_or(lerp(a, b, 1.0 / 3.0));
+        let c2 = path.nodes[(i + 1) % n].in_handle.unwrap_or(lerp(a, b, 2.0 / 3.0));
+        let cubic = Cubic { p0: a, c1, c2, p3: b, corner_start: path.nodes[i].corner, corner_end: path.nodes[(i + 1) % n].corner };
+        for k in 0..=32 {
+            max_error = max_error.max(polyline_distance(original, bezier(&cubic, k as f32 / 32.0), true));
+        }
+    }
+    max_error
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
