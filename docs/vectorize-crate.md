@@ -165,7 +165,6 @@ RDP 下限          0.4px
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
 --preprocess-blur N      分割前高斯降噪 0–2px；默认 0
---palette-interior       调色板只用低梯度内部像素学习；实验，默认关
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
@@ -222,15 +221,6 @@ color preset 下：
 
 结论：降采样和高斯模糊都损失细节；当前 color preset 的 guided 已够。
 `--preprocess-blur` 保留 opt-in，不默认。
-
-内部像素调色板去污：
-
-```text
-color-sea3 palette32：32.15 vs 32.16（无收益）
-lineart：18.73 vs 19.11（退步）
-```
-
-`--palette-interior` 保留 opt-in，不默认。
 
 ## 亚像素修正实验
 

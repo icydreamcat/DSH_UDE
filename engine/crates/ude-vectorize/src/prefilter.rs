@@ -197,41 +197,13 @@ mod guided_tests {
 /// Deterministic k-means colour quantization.  Small palettes flatten JPEG
 /// noise and reduce the number of tiny vector regions.
 pub fn quantize(image: &RgbaImage, colors: usize, iterations: usize) -> RgbaImage {
-    quantize_masked(image, colors, iterations, None)
-}
-
-/// Learn the palette only from low-gradient interior pixels; anti-aliased
-/// boundary pixels no longer consume palette slots.
-pub fn quantize_interior(image: &RgbaImage, colors: usize, iterations: usize, gradient_limit: f32) -> RgbaImage {
-    let (width, height) = image.dimensions();
-    let n = (width * height) as usize;
-    let mut eligible = vec![true; n];
-    for y in 0..height as i32 {
-        for x in 0..width as i32 {
-            let p = |xx: i32, yy: i32| {
-                let xx = xx.clamp(0, width as i32 - 1) as u32;
-                let yy = yy.clamp(0, height as i32 - 1) as u32;
-                let q = image.get_pixel(xx, yy);
-                0.299 * q[0] as f32 + 0.587 * q[1] as f32 + 0.114 * q[2] as f32
-            };
-            let gx = p(x + 1, y) - p(x - 1, y);
-            let gy = p(x, y + 1) - p(x, y - 1);
-            if (gx * gx + gy * gy).sqrt() > gradient_limit { eligible[y as usize * width as usize + x as usize] = false; }
-        }
-    }
-    quantize_masked(image, colors, iterations, Some(&eligible))
-}
-
-fn quantize_masked(image: &RgbaImage, colors: usize, iterations: usize, eligible: Option<&[bool]>) -> RgbaImage {
     let colors = colors.clamp(2, 32);
     let (width, height) = image.dimensions();
     let n = (width * height) as usize;
     let step = (n / 20000).max(1);
-    let allowed = |index: usize| eligible.map(|mask| mask.get(index).copied().unwrap_or(false)).unwrap_or(true);
     let mut centers: Vec<[f32; 3]> = Vec::new();
     let mut index = 0;
     while centers.len() < colors && index < n {
-        if !allowed(index) { index += step; continue; }
         let p = image.get_pixel(index as u32 % width, index as u32 / width);
         let c = [p[0] as f32, p[1] as f32, p[2] as f32];
         if centers.iter().all(|existing| (existing[0] - c[0]).abs() + (existing[1] - c[1]).abs() + (existing[2] - c[2]).abs() > 12.0) {
@@ -245,8 +217,6 @@ fn quantize_masked(image: &RgbaImage, colors: usize, iterations: usize, eligible
         let mut counts = vec![0u64; colors];
         for y in 0..height {
             for x in 0..width {
-                let index = y as usize * width as usize + x as usize;
-                if !allowed(index) { continue; }
                 let p = image.get_pixel(x, y);
                 let c = [p[0] as f32, p[1] as f32, p[2] as f32];
                 let mut best = 0usize; let mut best_d = f32::MAX;
