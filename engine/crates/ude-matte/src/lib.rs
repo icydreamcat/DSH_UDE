@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 
 pub mod boundary;
 pub mod contour;
+pub mod pen;
 pub mod selection;
 pub mod trimap;
 pub use selection::*;
