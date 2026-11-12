@@ -219,6 +219,20 @@ faces 仍为 2551
   拓扑容差（最小面积/edge support）
 ```
 
+共享 edge 已函数化：
+
+```text
+Segment.function: Option<PathFunction>
+fit_graph_edges(&mut Graph, tol)
+```
+
+- 每条 segment 只 fit 一次
+- 开放边用 fit_pen_open，不补 closing 段
+- face 只引用 segment，不重复拟合
+
+全图函数化后 faces 仍 2551：
+剩下的是拓扑合并，不是曲线拟合。
+
 R2 仍 PARTIAL，R3 全图 region merge 不存在。
 
 ## 真实图固定 trimap（B4）

@@ -6,7 +6,7 @@
 use image::RgbaImage;
 use ude_matte::curve::PathFunction;
 use ude_matte::pen::fit_pen;
-use ude_matte::region_graph::{extract, faces, Face, Graph, LabelMap, OUTSIDE};
+use ude_matte::region_graph::{extract, faces, fit_graph_edges, Face, Graph, LabelMap, OUTSIDE};
 
 fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
     let w = image.width() as usize;
@@ -73,7 +73,8 @@ fn main() {
     let k = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
     let (labels, colors) = quantize(&image, k);
     let map = LabelMap::new(image.width(), image.height(), labels).padded(1);
-    let graph = extract(&map);
+    let mut graph = extract(&map);
+    fit_graph_edges(&mut graph, 0.5);
     let face_list = faces(&graph, &map);
     let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
         image.width(), image.height(), image.width(), image.height());
@@ -99,10 +100,15 @@ fn main() {
         svg.push_str(&format!("\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"0.9\" stroke=\"none\"/>", c[0], c[1], c[2]));
     }
     for segment in &graph.segments {
-        if segment.points.len() < 2 { continue; }
-        svg.push_str("<path d=\"M");
-        for (i,(x,y)) in segment.points.iter().enumerate() { if i>0 { svg.push('L'); } svg.push_str(&format!("{x},{y} ")); }
-        svg.push_str("\" fill=\"none\" stroke=\"white\" stroke-opacity=\"0.25\" stroke-width=\"0.4\"/>");
+        let Some(function) = &segment.function else { continue; };
+        if function.segments.is_empty() { continue; }
+        svg.push_str("<path d=\"");
+        for (i, curve) in function.segments.iter().enumerate() {
+            if i == 0 { svg.push_str(&format!("M{:.2},{:.2} ", curve.p0[0], curve.p0[1])); }
+            svg.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",
+                curve.p1[0], curve.p1[1], curve.p2[0], curve.p2[1], curve.p3[0], curve.p3[1]));
+        }
+        svg.push_str("\" fill=\"none\" stroke=\"white\" stroke-opacity=\"0.35\" stroke-width=\"0.5\"/>");
     }
     svg.push_str("</svg>");
     std::fs::write(&args[2], svg).unwrap();

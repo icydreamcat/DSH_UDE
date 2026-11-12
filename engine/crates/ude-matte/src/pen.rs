@@ -246,6 +246,15 @@ fn catmull_node(input: &[[f32; 2]], anchors: &[usize], i: usize) -> PenNode {
 /// least squares.  A span is split only when its integrated error exceeds the
 /// budget.  The output is anchors + handles, not pixel-to-pixel vertices.
 pub fn fit_pen(points: &[[f32; 2]], tolerance: f32) -> PenPath {
+    fit_pen_mode(points, tolerance, true)
+}
+
+/// Fit an open shared boundary chain; no synthetic closing segment.
+pub fn fit_pen_open(points: &[[f32; 2]], tolerance: f32) -> PenPath {
+    fit_pen_mode(points, tolerance, false)
+}
+
+fn fit_pen_mode(points: &[[f32; 2]], tolerance: f32, closed: bool) -> PenPath {
     if points.len() < 4 {
         return PenPath { nodes: Vec::new(), closed: false, max_error: f32::MAX };
     }
@@ -284,7 +293,7 @@ pub fn fit_pen(points: &[[f32; 2]], tolerance: f32) -> PenPath {
             max_error = max_error.max(polyline_distance(&input, p, true));
         }
     }
-    PenPath { nodes, closed: true, max_error }
+    PenPath { nodes, closed, max_error }
 }
 
 /// Fit original boundary points, but only split at detected corners/anchors.

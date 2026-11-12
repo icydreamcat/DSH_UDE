@@ -7,6 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::curve::{CubicBezier, PathFunction};
+use crate::pen::{fit_pen, fit_pen_open};
+
 pub const OUTSIDE: usize = usize::MAX;
 
 #[derive(Clone)]
@@ -83,6 +86,8 @@ pub struct Node {
 #[derive(Clone, Debug)]
 pub struct Segment {
     pub points: Vec<(i32, i32)>,
+    /// Canonical fitted function, shared by both adjacent faces.
+    pub function: Option<PathFunction>,
     pub start: Option<usize>,
     pub end: Option<usize>,
     pub left: usize,
@@ -158,7 +163,7 @@ pub fn extract(map: &LabelMap) -> Graph {
                 if points.len() > (map.width * map.height * 4) as usize { panic!("walk did not terminate"); }
             };
             let seg_id = segments.len();
-            segments.push(Segment { points, start: Some(nid), end: Some(end), left: left_label, right: right_label, first_dir: d, last_dir });
+            segments.push(Segment { points, function: None, start: Some(nid), end: Some(end), left: left_label, right: right_label, first_dir: d, last_dir });
             nodes[nid].out[d as usize] = Some(SegRef { seg: seg_id, forward: true });
             let back = reverse(last_dir);
             nodes[end].out[back as usize] = Some(SegRef { seg: seg_id, forward: false });
@@ -195,7 +200,7 @@ pub fn extract(map: &LabelMap) -> Graph {
                     }
                     cx = next.0; cy = next.1; cd = nd;
                 }
-                segments.push(Segment { points, start: None, end: None, left: left_label, right: right_label, first_dir: d, last_dir });
+                segments.push(Segment { points, function: None, start: None, end: None, left: left_label, right: right_label, first_dir: d, last_dir });
             }
         }
     }
@@ -261,6 +266,33 @@ fn island_of(graph: &Graph, map: &LabelMap, ids: &[u32], reference: SegRef) -> u
     let (px, py) = left_pixel_coord(corner.0, corner.1, direction);
     if px < 0 || py < 0 || px >= map.width as i32 || py >= map.height as i32 { return u32::MAX; }
     ids[py as usize * map.width as usize + px as usize]
+}
+
+/// Fit every maximal shared segment exactly once.  Faces only reference the
+/// segment, so both sides consume the same function.
+pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
+    for segment in &mut graph.segments {
+        let points: Vec<[f32; 2]> = segment.points.iter().map(|(x, y)| [*x as f32, *y as f32]).collect();
+        if points.len() < 2 { continue; }
+        if points.len() == 2 {
+            let a = points[0]; let b = points[1];
+            segment.function = Some(PathFunction {
+                segments: vec![CubicBezier {
+                    p0: a,
+                    p1: [a[0] + (b[0]-a[0])/3.0, a[1] + (b[1]-a[1])/3.0],
+                    p2: [a[0] + (b[0]-a[0])*2.0/3.0, a[1] + (b[1]-a[1])*2.0/3.0],
+                    p3: b,
+                }],
+                joins: vec![crate::curve::JoinKind::Corner],
+                closed: false,
+            });
+        } else {
+            let pen = fit_pen_open(&points, tolerance);
+            if pen.nodes.len() >= 2 {
+                segment.function = Some(PathFunction::from_pen(&pen));
+            }
+        }
+    }
 }
 
 pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
@@ -342,6 +374,24 @@ mod tests {
             area += points[i].0 as f64 * points[j].1 as f64 - points[j].0 as f64 * points[i].1 as f64;
         }
         area * 0.5
+    }
+
+    #[test]
+    fn edges_fit_once_and_keep_endpoints() {
+        let mut values = vec![0; 64];
+        for y in 0..8 { for x in 4..8 { values[y*8+x] = 1; } }
+        let m = map(8, 8, &values);
+        let mut g = extract(&m);
+        fit_graph_edges(&mut g, 0.5);
+        let fitted = g.segments.iter().filter(|s| s.function.is_some()).count();
+        assert!(fitted > 0, "no edge fitted");
+        for segment in &g.segments {
+            if let Some(function) = &segment.function {
+                let last = function.segments.last().unwrap().p3;
+                let end = *segment.points.last().unwrap();
+                assert!((last[0] - end.0 as f32).abs() < 0.01 && (last[1] - end.1 as f32).abs() < 0.01);
+            }
+        }
     }
 
     #[test]
