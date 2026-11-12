@@ -5,7 +5,7 @@
 > **使用方式**：先读 §0（文档清点与维护）；上下文溢出后按 §0.5 恢复。
 > **当前状态（2026-11-12）**：全栈主链可用：Document / GPU / encode / `.udep` / MCP / CLI / 2D / 3D / 视频 / PSD。矢量子系统已升级到 schema v4 `VectorSubpath`，导出严格三层（background/subject/lines，无 children）；`.udep` 约 1.1MB，PSD 三层已验证。矢量仍处质量打磨期：色块边缘、复杂头发线密度、SVG importer 未完成。文档状态见 [doc-inventory.md](doc-inventory.md)。
 > **最后更新**：2026-11-12
-> **版本**：v0.8.237（fit controls）
+> **版本**：v0.8.238（geometric prototype）
 > **维护规则**：见 §0.3；改任何架构前，先在 §12.2 决策日志加一行。
 
 ---
@@ -2103,6 +2103,7 @@ Python Factory                         Rust Runtime/Compiler
 - **许可**：MIT OR Apache-2.0（见 `LICENSE-MIT` / `LICENSE-APACHE` / ADR-0002）；**可见性**：TBD。
 
 
+| 2026-11-12 | v0.8.238 | geometric 图元拟合原型；outer 点 -82% |
 | 2026-11-12 | v0.8.237 | mosaic 拟合/平滑可调；A/B 无收益 |
 | 2026-11-10 | v0.8.236 | PSD 三层导出 + composite 回退 |
 | 2026-11-10 | v0.8.235 | UDE v4 checkout/render 正确 |

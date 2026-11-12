@@ -11,6 +11,7 @@ use image::GenericImageView;
 use serde::Serialize;
 
 pub mod cluster_tree;
+pub mod geometric;
 pub mod gradient_merge;
 pub mod hierarchical;
 pub mod line_chain;
@@ -59,11 +60,12 @@ pub struct VectorizeOptions {
     pub ude_point_budget: usize,
     pub fit_epsilon: f32,
     pub contour_smoothing: usize,
+    pub geometric: bool,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false }
     }
 }
 
@@ -240,7 +242,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut filled = labels.clone();
         fill_dropped_labels(&mut filled, &allowed, width, height);
         let labels: Vec<usize> = filled;
-        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains, options.fit_epsilon, options.contour_smoothing);
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains, options.fit_epsilon, options.contour_smoothing, options.geometric);
         strokes.extend(boundary);
         objects
     } else {
@@ -1360,7 +1362,7 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize) -> (Vec<VectorObject>, Vec<VectorStroke>) {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize, geometric: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
@@ -1390,8 +1392,18 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         }
         if paths.is_empty() { continue; }
         paths.sort_by_key(|points| std::cmp::Reverse(polygon_area(points).abs() as i64));
-        let outer = smooth_contour_corner_aware(&paths.remove(0), contour_smoothing.max(1));
-        let holes = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, contour_smoothing.max(1))).collect::<Vec<_>>();
+        let (outer, outer_curves, holes, hole_curves) = if geometric {
+            let first = paths.remove(0);
+            let fitted = geometric::fit_closed(&first, 0.8);
+            let holes: Vec<_> = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, contour_smoothing.max(1))).collect();
+            let hole_curves = holes.iter().map(|hole| curves_corner_aware(hole)).collect();
+            (fitted.points, fitted.curves, holes, hole_curves)
+        } else {
+            let outer = smooth_contour_corner_aware(&paths.remove(0), contour_smoothing.max(1));
+            let holes: Vec<_> = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, contour_smoothing.max(1))).collect();
+            let hole_curves = holes.iter().map(|hole| curves_corner_aware(hole)).collect();
+            (outer.clone(), curves_corner_aware(&outer), holes, hole_curves)
+        };
         let (bx, by, bw, bh) = bbox(&outer);
         let color = colors.get(face.region).copied().unwrap_or((0, 0, 0));
         objects.push(VectorObject {
@@ -1401,10 +1413,10 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
             gradient: gradients.get(&face.region).cloned(),
             bbox: [bx, by, bw, bh],
             area: outer.len(),
-            outer_curves: curves_corner_aware(&outer),
+            outer_curves,
             outer,
-            holes: holes.clone(),
-            hole_curves: holes.iter().map(|hole| curves_corner_aware(hole)).collect(),
+            holes,
+            hole_curves,
         });
     }
     objects.sort_by_key(|object| std::cmp::Reverse(object.area));

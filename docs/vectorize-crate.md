@@ -110,9 +110,32 @@ coverage  325000 / 325000
 --ude-point-budget N     UDE 路径点数预算，默认 120000
 --fit-epsilon N          mosaic segment 拟合误差，默认 0.8
 --contour-smoothing N    contour 平滑次数，默认 2
+--geometric              图元拟合（直线/圆弧/三次）原型，默认关
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
+
+## 几何图元原型
+
+`--geometric` 在边界→图形这一步替换：
+
+```text
+RDP anchors
+→ 直线段吸附
+→ 圆弧吸附（有符号 sweep，端点钉住）
+→ 弯曲段 Catmull-Rom
+```
+
+红线稿对照：
+
+```text
+outer points  536,974 → 94,148（-82%）
+outer curves  268,207 → 47,515（-82%）
+PSNR          19.151 → 19.102
+4× 放大边缘更连续
+```
+
+默认关闭；需要更多图验证后再决定是否进 preset。
 
 ## 线层
 

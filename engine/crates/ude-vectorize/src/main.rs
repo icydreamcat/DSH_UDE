@@ -86,6 +86,8 @@ struct Args {
     #[arg(long, default_value_t = 2)]
     contour_smoothing: usize,
     #[arg(long)]
+    geometric: bool,
+    #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
     mesh_preview: Option<PathBuf>,
@@ -161,6 +163,7 @@ fn main() {
         ude_point_budget: args.ude_point_budget,
         fit_epsilon: args.fit_epsilon,
         contour_smoothing: args.contour_smoothing,
+        geometric: args.geometric,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
