@@ -164,6 +164,7 @@ RDP 下限          0.4px
 --contour-smoothing N    contour 平滑次数，默认 2
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
+--preprocess-blur N      分割前高斯降噪 0–2px；默认 0
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```
@@ -203,6 +204,23 @@ PSNR 28.69 → 28.58（-0.11）
 ```
 
 这是“图元先验”，不是继续描像素边；大形状不走这条路径。
+
+## 采样/降噪实验（color-sea3）
+
+color preset 下：
+
+| 配置 | PSNR |
+|---|---:|
+| 1024 / blur 0 | **32.25** |
+| 1024 / blur 0.6 | 28.58 |
+| 1024 / blur 1.0 | 27.08 |
+| 768 / blur 0.5 | 27.57 |
+| 512 / blur 0.8 | 23.88 |
+| 1024 / guided 4,50 | 32.16 |
+| 1024 / guided 8,400 | 32.12 |
+
+结论：降采样和高斯模糊都损失细节；当前 color preset 的 guided 已够。
+`--preprocess-blur` 保留 opt-in，不默认。
 
 ## 亚像素修正实验
 

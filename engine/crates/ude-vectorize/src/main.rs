@@ -89,6 +89,8 @@ struct Args {
     geometric: bool,
     #[arg(long)]
     subpixel: bool,
+    #[arg(long, default_value_t = 0.0)]
+    preprocess_blur: f32,
     #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
@@ -185,6 +187,7 @@ fn main() {
         contour_smoothing: args.contour_smoothing,
         geometric: args.geometric,
         subpixel: args.subpixel,
+        preprocess_blur: args.preprocess_blur,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();
