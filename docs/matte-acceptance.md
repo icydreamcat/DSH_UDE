@@ -195,10 +195,30 @@ C 失败：端到端无收益 → 保留旧管线
 
 失败记录进 [rejected.md](rejected.md)，不进入局部优化。
 
+## A 首轮结果（合成，128px）
+
+```text
+fixture      IoU     Chamfer  loops  dropped
+circle       1.000   0.452    1      0
+ellipse      1.000   0.471    1      0
+concave_c    0.999   0.501    1      0
+thin         0.995   0.505    1      0
+```
+
+判定：
+
+```text
+IoU：4/4 过
+Chamfer <= 0.5：2/4 过
+凹形/细线差 0.001–0.005，A 仍为 PARTIAL
+```
+
+不调阈值；下一步查半像素偏差来源。
+
 ## 当前状态
 
 ```text
-A：仅合成圆，未覆盖凹形/细结构/渐变 → 未过门
+A：4 fixture，IoU 过；Chamfer 2/4 过，凹形/细线 0.501/0.505 → PARTIAL
 B：未做固定 trimap 对照 → 未过门
 C：未接 vectorize → 未过门
 ```
