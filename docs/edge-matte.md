@@ -227,6 +227,15 @@ node[i+1].point
 
 点列只保留为 debug/预览；canonical 几何开始转为函数。
 
+F3 已接入 BoundaryGraph：
+
+```text
+SharedSegment { points 缓存, curve: CubicBezier }
+BoundaryGraph::path_function(loop)
+```
+
+loop 直接组装 `PathFunction`，反向量段时翻转 Bezier 控制点。
+
 ## 算法阶段
 
 ```text

@@ -4,12 +4,15 @@
 //! so adjacent loops share the exact same geometry instead of re-tracing it.
 
 use crate::contour::iso_segments;
+use crate::curve::{CubicBezier, PathFunction};
 use crate::{AlphaPlane, FitPolicy};
 
 #[derive(Debug, Clone)]
 pub struct SharedSegment {
     pub id: usize,
+    /// Point cache for preview/debug.  Canonical geometry is `curve`.
     pub points: Vec<[f32; 2]>,
+    pub curve: CubicBezier,
     pub confidence: f32,
     pub left: u32,
     pub right: u32,
@@ -57,6 +60,21 @@ impl BoundaryGraph {
     pub fn all_points(&self) -> Vec<Vec<[f32; 2]>> {
         (0..self.loops.len()).map(|i| self.loop_points(i)).collect()
     }
+
+    /// Assemble a loop from shared curve segments; the point cache is not used.
+    pub fn path_function(&self, loop_index: usize) -> Option<PathFunction> {
+        let loop_ref = self.loops.get(loop_index)?;
+        let mut segments = Vec::with_capacity(loop_ref.segments.len());
+        for reference in &loop_ref.segments {
+            let segment = self.segments.get(reference.segment)?;
+            segments.push(if reference.forward {
+                segment.curve
+            } else {
+                CubicBezier { p0: segment.curve.p3, p1: segment.curve.p2, p2: segment.curve.p1, p3: segment.curve.p0 }
+            });
+        }
+        Some(PathFunction { segments, closed: true })
+    }
 }
 
 fn close(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -93,9 +111,16 @@ pub fn build_boundary_graph(alpha: &AlphaPlane, _policy: FitPolicy) -> BoundaryG
             at(a).min(at(b))
         };
         let (left, right) = orientation(alpha, a, b);
+        let curve = CubicBezier {
+            p0: a,
+            p1: [a[0] + (b[0] - a[0]) / 3.0, a[1] + (b[1] - a[1]) / 3.0],
+            p2: [a[0] + (b[0] - a[0]) * 2.0 / 3.0, a[1] + (b[1] - a[1]) * 2.0 / 3.0],
+            p3: b,
+        };
         segments.push(SharedSegment {
             id: segments.len(),
             points: vec![a, b],
+            curve,
             confidence,
             left,
             right,
@@ -217,6 +242,18 @@ mod tests {
         let graph = build_boundary_graph(&alpha, FitPolicy::default());
         assert_eq!(graph.loops.len(), 1, "C-shape is one concave loop");
         assert_eq!(graph.dropped_segments, 0);
+    }
+
+    #[test]
+    fn loop_assembles_curve_path() {
+        let alpha = circle_alpha(64, 32.0, 32.0, 20.0);
+        let graph = build_boundary_graph(&alpha, FitPolicy::default());
+        let path = graph.path_function(0).expect("path");
+        assert_eq!(path.segments.len(), graph.loops[0].segments.len());
+        assert!(path.closed);
+        let start = path.segments[0].p0;
+        let end = path.segments[path.segments.len() - 1].p3;
+        assert!(close(start, end));
     }
 
     #[test]
