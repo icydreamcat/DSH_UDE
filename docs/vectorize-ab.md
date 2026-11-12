@@ -55,6 +55,34 @@ L7 evenodd：25.89，待 holes 视觉验证
 
 PSNR 不能单独当质量门，但足以否掉明显退步的整链替换。
 
+## 几何图元多图对照
+
+`--geometric`（preset lineart 默认开启）对同一分割结果替换边界→图形：
+
+| 输入 | 模式 | PSNR | outer points | outer curves |
+|---|---|---:|---:|---:|
+| lineart | base | 19.15 | 536,974 | 268,207 |
+| lineart | geo | 19.06 | 93,930 | 47,448 |
+| color-sea | base | 25.49 | 158,218 | 78,549 |
+| color-sea | geo | 25.49 | 42,030 | 21,189 |
+| color-book | base | 28.70 | 137,122 | 68,196 |
+| color-book | geo | 28.32 | 25,604 | 12,906 |
+| scarf | base | 26.06 | 60,276 | 29,933 |
+| scarf | geo | 25.89 | 17,706 | 8,927 |
+| line-soft | base | 18.56 | 87,804 | 43,641 |
+| line-soft | geo | 18.49 | 11,606 | 5,856 |
+
+结论：
+
+```text
+点/曲线减少 70–87%
+PSNR 下降 0–0.38
+4× 边缘更连续
+color-sea PSNR 持平
+```
+
+因此 geometric 只进 `preset lineart`，不全局默认。
+
 矢量局部实验：
 
 ```text
