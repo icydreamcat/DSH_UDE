@@ -65,6 +65,24 @@ fn point_line_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     ((ab[1] * p[0] - ab[0] * p[1] + b[0] * a[1] - b[1] * a[0]) / len).abs()
 }
 
+fn point_segment_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let ab = sub(b, a);
+    let len2 = (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6);
+    let t = (((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / len2).clamp(0.0, 1.0);
+    dist(p, [a[0] + ab[0] * t, a[1] + ab[1] * t])
+}
+
+fn polyline_distance(points: &[[f32; 2]], p: [f32; 2], closed: bool) -> f32 {
+    let mut best = f32::MAX;
+    for i in 0..points.len().saturating_sub(1) {
+        best = best.min(point_segment_distance(p, points[i], points[i + 1]));
+    }
+    if closed && points.len() > 2 {
+        best = best.min(point_segment_distance(p, points[points.len() - 1], points[0]));
+    }
+    best
+}
+
 fn rdp_open(points: &[[f32; 2]], epsilon: f32) -> Vec<usize> {
     if points.len() <= 2 { return (0..points.len()).collect(); }
     let mut keep = vec![false; points.len()];
@@ -111,8 +129,8 @@ fn fit_span(points: &[[f32; 2]], tol: f32, depth: usize) -> Vec<Cubic> {
         let b1 = 3.0 * mt * mt * t;
         let b2 = 3.0 * mt * t * t;
         let known = [
-            (mt * mt * mt * a[0] as f64 + t * t * t * b[0] as f64),
-            (mt * mt * mt * a[1] as f64 + t * t * t * b[1] as f64),
+            (mt * mt * mt + b1) * a[0] as f64 + (b2 + t * t * t) * b[0] as f64,
+            (mt * mt * mt + b1) * a[1] as f64 + (b2 + t * t * t) * b[1] as f64,
         ];
         let rhs = [p[0] as f64 - known[0], p[1] as f64 - known[1]];
         let c1 = [b1 * t0[0] as f64, b1 * t0[1] as f64];
@@ -135,7 +153,7 @@ fn fit_span(points: &[[f32; 2]], tol: f32, depth: usize) -> Vec<Cubic> {
     let mut worst = 0.0f32; let mut worst_i = 1;
     for (i, p) in points.iter().enumerate() {
         let t = lengths[i] / total;
-        let e = dist(*p, bezier(&cubic, t));
+        let e = polyline_distance(points, bezier(&cubic, t), false);
         if e > worst { worst = e; worst_i = i; }
     }
     if worst <= tol || depth >= 8 || points.len() < 5 {
@@ -166,8 +184,8 @@ fn solve_cubic(points: &[[f32; 2]]) -> Cubic {
         let b1 = 3.0 * mt * mt * t;
         let b2 = 3.0 * mt * t * t;
         let known = [
-            mt * mt * mt * a[0] as f64 + t * t * t * b[0] as f64,
-            mt * mt * mt * a[1] as f64 + t * t * t * b[1] as f64,
+            (mt * mt * mt + b1) * a[0] as f64 + (b2 + t * t * t) * b[0] as f64,
+            (mt * mt * mt + b1) * a[1] as f64 + (b2 + t * t * t) * b[1] as f64,
         ];
         let rhs = [p[0] as f64 - known[0], p[1] as f64 - known[1]];
         let c1 = [b1 * t0[0] as f64, b1 * t0[1] as f64];
@@ -222,48 +240,49 @@ fn catmull_node(input: &[[f32; 2]], anchors: &[usize], i: usize) -> PenNode {
     }
 }
 
-/// Fit a closed boundary to a sparse pen path.  Catmull handles give the pen
-/// shape; an anchor is inserted only when the measured error exceeds budget.
+/// Fit a closed boundary to a sparse pen path.
+///
+/// RDP proposes a few spans; each span is fitted as a continuous cubic by
+/// least squares.  A span is split only when its integrated error exceeds the
+/// budget.  The output is anchors + handles, not pixel-to-pixel vertices.
 pub fn fit_pen(points: &[[f32; 2]], tolerance: f32) -> PenPath {
     if points.len() < 4 {
         return PenPath { nodes: Vec::new(), closed: false, max_error: f32::MAX };
     }
     let mut input = points.to_vec();
     if input.first() == input.last() { input.pop(); }
-    let mut anchors = rdp_open(&input, (tolerance * 2.5).max(0.6));
+    let mut anchors = rdp_open(&input, (tolerance * 2.0).max(0.8));
     if anchors.first() != Some(&0) { anchors.insert(0, 0); }
     if anchors.last() != Some(&(input.len() - 1)) { anchors.push(input.len() - 1); }
-    let mut nodes = Vec::new();
-    let mut max_error = f32::MAX;
-    for _ in 0..12 {
-        nodes = (0..anchors.len()).map(|i| catmull_node(&input, &anchors, i)).collect();
-        max_error = 0.0;
-        let mut worst_pair = 0usize;
-        for i in 0..anchors.len() {
-            let a = nodes[i].point;
-            let b = nodes[(i + 1) % anchors.len()].point;
-            let c1 = nodes[i].out_handle.unwrap_or(lerp(a, b, 1.0 / 3.0));
-            let c2 = nodes[(i + 1) % anchors.len()].in_handle.unwrap_or(lerp(a, b, 2.0 / 3.0));
-            let cubic = Cubic { p0: a, c1, c2, p3: b, corner_start: nodes[i].corner, corner_end: nodes[(i + 1) % anchors.len()].corner };
-            for k in 0..=16 {
-                let p = bezier(&cubic, k as f32 / 16.0);
-                let mut best = f32::MAX;
-                for q in &input { best = best.min(dist(p, *q)); }
-                if best > max_error { max_error = best; worst_pair = i; }
-            }
+    let mut cubics = Vec::new();
+    for pair in anchors.windows(2) {
+        cubics.extend(fit_span(&input[pair[0]..=pair[1]], tolerance * 0.8, 0));
+    }
+    if input.len() > 2 {
+        let a = *input.last().unwrap();
+        let b = input[0];
+        cubics.extend(fit_span(&[a, b], tolerance * 0.8, 0));
+    }
+    if cubics.is_empty() {
+        return PenPath { nodes: Vec::new(), closed: false, max_error: f32::MAX };
+    }
+    let mut nodes = Vec::with_capacity(cubics.len() + 1);
+    nodes.push(PenNode { point: cubics[0].p0, in_handle: Some(cubics[cubics.len() - 1].c2), out_handle: Some(cubics[0].c1), corner: cubics[0].corner_start });
+    for i in 0..cubics.len() {
+        let in_handle = Some(cubics[i].c2);
+        let out_handle = if i + 1 < cubics.len() { Some(cubics[i + 1].c1) } else { Some(cubics[0].c1) };
+        nodes.push(PenNode { point: cubics[i].p3, in_handle, out_handle, corner: cubics[i].corner_end });
+    }
+    if nodes.len() > 1 && dist(nodes[0].point, nodes[nodes.len() - 1].point) < 0.05 {
+        let last = nodes.pop().unwrap();
+        nodes[0].in_handle = last.in_handle;
+    }
+    let mut max_error = 0.0f32;
+    for c in &cubics {
+        for k in 0..=32 {
+            let p = bezier(c, k as f32 / 32.0);
+            max_error = max_error.max(polyline_distance(&input, p, true));
         }
-        if max_error <= tolerance { break; }
-        let start = anchors[worst_pair];
-        let end = anchors[(worst_pair + 1) % anchors.len()];
-        let mid = if end > start {
-            (start + end) / 2
-        } else {
-            ((start + input.len() + end) / 2) % input.len()
-        };
-        if anchors.contains(&mid) || mid == 0 { break; }
-        anchors.push(mid);
-        anchors.sort_unstable();
-        anchors.dedup();
     }
     PenPath { nodes, closed: true, max_error }
 }
@@ -285,6 +304,24 @@ mod tests {
         let pen = fit_pen(&points, 0.5);
         assert!(pen.nodes.len() < 40, "nodes {}", pen.nodes.len());
         assert!(pen.max_error < 1.5, "error {}", pen.max_error);
+    }
+
+    #[test]
+    fn quarter_circle_is_one_cubic() {
+        let points: Vec<[f32; 2]> = (0..=32).map(|i| {
+            let a = i as f32 / 32.0 * std::f32::consts::FRAC_PI_2;
+            [64.0 + 30.0 * a.cos(), 64.0 + 30.0 * a.sin()]
+        }).collect();
+        let cubics = fit_span(&points, 0.5, 0);
+        assert_eq!(cubics.len(), 1, "quarter arc should need one cubic");
+        for c in &cubics {
+            for i in 0..=16 {
+                let p = bezier(c, i as f32 / 16.0);
+                let mut best = f32::MAX;
+                for q in &points { best = best.min(dist(p, *q)); }
+                assert!(best < 1.0, "error {best}");
+            }
+        }
     }
 
     #[test]
