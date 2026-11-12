@@ -108,6 +108,8 @@ coverage  325000 / 325000
 --smooth guided          保边平滑
 --line-layer             独立线层
 --ude-point-budget N     UDE 路径点数预算，默认 120000
+--fit-epsilon N          mosaic segment 拟合误差，默认 0.8
+--contour-smoothing N    contour 平滑次数，默认 2
 --udep-out path          canonical 工程
 --ude-out path           JSON debug
 ```

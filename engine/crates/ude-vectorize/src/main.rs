@@ -81,6 +81,10 @@ struct Args {
     guided_eps: f32,
     #[arg(long, default_value_t = 120000)]
     ude_point_budget: usize,
+    #[arg(long, default_value_t = 0.8)]
+    fit_epsilon: f32,
+    #[arg(long, default_value_t = 2)]
+    contour_smoothing: usize,
     #[arg(long)]
     no_line_layer: bool,
     #[arg(long)]
@@ -155,6 +159,8 @@ fn main() {
         guided_radius: args.guided_radius,
         guided_eps: args.guided_eps,
         ude_point_budget: args.ude_point_budget,
+        fit_epsilon: args.fit_epsilon,
+        contour_smoothing: args.contour_smoothing,
     };
     if args.report_clusters {
         let image = image::open(&args.input).expect("open image").to_rgba8();

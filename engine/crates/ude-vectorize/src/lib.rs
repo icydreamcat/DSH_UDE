@@ -57,11 +57,13 @@ pub struct VectorizeOptions {
     pub guided_radius: u32,
     pub guided_eps: f32,
     pub ude_point_budget: usize,
+    pub fit_epsilon: f32,
+    pub contour_smoothing: usize,
 }
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000 }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2 }
     }
 }
 
@@ -238,7 +240,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let mut filled = labels.clone();
         fill_dropped_labels(&mut filled, &allowed, width, height);
         let labels: Vec<usize> = filled;
-        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains);
+        let (objects, boundary) = mosaic_graph_objects(&labels, &colors, width, height, &source, options.boundary_lines, options.legacy_fit, options.boundary_chains, options.fit_epsilon, options.contour_smoothing);
         strokes.extend(boundary);
         objects
     } else {
@@ -1358,13 +1360,13 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
     out
 }
 
-fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
+fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize) -> (Vec<VectorObject>, Vec<VectorStroke>) {
     let map = mosaic_graph::LabelMap::new(width, height, labels.to_vec());
     let graph = mosaic_graph::extract(&map);
     let faces = mosaic_graph::faces(&graph, &map);
     let gradients = region_gradients(source, labels, width, height);
     let fitted: Vec<Vec<[f32; 2]>> = graph.segments.iter()
-        .map(|segment| if legacy_fit_mode { legacy_fit(&segment.points) } else { segment_fit::fit(&segment.points, 0.8).points })
+        .map(|segment| if legacy_fit_mode { legacy_fit(&segment.points) } else { segment_fit::fit(&segment.points, fit_epsilon.max(0.2)).points })
         .collect();
     let mut objects = Vec::new();
     for face in faces {
@@ -1388,8 +1390,8 @@ fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, h
         }
         if paths.is_empty() { continue; }
         paths.sort_by_key(|points| std::cmp::Reverse(polygon_area(points).abs() as i64));
-        let outer = smooth_contour_corner_aware(&paths.remove(0), 2);
-        let holes = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, 2)).collect::<Vec<_>>();
+        let outer = smooth_contour_corner_aware(&paths.remove(0), contour_smoothing.max(1));
+        let holes = paths.into_iter().map(|points| smooth_contour_corner_aware(&points, contour_smoothing.max(1))).collect::<Vec<_>>();
         let (bx, by, bw, bh) = bbox(&outer);
         let color = colors.get(face.region).copied().unwrap_or((0, 0, 0));
         objects.push(VectorObject {
