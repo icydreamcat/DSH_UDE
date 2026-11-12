@@ -328,7 +328,7 @@ Design: [recording.md](recording.md).
 | B1 | 0.5 iso-contour / shared boundary | PARTIAL | 环/细长/凹形 fixture dropped=0；真实图 trimap 噪声 → dropped 5233 |
 | B2 | Chamfer 精度门 + 约束拟合 | MISSING | 目前仅 RDP，无约束拟合 |
 | B3 | 原理验收 A/B/C | MISSING | 见 matte-acceptance.md；未过门前不接生产 |
-| B4 | 真实图固定 trimap | PARTIAL | 手工 trimap 仍锁在 F seed 边界；alpha 模型不是边缘精修 |
+| B4 | 真实图固定 trimap | PARTIAL | 局部 F/B + 代价选边已接；坏 F seed 仍锁边界 |
 | I7 | 历史错误结论标注 | DONE | vectorize-ab.md「历史结论更正」 |
 
 ## S. Selection / Mask architecture

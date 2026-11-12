@@ -128,9 +128,18 @@ alpha 在 F seed 内恒为 1
 结论：
 
 ```text
-当前 alpha_from_trimap 只是 color-line 投影
-不是边缘精修
-F seed 一旦包含背景，轮廓就锁在 seed 边界
+当前 alpha_from_trimap 已改为局部 F/B（BFS 最近已知像素）
++ 颜色自适应平滑；loop 也改为代价选边。
+但真实图仍锁在 F seed 边界：
+
+```text
+loops 32
+dropped 475
+mean confidence 0.932
+```
+
+原因不是投影公式，是 trimap 的 F seed 包含了背景。
+这说明 matte 只能精修 seed 之间的未知带，不能纠正坏 seed。
 ```
 
 B4 未通过；需要更好的 seed/matte 模型，不能把 dropped/loops 当质量。

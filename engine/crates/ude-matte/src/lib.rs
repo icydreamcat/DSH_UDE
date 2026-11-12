@@ -5,6 +5,7 @@
 //! per-pixel edge rules.
 
 use image::RgbaImage;
+use std::collections::VecDeque;
 
 pub mod boundary;
 pub mod contour;
@@ -123,10 +124,36 @@ pub fn alpha_from_trimap(
             TrimapValue::Unknown => {}
         }
     }
-    let fg = if fg_count > 0 { [fg[0] / fg_count as f64, fg[1] / fg_count as f64, fg[2] / fg_count as f64] } else { [255.0, 255.0, 255.0] };
-    let bg = if bg_count > 0 { [bg[0] / bg_count as f64, bg[1] / bg_count as f64, bg[2] / bg_count as f64] } else { [0.0, 0.0, 0.0] };
-    let direction = [fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]];
-    let denom = (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]).max(1e-6);
+    let global_fg = if fg_count > 0 { [fg[0] / fg_count as f64, fg[1] / fg_count as f64, fg[2] / fg_count as f64] } else { [255.0, 255.0, 255.0] };
+    let global_bg = if bg_count > 0 { [bg[0] / bg_count as f64, bg[1] / bg_count as f64, bg[2] / bg_count as f64] } else { [0.0, 0.0, 0.0] };
+
+    // Nearest known foreground/background source per pixel.  This is the
+    // structural difference from a global F/B projection: each unknown pixel
+    // gets its own local colour line.
+    let nearest = |target: TrimapValue| -> Vec<Option<usize>> {
+        let mut nearest = vec![None; n];
+        let mut queue = VecDeque::new();
+        for i in 0..n.min(trimap.len()) {
+            if trimap[i] == target { nearest[i] = Some(i); queue.push_back(i); }
+        }
+        while let Some(i) = queue.pop_front() {
+            let x = i as i32 % width as i32;
+            let y = i as i32 / width as i32;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let nx = x + dx; let ny = y + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let ni = (ny * width as i32 + nx) as usize;
+                if nearest[ni].is_none() { nearest[ni] = nearest[i]; queue.push_back(ni); }
+            }
+        }
+        nearest
+    };
+    let nearest_fg = nearest(TrimapValue::Foreground);
+    let nearest_bg = nearest(TrimapValue::Background);
+    let color_at = |index: usize| {
+        let p = image.get_pixel((index as u32) % width, (index as u32) / width);
+        [p[0] as f64, p[1] as f64, p[2] as f64]
+    };
     let mut alpha = vec![0.0f32; n];
     let mut confidence = vec![0.0f32; n];
     for i in 0..n.min(trimap.len()) {
@@ -134,14 +161,26 @@ pub fn alpha_from_trimap(
             TrimapValue::Foreground => { alpha[i] = 1.0; confidence[i] = 1.0; }
             TrimapValue::Background => { alpha[i] = 0.0; confidence[i] = 1.0; }
             TrimapValue::Unknown => {
-                let p = image.get_pixel((i as u32) % width, (i as u32) / width);
-                let v = [p[0] as f64, p[1] as f64, p[2] as f64];
-                let t = ((v[0] - bg[0]) * direction[0]
-                    + (v[1] - bg[1]) * direction[1]
-                    + (v[2] - bg[2]) * direction[2]) / denom;
-                alpha[i] = t.clamp(0.0, 1.0) as f32;
-                let color_distance = ((v[0] - bg[0]).powi(2) + (v[1] - bg[1]).powi(2) + (v[2] - bg[2]).powi(2)).sqrt() as f32;
-                confidence[i] = (color_distance / options.min_color_distance.max(0.001)).clamp(0.0, 1.0);
+                let f = nearest_fg[i].map(color_at).unwrap_or(global_fg);
+                let b = nearest_bg[i].map(color_at).unwrap_or(global_bg);
+                let direction = [f[0] - b[0], f[1] - b[1], f[2] - b[2]];
+                let separation = (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]).sqrt();
+                if separation < options.min_color_distance.max(0.001) as f64 {
+                    alpha[i] = 0.5;
+                    confidence[i] = 0.0;
+                    continue;
+                }
+                let v = color_at(i);
+                let t = ((v[0] - b[0]) * direction[0]
+                    + (v[1] - b[1]) * direction[1]
+                    + (v[2] - b[2]) * direction[2]) / (separation * separation);
+                let t = t.clamp(0.0, 1.0);
+                alpha[i] = t as f32;
+                let projected = [b[0] + direction[0] * t, b[1] + direction[1] * t, b[2] + direction[2] * t];
+                let residual = ((v[0] - projected[0]).powi(2) + (v[1] - projected[1]).powi(2) + (v[2] - projected[2]).powi(2)).sqrt() as f32;
+                let color_confidence = (separation as f32 / (options.min_color_distance.max(0.001) * 2.0)).clamp(0.0, 1.0);
+                let residual_confidence = (1.0 - residual / (separation as f32 * 0.5).max(8.0)).clamp(0.0, 1.0);
+                confidence[i] = color_confidence * residual_confidence;
             }
         }
     }
@@ -152,16 +191,22 @@ pub fn alpha_from_trimap(
             for x in 0..width as i32 {
                 let i = (y * width as i32 + x) as usize;
                 if trimap.get(i).copied().unwrap_or(TrimapValue::Unknown) != TrimapValue::Unknown { continue; }
-                let mut sum = 0.0f32; let mut count = 0.0f32;
+                let center = image.get_pixel(x as u32, y as u32);
+                let mut sum = 0.0f32; let mut weight_sum = 0.0f32;
                 for dy in -radius..=radius {
                     for dx in -radius..=radius {
                         let nx = x + dx; let ny = y + dy;
                         if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
-                        sum += src[(ny * width as i32 + nx) as usize];
-                        count += 1.0;
+                        let p = image.get_pixel(nx as u32, ny as u32);
+                        let dr = p[0] as f32 - center[0] as f32;
+                        let dg = p[1] as f32 - center[1] as f32;
+                        let db = p[2] as f32 - center[2] as f32;
+                        let weight = (-(dr * dr + dg * dg + db * db) / (2.0 * 12.0 * 12.0)).exp();
+                        sum += src[(ny * width as i32 + nx) as usize] * weight;
+                        weight_sum += weight;
                     }
                 }
-                alpha[i] = sum / count.max(1.0);
+                alpha[i] = sum / weight_sum.max(1e-6);
             }
         }
     }

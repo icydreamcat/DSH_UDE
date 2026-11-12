@@ -109,13 +109,30 @@ pub fn build_boundary_graph(alpha: &AlphaPlane, _policy: FitPolicy) -> BoundaryG
         let mut refs = vec![SegmentRef { segment: seed, forward: true }];
         let start = segments[seed].points[0];
         let mut end = segments[seed].points[1];
+        let mut prev = start;
         loop {
             if refs.len() > 2 && close(end, start) { break; }
-            let next = (0..segments.len()).find(|i| unused[*i]
-                && (close(segments[*i].points[0], end) || close(segments[*i].points[1], end)));
+            let incoming = [end[0] - prev[0], end[1] - prev[1]];
+            let incoming_len = (incoming[0] * incoming[0] + incoming[1] * incoming[1]).sqrt().max(1e-6);
+            let next = (0..segments.len()).filter(|i| unused[*i]
+                && (close(segments[*i].points[0], end) || close(segments[*i].points[1], end)))
+                .min_by(|a, b| {
+                    let cost = |i: usize| {
+                        let forward = close(segments[i].points[0], end);
+                        let other = if forward { segments[i].points[1] } else { segments[i].points[0] };
+                        let out = [other[0] - end[0], other[1] - end[1]];
+                        let out_len = (out[0] * out[0] + out[1] * out[1]).sqrt().max(1e-6);
+                        let dot = ((incoming[0] * out[0] + incoming[1] * out[1]) / (incoming_len * out_len)).clamp(-1.0, 1.0);
+                        let turn = dot.acos() / std::f32::consts::PI;
+                        turn + (1.0 - segments[i].confidence) * 0.5
+                    };
+                    cost(*a).partial_cmp(&cost(*b)).unwrap_or(std::cmp::Ordering::Equal)
+                });
             let Some(next) = next else { break; };
+            let prev_point = end;
             unused[next] = false;
             let forward = close(segments[next].points[0], end);
+            prev = end;
             end = if forward { segments[next].points[1] } else { segments[next].points[0] };
             refs.push(SegmentRef { segment: next, forward });
         }
