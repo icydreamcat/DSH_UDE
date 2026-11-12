@@ -245,15 +245,15 @@ color-sea3：
 两遍版本（预分割 → 区域降噪 → 重分割）：
 
 ```text
-detail 0     26.49
-detail 0.25  27.46
-detail 0.5   28.98
+detail 0     25.77
+detail 0.25  26.42
+detail 0.5   27.38
 base         32.25
-objects      884 → 1134–1314
+objects      884 → 1430–1706
 ```
 
-预分割用 region growing，最终用 hierarchical，两者区域不一致；
-降噪后重分割反而制造新边界。保留 opt-in，不默认。
+预分割与最终分割已复用同一 frontend，仍失败：
+降噪改变了颜色/边界，重分割会制造更多区域。保留 opt-in，不默认。
 
 ## 亚像素修正实验
 

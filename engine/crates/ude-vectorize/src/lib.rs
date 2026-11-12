@@ -188,68 +188,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         });
         source = region_denoise::restore_detail(&denoised, &source, options.denoise_detail);
     }
-    let (mut labels, mut colors, mut components);
-    if options.frontend == "tree" {
-        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
-        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
-        let map = hierarchy.to_label_map();
-        labels = map.labels;
-        colors = map.colors;
-        let mut min_area = options.good_min_area.max(1);
-        for _ in 0..12 {
-            absorb_small_labels(&mut labels, &colors, width, height, min_area);
-            let count = labels.iter().copied().filter(|label| *label != usize::MAX).collect::<std::collections::HashSet<_>>().len();
-            if count <= options.max_objects.max(1) { break; }
-            min_area = (min_area * 2).max(2);
-        }
-        components = rebuild_components(&labels);
-    } else if options.frontend == "hierarchical" {
-        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
-            tolerance: options.tolerance,
-            merge_diff: options.merge_diff,
-            good_min_area: options.good_min_area,
+    let barrier_opt = if options.detail_edges { Some(barrier.as_slice()) } else { None };
+    let (mut labels, mut colors, mut components) = segment_frontend(&source, &options, barrier_opt)?;
+    if options.region_denoise {
+        let denoised = region_denoise::denoise(&source, &labels, region_denoise::RegionDenoiseOptions {
+            detail_amount: options.denoise_detail,
+            ..Default::default()
         });
-        labels = segmented.flatten();
-        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
-        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
-        for layer in &segmented.layers { colors[layer.label] = layer.color; }
-        components = rebuild_components(&labels);
-    } else if options.frontend == "pixel" {
-        let (mut pixel_labels, mut pixel_colors) = pixel_components(&source);
-        if options.good_min_area > 0 {
-            absorb_small_labels(&mut pixel_labels, &pixel_colors, width, height, options.good_min_area);
-        }
-        if options.merge_diff >= 0.0 {
-            let (merged_labels, merged_colors, _) = merge_similar_labels(&pixel_labels, &pixel_colors, width, height, options.merge_diff);
-            pixel_labels = merged_labels; pixel_colors = merged_colors;
-        }
-        labels = pixel_labels; colors = pixel_colors;
-        components = rebuild_components(&labels);
-    } else {
-        let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { Some(&barrier) } else { None });
-        if options.good_min_area > 0 {
-            let absorbed = absorb_small_labels(&mut region_labels, &region_colors, width, height, options.good_min_area);
-            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
-        }
-        if options.absorb_thin {
-            let absorbed = absorb_thin_dark_labels(&mut region_labels, &region_colors, width, height);
-            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
-        }
-        if options.merge_diff >= 0.0 {
-            let (merged_labels, merged_colors, merged) = merge_similar_labels(&region_labels, &region_colors, width, height, options.merge_diff);
-            region_labels = merged_labels;
-            region_colors = merged_colors;
-            if merged > 0 { region_components = rebuild_components(&region_labels); }
-        }
-        labels = region_labels;
-        colors = region_colors;
-        components = region_components;
-    }
-    if options.gradient_merge {
-        let (merged_labels, merged_colors, _) = gradient_merge::merge(&labels, &colors, &source, width, height, &gradient_merge::GradientMergeOptions::default());
-        labels = merged_labels;
-        colors = merged_colors;
-        components = rebuild_components(&labels);
+        source = region_denoise::restore_detail(&denoised, &source, options.denoise_detail);
+        let (next_labels, next_colors, next_components) = segment_frontend(&source, &options, barrier_opt)?;
+        labels = next_labels; colors = next_colors; components = next_components;
     }
     let layered = layers::LayeredSegmentation::build(&labels, &colors, width, height)?;
     let layers_count = layered.layers.len();
@@ -1429,6 +1377,75 @@ fn region_gradients(source: &image::RgbaImage, labels: &[usize], width: u32, hei
         out.insert(label, GradientSpec { x1: (cx + dx * t0) as f32, y1: (cy + dy * t0) as f32, x2: (cx + dx * t1) as f32, y2: (cy + dy * t1) as f32, from, to });
     }
     out
+}
+
+fn segment_frontend(source: &image::RgbaImage, options: &VectorizeOptions, barrier: Option<&[bool]>) -> Result<(Vec<usize>, Vec<(u8, u8, u8)>, Vec<Component>)> {
+    let width = source.width();
+    let height = source.height();
+    let (mut labels, mut colors, mut components);
+    if options.frontend == "tree" {
+        let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
+        let hierarchy = layers::LayerMaskHierarchy::from_tree(&tree, 0);
+        let map = hierarchy.to_label_map();
+        labels = map.labels;
+        colors = map.colors;
+        let mut min_area = options.good_min_area.max(1);
+        for _ in 0..12 {
+            absorb_small_labels(&mut labels, &colors, width, height, min_area);
+            let count = labels.iter().copied().filter(|label| *label != usize::MAX).collect::<std::collections::HashSet<_>>().len();
+            if count <= options.max_objects.max(1) { break; }
+            min_area = (min_area * 2).max(2);
+        }
+        components = rebuild_components(&labels);
+    } else if options.frontend == "hierarchical" {
+        let segmented = hierarchical::cluster_segmentation(&source, hierarchical::ClusterOptions {
+            tolerance: options.tolerance,
+            merge_diff: options.merge_diff,
+            good_min_area: options.good_min_area,
+        });
+        labels = segmented.flatten();
+        let max_label = labels.iter().copied().filter(|label| *label != usize::MAX).max().unwrap_or(0);
+        colors = vec![(0u8, 0u8, 0u8); max_label + 1];
+        for layer in &segmented.layers { colors[layer.label] = layer.color; }
+        components = rebuild_components(&labels);
+    } else if options.frontend == "pixel" {
+        let (mut pixel_labels, mut pixel_colors) = pixel_components(&source);
+        if options.good_min_area > 0 {
+            absorb_small_labels(&mut pixel_labels, &pixel_colors, width, height, options.good_min_area);
+        }
+        if options.merge_diff >= 0.0 {
+            let (merged_labels, merged_colors, _) = merge_similar_labels(&pixel_labels, &pixel_colors, width, height, options.merge_diff);
+            pixel_labels = merged_labels; pixel_colors = merged_colors;
+        }
+        labels = pixel_labels; colors = pixel_colors;
+        components = rebuild_components(&labels);
+    } else {
+        let (mut region_labels, mut region_colors, mut region_components) = segment(&source, options.tolerance, if options.detail_edges { barrier } else { None });
+        if options.good_min_area > 0 {
+            let absorbed = absorb_small_labels(&mut region_labels, &region_colors, width, height, options.good_min_area);
+            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        if options.absorb_thin {
+            let absorbed = absorb_thin_dark_labels(&mut region_labels, &region_colors, width, height);
+            if absorbed > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        if options.merge_diff >= 0.0 {
+            let (merged_labels, merged_colors, merged) = merge_similar_labels(&region_labels, &region_colors, width, height, options.merge_diff);
+            region_labels = merged_labels;
+            region_colors = merged_colors;
+            if merged > 0 { region_components = rebuild_components(&region_labels); }
+        }
+        labels = region_labels;
+        colors = region_colors;
+        components = region_components;
+    }
+    if options.gradient_merge {
+        let (merged_labels, merged_colors, _) = gradient_merge::merge(&labels, &colors, &source, width, height, &gradient_merge::GradientMergeOptions::default());
+        labels = merged_labels;
+        colors = merged_colors;
+        components = rebuild_components(&labels);
+    }
+    Ok((labels, colors, components))
 }
 
 fn mosaic_graph_objects(labels: &[usize], colors: &[(u8, u8, u8)], width: u32, height: u32, source: &image::RgbaImage, boundary_lines: bool, legacy_fit_mode: bool, boundary_chains: bool, fit_epsilon: f32, contour_smoothing: usize, geometric: bool, subpixel: bool, edge_refine: bool) -> (Vec<VectorObject>, Vec<VectorStroke>) {
