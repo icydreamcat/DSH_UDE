@@ -187,7 +187,42 @@ checker 渲染出现：
 segment 共享成立，face 闭合/边界 face 还没补齐。
 `region_graph` 仍是点段，尚未接 PathFunction。
 
-### 同等复杂度组合图：纯色 vs 散点失真
+### 安洁莉娜图：色彩清理实验
+
+输入 `color-photo.png`，边缘保持双边滤波：
+
+```text
+radius 2
+sigma_space 2
+sigma_color 22
+```
+
+对照（同一 all_regions，k=10，min_area=24）：
+
+| 版本 | faces | segments | merged |
+|---|---:|---:|---:|
+| 原图 | 195 | 552 | 5353 |
+| 清理 | 145 | 399 | 3597 |
+
+视觉：
+
+```text
+散点/色彩泄露明显减少
+但眼睛/描边仍有黑区
+这些是真实暗部，不是散点泄露
+```
+
+结论：
+
+```text
+输入清理是有效的预处理
+但不能消除真实暗部/结构
+清理后仍需局部颜色区域模型
+```
+
+![clean](<workspace>/output/reference-analysis/observation-benchmark/clean-regions.png)
+
+## 同等复杂度组合图：纯色 vs 散点失真
 
 同一张 6 区域组合图（背景/矩形/圆/三角/细条/小圆盘），
 只改变渲染失真：
