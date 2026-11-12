@@ -187,6 +187,24 @@ checker 渲染出现：
 segment 共享成立，face 闭合/边界 face 还没补齐。
 `region_graph` 仍是点段，尚未接 PathFunction。
 
+### 全图所有区域实验
+
+`all_regions`：整图 k-means → LabelMap → shared graph → 所有 face。
+
+```text
+color-photo k=10
+  2551 faces / 12340 segments
+  视觉：面部/身体区域错位、边缘毛躁
+
+lineart k=4
+  47384 faces / 192838 segments
+  视觉：接近线稿，但严重过分割
+```
+
+结论：全图划分不是“能出图”就算完成；
+k-means + 原始 face 会产生大量碎片，必须做 region merge / area model。
+R2 仍 PARTIAL，R3 全图区域合并不存在。
+
 ## 真实图固定 trimap（B4）
 
 `color-photo` 用手工多边形 trimap（外圈 unknown，内圈 foreground）：

@@ -1,0 +1,103 @@
+//! Full-image region partition experiment.
+//!
+//! Quantize the whole image into K colour regions, build the shared planar
+//! graph, and render every face/segment.  No subject/background selection.
+
+use image::RgbaImage;
+use ude_matte::region_graph::{extract, faces, Face, Graph, LabelMap, OUTSIDE};
+
+fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
+    let w = image.width() as usize;
+    let h = image.height() as usize;
+    let mut centers: Vec<[f32; 3]> = Vec::new();
+    for i in 0..k {
+        let x = (i * 37 + 11) % w;
+        let y = (i * 53 + 7) % h;
+        let p = image.get_pixel(x as u32, y as u32);
+        centers.push([p[0] as f32, p[1] as f32, p[2] as f32]);
+    }
+    for _ in 0..8 {
+        let mut sum = vec![[0.0f64; 3]; k];
+        let mut count = vec![0u64; k];
+        for y in 0..h { for x in 0..w {
+            let p = image.get_pixel(x as u32, y as u32);
+            let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+            let mut best = 0; let mut bd = f32::MAX;
+            for (i, center) in centers.iter().enumerate() {
+                let d = (center[0]-c[0]).powi(2)+(center[1]-c[1]).powi(2)+(center[2]-c[2]).powi(2);
+                if d < bd { bd = d; best = i; }
+            }
+            for ch in 0..3 { sum[best][ch] += c[ch] as f64; }
+            count[best] += 1;
+        }}
+        for i in 0..k { if count[i] > 0 { centers[i] = [(sum[i][0]/count[i] as f64) as f32, (sum[i][1]/count[i] as f64) as f32, (sum[i][2]/count[i] as f64) as f32]; } }
+    }
+    let mut labels = vec![0usize; w*h];
+    for y in 0..h { for x in 0..w {
+        let p = image.get_pixel(x as u32, y as u32);
+        let mut best = 0; let mut bd = f32::MAX;
+        for (i, c) in centers.iter().enumerate() {
+            let d = (c[0]-p[0] as f32).powi(2)+(c[1]-p[1] as f32).powi(2)+(c[2]-p[2] as f32).powi(2);
+            if d < bd { bd = d; best = i; }
+        }
+        labels[y*w+x] = best;
+    }}
+    let colors = centers.iter().map(|c| [c[0] as u8, c[1] as u8, c[2] as u8]).collect();
+    (labels, colors)
+}
+
+fn face_points(graph: &Graph, face: &Face) -> Vec<Vec<[f32; 2]>> {
+    let mut out = Vec::new();
+    for contour in &face.contours {
+        let mut points = Vec::new();
+        for reference in contour {
+            let segment = &graph.segments[reference.seg];
+            let ordered: Vec<[f32; 2]> = if reference.forward {
+                segment.points.iter().map(|(x,y)| [*x as f32, *y as f32]).collect()
+            } else {
+                segment.points.iter().rev().map(|(x,y)| [*x as f32, *y as f32]).collect()
+            };
+            for p in ordered { if points.last() != Some(&p) { points.push(p); } }
+        }
+        if points.len() >= 3 { out.push(points); }
+    }
+    out
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 { eprintln!("usage: all_regions <image> <out.svg> [k]"); std::process::exit(2); }
+    let image = image::open(&args[1]).expect("image").to_rgba8();
+    let k = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
+    let (labels, colors) = quantize(&image, k);
+    let map = LabelMap::new(image.width(), image.height(), labels).padded(1);
+    let graph = extract(&map);
+    let face_list = faces(&graph, &map);
+    let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}"><rect width="100%" height="100%" fill="black"/>"#,
+        image.width(), image.height(), image.width(), image.height());
+    for face in &face_list {
+        if face.region == OUTSIDE { continue; }
+        let contours = face_points(&graph, face);
+        if contours.is_empty() { continue; }
+        let c = colors.get(face.region).copied().unwrap_or([128,128,128]);
+        svg.push_str("<path fill-rule=\"evenodd\" d=\"");
+        for points in &contours {
+            svg.push('M');
+            for (i,p) in points.iter().enumerate() {
+                if i > 0 { svg.push('L'); }
+                svg.push_str(&format!("{:.2},{:.2} ", p[0], p[1]));
+            }
+            svg.push('Z');
+        }
+        svg.push_str(&format!("\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"0.9\" stroke=\"none\"/>", c[0], c[1], c[2]));
+    }
+    for segment in &graph.segments {
+        if segment.points.len() < 2 { continue; }
+        svg.push_str("<path d=\"M");
+        for (i,(x,y)) in segment.points.iter().enumerate() { if i>0 { svg.push('L'); } svg.push_str(&format!("{x},{y} ")); }
+        svg.push_str("\" fill=\"none\" stroke=\"white\" stroke-opacity=\"0.25\" stroke-width=\"0.4\"/>");
+    }
+    svg.push_str("</svg>");
+    std::fs::write(&args[2], svg).unwrap();
+    println!("image={}x{} regions={} segments={} faces={}", image.width(), image.height(), k, graph.segments.len(), face_list.len());
+}
