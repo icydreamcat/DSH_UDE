@@ -164,7 +164,7 @@ RDP 下限          0.4px
 --contour-smoothing N    contour 平滑次数，默认 2
 --geometric              图元拟合（直线/圆弧/三次）；preset lineart 默认开启
 --subpixel               梯度峰值亚像素边界修正；默认关，结果不稳定
---region-denoise         区域自适应降噪；默认关
+--region-denoise         两遍区域降噪（预分割→降噪→重分割）；默认关
 --edge-refine            共享 segment 梯度脊线亚像素修正；默认关
 --denoise-detail N       降噪后重采样回填高频，默认 0.25
 --udep-out path          canonical 工程
@@ -242,7 +242,18 @@ color-sea3：
 | 0.5 | 31.55 |
 | base | 32.25 |
 
-区域降噪没有超过 baseline；保留 `--region-denoise` opt-in，不默认。
+两遍版本（预分割 → 区域降噪 → 重分割）：
+
+```text
+detail 0     26.49
+detail 0.25  27.46
+detail 0.5   28.98
+base         32.25
+objects      884 → 1134–1314
+```
+
+预分割用 region growing，最终用 hierarchical，两者区域不一致；
+降噪后重分割反而制造新边界。保留 opt-in，不默认。
 
 ## 亚像素修正实验
 

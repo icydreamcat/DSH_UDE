@@ -178,6 +178,16 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             }
         }
     }
+    if options.region_denoise {
+        // First pass: rough labels only to define region masks.  The final
+        // segmentation runs again on the denoised/resampled image.
+        let (pre_labels, _, _) = segment(&source, options.tolerance, None);
+        let denoised = region_denoise::denoise(&source, &pre_labels, region_denoise::RegionDenoiseOptions {
+            detail_amount: options.denoise_detail,
+            ..Default::default()
+        });
+        source = region_denoise::restore_detail(&denoised, &source, options.denoise_detail);
+    }
     let (mut labels, mut colors, mut components);
     if options.frontend == "tree" {
         let tree = cluster_tree::ClusterTree::build(&source, options.tolerance);
@@ -254,13 +264,6 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let hit_limit = components.len() > options.max_objects;
     components.truncate(options.max_objects);
 
-    if options.region_denoise {
-        let denoised = region_denoise::denoise(&source, &labels, region_denoise::RegionDenoiseOptions {
-            detail_amount: options.denoise_detail,
-            ..Default::default()
-        });
-        source = region_denoise::restore_detail(&denoised, &source, options.denoise_detail);
-    }
     let mut objects = if options.hierarchical == "mosaic" {
         let allowed: std::collections::HashSet<usize> = components.iter().map(|component| component.label).collect();
         let mut filled = labels.clone();
