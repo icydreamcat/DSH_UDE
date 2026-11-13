@@ -1843,6 +1843,38 @@ segments 55646
 
 F49 记 DONE。
 
+## wand 坐标作为初始平滑函数
+
+```text
+magic wand alpha
+→ iso 0.5 最大 loop
+→ 圆形高斯平滑
+→ fit_pen cubic
+→ merge_adjacent
+```
+
+color-photo（tol20, sigma3）：
+
+```text
+raw_points 3786
+smoothed_points 3786
+segments 154
+```
+
+![smooth](<workspace>/output/reference-analysis/observation-benchmark/smooth-wand-boundary.png)
+
+红：wand 原始坐标  
+绿：平滑函数
+
+结论：
+
+```text
+wand 坐标可以直接作为函数初始点
+平滑项能跨过边缘小噪点
+```
+
+F50 记 PARTIAL：坐标→平滑函数成立；双端 robust 权重未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
