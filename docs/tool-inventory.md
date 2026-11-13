@@ -2,21 +2,26 @@
 
 > Generated snapshot; counts can lag. Active backlog: [master-backlog.md](master-backlog.md).
 
-Total MCP tools: **87**
+Total MCP tools: **112**  
+Design toolset: **74**（`trace_soft_edges` 目前只在 `all`，不在 design）
 
 | category | tools |
 |---|---:|
 | project | 19 |
-| content | 14 |
-| session/project | 13 |
+| content | 21 |
+| orchestration | 11 |
+| trace | 10 |
+| document | 8 |
 | render/export | 8 |
 | audio | 6 |
-| composition | 5 |
-| layer effects | 4 |
+| layer effects | 6 |
 | canvas filters | 4 |
 | animation | 4 |
-| other | 3 |
-| layer ops | 3 |
+| recording | 4 |
+| composition | 3 |
+| scene3d | 3 |
+| material | 3 |
+| engine | 2 |
 
 ## Engine limits
 

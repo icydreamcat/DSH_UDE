@@ -42,7 +42,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-93 tools ≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
+112 tools（design toolset 74）≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
 
 ## 还没完成（active）
 
