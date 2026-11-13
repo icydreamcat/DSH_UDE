@@ -32,7 +32,7 @@ fn rect(doc: &mut Document, id: &str, x: f32, y: f32, w: f32, h: f32, fill: &str
 fn glow(doc: &mut Document, layer_id: &str, color: &str, size: f32) {
     let id = doc.layers().iter().find(|l| l.id == layer_id).expect("layer").id.clone();
     doc.add_effect(&id, EffectEntry::Plain(LayerEffect::OuterGlow {
-        color: color.into(), opacity: 0.55, spread: 2.0, size, blend: BlendMode::Screen,
+        color: color.into(), opacity: 0.55, spread: 2.0, size, blend: BlendMode::Normal,
     })).expect("glow");
 }
 
@@ -109,7 +109,9 @@ fn main() {
         spec.fill = Some(color.into());
         spec.opacity = 0.16;
         doc.add_layer(spec).expect("blob");
-        glow(&mut doc, id, color, 80.0);
+        if std::env::var_os("UDE_POSTER_NO_GLOW").is_none() {
+            glow(&mut doc, id, color, 80.0);
+        }
     }
 
     // title block
@@ -171,7 +173,11 @@ fn main() {
     text(&mut doc, "build", 1780.0, 190.0, 520.0, 40.0, "BUILD 2026.11 / 0.8.447", 24.0, "#8C96B8", "Arial", 600);
 
     // finish: subtle depth
-    doc.add_filter(FilterEntry::Plain(CanvasFilter::Vignette { amount: 0.30, radius: 0.58 })).expect("vignette");
+    if std::env::var_os("UDE_POSTER_PLAIN").is_some() {
+        doc.layers_mut().iter_mut().for_each(|layer| layer.effects.clear());
+    } else {
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Vignette { amount: 0.30, radius: 0.58 })).expect("vignette");
+    }
 
     let renderer = GpuRenderer::new().expect("gpu");
     let scale = std::env::var("UDE_POSTER_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);

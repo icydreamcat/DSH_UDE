@@ -340,6 +340,26 @@ elapsed ≈ 18s
 
 预算只限制**单段峰值**；累计分配仍是 3.2GB。下一阶段才是 layer-local target / 纹理池复用。
 
+## 当前卡点：OuterGlow 硬边
+
+已确认：
+
+```text
+Stroke effect → 用 Path fill+stroke 替代，UI 边框干净
+precomp scale=1.0 → 改父 scale，底排卡片干净
+ellipse 固定 64 段 → 按输出尺寸自适应分段
+```
+
+未解决：
+
+```text
+OuterGlow 的 GPU/CPU 结果都有硬 alpha 边
+CPU apply_one 单测有渐变，但 render 路径没有
+```
+
+这不是 blur shader 本身：canvas Blur 测试有正确渐变。  
+下一步只查 effect 合成链路，不再改 encoder。
+
 ## 结论（2D 目标完成）
 
 ```text

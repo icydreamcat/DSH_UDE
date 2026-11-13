@@ -86,7 +86,6 @@ const SHADOW_ONLY_SHADER: &str = include_str!("shadow_only.wgsl");
 const SHADOW_OVER_SHADER: &str = include_str!("shadow_over.wgsl");
 const INNER_ONLY_SHADER: &str = include_str!("inner_only.wgsl");
 const INNER_OVER_SHADER: &str = include_str!("inner_over.wgsl");
-const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
 #[derive(Debug, Clone)]
@@ -2497,7 +2496,7 @@ impl GpuRenderer {
         keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let (texture, view) = self.layer_texture("ude-layer-solid", width, height);
-        let vertices = solid_vertices(doc, layer)?;
+        let vertices = solid_vertices(doc, layer, width, height)?;
         if vertices.is_empty() {
             let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-solid-clear"),
@@ -3824,6 +3823,15 @@ impl GpuRenderer {
         Ok((output, view))
     }
 
+    fn halo_downsample(size: f32) -> u32 {
+        if let Ok(value) = std::env::var("UDE_GPU_HALO_FACTOR") {
+            if let Ok(factor) = value.parse::<u32>() {
+                return factor.max(1);
+            }
+        }
+        if size >= 32.0 { 8 } else if size >= 8.0 { 4 } else if size >= 2.0 { 2 } else { 1 }
+    }
+
     fn apply_blurred_halo_gpu(
         &self,
         source: &wgpu::Texture,
@@ -3837,12 +3845,16 @@ impl GpuRenderer {
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView, Vec<wgpu::Texture>)> {
+        let started = std::time::Instant::now();
         let [r,g,b,a] = parse_hex(color)?;
+        let factor = Self::halo_downsample(size);
+        let bw = (width / factor).max(1);
+        let bh = (height / factor).max(1);
         let shadow_uniform = DropShadowUniform {
             color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * opacity],
-            params: [dx, dy, spread.round().max(0.0), 0.0],
+            params: [dx / factor as f32, dy / factor as f32, (spread / factor as f32).round().max(0.0), 0.0],
         };
-        let shadow = self.attachment_texture("ude-shadow-only", width, height);
+        let shadow = self.attachment_texture("ude-shadow-only", bw, bh);
         let shadow_view = shadow.create_view(&Default::default());
         let source_view = source.create_view(&Default::default());
         let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -3872,9 +3884,9 @@ impl GpuRenderer {
             pass.draw(0..3, 0..1);
         }
 
-        let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
+        let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size / factor as f32 });
         let mut keep = vec![shadow];
-        let (blurred, blur_keep) = self.record_blur_filter(&keep[0], &blur_entry, width, height, encoder)?
+        let (blurred, blur_keep) = self.record_blur_filter(&keep[0], &blur_entry, bw, bh, encoder)?
             .ok_or_else(|| UdeError::Unsupported("shadow blur failed".into()))?;
         keep.extend(blur_keep);
 
@@ -3913,6 +3925,9 @@ impl GpuRenderer {
         keep.push(blurred);
         self.effect_textures.borrow_mut().extend(keep.drain(..));
         let view = output.create_view(&Default::default());
+        if std::env::var_os("UDE_GPU_TRACE_EFFECT").is_some() {
+            eprintln!("halo size={size} factor={factor} {bw}x{bh} {}ms", started.elapsed().as_millis());
+        }
         Ok((output, view, keep))
     }
 
@@ -3930,11 +3945,14 @@ impl GpuRenderer {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let [r,g,b,a] = parse_hex(color)?;
+        let factor = Self::halo_downsample(size);
+        let bw = (width / factor).max(1);
+        let bh = (height / factor).max(1);
         let uniform = DropShadowUniform {
             color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * opacity],
-            params: [dx, dy, choke.round().max(0.0), 0.0],
+            params: [dx / factor as f32, dy / factor as f32, (choke / factor as f32).round().max(0.0), 0.0],
         };
-        let inner = self.attachment_texture("ude-inner-only", width, height);
+        let inner = self.attachment_texture("ude-inner-only", bw, bh);
         let inner_view = inner.create_view(&Default::default());
         let source_view = source.create_view(&Default::default());
         let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -4989,7 +5007,7 @@ fn perspective_rect_vertices(layer: &Layer, cw: f32, ch: f32, color: [f32; 4]) -
     vertices
 }
 
-fn solid_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
+fn solid_vertices(doc: &Document, layer: &Layer, width: u32, height: u32) -> Result<Vec<SolidVertex>> {
     let fill = layer
         .fill
         .as_deref()
@@ -5053,9 +5071,13 @@ fn solid_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
             let ry = layer.h * 0.5;
             let (tcx, tcy) = transform_point(layer, cx, cy);
             let center = [ndc_x(tcx, cw), ndc_y(tcy, ch)];
-            for index in 0..ELLIPSE_SEGMENTS {
-                let a0 = (index as f32 / ELLIPSE_SEGMENTS as f32) * std::f32::consts::TAU;
-                let a1 = ((index + 1) as f32 / ELLIPSE_SEGMENTS as f32) * std::f32::consts::TAU;
+            let sx = width as f32 / cw.max(1.0);
+            let sy = height as f32 / ch.max(1.0);
+            let radius_px = (rx * sx).max(ry * sy).max(1.0);
+            let segments = ((radius_px * std::f32::consts::TAU / 1.5).ceil() as u32).clamp(64, 8192);
+            for index in 0..segments {
+                let a0 = (index as f32 / segments as f32) * std::f32::consts::TAU;
+                let a1 = ((index + 1) as f32 / segments as f32) * std::f32::consts::TAU;
                 let (p0x, p0y) = transform_point(layer, cx + rx * a0.cos(), cy + ry * a0.sin());
                 let (p1x, p1y) = transform_point(layer, cx + rx * a1.cos(), cy + ry * a1.sin());
                 vertices.push(SolidVertex {

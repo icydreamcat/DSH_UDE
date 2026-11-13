@@ -37,6 +37,7 @@
 - v0.8.447：precomp 改父 scale，修复 4K 锯齿；卡片改用 Path fill+stroke。
 - v0.8.448：RenderReport 增加纹理数量/累计字节；A4 基线 118 张 / 3.2GB。
 - v0.8.449：纹理预算默认 1GB；A4 峰值 1.11GB；分块提交。
+- v0.8.450：precomp 父 scale/Path 边框/自适应 ellipse；OuterGlow 硬边待修。
 
 当前架构见 [architecture.md](architecture.md)。
 

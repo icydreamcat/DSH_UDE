@@ -1542,3 +1542,42 @@ mod tests {
         assert_eq!(out.len(), 4 * 3 * 4);
     }
 }
+
+#[cfg(test)]
+mod alpha_blur_tests {
+    use super::*;
+
+    #[test]
+    fn blur_preserves_alpha_gradient() {
+        let mut img = RgbaImage::new(64, 16);
+        for y in 0..16 {
+            for x in 0..16 {
+                img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        let blurred = blur_image(&img, 8.0);
+        let row: Vec<u8> = (0..64).map(|x| blurred.get_pixel(x, 8)[3]).collect();
+        assert!(row.iter().any(|a| *a > 0 && *a < 255), "no alpha gradient: {row:?}");
+    }
+}
+
+#[cfg(test)]
+mod outer_glow_alpha_tests {
+    use super::*;
+
+    #[test]
+    fn outer_glow_has_soft_alpha() {
+        let mut img = RgbaImage::new(64, 32);
+        for y in 8..24 {
+            for x in 24..40 {
+                img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        let out = apply_one(img, &LayerEffect::OuterGlow {
+            color: "#ffffff".into(), opacity: 1.0, spread: 0.0, size: 20.0,
+            blend: BlendMode::Normal,
+        }).unwrap();
+        let row: Vec<u8> = (0..64).map(|x| out.get_pixel(x, 16)[3]).collect();
+        assert!(row.iter().any(|a| *a > 0 && *a < 255), "no glow gradient: {row:?}");
+    }
+}
