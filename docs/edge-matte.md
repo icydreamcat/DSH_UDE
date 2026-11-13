@@ -880,6 +880,42 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## 描边是区域，不是中心线
+
+深色描边不是数学线，而是有宽度的区域：
+
+```text
+R_line：窄带区域
+edge1：R_line / R_fill_inner
+edge2：R_line / R_fill_outer
+```
+
+之前只取一条中心线/单侧边，导致：
+
+```text
+丢宽度
+丢另一侧曲率
+细区域被压成折线
+```
+
+正确采样：
+
+```text
+1. line color 作为独立 region
+2. min_area/palette 不得合并细描边
+3. 提取描边两侧边界
+4. 两条边界各自函数化
+5. thin face 用 inner/outer 两条 loop
+```
+
+结论：
+
+```text
+描边要框选两侧，不是找中心线
+```
+
+这是采样/区域模型问题，不是拟合器问题。
+
 ## 局部 segment 回拟合（中间负结果）
 
 从底图 SVG 的 L 段取一段折线，直接拟 cubic：
