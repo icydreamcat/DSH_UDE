@@ -20,6 +20,34 @@ fn distance(mask: &[bool], w: usize, h: usize) -> Vec<f32> {
 }
 
 
+
+fn rdp(points: &[[f32;2]], eps: f32) -> Vec<[f32;2]> {
+    if points.len()<=2 { return points.to_vec(); }
+    let mut keep=vec![false;points.len()]; keep[0]=true; keep[points.len()-1]=true;
+    let mut stack=vec![(0usize,points.len()-1)];
+    while let Some((a,b))=stack.pop() {
+        if b<=a+1 { continue; }
+        let p=points[a]; let q=points[b];
+        let dx=q[0]-p[0]; let dy=q[1]-p[1]; let den=(dx*dx+dy*dy).sqrt().max(1e-6);
+        let mut best=0.0; let mut idx=a;
+        for i in a+1..b {
+            let d=((dy*points[i][0]-dx*points[i][1]+q[0]*p[1]-q[1]*p[0])/den).abs();
+            if d>best { best=d; idx=i; }
+        }
+        if best>eps { keep[idx]=true; stack.push((a,idx)); stack.push((idx,b)); }
+    }
+    points.iter().enumerate().filter_map(|(i,p)| keep[i].then_some(*p)).collect()
+}
+
+fn simplify_closed(points: &[[f32;2]], eps: f32) -> Vec<[f32;2]> {
+    if points.len()<8 { return points.to_vec(); }
+    let n=points.len();
+    let a=rdp(&points[..n/2+1],eps);
+    let b=rdp(&points[n/2..],eps);
+    let mut out=a; out.extend_from_slice(&b[1..]);
+    out
+}
+
 fn catmull_closed(points: &[[f32;2]]) -> Vec<[[f32;2];4]> {
     let n=points.len();
     let mut out=Vec::with_capacity(n);
@@ -81,7 +109,9 @@ fn main() {
     let mut svg=format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="black"/>"##);
     let mut total_segs=0usize;
     for (_,pts,c) in &faces {
-        let curves=catmull_closed(pts);
+        let simplified=simplify_closed(pts,0.75);
+        if simplified.len()<4 { continue; }
+        let curves=catmull_closed(&simplified);
         if curves.is_empty() { continue; }
         total_segs+=curves.len();
         let mut d=String::new();

@@ -2300,6 +2300,33 @@ loop 自然闭合
 
 F64 记 PARTIAL：函数表示成立；段数高。
 
+## 闭合双边段数优化
+
+```text
+闭合 loop
+→ RDP 0.75 几何简化
+→ Catmull cubic
+```
+
+结果：
+
+```text
+100128 → 25439 segments
+-74.6%
+```
+
+![opt](<workspace>/output/reference-analysis/observation-benchmark/closed-bilateral-opt.png)
+
+说明：
+
+```text
+不是点拟合
+是函数前的几何压缩
+视觉基本保持
+```
+
+F65 记 PARTIAL：段数下降；仍有细节损失。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
