@@ -1533,6 +1533,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ude-pipeline"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "ude-matte",
+]
+
+[[package]]
 name = "ude-project"
 version = "0.1.0"
 dependencies = [

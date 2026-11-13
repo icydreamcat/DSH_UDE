@@ -2097,6 +2097,42 @@ segments 151
 
 F57 记 NEGATIVE（点拟合对失真曲线无效）。
 
+## 独立管线骨架
+
+新 crate：
+
+```text
+engine/crates/ude-pipeline
+  sample.rs    4×/256 输入表示
+  wand.rs      magic wand -> 两侧 labels
+  graph.rs     RegionGraph / shared edge
+  bilateral.rs 必需的双端模块
+  render.rs    face 序列化
+```
+
+执行：
+
+```text
+run(image, options)
+sample -> wand -> graph -> bilateral -> render
+```
+
+约束：
+
+```text
+bilateral 缺失 -> PipelineError::BilateralUnavailable
+不 fallback 到点拟合
+src 内 grep 不到 fit_pen
+```
+
+单测：
+
+```text
+missing_bilateral_is_an_error_not_a_fallback
+```
+
+F58 记 PARTIAL：执行体独立；bilateral 未实现。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

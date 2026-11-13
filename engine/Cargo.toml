@@ -11,6 +11,7 @@ members = [
     "crates/ude-cli",
     "crates/ude-vectorize",
     "crates/ude-matte",
+    "crates/ude-pipeline",
 ]
 
 [workspace.package]
