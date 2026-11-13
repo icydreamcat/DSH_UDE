@@ -31,8 +31,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 
-# rustc 1.99 parallel release codegen of the large ude-mcp crate has crashed
-# with STATUS_HEAP_CORRUPTION/STACK_BUFFER_OVERRUN. Keep codegen single-threaded
-# but full opt-level 3; this is a compiler workaround, not a runtime downgrade.
+# rustc on this host crashes intermittently in parallel/opt3 codegen for the
+# large ude-mcp crate (HEAP_CORRUPTION / ACCESS_VIOLATION), and 1.100 also
+# crashes on dependency crates. Keep only the MCP orchestration crate at opt2,
+# single codegen unit; rendering crates stay opt-level 3.
 [profile.release.package.ude-mcp]
+opt-level = 2
 codegen-units = 1

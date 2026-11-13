@@ -1,4 +1,6 @@
 [toolchain]
-channel = "stable"
+# Pin the toolchain: 1.100.0 crashes on dependency crates on this host, and
+# unpinned "stable" made release artifacts non-reproducible.
+channel = "1.99.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
