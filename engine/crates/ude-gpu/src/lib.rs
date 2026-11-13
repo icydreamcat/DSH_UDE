@@ -1858,6 +1858,8 @@ impl GpuRenderer {
 
         let mut visible_layer_count = 0usize;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
+        let mut blend_encoder = self.device.create_command_encoder(&Default::default());
+        let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
         for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1935,9 +1937,8 @@ impl GpuRenderer {
                 ],
             });
 
-            let mut encoder = self.device.create_command_encoder(&Default::default());
             {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                let mut pass = blend_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ude-blend-pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &views[next],
@@ -1957,10 +1958,11 @@ impl GpuRenderer {
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            self.submit(encoder.finish());
+            blend_keep.push((uniform_buffer, bind_group));
             current = next;
             layer_textures.push(layer_texture);
         }
+        self.executor.push(blend_encoder.finish());
 
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
@@ -2079,6 +2081,7 @@ impl GpuRenderer {
         self.flush_pending();
         self.executor.end();
         drop(layer_textures);
+        drop(blend_keep);
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
