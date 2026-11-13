@@ -320,6 +320,26 @@ shared MSAA
 3. effect 中间纹理生命周期
 ```
 
+## 纹理预算 / 分块提交（v0.8.449）
+
+A4 300DPI 默认预算 1GB：
+
+```text
+peak_texture_bytes ≈ 1.11GB（之前累计 3.2GB）
+submit = 9
+elapsed ≈ 18s
+```
+
+512MB 预算：
+
+```text
+peak ≈ 562MB
+submit = 12
+elapsed ≈ 18s
+```
+
+预算只限制**单段峰值**；累计分配仍是 3.2GB。下一阶段才是 layer-local target / 纹理池复用。
+
 ## 结论（2D 目标完成）
 
 ```text

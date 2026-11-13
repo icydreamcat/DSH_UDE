@@ -36,6 +36,7 @@
 - v0.8.446：全帧共享 MSAA；A4 300DPI 不再 OOM；新增 A4 海报 fixture。
 - v0.8.447：precomp 改父 scale，修复 4K 锯齿；卡片改用 Path fill+stroke。
 - v0.8.448：RenderReport 增加纹理数量/累计字节；A4 基线 118 张 / 3.2GB。
+- v0.8.449：纹理预算默认 1GB；A4 峰值 1.11GB；分块提交。
 
 当前架构见 [architecture.md](architecture.md)。
 

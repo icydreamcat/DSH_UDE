@@ -121,6 +121,7 @@ pub struct RenderReport {
     pub submit_count: u32,
     pub texture_count: u32,
     pub texture_bytes: u64,
+    pub peak_texture_bytes: u64,
 }
 
 #[repr(C)]
@@ -411,6 +412,8 @@ pub struct GpuRenderer {
     effect_textures: RefCell<Vec<wgpu::Texture>>,
     texture_count: Cell<u32>,
     texture_bytes: Cell<u64>,
+    chunk_texture_bytes: Cell<u64>,
+    peak_texture_bytes: Cell<u64>,
 }
 
 impl GpuRenderer {
@@ -1311,6 +1314,8 @@ impl GpuRenderer {
             effect_textures: RefCell::new(Vec::new()),
             texture_count: Cell::new(0),
             texture_bytes: Cell::new(0),
+            chunk_texture_bytes: Cell::new(0),
+            peak_texture_bytes: Cell::new(0),
         })
     }
 
@@ -1846,6 +1851,8 @@ impl GpuRenderer {
             self.effect_textures.borrow_mut().clear();
             self.texture_count.set(0);
             self.texture_bytes.set(0);
+            self.chunk_texture_bytes.set(0);
+            self.peak_texture_bytes.set(0);
         }
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1886,6 +1893,12 @@ impl GpuRenderer {
         let mut current = 0usize;
 
         let mut visible_layer_count = 0usize;
+        let texture_budget = std::env::var("UDE_GPU_TEXTURE_BUDGET_MB")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(1024)
+            * 1024
+            * 1024;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
         let mut content_keep = FrameKeep::default();
@@ -2011,6 +2024,19 @@ impl GpuRenderer {
             blend_keep.push((uniform_buffer, bind_group));
             current = next;
             layer_textures.push(layer_texture);
+
+            if self.chunk_texture_bytes.get() >= texture_budget {
+                if let Some(encoder) = frame_encoder.take() {
+                    self.executor.push(encoder.finish());
+                }
+                self.flush_pending();
+                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+                self.chunk_texture_bytes.set(0);
+                layer_textures.clear();
+                content_keep = FrameKeep::default();
+                blend_keep.clear();
+                self.effect_textures.borrow_mut().clear();
+            }
         }
 
         if frame_encoder.is_none() {
@@ -2193,6 +2219,7 @@ impl GpuRenderer {
             submit_count: self.executor.count(),
             texture_count: self.texture_count.get(),
             texture_bytes: self.texture_bytes.get(),
+            peak_texture_bytes: self.peak_texture_bytes.get(),
         };
         Ok(FrameOutput::Image(RenderOutput {
             width,
@@ -4233,6 +4260,11 @@ impl GpuRenderer {
         let bytes = pixels * bytes_per_pixel * descriptor.sample_count as u64;
         self.texture_count.set(self.texture_count.get() + 1);
         self.texture_bytes.set(self.texture_bytes.get() + bytes);
+        let chunk = self.chunk_texture_bytes.get() + bytes;
+        self.chunk_texture_bytes.set(chunk);
+        if chunk > self.peak_texture_bytes.get() {
+            self.peak_texture_bytes.set(chunk);
+        }
         self.device.create_texture(descriptor)
     }
 
