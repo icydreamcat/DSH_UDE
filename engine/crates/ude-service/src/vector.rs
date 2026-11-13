@@ -5,7 +5,7 @@
 
 use std::path::Path;
 use ude_core::{UdeError, Result};
-use ude_pipeline::{sample, wand_multi};
+use ude_matte::{sample, wand_multi};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FlattenOptions {

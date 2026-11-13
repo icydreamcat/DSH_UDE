@@ -1574,7 +1574,6 @@ dependencies = [
  "ude-encode",
  "ude-gpu",
  "ude-matte",
- "ude-pipeline",
  "ude-scene3d",
 ]
 

@@ -14,6 +14,18 @@
 → 可选 median 去噪 + Lanczos 缩回
 ```
 
+## 模块归属
+
+```text
+ude-service::vector        生产入口（CLI 只调用这里）
+ude-matte::sample          4x/调色板量化
+ude-matte::wand_multi      多标签区域
+ude-matte::magic_wand      单次连续选择
+ude-pipeline               技术验证；仅 re-export 上述原语
+```
+
+生产 service 不依赖 `ude-pipeline`。
+
 ## CLI
 
 ```bash

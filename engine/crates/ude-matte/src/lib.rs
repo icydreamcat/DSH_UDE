@@ -15,8 +15,10 @@ pub mod curve;
 pub mod magic_wand;
 pub mod pen;
 pub mod region_graph;
+pub mod sample;
 pub mod selection;
 pub mod trimap;
+pub mod wand_multi;
 pub use selection::*;
 
 #[derive(Debug, Clone)]
