@@ -2272,6 +2272,34 @@ faces 4489
 
 F63 记 PARTIAL：闭合边界成立；全局对撞能量未接。
 
+## 闭合双边转 cubic
+
+```text
+closed loops
+→ Catmull-Rom
+→ cubic
+```
+
+结果：
+
+```text
+labels 10650
+faces 4489
+cubic_segments 100128
+```
+
+![cubic](<workspace>/output/reference-analysis/observation-benchmark/closed-bilateral-functions.png)
+
+说明：
+
+```text
+无 fit_pen
+无点拟合
+loop 自然闭合
+```
+
+F64 记 PARTIAL：函数表示成立；段数高。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

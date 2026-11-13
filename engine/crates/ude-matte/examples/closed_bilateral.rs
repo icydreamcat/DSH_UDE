@@ -19,6 +19,23 @@ fn distance(mask: &[bool], w: usize, h: usize) -> Vec<f32> {
     d
 }
 
+
+fn catmull_closed(points: &[[f32;2]]) -> Vec<[[f32;2];4]> {
+    let n=points.len();
+    let mut out=Vec::with_capacity(n);
+    for i in 0..n {
+        let p0=points[i]; let p3=points[(i+1)%n];
+        let prev=points[(i+n-1)%n]; let next=points[(i+2)%n];
+        out.push([
+            p0,
+            [p0[0]+(p3[0]-prev[0])/6.0, p0[1]+(p3[1]-prev[1])/6.0],
+            [p3[0]-(next[0]-p0[0])/6.0, p3[1]-(next[1]-p0[1])/6.0],
+            p3,
+        ]);
+    }
+    out
+}
+
 fn main() {
     let args: Vec<String>=std::env::args().collect();
     if args.len()<3 { eprintln!("usage: closed_bilateral <image> <out.svg> [tol]"); std::process::exit(2); }
@@ -62,10 +79,20 @@ fn main() {
     }
     faces.sort_by(|a,b|b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut svg=format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="black"/>"##);
+    let mut total_segs=0usize;
     for (_,pts,c) in &faces {
-        let d:String=pts.iter().enumerate().map(|(i,p)| if i==0 {format!("M{:.2},{:.2} ",p[0],p[1])} else {format!("L{:.2},{:.2} ",p[0],p[1])}).collect();
-        svg.push_str(&format!("<path d=\"{d}Z\" fill=\"#{:02x}{:02x}{:02x}\" fill-rule=\"evenodd\" stroke=\"none\"/>",c[0],c[1],c[2]));
+        let curves=catmull_closed(pts);
+        if curves.is_empty() { continue; }
+        total_segs+=curves.len();
+        let mut d=String::new();
+        d.push_str(&format!("M{:.2},{:.2} ",curves[0][0][0],curves[0][0][1]));
+        for q in &curves {
+            d.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",q[1][0],q[1][1],q[2][0],q[2][1],q[3][0],q[3][1]));
+        }
+        d.push('Z');
+        svg.push_str(&format!("<path d=\"{d}\" fill=\"#{:02x}{:02x}{:02x}\" fill-rule=\"evenodd\" stroke=\"none\"/>",c[0],c[1],c[2]));
     }
+    eprintln!("cubic_segments={total_segs}");
     svg.push_str("</svg>");
     std::fs::write(&args[2],svg).unwrap();
     println!("labels={} faces={}",colors.len(),faces.len());
