@@ -1,5 +1,17 @@
 # UDE Master Backlog
 
+> **硬规则（每次实验前先读）**
+>
+> 禁止写死 `N` / `tolerance` / `min_area` / `max_delta` / `sigma`
+> 作为模型参数。所有尺度、阈值、控制点数必须由局部证据动态推导：
+> 两侧 coverage 误差、局部噪声/方差、边界支持度、区域尺度。
+>
+> 采样已干净时，两个色域的 interface 由双侧约束求唯一解；
+> 不允许用全局常数或手调预算替代它。
+>
+> 实验纪律：冻结基线，只改一个动态机制；禁止单图/单指标结论。
+
+
 > Single active backlog. Snapshot: 2026-11-12, `v0.8.247`.
 > Counts are not frozen here; re-measure per crate. Last measured:
 > vectorize 43, encode 9, project 18 + compat 9, mcp 44.
