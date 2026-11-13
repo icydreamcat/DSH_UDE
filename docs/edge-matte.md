@@ -1159,6 +1159,45 @@ outer/holes 分离
 
 F31 记 NEGATIVE（直接接入）。
 
+### loop 清理 + 误差门后接通
+
+```text
+去重复/闭合 + RDP 0.5
+fit_pen_cornered
+逐 loop max error > 2px → 回退 fit_pen
+仍 >2px → skip
+```
+
+结果：
+
+```text
+loops 76
+segments 1478 → 1477
+pen_max_err 1.873
+fallback 41
+skipped 0
+```
+
+![ok](<workspace>/output/reference-analysis/observation-benchmark/sampled-function-fit3.png)
+
+结论：
+
+```text
+坏 loop 用误差门隔离后，基线能接采样结果
+填充不再破面，绿色布恢复
+```
+
+代价：
+
+```text
+段数 1478 偏高
+41 个 loop 回退，说明 fit_pen_cornered 仍不适配部分轮廓
+```
+
+F31 更新为 PARTIAL（接通，段数高）。
+
+
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
