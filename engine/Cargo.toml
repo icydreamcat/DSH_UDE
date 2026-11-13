@@ -30,3 +30,10 @@ bytemuck = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
+
+# rustc 1.99 release builds of the large ude-mcp crate have crashed with
+# STATUS_HEAP_CORRUPTION/STACK_BUFFER_OVERRUN. Keep the orchestration layer at
+# opt-level 1; rendering crates remain opt-level 3.
+[profile.release.package.ude-mcp]
+opt-level = 1
+codegen-units = 1
