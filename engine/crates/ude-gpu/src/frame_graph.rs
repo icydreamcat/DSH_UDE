@@ -26,6 +26,8 @@ pub struct FramePass {
     pub inputs: Vec<ResourceId>,
     pub output: ResourceId,
     pub layer_id: Option<String>,
+    /// Index into layer.effects or document.filters for effect/filter passes.
+    pub index: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +63,7 @@ impl FrameGraph {
                 inputs: vec![current],
                 output,
                 layer_id: pass.layer_id.clone(),
+                index: pass.index,
             });
             current = output;
         }
@@ -70,6 +73,7 @@ impl FrameGraph {
             inputs: vec![current],
             output: next_resource,
             layer_id: None,
+            index: None,
         });
         Self {
             width,
@@ -115,5 +119,14 @@ mod tests {
             Some(FramePassKind::Readback)
         );
         graph.validate().unwrap();
+    }
+
+    #[test]
+    fn graph_carries_filter_indices() {
+        let mut doc = Document::new(32, 32, "#000000").unwrap();
+        doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 4 })).unwrap();
+        let graph = FrameGraph::build(&doc, 32, 32);
+        let filter = graph.passes.iter().find(|p| p.kind == FramePassKind::CanvasFilter).expect("filter pass");
+        assert_eq!(filter.index, Some(0));
     }
 }

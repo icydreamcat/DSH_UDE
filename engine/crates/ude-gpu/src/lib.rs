@@ -1,6 +1,7 @@
 //! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
 
 mod effects;
+use crate::frame_graph::{FrameGraph, FramePassKind};
 mod fonts;
 pub mod frame_graph;
 mod text;
@@ -1592,7 +1593,9 @@ impl GpuRenderer {
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
-        for index in render_plan.filter_indices() {
+        let frame_graph = FrameGraph::build(doc, width, height);
+        for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
+            let Some(index) = pass.index else { continue; };
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
