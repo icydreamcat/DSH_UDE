@@ -1,6 +1,6 @@
 # MCP tools（M3.6）
 
-> 状态：87 tools；v0.8.36；MaterialGraph/material_preview/material_layer_add/scene3d_vulkan_* 已加入。M3 PSD + M3.5 schema/mask/scope + M3.6 rich text/vector + scene3d 实验层。
+> 工具数量与分类以 [tool-inventory.md](tool-inventory.md) 为准；本文只写传输/分组说明，不重复计数。
 > **本文只列引擎工具；`skill.search/read/compile/categories` 尚未实现，不要在这里假设它们存在。** 差距见 [gap-audit.md](gap-audit.md) §3.1。
 > 代码：`engine/crates/ude-mcp/src/lib.rs`。
 > 传输：stdio，newline-delimited JSON-RPC 2.0。stdout 只放协议消息；stderr 放诊断。

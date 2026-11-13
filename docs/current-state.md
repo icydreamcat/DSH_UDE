@@ -69,13 +69,13 @@ batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见
 ## 关键事实
 
 ```text
-version:           v0.8.36
-tools:             87
-tests:             141
-toolsets:          all 90 / design 57 / session 13 / project 19 / audio 6 / output 8 / scene3d 3
-skills:            192
+version:           v0.8.421
+tools:             112
+tests:             158
+toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
+skills:            8（repo 内 logic 包；output/reference-audit 的外部 manifest 不计入）
 published:         1（logic/plan-before-mutate）
-drafts:            178 pending + 14 approved
+drafts:            7（其余 logic 包）
 style libraries:   23 / 23
 style contracts:   23 / 23
 style variants:    186

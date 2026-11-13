@@ -48,10 +48,11 @@ real question is where each capability executes.
    snapshots; there is no live scene/material/asset session the panel can edit.
 4. **No batch/transaction runtime.** Agent composes many calls; each call repeats
    JSON serialization, validation, renderer lookup and sometimes bake/readback.
-5. **Skills are documents, not executable units.** 192 drafts + 1 published; the
-   agent interprets them instead of a runtime selecting/compiling recipes.
-6. **The plugin panel does not exist.** Mode/switch/AI/config/assets/fonts/recording
-   are still manual or absent.
+5. **Skills are documents, not executable units.** Repo has 8 logic packages
+   (1 published, 7 draft); the agent interprets them instead of a runtime
+   selecting/compiling recipes. Counts live in [current-state.md](current-state.md).
+6. **The plugin panel is config-only.** `@local/ude-settings` v0.1 is installed as
+   Settings → UDE; mode/switch/live studio are still absent.
 
 ## Performance consequences
 
