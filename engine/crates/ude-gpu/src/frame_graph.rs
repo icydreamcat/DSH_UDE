@@ -193,6 +193,9 @@ impl FrameGraph {
 }
 
 fn filter_backend(entry: &ude_core::FilterEntry) -> PassBackend {
+    if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
+        return PassBackend::Cpu;
+    }
     if entry.scope().is_some() {
         return PassBackend::Cpu;
     }
@@ -210,6 +213,9 @@ fn filter_backend(entry: &ude_core::FilterEntry) -> PassBackend {
 }
 
 fn effect_backend(entry: &ude_core::EffectEntry) -> PassBackend {
+    if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
+        return PassBackend::Cpu;
+    }
     if entry.scope().is_some() {
         return PassBackend::Cpu;
     }

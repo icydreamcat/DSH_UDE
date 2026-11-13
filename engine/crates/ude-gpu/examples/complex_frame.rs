@@ -241,7 +241,11 @@ fn build(base: &Path) -> Document {
 fn main() {
     let base = std::env::temp_dir().join("ude-complex-frame");
     std::fs::create_dir_all(&base).expect("base");
-    let doc = build(&base);
+    let mut doc = build(&base);
+    if std::env::var_os("UDE_COMPLEX_NO_FILTERS").is_some() {
+        doc.composition.filters.clear();
+        doc.composition.filter_keyframes.clear();
+    }
     let renderer = GpuRenderer::new().expect("gpu");
     let a = renderer.render(&doc, 1.0, &base).expect("render a");
     let b = renderer.render(&doc, 1.0, &base).expect("render b");
@@ -249,7 +253,9 @@ fn main() {
     assert_eq!(a.width, 640);
     assert_eq!(a.height, 360);
     let alpha = a.rgba.chunks(4).filter(|p| p[3] > 0).count();
-    assert!(alpha > 640 * 360 / 2, "too few visible pixels: {alpha}");
+    if std::env::var_os("UDE_COMPLEX_NO_FILTERS").is_none() {
+        assert!(alpha > 640 * 360 / 2, "too few visible pixels: {alpha}");
+    }
     let image = image::RgbaImage::from_raw(a.width, a.height, a.rgba.clone()).expect("image");
     let out = base.join("complex-frame.png");
     image.save(&out).expect("save");

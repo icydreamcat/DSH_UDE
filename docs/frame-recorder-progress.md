@@ -193,6 +193,36 @@ submit = 19（CPU barrier 显式）
 complex_frame_is_deterministic_with_barriers PASS
 ```
 
+## CPU oracle 对照（2026-11-14）
+
+同一 complex fixture 跑了三条路径：
+
+```text
+当前 GPU
+CPU filter/effect oracle（UDE_CPU_FILTER_ORACLE=1）
+迁移前基线 v0.8.432
+```
+
+结果：
+
+```text
+current vs CPU oracle: MAE 0.22, PSNR 49.89dB
+current vs baseline:    MAE 46.17, PSNR 8.58dB
+alpha: current 100%, CPU 100%, baseline 57.7%
+```
+
+基线 `group_preserves_backdrop_alpha` FAILED；当前 PASS。  
+image-only 文档：当前与基线 PNG 完全相同。
+
+结论：发白/透明的是迁移前基线，不是当前迁移。当前 GPU 与 CPU oracle 一致。
+
+诊断开关：
+
+```text
+UDE_CPU_FILTER_ORACLE=1   # 强制 filter/effect 走 CPU
+UDE_COMPLEX_NO_FILTERS=1  # complex fixture 清空 canvas filters
+```
+
 ## 结论（2D 目标完成）
 
 ```text

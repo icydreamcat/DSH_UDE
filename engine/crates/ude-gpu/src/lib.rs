@@ -4055,7 +4055,8 @@ impl GpuRenderer {
         if ordered.is_empty() {
             return Ok((texture, view));
         }
-        if ordered.len() == 1 && ordered[0].scope().is_none() {
+        let force_cpu = std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some();
+        if !force_cpu && ordered.len() == 1 && ordered[0].scope().is_none() {
             match ordered[0].effect() {
                 ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 {
