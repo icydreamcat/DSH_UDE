@@ -880,6 +880,36 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## 分辨率采样：1.5× 可用，2×/4× 被实现阻塞
+
+同一张图，Lanczos 上采样后走 sketch/no-smooth：
+
+```text
+1.5× (1536²)：
+  objects 4552 / regions 4000 / coverage 全图
+  PASS
+
+2× (2048²)：
+  STATUS_STACK_BUFFER_OVERRUN
+  降低 palette/min_area/merge_diff
+  改用 hierarchical stacked / no-underlay
+  仍失败
+
+4×：未开始（2× 已阻塞）
+```
+
+![15x](<workspace>/output/reference-analysis/observation-benchmark/rawsample-15x.png)
+
+结论：
+
+```text
+1.5× 采样可跑，细节保持
+2×/4× 失败是 vectorize 实现的栈/内存问题
+不是采样参数或算法方向问题
+```
+
+F13 记 BLOCKED（2×/4×），1.5× PARTIAL。
+
 ## EdgeField 局部回拟合（单色域验证）
 
 不再用 outer 折线点拟合，改为：
