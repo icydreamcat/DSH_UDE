@@ -22,7 +22,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 { eprintln!("usage: edge_field_fit <image> <scene.json> <out.svg>"); std::process::exit(2); }
     let image = image::open(&args[1]).expect("image").to_rgba8();
-    let field = EdgeField::from_image(&image);
+    let sigma: f32 = std::env::args().nth(4).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let field = EdgeField::from_image(&image).smoothed(sigma);
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&args[2]).unwrap()).unwrap();
     let scene_w = v["width"].as_f64().unwrap_or(image.width() as f64) as f32;
     let scale = image.width() as f32 / scene_w.max(1.0);

@@ -30,6 +30,45 @@ impl EdgeField {
         self.values[(y * self.width + x) as usize]
     }
 
+    /// Gaussian-smoothed edge evidence.  High-resolution resampling turns
+    /// compression speckle into strong single-pixel maxima; fitting should use
+    /// a stable low-frequency edge, not the loudest pixel.
+    pub fn smoothed(&self, sigma: f32) -> Self {
+        if sigma <= 0.01 { return self.clone(); }
+        let radius = (sigma * 3.0).ceil() as i32;
+        let mut kernel = Vec::new();
+        let mut sum = 0.0f32;
+        for i in -radius..=radius {
+            let w = (-(i * i) as f32 / (2.0 * sigma * sigma)).exp();
+            kernel.push(w); sum += w;
+        }
+        for w in &mut kernel { *w /= sum; }
+        let w = self.width as i32; let h = self.height as i32;
+        let mut temp = vec![0.0f32; self.values.len()];
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = 0.0;
+                for (k, weight) in kernel.iter().enumerate() {
+                    let xx = (x + k as i32 - radius).clamp(0, w - 1);
+                    acc += self.values[(y * w + xx) as usize] * weight;
+                }
+                temp[(y * w + x) as usize] = acc;
+            }
+        }
+        let mut values = vec![0.0f32; self.values.len()];
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = 0.0;
+                for (k, weight) in kernel.iter().enumerate() {
+                    let yy = (y + k as i32 - radius).clamp(0, h - 1);
+                    acc += temp[(yy * w + x) as usize] * weight;
+                }
+                values[(y * w + x) as usize] = acc;
+            }
+        }
+        Self { width: self.width, height: self.height, values }
+    }
+
     /// Luminance + chroma gradient magnitude, normalized to the 95th
     /// percentile so a few specular pixels do not flatten the field.
     pub fn from_image(image: &RgbaImage) -> Self {

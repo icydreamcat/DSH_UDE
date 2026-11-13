@@ -976,6 +976,33 @@ mean edge response 0.928 → 0.959
 
 F12 仍 PARTIAL：单色域、无法向候选约束。
 
+### 4× EdgeField 平滑尝试
+
+新增 `EdgeField::smoothed(sigma)`，在 4× 上测试：
+
+```text
+sigma 0：mean response 0.959，凹口不贴
+sigma 2：mean response 0.905，凹口仍不贴
+sigma 4：mean response 0.806，边缘变钝
+```
+
+结论：
+
+```text
+平滑能压高频噪点
+但凹口错配不是噪声主因
+是法向搜索选到了错误的边/邻边
+```
+
+需要：
+
+```text
+多候选边 + 连续性约束
+不是继续加 sigma
+```
+
+F14 记 PARTIAL。
+
 ## 高保真像素采样（允许噪点）
 
 旧方案，不做平滑，目标是保留区域/边缘信息：
