@@ -2242,6 +2242,36 @@ F61 记 PARTIAL。
 
 F62 记 DONE（可定位）。
 
+## 闭合双边：d_in - d_out = 0
+
+```text
+每个 label
+  inside / outside
+  d_in - d_out
+  零等值线
+  自然闭合 loop
+```
+
+结果：
+
+```text
+labels 10650
+faces 4489
+```
+
+![closed](<workspace>/output/reference-analysis/observation-benchmark/closed-bilateral.png)
+
+特点：
+
+```text
+每个 face 自己闭合
+不是逐 edge
+不是点拟合
+无双边能量也能闭合
+```
+
+F63 记 PARTIAL：闭合边界成立；全局对撞能量未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
