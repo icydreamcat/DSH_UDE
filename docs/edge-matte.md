@@ -828,6 +828,34 @@ smooth fit：圆滑
 
 F6 记 PARTIAL：metric 成立，coverage optimizer 未做。
 
+### coverage 仿射拟合实验
+
+以点拟合为初始，只优化全局尺度+平移，目标为 soft4 双边 coverage：
+
+```text
+scale 0.985
+dx 0.00 / dy 0.00
+soft4 0.01172 → 0.00722
+```
+
+对比：
+
+| 候选 | soft4 |
+|---|---:|
+| point | 0.01172 |
+| coverage-affine | 0.00722 |
+| smooth（固定 sigma） | 0.00674 |
+
+结论：
+
+```text
+coverage 目标确实能改善边界
+但只优化仿射参数，形状仍是折线
+需要优化控制点/手柄，而不是只缩放
+```
+
+记 PARTIAL：评价函数成立，控制点优化未做。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：

@@ -32,7 +32,36 @@ fn main() {
     let regular = denoise_boundary(&points, BoundaryDenoiseOptions { sigma: 2.0, ..Default::default() });
     let smooth_fit = PathFunction::from_pen(&fit_pen_cornered(&regular.points, &regular.corners, 0.6));
 
-    for (name, path) in [("point", &point_fit), ("tube", &tube_fit), ("smooth", &smooth_fit)] {
+    let mut best = (f32::MAX, 1.0f32, 0.0f32, 0.0f32);
+    for si in 0..=8 {
+        let scale = 0.98 + si as f32 * 0.005;
+        for xi in -3..=3 {
+            let dx = xi as f32 * 0.2;
+            for yi in -3..=3 {
+                let dy = yi as f32 * 0.2;
+                let mut candidate = point_fit.clone();
+                for c in &mut candidate.segments {
+                    for p in [&mut c.p0, &mut c.p1, &mut c.p2, &mut c.p3] {
+                        p[0] = 32.0 + scale * (p[0] - 32.0) + dx;
+                        p[1] = 32.0 + scale * (p[1] - 32.0) + dy;
+                    }
+                }
+                let e = candidate.coverage_error_soft(&alpha, 4);
+                if e < best.0 { best = (e, scale, dx, dy); }
+            }
+        }
+    }
+    let (best_e, scale, dx, dy) = best;
+    let mut optimized = point_fit.clone();
+    for c in &mut optimized.segments {
+        for p in [&mut c.p0, &mut c.p1, &mut c.p2, &mut c.p3] {
+            p[0] = 32.0 + scale * (p[0] - 32.0) + dx;
+            p[1] = 32.0 + scale * (p[1] - 32.0) + dy;
+        }
+    }
+    println!("coverage-affine scale={scale:.3} dx={dx:.2} dy={dy:.2} soft4={best_e:.5}");
+
+    for (name, path) in [("point", &point_fit), ("tube", &tube_fit), ("smooth", &smooth_fit), ("coverage", &optimized)] {
         let hard = path.coverage_error(&alpha);
         let soft1 = path.coverage_error_soft(&alpha, 1);
         let soft4 = path.coverage_error_soft(&alpha, 4);
