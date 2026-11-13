@@ -60,7 +60,7 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 |---|---|---|
 | E0 | `EngineService` facade shared by MCP/CLI/panel | PARTIAL：adapter 旁路关闭；内部 handler 仍 &mut Session |
 | E1 | persistent scene/material/asset session | PARTIAL：document/selection/workspace save/load；assets 外置 |
-| E2 | GPU effect/filter graph (CPU oracle only) | MISSING |
+| E2 | GPU effect/filter graph (CPU oracle only) | PARTIAL: Posterize GPU pass + CPU parity; rest CPU |
 | E3 | unified wgpu/Vulkan scene path | PARTIAL |
 | E4 | durable job queue + budgets | PARTIAL: job budget=16 enforced; persistence pending |
 | E5 | project-level benchmark, not shader-only | PARTIAL: service+CLI; empty-project smoke, rich fixture pending |
