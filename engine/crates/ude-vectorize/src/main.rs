@@ -110,6 +110,19 @@ struct Args {
 }
 
 fn main() {
+    // Deep contour/merge recursion on high-resolution images needs a larger
+    // stack than the platform default. This is virtual memory, not a heap cost.
+    let handle = std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(real_main)
+        .expect("spawn vectorize worker");
+    if handle.join().is_err() {
+        eprintln!("ude-vectorize: worker failed");
+        std::process::exit(1);
+    }
+}
+
+fn real_main() {
     let mut args = Args::parse();
     if args.preset.as_deref() == Some("color") {
         args.frontend = "hierarchical".to_string();

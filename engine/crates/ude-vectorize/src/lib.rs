@@ -199,11 +199,20 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let (next_labels, next_colors, next_components) = segment_frontend(&source, &options, barrier_opt)?;
         labels = next_labels; colors = next_colors; components = next_components;
     }
-    let layered = layers::LayeredSegmentation::build(&labels, &colors, width, height)?;
-    let layers_count = layered.layers.len();
-    let coverage = layered.coverage();
-    labels = layered.flatten();
-    let uncovered = (width * height) as usize - coverage;
+    // Layer masks are currently full-canvas bools.  At high resolution with
+    // tens of thousands of components that is components * pixels memory.
+    // Stacked/regions paths already have valid labels, so only build layers
+    // for the mosaic path that actually consumes them.
+    let (layers_count, coverage, uncovered) = if options.hierarchical == "mosaic" {
+        let layered = layers::LayeredSegmentation::build(&labels, &colors, width, height)?;
+        let count = layered.layers.len();
+        let coverage = layered.coverage();
+        labels = layered.flatten();
+        (count, coverage, (width * height) as usize - coverage)
+    } else {
+        let coverage = labels.iter().filter(|label| **label != usize::MAX).count();
+        (components.len(), coverage, (width * height) as usize - coverage)
+    };
     for stroke in &mut strokes {
         stroke.support = stroke_support(stroke, &labels, width, height);
     }

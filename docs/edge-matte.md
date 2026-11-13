@@ -880,35 +880,32 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
-## 分辨率采样：1.5× 可用，2×/4× 被实现阻塞
+## 分辨率采样：内存修复后 2×/4× 可跑
 
-同一张图，Lanczos 上采样后走 sketch/no-smooth：
+原 bug：`LayeredSegmentation::build` 为每个 component 分配全图 bool mask。
+43,898 组件 × 4M 像素 = 不可能。
+修复：stacked/regions 路径不再构建全图 layer masks。
+
+同一张图，Lanczos 上采样后走 regions/stacked/no-smooth：
 
 ```text
-1.5× (1536²)：
-  objects 4552 / regions 4000 / coverage 全图
-  PASS
-
-2× (2048²)：
-  STATUS_STACK_BUFFER_OVERRUN
-  降低 palette/min_area/merge_diff
-  改用 hierarchical stacked / no-underlay
-  仍失败
-
-4×：未开始（2× 已阻塞）
+1.5× (1536²)：objects 4552 / regions 4000
+2×   (2048²)：objects 728  / regions 1445
+4×   (4096²)：objects 806  / regions 3027
+coverage 全图
 ```
 
-![15x](<workspace>/output/reference-analysis/observation-benchmark/rawsample-15x.png)
+![compare](<workspace>/output/reference-analysis/observation-benchmark/rawsample-resolution-compare.png)
 
 结论：
 
 ```text
-1.5× 采样可跑，细节保持
-2×/4× 失败是 vectorize 实现的栈/内存问题
-不是采样参数或算法方向问题
+2× 采样干净可用
+4× 噪点/碎片明显增多
+原因：放大后的高频/插值噪声被当成颜色区域
 ```
 
-F13 记 BLOCKED（2×/4×），1.5× PARTIAL。
+F13 记 PARTIAL：内存问题解决；4× 需采样前滤波或分辨率自适应。
 
 ## EdgeField 局部回拟合（单色域验证）
 
