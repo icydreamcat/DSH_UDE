@@ -1591,6 +1591,39 @@ face 不再闭合
 
 F41 记 NEGATIVE。
 
+## 干净色域前置
+
+`wand_clean`：
+
+```text
+wand labels
+→ 未分配 BFS 归属
+→ 3×3 多数滤波 2 遍
+→ 干净 label 图
+```
+
+color-photo（tol24, step16）：
+
+```text
+regions 193
+unassigned 0
+majority_changed 588
+```
+
+![clean](<workspace>/output/reference-analysis/observation-benchmark/wand-clean.png)
+
+结果：
+
+```text
+无未分配像素
+孤立小岛/洞被局部多数清掉
+区域边界保持
+```
+
+这是全局均衡求解的前置条件。
+
+F42 记 PARTIAL：干净 label 成立；全局均衡未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
