@@ -4,11 +4,11 @@
 //! sample -> wand -> graph -> bilateral -> render.
 //! No examples, no ad-hoc stitching, no point-fit fallback.
 
-pub mod bilateral;
+pub mod bilateral_all;
 pub mod graph;
 pub mod render;
 pub mod sample;
-pub mod wand;
+pub mod wand_multi;
 
 use image::RgbaImage;
 
@@ -43,13 +43,11 @@ pub fn run(image: &RgbaImage, options: PipelineOptions) -> Result<PipelineOutput
         return Err(PipelineError::EmptyImage);
     }
     let sampled = sample::from_rgba(image);
-    let labels = wand::background_labels(&sampled, options.tolerance);
-    let map = graph::build(&labels, sampled.width, sampled.height);
-    let faces = bilateral::fit(&map, &sampled).map_err(|e| match e {
-        bilateral::Error::Unavailable => PipelineError::BilateralUnavailable,
-    })?;
-    let svg = render::to_svg(&sampled, &faces);
-    Ok(PipelineOutput { width: map.width, height: map.height, svg, faces: faces.len() })
+    let wand = wand_multi::labels(&sampled, options.tolerance);
+    let map = graph::build(&wand.labels, sampled.width, sampled.height);
+    let out = bilateral_all::fit(&map);
+    let svg = render::to_svg(&sampled, &out, &wand.colors);
+    Ok(PipelineOutput { width: map.width, height: map.height, svg, faces: out.faces.len() })
 }
 
 #[cfg(test)]
@@ -66,6 +64,6 @@ mod tests {
         let result = run(&image, PipelineOptions::default());
         assert!(result.is_ok(), "pipeline should run: {result:?}");
         let out = result.unwrap();
-        assert!(out.svg.contains("<polygon"), "bilateral face missing");
+        assert!(out.svg.contains("<path"), "bilateral face missing");
     }
 }

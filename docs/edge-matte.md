@@ -2189,6 +2189,31 @@ Manhattan 距离 + 只取最大 loop
 
 F60 记 NEGATIVE。
 
+## 多标签管线重搭（未通过）
+
+```text
+wand_multi
+→ shared-edge Catmull cubic
+→ faces
+```
+
+结果：
+
+```text
+faces 12630
+黑洞/覆盖
+```
+
+结论：
+
+```text
+multilabel 成立
+face/边界未对齐
+不是完成品
+```
+
+F61 记 PARTIAL。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
