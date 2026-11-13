@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，`v0.8.426`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-14，`v0.8.427`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
@@ -42,7 +42,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-112 tools（design toolset 74）≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`；CPU/GPU 路径尚未合成一个 RenderGraph。见 [completeness-audit.md](completeness-audit.md)。
+112 tools（design toolset 74）≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 
@@ -60,7 +60,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 
 ## 渲染
 
-batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见 [render-pipeline.md](render-pipeline.md)。
+batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one encoder 尚缺。见 [render-pipeline.md](render-pipeline.md)。
 
 ## 大小口径
 
@@ -69,7 +69,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见
 ## 关键事实
 
 ```text
-version:           v0.8.426
+version:           v0.8.427
 tools:             112
 tests:             158
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3

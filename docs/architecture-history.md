@@ -7,6 +7,19 @@
 
 ---
 
+## 2026-11-14 · 当前架构与历史拆分
+
+- `docs/architecture.md` 改为只描述当前架构；旧 2365 行基线移入本文件。
+- `RenderGraph` 包装型删除；渲染统一为 `RenderPlan → FrameGraph`。
+- `FrameGraph` 增加 `PassBackend::{Gpu,Cpu}`，CPU filter 改为显式 pass。
+- `FrameExecutor` 接管 pending 队列与 submit 计数。
+- `ScenePort` 覆盖 CPU / wgpu (`RenderService`) / Vulkan。
+- 文档事实纠偏：112 tools / design 74；repo 8 skills（1 published + 7 draft）；Factory staging 192 drafts。
+
+当前架构见 [architecture.md](architecture.md)。
+
+---
+
 # UDE · 通用设计引擎 — 架构与清单（v0.8.236）
 
 > **硬规则（每次实验前先读）**
