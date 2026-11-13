@@ -2442,6 +2442,32 @@ faces 5574
 
 F69 记 PARTIAL：管线闭环；函数仍是 polygon loop，未转 cubic。
 
+## thin-line barrier（未通过）
+
+```text
+局部梯度 > mean + 1.2σ
+屏障像素不参与区域生长
+屏障连通块单独 label
+```
+
+结果：
+
+```text
+faces 5574 -> 2045
+但 02_wand_labels 细线已丢
+```
+
+![lines](<workspace>/output/reference-analysis/observation-benchmark/pipeline-lines.png)
+
+结论：
+
+```text
+问题在 barrier 选择
+不是 bilateral
+```
+
+F70 记 PARTIAL：屏障接入；细线未保住。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

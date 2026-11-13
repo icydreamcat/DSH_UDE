@@ -4,6 +4,7 @@
 //! sample -> wand -> graph -> bilateral -> render.
 //! No examples, no ad-hoc stitching, no point-fit fallback.
 
+pub mod barrier;
 pub mod bilateral_all;
 pub mod graph;
 pub mod render;
@@ -47,7 +48,8 @@ pub fn run(image: &RgbaImage, options: PipelineOptions) -> Result<PipelineOutput
     }
     let sampled = sample::from_rgba(image);
     if let Some(dir) = &options.trace_dir { trace::sample(&sampled, dir); }
-    let wand = wand_multi::labels(&sampled, options.tolerance);
+    let barrier = barrier::thin_lines(&sampled);
+    let wand = wand_multi::labels(&sampled, options.tolerance, &barrier);
     if let Some(dir) = &options.trace_dir { trace::wand(&sampled, &wand, dir); }
     let map = graph::build(&wand.labels, sampled.width, sampled.height);
     if let Some(dir) = &options.trace_dir { trace::graph(&map, &wand.colors, dir); }
