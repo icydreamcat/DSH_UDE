@@ -48,6 +48,7 @@
 - v0.8.458：image/video/text/scene3d CPU 上传改为 stage_rgba + encoder copy；staging 进 FrameKeep。
 - v0.8.459：render_layer 统一到 record_* 单 encoder；移除无调用 *_layer wrapper；架构文档同步 record_scene3d_gpu_* 名称。
 - v0.8.460：CPU effect/mask/filter 上传改 stage_rgba；删除 upload_rgba，全部位图走 encoder copy。
+- v0.8.461：staging buffer 池化；帧末回收，≤8MB/≤32 个复用。
 
 当前架构见 [architecture.md](architecture.md)。
 

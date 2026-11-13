@@ -412,6 +412,7 @@ pub struct GpuRenderer {
     texture_count: Cell<u32>,
     texture_bytes: Cell<u64>,
     upload_keep: RefCell<FrameKeep>,
+    staging_buffers: RefCell<Vec<wgpu::Buffer>>,
     chunk_texture_bytes: Cell<u64>,
     peak_texture_bytes: Cell<u64>,
 }
@@ -1315,6 +1316,7 @@ impl GpuRenderer {
             texture_count: Cell::new(0),
             texture_bytes: Cell::new(0),
             upload_keep: RefCell::new(FrameKeep::default()),
+            staging_buffers: RefCell::new(Vec::new()),
             chunk_texture_bytes: Cell::new(0),
             peak_texture_bytes: Cell::new(0),
         })
@@ -2024,6 +2026,7 @@ impl GpuRenderer {
                 content_keep = FrameKeep::default();
                 blend_keep.clear();
                 self.effect_textures.borrow_mut().clear();
+                self.recycle_staging();
                 *self.upload_keep.borrow_mut() = FrameKeep::default();
             }
         }
@@ -2168,6 +2171,7 @@ impl GpuRenderer {
         self.executor.push(filter_encoder.finish());
         self.flush_pending();
         self.executor.end();
+        self.recycle_staging();
         self.effect_textures.borrow_mut().clear();
         drop(layer_textures);
         drop(blend_keep);
@@ -4204,6 +4208,16 @@ impl GpuRenderer {
         (texture, view)
     }
 
+    fn recycle_staging(&self) {
+        let mut keep = self.upload_keep.borrow_mut();
+        let mut pool = self.staging_buffers.borrow_mut();
+        for buffer in keep.buffers.drain(..) {
+            if buffer.size() <= 8 * 1024 * 1024 && pool.len() < 32 {
+                pool.push(buffer);
+            }
+        }
+    }
+
     fn stage_rgba(
         &self,
         image: &RgbaImage,
@@ -4219,11 +4233,18 @@ impl GpuRenderer {
             let src = &image.as_raw()[row * unpadded..(row + 1) * unpadded];
             bytes[row * padded..row * padded + unpadded].copy_from_slice(src);
         }
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ude-upload-staging"),
-            size: bytes.len() as u64,
-            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
+        let needed = bytes.len() as u64;
+        let pooled = {
+            let mut pool = self.staging_buffers.borrow_mut();
+            pool.iter().position(|buffer| buffer.size() >= needed).map(|index| pool.remove(index))
+        };
+        let buffer = pooled.unwrap_or_else(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("ude-upload-staging"),
+                size: needed,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
         });
         self.queue.write_buffer(&buffer, 0, &bytes);
         let texture = self.tracked_texture(&wgpu::TextureDescriptor {
