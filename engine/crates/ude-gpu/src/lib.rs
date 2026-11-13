@@ -60,6 +60,7 @@ const VIGNETTE_SHADER: &str = include_str!("vignette.wgsl");
 const DUOTONE_SHADER: &str = include_str!("duotone.wgsl");
 const CURVES_SHADER: &str = include_str!("curves.wgsl");
 const BLUR_SHADER: &str = include_str!("blur.wgsl");
+const COLOR_OVERLAY_SHADER: &str = include_str!("color_overlay.wgsl");
 const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
@@ -279,6 +280,10 @@ struct BlurUniform { dir: f32, radius: f32, width: f32, height: f32 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct ColorOverlayUniform { color: [f32; 4] }
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct ParticleVertex {
     center: [f32; 2],
     velocity: [f32; 2],
@@ -358,6 +363,7 @@ pub struct GpuRenderer {
     duotone_pipeline: wgpu::RenderPipeline,
     curves_pipeline: wgpu::RenderPipeline,
     blur_pipeline: wgpu::RenderPipeline,
+    color_overlay_pipeline: wgpu::RenderPipeline,
     particle_pipeline: wgpu::RenderPipeline,
     particle_layout: wgpu::BindGroupLayout,
     scene3d_pipeline_msaa: wgpu::RenderPipeline,
@@ -1079,6 +1085,15 @@ impl GpuRenderer {
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
 
+        let color_overlay_shader = shader_module(&device, "ude-color-overlay-shader", COLOR_OVERLAY_SHADER);
+        let color_overlay_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-color-overlay-pipeline"),
+            layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &color_overlay_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &color_overlay_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+
         let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
         let blend_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1182,6 +1197,7 @@ impl GpuRenderer {
             duotone_pipeline,
             curves_pipeline,
             blur_pipeline,
+            color_overlay_pipeline,
             particle_pipeline,
             particle_layout,
             scene3d_pipeline_msaa,
@@ -3208,6 +3224,53 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
+    fn apply_color_overlay_gpu(
+        &self,
+        source: &wgpu::Texture,
+        effect: &ude_core::LayerEffect,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let ude_core::LayerEffect::ColorOverlay { color, opacity, .. } = effect else {
+            return Err(UdeError::Unsupported("not a color overlay".into()));
+        };
+        let [r,g,b,a] = parse_hex(color)?;
+        let uniform = ColorOverlayUniform { color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * *opacity] };
+        let output = self.attachment_texture("ude-color-overlay-output", width, height);
+        let output_view = output.create_view(&Default::default());
+        let source_view = source.create_view(&Default::default());
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-color-overlay-uniform"), size: std::mem::size_of::<ColorOverlayUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-color-overlay-bind-group"), layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-color-overlay-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.color_overlay_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+        let view = output.create_view(&Default::default());
+        Ok((output, view))
+    }
+
     fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -3220,6 +3283,11 @@ impl GpuRenderer {
         let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
         if ordered.is_empty() {
             return Ok((texture, view));
+        }
+        if ordered.len() == 1 {
+            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
+                return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
+            }
         }
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         let processed = effects::apply_layer_effects(rgba, width, height, &ordered)?;
@@ -4639,5 +4707,25 @@ mod gpu_blur_tests {
         let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
         let p = &out.rgba[..4];
         assert!((p[0] as i32 - 128).abs() <= 6, "got {:?}", &out.rgba[..4]);
+    }
+}
+
+#[cfg(test)]
+mod gpu_effect_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_color_overlay_replaces_opaque_layer() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(8, 8, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 8.0, 8.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay {
+            color: "#ff0000".into(), opacity: 1.0, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let p = &out.rgba[..4];
+        assert!(p[0] > 240 && p[1] < 15 && p[2] < 15, "got {:?}", &out.rgba[..4]);
     }
 }

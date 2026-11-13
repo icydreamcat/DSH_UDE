@@ -130,7 +130,7 @@ EngineService facade           PARTIAL
 CPU ray reference parallel     DONE
 one 2D+3D RenderGraph          MISSING
 CPU planner / pass compiler    MISSING
-GPU effect/filter passes       PARTIAL: 7 filters GPU; effects CPU; FrameGraph order
+GPU effect/filter passes       PARTIAL: 7 filters + ColorOverlay GPU; other effects CPU; FrameGraph order
 handlers that still render     render_preview/export, scene3d_add, material_compare
 ```
 
