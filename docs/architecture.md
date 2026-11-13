@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.458`。  
+> 快照：2026-11-14，`v0.8.459`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -146,6 +146,11 @@ layer pass
   → stage_rgba：staging buffer + encoder.copy_buffer_to_texture
   → staging buffer 进 FrameKeep
   → 不再直接 queue.write_texture
+
+单层 render_layer 与主帧共用同一套 record_*：
+  local encoder + FrameKeep
+  → record_* → effects → mask → readback/crop
+  旧 *_layer wrapper 已移除
 ```
 
 GPU filter（8）：
@@ -200,7 +205,7 @@ scene3d GPU ray       record_scene3d_gpu_ray_layer
 
 ```text
 scene3d_preview 工具仍直接走 CPU
-upload_rgba 仍走 queue.write_texture
+CPU effect / mask 的 upload_rgba 仍走 queue.write_texture
 ScenePort 工具入口还没全部切换
 ```
 
