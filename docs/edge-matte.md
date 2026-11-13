@@ -1976,6 +1976,39 @@ edge function 还是点拟合
 
 F53 记 PARTIAL（端到端成品，双端未替换）。
 
+## 双端 refinement 接进 shared edge
+
+```text
+先点拟合保证 face 完整
+再对每条 edge：
+  局部 d_A,d_B
+  优化 cubic 使 d_A≈d_B
+  端点钉死
+```
+
+4× 成品：
+
+```text
+faces 4469
+segments 17861
+functions 17861
+missing 0
+two-sided refined 8147
+fallback 9714
+```
+
+![two](<workspace>/output/reference-analysis/observation-benchmark/final-two-sided.png)
+
+结论：
+
+```text
+face 全闭合
+双端 refinement 生效 8147 条
+短边/窗口不足仍回退点拟合
+```
+
+F54 记 PARTIAL：成品完整；不是所有 edge 都双端。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

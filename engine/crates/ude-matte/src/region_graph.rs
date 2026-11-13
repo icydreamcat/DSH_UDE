@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::boundary_denoise::{denoise_boundary, BoundaryDenoiseOptions};
-use crate::curve::{CubicBezier, JoinKind, PathFunction};
+use crate::curve::{CubicBezier, JoinKind, ParametricCurve, PathFunction};
 use crate::pen::{fit_pen, fit_pen_open, fit_pen_tube, fit_pen_tube_open};
 
 pub const OUTSIDE: usize = usize::MAX;
@@ -737,6 +737,93 @@ pub fn fit_graph_edges_equilibrium(graph: &mut Graph, map: &LabelMap) {
             function.segments[nseg - 1].p3 = [b.0 as f32, b.1 as f32];
         }
         graph.segments[i].function = Some(function);
+    }
+}
+
+/// Two-sided edge fit: keep endpoints pinned, move cubic handles so samples sit
+/// on the ridge d_A ~= d_B.  Small, continuous deformation; no new topology.
+pub fn fit_graph_edges_two_sided(graph: &mut Graph, map: &LabelMap) {
+    // Always keep a complete point-fit fallback; the two-sided step is an
+    // optional refinement, never a source of missing face references.
+    fit_graph_edges(graph, 0.55);
+    let w = map.width as usize; let h = map.height as usize;
+    for i in 0..graph.segments.len() {
+        let (points, a, b) = {
+            let s = &graph.segments[i];
+            (s.points.clone(), s.left, s.right)
+        };
+        if points.len() < 3 || a == OUTSIDE || b == OUTSIDE { continue; }
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for p in &points { x0=x0.min(p.0); y0=y0.min(p.1); x1=x1.max(p.0); y1=y1.max(p.1); }
+        let margin=10;
+        x0=(x0-margin).max(0); y0=(y0-margin).max(0);
+        x1=(x1+margin).min(w as i32-1); y1=(y1+margin).min(h as i32-1);
+        let ww=(x1-x0+1) as usize; let hh=(y1-y0+1) as usize;
+        if ww<3 || hh<3 { continue; }
+        let mut da=vec![u32::MAX; ww*hh]; let mut db=vec![u32::MAX; ww*hh];
+        let mut qa=std::collections::VecDeque::new(); let mut qb=std::collections::VecDeque::new();
+        for yy in 0..hh { for xx in 0..ww {
+            let l=map.labels[(y0 as usize+yy)*w + x0 as usize+xx];
+            let k=yy*ww+xx;
+            if l==a { da[k]=0; qa.push_back(k); }
+            if l==b { db[k]=0; qb.push_back(k); }
+        }}
+        let propagate=|dist:&mut Vec<u32>, q:&mut std::collections::VecDeque<usize>| {
+            while let Some(k)=q.pop_front() {
+                let d=dist[k]; let xx=k%ww; let yy=k/ww;
+                for (dx,dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                    let nx=xx as i32+dx; let ny=yy as i32+dy;
+                    if nx<0||ny<0||nx>=ww as i32||ny>=hh as i32 {continue;}
+                    let nk=ny as usize*ww+nx as usize;
+                    if dist[nk]>d+1 { dist[nk]=d+1; q.push_back(nk); }
+                }
+            }
+        };
+        propagate(&mut da,&mut qa); propagate(&mut db,&mut qb);
+        let at=|dist:&Vec<u32>, p:[f32;2]| -> f32 {
+            let gx=(p[0]-x0 as f32).floor() as i32;
+            let gy=(p[1]-y0 as f32).floor() as i32;
+            if gx<0||gy<0||gx>=ww as i32||gy>=hh as i32 { return 0.0; }
+            let v=dist[gy as usize*ww+gx as usize];
+            if v==u32::MAX { 0.0 } else { v as f32 }
+        };
+        let fpoints: Vec<[f32;2]> = points.iter().map(|p| [p.0 as f32, p.1 as f32]).collect();
+        let mut path=PathFunction::from_pen(&fit_pen_open(&fpoints,0.55));
+        if path.segments.is_empty() { continue; }
+        let energy=|path:&PathFunction| -> f32 {
+            let mut sum=0.0f32; let mut n=0.0f32;
+            for s in &path.segments {
+                for k in 0..=8 {
+                    let p=s.eval(k as f32/8.0);
+                    let diff=at(&da,p)-at(&db,p);
+                    sum+=diff*diff; n+=1.0;
+                }
+            }
+            sum/n.max(1.0)
+        };
+        let mut best=energy(&path);
+        for _ in 0..3 {
+            for si in 0..path.segments.len() {
+                for which in 0..2 {
+                    for (dx,dy) in [(-0.6f32,0.0f32),(0.6,0.0),(0.0,-0.6),(0.0,0.6)] {
+                        let old=if which==0 {path.segments[si].p1} else {path.segments[si].p2};
+                        let p=if which==0 {&mut path.segments[si].p1} else {&mut path.segments[si].p2};
+                        p[0]+=dx; p[1]+=dy;
+                        let e=energy(&path);
+                        if e<best { best=e; } else {
+                            let p=if which==0 {&mut path.segments[si].p1} else {&mut path.segments[si].p2};
+                            *p=old;
+                        }
+                    }
+                }
+            }
+        }
+        // endpoints stay exactly on the shared-edge nodes.
+        let n=path.segments.len();
+        let a0=points[0]; let b0=*points.last().unwrap();
+        path.segments[0].p0=[a0.0 as f32,a0.1 as f32];
+        path.segments[n-1].p3=[b0.0 as f32,b0.1 as f32];
+        graph.segments[i].function=Some(path);
     }
 }
 
