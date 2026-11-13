@@ -66,5 +66,5 @@ scope：after = before + (effected - before) * mask
 ## 依赖
 
 - [dsh-plugin-panel.md](dsh-plugin-panel.md) M13/panel
-- [architecture.md](architecture.md) §2.2.4
+- [architecture.md](architecture.md)
 - [master-backlog.md](master-backlog.md) §B

@@ -1,9 +1,9 @@
 > **Historical** — Historical gap audit (pre-v0.8.36). Active backlog: [master-backlog.md](master-backlog.md).
 
-# UDE 全局差距审计（对照 architecture.md v0.6.27）
+# UDE 全局差距审计（历史）
 
 > 代码/配置快照：2026-11-05
-> 基准：[architecture.md](architecture.md) v0.6.27
+> 本文是基于旧架构的差距审计，不能当当前状态；当前差距见 [master-backlog.md](master-backlog.md) / [render-pipeline.md](render-pipeline.md)。
 > 结论：**引擎的静态/视频/场景主链已经可用，30 秒 1080p 视频 proof 也已跑通；当前最大的缺口是 Skill runtime、MCP design verbs、`.udep` 完整化（FlatBuffers/journal replay/更强事务）、资产绑定校验、视频导出预检、GPU static batch 和效果层级。** 这些是“能不能稳定生产”的 P0，不是再堆 effect 或 draft。
 
 ## 0. 当前基线
@@ -231,8 +231,8 @@ subtitle.build / qa.preflight / render.preview
 
 以下不是代码缺口，但会影响下一次审计：
 
-1. `docs/architecture.md` §3.3 仍把 Skill Runtime 标成 ✅；实际 Skill Runtime 尚未实现。Vector 已补 path fill/holes/rounded/transform。
-2. `docs/architecture.md` §10.1 的 I/N 状态早于本次 preset/skill 变更。
+1. 旧 architecture 把 Skill Runtime 标成 ✅；实际尚未实现。Vector 已补 path fill/holes/rounded/transform。
+2. 旧 architecture 的 I/N 状态早于 preset/skill 变更。
 3. `docs/mcp-tools.md` 只列引擎工具，没有 `skill.*`；这正确反映“尚未实现”，但容易被误读为完整工具面。
 4. 旧 gap-audit 中“agent preset 还是 .gitkeep”“index 为空”的结论已过时，本文件已替换。
 5. `docs/roadmap.md` 已在本次同步为当前状态；后续以 roadmap + 本文件为准。

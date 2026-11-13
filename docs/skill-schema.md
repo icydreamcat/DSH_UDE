@@ -1,6 +1,6 @@
 # Skill Schema 与提炼工具
 
-> 配套：[architecture.md](architecture.md) §5（Skill 体系）、[factory README](../tools/factory/README.md)。
+> 配套：[architecture.md](architecture.md)、[factory README](../tools/factory/README.md)。
 > Schema 源文件：[schemas/skill.schema.json](../schemas/skill.schema.json)。
 
 ## 1. Skill 是合同，不是文章

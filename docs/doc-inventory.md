@@ -1,14 +1,15 @@
-# 文档清点（2026-11-12）
+# 文档清点（2026-11-14）
 
 > 目的：分清“当前状态源”“架构/格式规范”“历史证据”“待复核旧页”。
-> 规则：状态以 `current-state.md` + `architecture.md` 为准；旧实验页不能当现状。
+> 规则：当前状态以 `current-state.md` 为准；当前架构以 `architecture.md` 为准；历史/旧审计不得当现状。
 
 ## A. 权威状态源
 
 | 文档 | 作用 | 状态 |
 |---|---|---|
 | [current-state.md](current-state.md) | AI/人恢复上下文的入口快照 | 当前 |
-| [architecture.md](architecture.md) | 架构基线、决策、变更记录 | 当前 |
+| [architecture.md](architecture.md) | 当前架构：只描述现在 | 当前 |
+| [architecture-history.md](architecture-history.md) | 历史架构、旧决策、版本日志 | 历史 |
 | [master-backlog.md](master-backlog.md) | 任务/欠账台账 | 当前 |
 | [document.schema.md](document.schema.md) | Document / PathSpec schema | v4 当前 |
 | [project-format.md](project-format.md) | `.udep` 工程容器 | v0.1 + vector snapshot |
@@ -65,12 +66,10 @@
 ## E. 本轮已修正
 
 ```text
-architecture.md 标题 v0.8.71 → v0.8.236
-architecture.md 最后更新 → 2026-11-12
-architecture.md 当前状态摘要 → v4 三层/.udep/PSD
-current-state.md 快照日期 → 2026-11-12
-vectorize-crate.md 从 SDF 旧文重写为当前管线
-vectorize-checklist.md 测试 20 → 43；移除矛盾的 L1-L7 生产说法
+architecture.md 拆分为当前架构 + architecture-history.md
+current-state.md 快照 → v0.8.422 / 2026-11-14
+tool-inventory / mcp-tools / completeness-audit 数字与面板状态对齐
+plan-before-mutate SKILL.md → published
 ```
 
 ## F. 仍需复核

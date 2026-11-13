@@ -1126,7 +1126,7 @@ UDE 不做：
 | 文档 | 读者 | 回答什么问题 | 是否是状态源 |
 |---|---|---|---|
 | `technical-explainer.md` | 人 | 为什么这样设计？原理是什么？trade-off 是什么？ | 否 |
-| `architecture.md` | agent / 维护者 | 边界、决策、当前状态、checklist、风险 | 是 |
+| `architecture.md` | agent / 维护者 | 当前架构：分层、数据流、边界 | 是 |
 | `current-state.md` | agent | 现在做到哪、下一步做什么 | 是 |
 | `mcp-tools.md` | agent / 调用方 | 工具参数、返回、错误 | 是 |
 | `document.schema.md` | agent / 实现者 | 字段、结构、约束 | 是 |

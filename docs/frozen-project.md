@@ -15,12 +15,13 @@
 
 ```text
 1. ADR（docs/decisions/）              决策与边界
-2. docs/architecture.md               稳定架构契约
-3. docs/hard-workflows.md             硬流程/状态机
-4. docs/render-pipeline.md            CPU 规划 / GPU 执行目标
-5. docs/current-state.md              当前状态（可被修正）
-6. docs/master-backlog.md             工作项状态
-7. 历史归档（experiments-archive、旧 changelog）只作证据，不作现状
+2. docs/architecture.md               当前架构契约
+3. docs/architecture-history.md       历史架构（不作现状）
+4. docs/hard-workflows.md             硬流程/状态机
+5. docs/render-pipeline.md            CPU 规划 / GPU 执行目标
+6. docs/current-state.md              当前状态（可被修正）
+7. docs/master-backlog.md             工作项状态
+8. 历史归档（architecture-history、experiments-archive、旧 changelog）只作证据，不作现状
 ```
 
 规则：

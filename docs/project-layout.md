@@ -1,6 +1,6 @@
 # 项目布局与工作区规则
 
-> 这是仓库/工作区的**唯一布局说明**。改目录前先改这里，并同步 `docs/architecture.md` §16。
+> 这是仓库/工作区的**唯一布局说明**。改目录前先改这里，并同步 `docs/architecture.md。
 
 ## 1. 命名
 
@@ -196,7 +196,7 @@ FFMPEG_PATH=<workspace>/tools/bin/ffmpeg.exe
 - `docs/architecture.md` 管：决策、范围、引擎/skill/factory 细节、风险、checklist。
 - 本文件管：目录、工作区、输出边界、命名、Git。
 - 冲突时：architecture §1 锁定决策 > 本文件 > 其他。
-- 改布局：先改本文件，再在 `docs/architecture.md` §12.2 记一笔，最后动目录。
+- 改布局：先改本文件，再在 ADR / current-state 记一笔，最后动目录。
 
 ## 新克隆的路径解析
 
