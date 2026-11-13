@@ -63,7 +63,7 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 | E2 | GPU effect/filter graph (CPU oracle only) | MISSING |
 | E3 | unified wgpu/Vulkan scene path | PARTIAL |
 | E4 | durable job queue + budgets | PARTIAL |
-| E5 | project-level benchmark, not shader-only | MISSING |
+| E5 | project-level benchmark, not shader-only | PARTIAL: service+CLI; empty-project smoke, rich fixture pending |
 
 ## 0.3 Unified render pipeline
 
