@@ -9,6 +9,11 @@ pub struct Output {
     pub faces: Vec<Face>,
 }
 
+impl Output {
+    pub fn graph_width(&self) -> u32 { self.graph.segments.iter().flat_map(|s| s.points.iter()).map(|p| p.0).max().unwrap_or(0) as u32 + 2 }
+    pub fn graph_height(&self) -> u32 { self.graph.segments.iter().flat_map(|s| s.points.iter()).map(|p| p.1).max().unwrap_or(0) as u32 + 2 }
+}
+
 fn catmull_edge(points: &[(i32,i32)]) -> PathFunction {
     let n=points.len();
     let p0=[points[0].0 as f32, points[0].1 as f32];

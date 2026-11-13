@@ -8,18 +8,21 @@ pub mod bilateral_all;
 pub mod graph;
 pub mod render;
 pub mod sample;
+pub mod trace;
 pub mod wand_multi;
 
 use image::RgbaImage;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct PipelineOptions {
     /// Magic-wand tolerance; the only caller-facing selection parameter.
     pub tolerance: f32,
+    /// Optional per-stage artifact directory.
+    pub trace_dir: Option<std::path::PathBuf>,
 }
 
 impl Default for PipelineOptions {
-    fn default() -> Self { Self { tolerance: 20.0 } }
+    fn default() -> Self { Self { tolerance: 20.0, trace_dir: None } }
 }
 
 #[derive(Debug)]
@@ -43,10 +46,15 @@ pub fn run(image: &RgbaImage, options: PipelineOptions) -> Result<PipelineOutput
         return Err(PipelineError::EmptyImage);
     }
     let sampled = sample::from_rgba(image);
+    if let Some(dir) = &options.trace_dir { trace::sample(&sampled, dir); }
     let wand = wand_multi::labels(&sampled, options.tolerance);
+    if let Some(dir) = &options.trace_dir { trace::wand(&sampled, &wand, dir); }
     let map = graph::build(&wand.labels, sampled.width, sampled.height);
+    if let Some(dir) = &options.trace_dir { trace::graph(&map, &wand.colors, dir); }
     let out = bilateral_all::fit(&map);
+    if let Some(dir) = &options.trace_dir { trace::bilateral(&out, &wand.colors, dir); }
     let svg = render::to_svg(&sampled, &out, &wand.colors);
+    if let Some(dir) = &options.trace_dir { trace::render(&svg, dir); }
     Ok(PipelineOutput { width: map.width, height: map.height, svg, faces: out.faces.len() })
 }
 

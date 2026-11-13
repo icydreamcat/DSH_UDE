@@ -2214,6 +2214,34 @@ face/边界未对齐
 
 F61 记 PARTIAL。
 
+## 管线 stage 切片
+
+```text
+01_sample.png
+02_wand_labels.png
+03_graph.png
+04_bilateral.svg
+05_render.svg
+```
+
+实际：
+
+```text
+02 wand labels 干净
+03 graph 正常
+04 bilateral faces 12630
+05 render 黑洞/覆盖
+```
+
+结论：
+
+```text
+故障在 bilateral/render
+不在 wand
+```
+
+F62 记 DONE（可定位）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
