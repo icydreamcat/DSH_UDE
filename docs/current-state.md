@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，`v0.8.423`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-14，`v0.8.424`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
@@ -24,7 +24,7 @@
 - 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
 - Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。
 - 视频：1080p MP4/WebM/GIF、音频 mux、jobs；30 秒 motion proof。
-- Skill Factory + Review Studio；repo 内 8 个 logic 包：1 published（plan-before-mutate）、7 draft；192 draft 的说法无 repo 证据。
+- Skill Factory + Review Studio；repo 发布索引 8 个 logic 包（1 published + 7 draft）；Factory staging `output/research` 另有 192 个 draft 包（121 technique / 28 profile / 23 style / 20 logic；177 pending + 14 approved + 1 缺 review）。
 
 ## 完整度
 
@@ -49,7 +49,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 - **Mask 生产层**：无 mask editor UI、add/subtract/intersect、alpha/luma/track matte、adjustment layer、mask tracking、matte export。后端有基础 mask，不等于用户可见的蒙版做完。
 - **Material 双路径**：wgpu ray 已采样 MaterialGraph albedo/normal/roughness/metalness/specular/ior；raster 未接，transmission 未使用；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
 - **Material 生产层**：`specular/ior/transmission` 已进 extra atlas；alpha/双面玻璃/吸收未完成；无 HDRI/prefiltered env；无 transmission/refraction；无 mipmap/anisotropy；无 GPU material codegen；无 node editor；无正式材质库。
-- **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；192 drafts 未 triage。
+- **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；Factory staging 192 drafts 未 triage。
 - **DSH plugin panel**：v0.1 已安装（Settings → UDE，仅配置页）；live studio 未实现。见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
 - **Plan/free mode**：panel 保存 defaultDesignMode/defaultPlanLock；运行中 mode 由 EngineService 持有，panel 不做 live 切换。
 - **AI image/video**：无 provider 配置、任务、导入、预算/凭证。
@@ -69,13 +69,14 @@ batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见
 ## 关键事实
 
 ```text
-version:           v0.8.423
+version:           v0.8.424
 tools:             112
 tests:             158
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
-skills:            8（repo 内 logic 包；output/reference-audit 的外部 manifest 不计入）
+skills:            8（repo 发布索引）
+factory drafts:    192（output/research staging；未发布）
 published:         1（logic/plan-before-mutate）
-drafts:            7（其余 logic 包）
+repo drafts:       7（其余 logic 包）
 style libraries:   23 / 23
 style contracts:   23 / 23
 style variants:    186

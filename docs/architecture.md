@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.423`。  
+> 快照：2026-11-14，`v0.8.424`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -188,43 +188,256 @@ wgpu scene3d_layer
 
 ## 7. Agent 编排
 
-### rules
+### 7.1 两种模式
+
+| mode | 结构 | planLock 默认 |
+|---|---|---|
+| `rules` | 本地 superagent：PM / Design Lead / Block Designer / Executor | on |
+| `free` | 单模型会话，按 region 装配工具/skill | on |
+
+`planLock` 是独立开关，不是 mode 的别名：
+
+```text
+on   → 统一 artifact、manifest、batch、accept、handoff
+off  → 直接逐个调用工具，不做 manifest 交接
+```
+
+### 7.2 rules 角色
 
 ```text
 PM
-  → Design Lead
-       GlobalArchitecture / BlockBrief
-  → Block Designer（每 block）
-       BlockDesign
-  → Design Review
-  → DesignManifest merge / accept
-  → Executor
-       ExecutionRecipe
-       live document 写入
+  ProjectBrief / RoutePlan / SkillAssignment
+  接受 manifest
+
+Design Lead
+  GlobalArchitecture / BlockBrief[]
+  只写设计 artifact
+
+Block Designer
+  一个 BlockBrief → BlockDesign / BlockSummary
+  不碰 live document
+
+Executor
+  ExecutionRecipe
+  approved recipe 运行期间才写 live document
 ```
 
-### free
+### 7.3 写权限
 
 ```text
-一个模型会话
-  自己写架构
-  按 region 加载 skill/tool
-  直接调用工具
+主代理（PM）  唯一 writer / accepter
+子代理        live document 只读；project artifacts 可写；不能 accept
+Executor      只在执行 approved recipe 时写 live document
 ```
 
-两种模式都受：
+`UDE_AGENT_ROLE=subagent` 时，`doc_create` / layer/edit/undo/load 被拒绝。
+
+## 8. Skill 系统
+
+### 8.1 Skill 是合同，不是文章
+
+可执行 skill 的包内容：
 
 ```text
-designMode
-planLock
-hard workflows
-manifest acceptance
-execution_recipe allowlist/budget
+manifest.yaml      选择器 + 证据入口
+SKILL.md           给 agent 的判断、边界、步骤
+recipe.yaml        给编译器/引擎的 tool + params
+references.json    URL / 作者 / license / 测量 / confidence
+tests/brief.json   中性 brief + 预期
+CHANGELOG.md
 ```
 
-约束。skills 只提供判断，硬门在 tools/engine。
+没有 `recipe.yaml` 的 technique 只能算 reference，不能算可执行 skill。
 
-## 8. 文档与事实源
+### 8.2 四层
+
+```text
+logic       逻辑/流程守则
+profile     画像
+style       风格（技法路由，不是外观模板）
+technique   技法
+  └── category 细分（挂在 layer 下，不是全局标签）
+```
+
+`manifest.layer` 决定 category 范围；物理路径：
+
+```text
+knowledge/skills/logic|profiles|styles|techniques/<id>/
+```
+
+### 8.3 生命周期
+
+```text
+draft → agent-reviewed → human-approved → published → deprecated
+```
+
+Factory 的人工审核状态：
+
+```text
+pending | approved | rejected | hold | published
+```
+
+发布门：
+
+```text
+publish 需要 --approved-by + --confirm
+validation error 拒绝发布
+publisher 必须与审核人一致
+系统级流程守则（logic/process）可由 owner 授权 system-policy 发布
+agent 不能在没有人工名字时单独 publish
+```
+
+### 8.4 Factory
+
+入口：
+
+```text
+python tools/factory/ude_skill.py   distill | collect | screen | validate | run | publish | consolidate | studio
+```
+
+流程：
+
+```text
+来源/设计/trace
+→ draft（output/research/<slug>/draft）
+→ AI/heuristic screen
+→ human Review Studio
+→ approve
+→ publish 到 knowledge/skills/<layer>/<id>/
+→ update knowledge/index.json
+```
+
+Studio 负责搜索、分类、AI summary、claims/risks、批准/搁置/拒绝、发布路径和分类维护。
+
+### 8.5 当前真实状态
+
+```text
+repo 发布索引 knowledge/index.json
+  8 个 logic 包
+  1 published（logic/plan-before-mutate）
+  7 draft
+
+Factory staging output/research
+  192 个 draft 包
+  121 technique / 28 profile / 23 style / 20 logic
+  177 pending / 14 approved / 1 缺 review.json
+  未发布，不在 repo 索引
+```
+
+运行时：
+
+```text
+没有 MCP skill.search/read/compile/categories
+没有 Rust selector/resolver/compiler
+agent 目前直接读取 SKILL.md
+Python 侧只有 style-router 原型
+```
+
+### 8.6 Skill 不能执行硬门
+
+```text
+skill 只提供判断、步骤、边界
+硬门只在 tools/engine
+未批准 skill 不可被 agent 自动执行
+官方 curator 与用户本地 skill 责任分离
+```
+
+## 9. Hard workflows
+
+### 9.1 rules 状态机
+
+```text
+project_init
+  → brief_ready
+  → skills_assigned
+  → global_arch_ready
+  → regions_ready
+  → manifest_merged
+  → manifest_accepted
+  → executing
+  → review
+  → final
+```
+
+硬规则：
+
+```text
+planLock=on 时，未到 manifest_accepted 不得修改 live document
+global_arch_ready 需要 GlobalArchitecture
+regions_ready 需要每个 region 的 RegionDesign
+manifest_merged 需要合法树 + deterministic hash
+manifest_accepted 绑定版本/hash；后续修改重新打开
+RegionRevision 只替换指定子树，其他 region 保留 hash
+```
+
+### 9.2 Artifact
+
+```text
+ProjectBrief
+RoutePlan
+SkillAssignment[]
+GlobalArchitecture
+BlockBrief[]
+BlockDesign[]
+BlockSummary[]
+DesignReview
+DesignManifest
+ExecutionRecipe
+```
+
+### 9.3 Manifest
+
+```text
+DesignNode {
+  id, parent, kind, bounds, tokens, assets, children[], qa
+}
+```
+
+校验：
+
+```text
+unique id
+no orphan
+parent/child containment（或显式 overflow）
+z-order 来自树顺序
+token 继承合法
+每个 region 恰好一个 owner
+merge 确定性 hash
+accept 写入 document.extensions["ude.design_manifest"]
+```
+
+### 9.4 Executor 与 recipe
+
+```text
+execution_recipe compile  design → steps[]
+execution_recipe load/run 项目 recipe，原子执行
+recipe gate               只有运行 approved recipe 时 executor 可写
+manifest→document binding accepted hash/revision
+mutation gate             planLock 阻止 layer/edit/undo/load 直到 accept
+```
+
+### 9.5 已实现的硬门工具
+
+```text
+design_mode
+design_manifest status/get/set_global/set_region/merge/revise_region/accept/load
+design_block
+execution_recipe compile/load/run
+skill_approval
+ude://session
+```
+
+### 9.6 Pending
+
+```text
+state transition timestamps/history
+panel 控制运行中 mode/planLock
+panel skill 审批 UI（v0.1 只有配置页，没有审批台）
+Rust skill runtime
+```
+
+## 10. 文档与事实源
+
 
 | 文档 | 唯一职责 |
 |---|---|
@@ -249,7 +462,7 @@ execution_recipe allowlist/budget
 冻结变更必须写 Freeze-Impact
 ```
 
-## 9. 当前边界（不要误读）
+## 11. 当前边界（不要误读）
 
 ```text
 已成立：
@@ -270,7 +483,7 @@ execution_recipe allowlist/budget
 
 未完成项不得写成 DONE；见 [frozen-project.md](frozen-project.md) 的“未冻结”。
 
-## 10. 修改规则
+## 12. 修改规则
 
 改本文档只在发生以下变化时：
 

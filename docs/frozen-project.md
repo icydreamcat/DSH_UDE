@@ -47,7 +47,7 @@
 | id | 冻结结论 |
 |---|---|
 | SK-1 | `knowledge/skills/logic/` 下 8 个包通过 `ude_skill.py validate`；发布状态以 `knowledge/index.json` 为准 |
-| SK-2 | 当前发布：`plan-before-mutate`；其余 7 个 draft |
+| SK-2 | repo 发布：`plan-before-mutate` + 7 draft；Factory staging `output/research` 有 192 draft，未发布，不计入索引 |
 | SK-3 | skill 的 `status` 必须与 manifest/index 一致；SKILL.md 不得单独写相反状态 |
 | SK-4 | skill 不能声称能执行硬门；硬门只在 tools/engine |
 

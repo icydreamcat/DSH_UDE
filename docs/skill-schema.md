@@ -348,14 +348,14 @@ published A + published B
 - AI 是可选 provider；没有 key/command 时使用 heuristic，并在 `ai_review.provider` 标明。
 - dedupe 是本地 TF-IDF 近似查重，不是语义 embedding；人工决定合并。
 - Rust runtime 的 `skill.search/read/compile` 仍是下一阶段；当前是 Factory 侧工具。
-- 当前索引只有 1 条 published（`logic/plan-before-mutate`），另有 192 个 draft 包（178 pending + 14 approved；20 logic + 121 technique + 23 style + 28 profile；其中 `plan-before-mutate` 与已发布版本重复）；Python 侧已有 `style-router` 加权 resolver 原型，Rust runtime selector 尚未实现。
+- 当前 repo 索引只有 1 条 published（`logic/plan-before-mutate`），另有 7 个 repo logic draft；Factory staging `output/research` 有 192 个 draft 包（177 pending + 14 approved + 1 缺 review；20 logic + 121 technique + 23 style + 28 profile），未发布。Python 侧已有 `style-router` 加权 resolver 原型，Rust runtime selector 尚未实现。
 
 ## 9. 未完成清单
 
 ```text
 skill.search/read/compile/categories MCP tools   missing
 Rust selector / resolver / compiler              missing
-192 draft triage                                 missing
+192 staging draft triage                        missing
 publish queue / owner / deprecation              partial
 route coverage 48/121                            partial
 executable recipe + golden/SSIM                  missing
