@@ -56,6 +56,9 @@ EngineService 内部 handler 的 &mut Session 收口
 
 这些仍是欠账，不能被写成 DONE。
 
+全项目（文档/skill/工作流/面板/引擎）的资产清单见
+[../frozen-project.md](../frozen-project.md)。
+
 ## 全项目核查快照
 
 | 区域 | 结论 | 证据/测试 | 已知欠账 |

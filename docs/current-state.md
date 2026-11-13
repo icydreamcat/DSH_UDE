@@ -24,7 +24,7 @@
 - 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
 - Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。
 - 视频：1080p MP4/WebM/GIF、音频 mux、jobs；30 秒 motion proof。
-- Skill Factory + Review Studio；192 draft；1 published。
+- Skill Factory + Review Studio；repo 内 8 个 logic 包：1 published（plan-before-mutate）、7 draft；192 draft 的说法无 repo 证据。
 
 ## 完整度
 
@@ -34,7 +34,7 @@ Recorder：FFmpeg display/window + h264 实测；AI tools 已接；AI 录制默�
 
 Manifest：子代理写 `projects/<id>/artifacts/design/manifest.json`，主代理 load/accept。
 
-Skills：7 个 logic 草稿（rules/manifest、requirements、recording、assets、AI、curation、performance）通过 validator；未发布。硬流程见 hard-workflows.md。
+Skills：8 个 logic 包通过 validator；1 published（plan-before-mutate）、7 draft。硬流程见 hard-workflows.md。
 
 Panel：`Settings → UDE` v0.1 已安装（含 Block 策略 A/B、常驻数、层级/宽度）（中文优先/英文兜底、参数 `?` 帮助、模式中文标签；Recording 源/音频来自 Host 枚举桥，开始/停止/计时接 `ude-recorder.exe`（无控制台）；design/canvas/aiAllowed/recording defaults/CPU/GPU mode 已由 Settings 快照消费；planLock 默认双模式开启，关闭后直接调用工具；execution_recipe 已接（兼容 workspace/output 父级 cache））；保存后重启。
 
@@ -50,8 +50,8 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 - **Material 双路径**：wgpu ray 已采样 MaterialGraph albedo/normal/roughness/metalness/specular/ior；raster 未接，transmission 未使用；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
 - **Material 生产层**：`specular/ior/transmission` 已进 extra atlas；alpha/双面玻璃/吸收未完成；无 HDRI/prefiltered env；无 transmission/refraction；无 mipmap/anisotropy；无 GPU material codegen；无 node editor；无正式材质库。
 - **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；192 drafts 未 triage。
-- **DSH plugin panel**：未实现；见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
-- **Plan/free mode**：当前 guard 只有 locked-plan 行为，无 UI 切换，无 mode 持久化。
+- **DSH plugin panel**：v0.1 已安装（Settings → UDE，仅配置页）；live studio 未实现。见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
+- **Plan/free mode**：panel 保存 defaultDesignMode/defaultPlanLock；运行中 mode 由 EngineService 持有，panel 不做 live 切换。
 - **AI image/video**：无 provider 配置、任务、导入、预算/凭证。
 - **Settings/assets/fonts**：无 settings schema/UI、无多素材根目录、无完整系统字体列表。
 - **Recording**：无录制 UI/编码链路。
@@ -124,3 +124,5 @@ Tests:   python -m unittest discover -s tools/factory/tests
 Guard:   node agent/guard/test-plan-guard.mjs
 Preset:  agent/preset/ude/
 ```
+
+- 冻结项与文档权威顺序：见 [frozen-project.md](frozen-project.md)。

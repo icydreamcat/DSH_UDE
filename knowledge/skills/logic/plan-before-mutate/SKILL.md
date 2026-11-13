@@ -1,6 +1,6 @@
 # Plan before mutate
 
-> status: `draft` · layer: `logic` · category: `process` · executable: `False`
+> status: `published` · layer: `logic` · category: `process` · executable: `False`
 
 ## Thesis
 
