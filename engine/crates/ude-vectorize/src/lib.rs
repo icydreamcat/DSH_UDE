@@ -39,6 +39,7 @@ pub struct VectorizeOptions {
     pub edge_barrier: bool,
     pub region_consistency: bool,
     pub competitive_bleed: bool,
+    pub guided_bleed: bool,
     pub edge_percentile: f32,
     pub edge_threshold: f32,
     pub min_stroke_support: f32,
@@ -74,7 +75,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, region_consistency: false, competitive_bleed: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, region_consistency: false, competitive_bleed: false, guided_bleed: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
     }
 }
 
@@ -255,26 +256,46 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
             min_x = min_x.min(x); min_y = min_y.min(y);
             max_x = max_x.max(x); max_y = max_y.max(y);
         }
-        // Bleed one pixel into neighbours.  Adjacent contours smooth inward;
-        // without overlap the white background shows as seams between paths.
-        for _ in 0..options.bleed {
-            let original = mask.clone();
-            for y in 0..height {
-                for x in 0..width {
+        // Bleed: guided mode only invades a neighbour whose original colour is
+        // closer to this region; background is never invaded. Competitive mode
+        // invades another foreground region regardless of colour.
+        if options.guided_bleed {
+            let own = colors[component.label];
+            for _ in 0..options.bleed.max(1) {
+                let original = mask.clone();
+                for y in 0..height { for x in 0..width {
                     if original[(y * width + x) as usize] == 0.0 { continue; }
-                    for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                    for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                        let nx = x as i32 + dx; let ny = y as i32 + dy;
+                        if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                        let ni = (ny as u32 * width + nx as u32) as usize;
+                        let nl = labels[ni];
+                        if nl == component.label || nl == usize::MAX || nl == background_label { continue; }
+                        let p = source.get_pixel(nx as u32, ny as u32);
+                        let other = colors.get(nl).copied().unwrap_or((0,0,0));
+                        let d_own = (p[0] as i32 - own.0 as i32).pow(2) + (p[1] as i32 - own.1 as i32).pow(2) + (p[2] as i32 - own.2 as i32).pow(2);
+                        let d_other = (p[0] as i32 - other.0 as i32).pow(2) + (p[1] as i32 - other.1 as i32).pow(2) + (p[2] as i32 - other.2 as i32).pow(2);
+                        if d_own < d_other { mask[ni] = 1.0; }
+                    }
+                }}
+            }
+        } else {
+            for _ in 0..options.bleed {
+                let original = mask.clone();
+                for y in 0..height { for x in 0..width {
+                    if original[(y * width + x) as usize] == 0.0 { continue; }
+                    for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
                         let nx = x as i32 + dx; let ny = y as i32 + dy;
                         if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32 {
                             let ni = (ny as u32 * width + nx as u32) as usize;
                             if options.competitive_bleed {
                                 let nl = labels[ni];
-                                // Invade only another foreground region, never background.
                                 if nl == component.label || nl == usize::MAX || nl == background_label { continue; }
                             }
                             mask[ni] = 1.0;
                         }
                     }
-                }
+                }}
             }
         }
         let pad = 2u32;

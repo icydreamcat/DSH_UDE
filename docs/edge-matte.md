@@ -1035,7 +1035,36 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
-### 竞争扩张在 mask 层
+### 原图颜色引导扩张
+
+新增 `--guided-bleed`：
+
+```text
+每个 region 向邻居像素扩张
+比较原图颜色到本区域/邻区域的距离
+只有更接近本区域才扩
+background 不扩
+```
+
+4× palette256 crispEdges：
+
+```text
+objects 1047
+coverage 全图
+```
+
+![guided](<workspace>/output/reference-analysis/observation-benchmark/rawsample-4x-guided.png)
+
+结论：
+
+```text
+缝隙归属由原图颜色决定
+黑描边不会被两侧无条件吞掉
+```
+
+F26 记 PARTIAL：扩张逻辑成立；要完全无接缝仍需 shared edge。
+
+## 竞争扩张在 mask 层
 
 确认：`coverage=全图` 时 label 无洞，SVG 缝来自 object mask 不相接。
 
