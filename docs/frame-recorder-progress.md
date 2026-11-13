@@ -293,6 +293,33 @@ precomp 子组合改为父 scale 渲染
 A4 300DPI：2480x3508，submit=7，约 17s
 ```
 
+## 内存基线（v0.8.448）
+
+A4 300DPI 渲染报告新增：
+
+```text
+texture_count = 118
+texture_bytes = 3,215,117,920（累计分配，不是峰值）
+submit = 7
+elapsed = ~17s
+```
+
+主要来源：
+
+```text
+每层全画布 layer texture（2480×3508×4 ≈ 35MB）
+effect/blur 中间纹理
+shared MSAA
+```
+
+下一步优化顺序：
+
+```text
+1. 纹理预算：超预算分块提交，限制峰值
+2. layer target 本地尺寸 / 纹理池复用
+3. effect 中间纹理生命周期
+```
+
 ## 结论（2D 目标完成）
 
 ```text

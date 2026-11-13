@@ -119,6 +119,8 @@ pub struct RenderReport {
     pub renderer: String,
     pub elapsed_ms: u128,
     pub submit_count: u32,
+    pub texture_count: u32,
+    pub texture_bytes: u64,
 }
 
 #[repr(C)]
@@ -407,6 +409,8 @@ pub struct GpuRenderer {
     scene3d_history: RefCell<std::collections::HashMap<String, Scene3dHistory>>,
     executor: FrameExecutor,
     effect_textures: RefCell<Vec<wgpu::Texture>>,
+    texture_count: Cell<u32>,
+    texture_bytes: Cell<u64>,
 }
 
 impl GpuRenderer {
@@ -1305,6 +1309,8 @@ impl GpuRenderer {
             scene3d_history: RefCell::new(std::collections::HashMap::new()),
             executor: FrameExecutor::new(),
             effect_textures: RefCell::new(Vec::new()),
+            texture_count: Cell::new(0),
+            texture_bytes: Cell::new(0),
         })
     }
 
@@ -1838,6 +1844,8 @@ impl GpuRenderer {
         if readback {
             self.executor.begin();
             self.effect_textures.borrow_mut().clear();
+            self.texture_count.set(0);
+            self.texture_bytes.set(0);
         }
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -2183,6 +2191,8 @@ impl GpuRenderer {
             renderer: self.renderer_name(),
             elapsed_ms: started.elapsed().as_millis(),
             submit_count: self.executor.count(),
+            texture_count: self.texture_count.get(),
+            texture_bytes: self.texture_bytes.get(),
         };
         Ok(FrameOutput::Image(RenderOutput {
             width,
@@ -2991,7 +3001,7 @@ impl GpuRenderer {
             ],
         });
 
-        let scene_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let scene_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-ray-color"),
             size: wgpu::Extent3d {
                 width: target_w,
@@ -3008,7 +3018,7 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let scene_view = scene_texture.create_view(&Default::default());
-        let world_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let world_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-ray-world"),
             size: wgpu::Extent3d {
                 width: target_w,
@@ -3066,7 +3076,7 @@ impl GpuRenderer {
         let mut denoise_texture: Option<wgpu::Texture> = None;
         let mut denoise_view: Option<wgpu::TextureView> = None;
         if scene.render.mode == "pathtrace" || scene.render.mode == "gi" {
-            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            let texture = self.tracked_texture(&wgpu::TextureDescriptor {
                 label: Some("ude-scene3d-denoise-color"),
                 size: wgpu::Extent3d {
                     width: target_w,
@@ -3120,7 +3130,7 @@ impl GpuRenderer {
         if let Some(history) = history {
             if history.width == target_w && history.height == target_h {
                 let current_source = denoise_view.as_ref().unwrap_or(&scene_view);
-                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                let texture = self.tracked_texture(&wgpu::TextureDescriptor {
                     label: Some("ude-scene3d-temporal-color"),
                     size: wgpu::Extent3d {
                         width: target_w,
@@ -3318,7 +3328,7 @@ impl GpuRenderer {
             })
             .collect();
         let vertex_buffer = self.vertex_buffer("ude-scene3d-vertices", &gpu_vertices);
-        let scene_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let scene_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-color"),
             size: wgpu::Extent3d {
                 width: target_w,
@@ -3335,7 +3345,7 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let scene_view = scene_texture.create_view(&Default::default());
-        let msaa_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let msaa_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-msaa"),
             size: wgpu::Extent3d {
                 width: target_w,
@@ -3350,7 +3360,7 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let msaa_view = msaa_texture.create_view(&Default::default());
-        let depth_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let depth_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-depth"),
             size: wgpu::Extent3d {
                 width: target_w,
@@ -4207,8 +4217,27 @@ impl GpuRenderer {
         Ok(rgba)
     }
 
+    fn tracked_texture(&self, descriptor: &wgpu::TextureDescriptor<'_>) -> wgpu::Texture {
+        let bytes_per_pixel = match descriptor.format {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+            | wgpu::TextureFormat::Bgra8UnormSrgb
+            | wgpu::TextureFormat::Rgba8Unorm
+            | wgpu::TextureFormat::Bgra8Unorm => 4u64,
+            wgpu::TextureFormat::Rgba32Float => 16u64,
+            wgpu::TextureFormat::Depth32Float => 4u64,
+            _ => 4u64,
+        };
+        let pixels = descriptor.size.width as u64
+            * descriptor.size.height as u64
+            * descriptor.size.depth_or_array_layers as u64;
+        let bytes = pixels * bytes_per_pixel * descriptor.sample_count as u64;
+        self.texture_count.set(self.texture_count.get() + 1);
+        self.texture_bytes.set(self.texture_bytes.get() + bytes);
+        self.device.create_texture(descriptor)
+    }
+
     fn attachment_texture(&self, label: &str, width: u32, height: u32) -> wgpu::Texture {
-        self.device.create_texture(&wgpu::TextureDescriptor {
+        self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width,
@@ -4232,7 +4261,7 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) -> (wgpu::Texture, wgpu::TextureView) {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width,
@@ -4258,7 +4287,7 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) -> (wgpu::Texture, wgpu::TextureView) {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width,
@@ -4279,7 +4308,7 @@ impl GpuRenderer {
     fn upload_rgba(&self, image: &RgbaImage) -> (wgpu::Texture, wgpu::TextureView) {
         let width = image.width();
         let height = image.height();
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-image-source"),
             size: wgpu::Extent3d {
                 width,

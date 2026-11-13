@@ -179,5 +179,5 @@ fn main() {
     let image = image::RgbaImage::from_raw(out.width, out.height, out.rgba).expect("image");
     let target = std::env::var("UDE_POSTER_OUT").unwrap_or_else(|_| "a4-poster.png".to_string());
     image.save(&target).expect("save");
-    println!("saved {target} {}x{} submit={} ms={}", out.width, out.height, out.report.submit_count, out.report.elapsed_ms);
+    println!("saved {target} {}x{} submit={} ms={} textures={} bytes={}", out.width, out.height, out.report.submit_count, out.report.elapsed_ms, out.report.texture_count, out.report.texture_bytes);
 }
