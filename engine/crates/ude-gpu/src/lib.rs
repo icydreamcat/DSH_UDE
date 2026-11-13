@@ -53,6 +53,7 @@ const BLEND_SHADER: &str = include_str!("blend.wgsl");
 const PARTICLE_SHADER: &str = include_str!("particle.wgsl");
 const GLASS_SHADER: &str = include_str!("glass.wgsl");
 const POSTERIZE_SHADER: &str = include_str!("posterize.wgsl");
+const LEVELS_SHADER: &str = include_str!("levels.wgsl");
 const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
@@ -229,6 +230,15 @@ struct PosterizeUniform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct LevelsUniform {
+    black: f32,
+    white: f32,
+    gamma: f32,
+    pad: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct ParticleVertex {
     center: [f32; 2],
     velocity: [f32; 2],
@@ -302,6 +312,7 @@ pub struct GpuRenderer {
     blend_pipeline: wgpu::RenderPipeline,
     glass_pipeline: wgpu::RenderPipeline,
     posterize_pipeline: wgpu::RenderPipeline,
+    levels_pipeline: wgpu::RenderPipeline,
     particle_pipeline: wgpu::RenderPipeline,
     particle_layout: wgpu::BindGroupLayout,
     scene3d_pipeline_msaa: wgpu::RenderPipeline,
@@ -951,6 +962,24 @@ impl GpuRenderer {
             cache: None,
         });
 
+        let levels_shader = shader_module(&device, "ude-levels-shader", LEVELS_SHADER);
+        let levels_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-levels-pipeline"),
+            layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &levels_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState {
+                module: &levels_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
         let blend_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1048,6 +1077,7 @@ impl GpuRenderer {
             blend_pipeline,
             glass_pipeline,
             posterize_pipeline,
+            levels_pipeline,
             particle_pipeline,
             particle_layout,
             scene3d_pipeline_msaa,
@@ -1263,6 +1293,60 @@ impl GpuRenderer {
         Ok(Some(output))
     }
 
+    fn apply_levels_filter(
+        &self,
+        source: &wgpu::Texture,
+        entry: &FilterEntry,
+        width: u32,
+        height: u32,
+        submissions: &mut Vec<wgpu::CommandBuffer>,
+    ) -> Result<Option<wgpu::Texture>> {
+        let CanvasFilter::Levels { black, white, gamma } = entry.filter() else {
+            return Ok(None);
+        };
+        let output = self.attachment_texture("ude-levels-output", width, height);
+        let output_view = output.create_view(&Default::default());
+        let source_view = source.create_view(&Default::default());
+        let uniform = LevelsUniform { black: *black, white: *white, gamma: *gamma, pad: 0.0 };
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-levels-uniform"),
+            size: std::mem::size_of::<LevelsUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-levels-bind-group"),
+            layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-levels-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.levels_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        submissions.push(encoder.finish());
+        Ok(Some(output))
+    }
+
     fn render_inner(
         &self,
         doc: &Document,
@@ -1428,6 +1512,13 @@ impl GpuRenderer {
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
+            if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
+                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut glass_submits)? {
+                    glass_texture = Some(output);
+                    continue;
+                }
+            }
             if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut glass_submits)? {
@@ -4053,5 +4144,21 @@ mod gpu_filter_tests {
         assert!((p[0] as i32 - 170).abs() <= 4, "got {:?}", &out.rgba[..4]);
         assert!((p[1] as i32 - 170).abs() <= 4, "got {:?}", &out.rgba[..4]);
         assert!((p[2] as i32 - 170).abs() <= 4, "got {:?}", &out.rgba[..4]);
+    }
+}
+
+#[cfg(test)]
+mod gpu_levels_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_levels_matches_cpu_formula() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(8, 8, "#808080").expect("doc");
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Levels { black: 0.2, white: 0.8, gamma: 1.0 })).expect("filter");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let p = &out.rgba[..4];
+        // (0.502 - 0.2) / 0.6 = 0.503 -> 128
+        assert!((p[0] as i32 - 128).abs() <= 5, "got {:?}", &out.rgba[..4]);
     }
 }
