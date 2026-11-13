@@ -54,7 +54,7 @@
 - 开发线 0.8.462+：scene3d_preview 入口统一到 ScenePort（CpuScenePort），工具响应带 backend=cpu；GPU/Vulkan 入口仍待切。
 - 开发线 0.8.462+：全画布 transient 纹理池（1GB 上限）接入；A4 同进程第二帧 78ms/73 textures，峰值 1.92GB。
 - 开发线 0.8.462+：rect/ellipse/path 无 effect/mask 时使用 layer-local target；A4 峰值 1.93GB，第二帧 855MB/57ms。
-- 开发线 0.8.462+：release 构建 `ude-mcp` 使用 `opt-level=1, codegen-units=1`，规避 rustc 1.99 release 崩溃；渲染 crate 仍 opt3。
+- 开发线 0.8.462+：release 构建 `ude-mcp` 仅使用 `codegen-units=1` 规避 rustc 1.99 并行 codegen 崩溃；opt-level 仍为 3，运行时无降级（A4 280ms/57ms 不变）。
 
 当前架构见 [architecture.md](architecture.md)。
 

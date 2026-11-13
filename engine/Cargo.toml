@@ -31,9 +31,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 
-# rustc 1.99 release builds of the large ude-mcp crate have crashed with
-# STATUS_HEAP_CORRUPTION/STACK_BUFFER_OVERRUN. Keep the orchestration layer at
-# opt-level 1; rendering crates remain opt-level 3.
+# rustc 1.99 parallel release codegen of the large ude-mcp crate has crashed
+# with STATUS_HEAP_CORRUPTION/STACK_BUFFER_OVERRUN. Keep codegen single-threaded
+# but full opt-level 3; this is a compiler workaround, not a runtime downgrade.
 [profile.release.package.ude-mcp]
-opt-level = 1
 codegen-units = 1
