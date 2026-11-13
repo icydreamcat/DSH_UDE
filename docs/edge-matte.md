@@ -1003,6 +1003,48 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## bleed 与双边边界
+
+`bleed=1` 会让相邻 region 各扩 1px，合起来 2px 重叠；
+后画的 region 覆盖先画的，边线被吃掉。
+
+4× palette256 对照：
+
+| bleed | objects |
+|---:|---:|
+| 1 | 1011 |
+| 0 | 1034 |
+
+![bleed](<workspace>/output/reference-analysis/observation-benchmark/bleed-compare.png)
+
+左：bleed1  
+右：bleed0
+
+结论：
+
+```text
+bleed 是单边覆盖 hack
+调 0 只能减少覆盖
+不能保证两边共享同一条曲线
+```
+
+正确解：
+
+```text
+一条 shared edge C
+两侧 coverage 同时约束
+A 侧不能压到 B，B 侧不能压到 A
+max margin / min curvature
+```
+
+不是：
+
+```text
+每边各扩一圈，靠绘制顺序决定边
+```
+
+F22 记 PARTIAL。
+
 ## Adobe 式自适应 256 色池
 
 修正 `prefilter::quantize`：
