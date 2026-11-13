@@ -1198,6 +1198,53 @@ F31 更新为 PARTIAL（接通，段数高）。
 
 
 
+## 颜色丢失定位：旧 JSON 只有 8 色
+
+拟合代码没有 maxcolor；颜色直接取 JSON `fill`。
+
+旧输入：
+
+```text
+pixelvector-clean.json
+unique fills = 8
+```
+
+这就是颜色丢失来源。
+
+用 adaptive256 重采样：
+
+```text
+objects 923
+unique fills 550
+```
+
+再跑局部拟合基线：
+
+```text
+loops 914
+segments 7046 → 7019
+pen_max_err 1.991
+fallback 36
+```
+
+![color](<workspace>/output/reference-analysis/observation-benchmark/sampled-function-256.png)
+
+结果：
+
+```text
+绿色/肤色恢复
+但对象/段数暴增，碎片明显
+```
+
+结论：
+
+```text
+颜色丢失 = 输入 palette，不是拟合 maxcolor
+高色池恢复颜色，但需要区域合并控制碎片
+```
+
+F32 记 PARTIAL。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
