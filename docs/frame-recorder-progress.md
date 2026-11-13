@@ -388,6 +388,18 @@ peak_texture_bytes ≈ 1.11GB
 glow 平滑，无硬边
 ```
 
+## 纹理预算默认值（v0.8.452）
+
+A4 300DPI 实测：
+
+```text
+256MB  peak 315MB  submit 11  377ms
+512MB  peak 595MB  submit 6   342ms
+1024MB peak 1.12GB submit 3   363ms
+```
+
+默认改为 512MB：峰值约 595MB，给视频/音频留余量；累计仍 3.0GB，下一步才是纹理池/layer-local target。
+
 ## 结论（2D 目标完成）
 
 ```text

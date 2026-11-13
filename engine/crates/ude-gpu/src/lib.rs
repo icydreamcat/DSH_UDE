@@ -1895,7 +1895,7 @@ impl GpuRenderer {
         let texture_budget = std::env::var("UDE_GPU_TEXTURE_BUDGET_MB")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(1024)
+            .unwrap_or(512)
             * 1024
             * 1024;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
