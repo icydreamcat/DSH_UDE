@@ -2530,6 +2530,36 @@ inverse edge selection
 
 F72 记 DONE（回退）。
 
+## 恢复 B：4× EdgeField 细化
+
+```text
+1× JSON 区域
+→ 坐标 ×4
+→ EdgeField 法向候选细调
+→ cubic
+```
+
+结果：
+
+```text
+objects 76
+contours 76
+fitted 76
+mean_response 0.975
+```
+
+![edgefield](<workspace>/output/reference-analysis/observation-benchmark/edgefield-baseline.png)
+
+结论：
+
+```text
+区域在 1× 定
+几何在 4× 细化
+比 4× 重新分色干净
+```
+
+F73 记 DONE（基线恢复）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
