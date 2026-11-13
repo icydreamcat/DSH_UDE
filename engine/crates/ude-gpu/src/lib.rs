@@ -411,6 +411,7 @@ pub struct GpuRenderer {
     effect_textures: RefCell<Vec<wgpu::Texture>>,
     texture_count: Cell<u32>,
     texture_bytes: Cell<u64>,
+    upload_keep: RefCell<FrameKeep>,
     chunk_texture_bytes: Cell<u64>,
     peak_texture_bytes: Cell<u64>,
 }
@@ -1313,6 +1314,7 @@ impl GpuRenderer {
             effect_textures: RefCell::new(Vec::new()),
             texture_count: Cell::new(0),
             texture_bytes: Cell::new(0),
+            upload_keep: RefCell::new(FrameKeep::default()),
             chunk_texture_bytes: Cell::new(0),
             peak_texture_bytes: Cell::new(0),
         })
@@ -1834,6 +1836,7 @@ impl GpuRenderer {
         if readback {
             self.executor.begin();
             self.effect_textures.borrow_mut().clear();
+            *self.upload_keep.borrow_mut() = FrameKeep::default();
             self.texture_count.set(0);
             self.texture_bytes.set(0);
             self.chunk_texture_bytes.set(0);
@@ -1962,7 +1965,7 @@ impl GpuRenderer {
                 frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
             }
             let (layer_texture, layer_view) =
-                self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
+                self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height, &mut frame_encoder)?;
 
             let next = 1 - current;
             let uniform = BlendUniform {
@@ -2021,6 +2024,7 @@ impl GpuRenderer {
                 content_keep = FrameKeep::default();
                 blend_keep.clear();
                 self.effect_textures.borrow_mut().clear();
+                *self.upload_keep.borrow_mut() = FrameKeep::default();
             }
         }
 
@@ -2045,7 +2049,7 @@ impl GpuRenderer {
                 let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
                     UdeError::InvalidDocument("CPU filter output does not match the canvas".to_string())
                 })?;
-                let (output, _view) = self.upload_rgba(&image);
+                let (output, _view) = self.stage_rgba(&image, &mut filter_encoder, &mut self.upload_keep.borrow_mut());
                 glass_texture = Some(output);
                 continue;
             }
@@ -2235,6 +2239,7 @@ impl GpuRenderer {
         base_dir: &Path,
     ) -> Result<Option<LayerRender>> {
         doc.validate()?;
+        *self.upload_keep.borrow_mut() = FrameKeep::default();
         let width = doc.canvas().width;
         let height = doc.canvas().height;
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -2268,7 +2273,11 @@ impl GpuRenderer {
             self.executor.push(encoder.finish());
         }
         self.submit_many(Vec::new());
-        let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
+        let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height, &mut effect_encoder)?;
+        if let Some(encoder) = effect_encoder.take() {
+            self.executor.push(encoder.finish());
+        }
+        self.submit_many(Vec::new());
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
     }
@@ -4006,7 +4015,9 @@ impl GpuRenderer {
             let a = pixel[3] as u32;
             for c in 0..3 { pixel[c] = ((pixel[c] as u32 * a) / 255) as u8; }
         }
-        let (new_texture, new_view) = self.upload_rgba(&image);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let (new_texture, new_view) = self.stage_rgba(&image, &mut encoder, &mut self.upload_keep.borrow_mut());
+        *effect_encoder = Some(encoder);
         Ok((new_texture, new_view))
     }
 
@@ -4017,6 +4028,7 @@ impl GpuRenderer {
         view: wgpu::TextureView,
         width: u32,
         height: u32,
+        encoder: &mut Option<wgpu::CommandEncoder>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let Some(mask) = &layer.mask else {
             return Ok((texture, view));
@@ -4026,7 +4038,8 @@ impl GpuRenderer {
         let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
             UdeError::InvalidDocument("mask output does not match the canvas".to_string())
         })?;
-        let (new_texture, new_view) = self.upload_rgba(&image);
+        let encoder = encoder.get_or_insert_with(|| self.device.create_command_encoder(&Default::default()));
+        let (new_texture, new_view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
         Ok((new_texture, new_view))
     }
 
@@ -4251,48 +4264,6 @@ impl GpuRenderer {
             },
         );
         keep.buffers.push(buffer);
-        let view = texture.create_view(&Default::default());
-        (texture, view)
-    }
-
-    fn upload_rgba(&self, image: &RgbaImage) -> (wgpu::Texture, wgpu::TextureView) {
-        let width = image.width();
-        let height = image.height();
-        let texture = self.tracked_texture(&wgpu::TextureDescriptor {
-            label: Some("ude-image-source"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            image.as_raw(),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
         let view = texture.create_view(&Default::default());
         (texture, view)
     }
