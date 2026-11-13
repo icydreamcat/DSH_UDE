@@ -5,7 +5,8 @@ use ude_matte::pen::fit_pen;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 3 { eprintln!("usage: json_region_fit <scene.json> <out.svg>"); std::process::exit(2); }
+    if args.len() < 3 { eprintln!("usage: json_region_fit <scene.json> <out.svg> [tolerance]"); std::process::exit(2); }
+    let tolerance: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(1.0);
     let raw = std::fs::read_to_string(&args[1]).expect("json");
     let v: serde_json::Value = serde_json::from_str(&raw).expect("parse");
     let w = v["width"].as_u64().unwrap_or(1024) as u32;
@@ -19,7 +20,7 @@ fn main() {
             let a = p.as_array()?; Some([a.get(0)?.as_f64()? as f32, a.get(1)?.as_f64()? as f32])
         }).collect();
         if pts.len() < 4 { continue; }
-        let pen = fit_pen(&pts, 1.0);
+        let pen = fit_pen(&pts, tolerance);
         if pen.nodes.len() < 2 { continue; }
         let func = PathFunction::from_pen(&pen);
         fitted += 1; segments += func.segments.len();

@@ -922,6 +922,30 @@ function segments 1526
 
 F10 记 PARTIAL。
 
+### tolerance 对照
+
+```text
+0.25 → 1526 段，视觉与 1.0 相同
+1.00 → 1526 段
+3.00 → 845 段，但形状严重变形/叠色
+```
+
+结论：
+
+```text
+“方”不是 tolerance 太大
+fit_pen 每个 RDP span 独立拟合
+线段/角点被保留，没有全局曲率
+```
+
+正确方向：
+
+```text
+scale-space 角点分类
++ 平滑段全局 G1 拟合
+不是继续调 point tolerance
+```
+
 ## 描边是区域，不是中心线
 
 深色描边不是数学线，而是有宽度的区域：
