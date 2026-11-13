@@ -1339,6 +1339,51 @@ merge 按两侧面积加权
 
 如果颜色差异大，ΔE 门拒绝合并。
 
+## 连接层：shared edge → one function → face
+
+冻结输入 `pixelvector-256`，从干净 PNG 建 label map：
+
+```text
+palette 256
+RegionGraph
+每条 segment 一个 function
+face 只引用
+```
+
+结果：
+
+```text
+faces 1553
+segments 5385
+edge_functions 5385
+missing_refs 0
+```
+
+三条不变量：
+
+```text
+1. 每条 edge 有且只有一个 function
+2. face 不自己 fit
+3. face 引用不悬空
+```
+
+视觉仍有黑洞，但原因不是连接层：
+
+```text
+从截图反推 label 时抗锯齿/黑背景被 nearest palette 吸错
+```
+
+![pipeline](<workspace>/output/reference-analysis/observation-benchmark/shared-edge-pipeline3.png)
+
+结论：
+
+```text
+结构不变量通过
+下一层问题是 label 来源必须是精确区域，不是截图最近色
+```
+
+F35 记 PARTIAL。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

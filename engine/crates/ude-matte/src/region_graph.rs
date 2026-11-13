@@ -672,6 +672,21 @@ pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
             let pen = fit_pen_open(&points, tolerance);
             if pen.nodes.len() >= 2 {
                 segment.function = Some(PathFunction::from_pen(&pen));
+            } else {
+                // Very short (3-point) edges are not fitted by fit_pen_open;
+                // still give the shared edge one function so faces never
+                // reference a missing curve.
+                let a = points[0]; let b = *points.last().unwrap();
+                segment.function = Some(PathFunction {
+                    segments: vec![CubicBezier {
+                        p0: a,
+                        p1: [a[0] + (b[0]-a[0])/3.0, a[1] + (b[1]-a[1])/3.0],
+                        p2: [a[0] + (b[0]-a[0])*2.0/3.0, a[1] + (b[1]-a[1])*2.0/3.0],
+                        p3: b,
+                    }],
+                    joins: vec![crate::curve::JoinKind::Corner],
+                    closed: false,
+                });
             }
         }
     }
