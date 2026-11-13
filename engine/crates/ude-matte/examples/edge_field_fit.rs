@@ -47,8 +47,8 @@ fn main() {
         let l = (tx*tx + ty*ty).sqrt().max(1e-6); tx /= l; ty /= l;
         let (nx, ny) = (-ty, tx);
         let mut samples = Vec::new();
-        let mut s = -2.0f32 * scale;
-        while s <= 2.0 * scale {
+        let mut s = -6.0f32 * scale;
+        while s <= 6.0 * scale {
             let x = pts[i][0] + nx * s; let y = pts[i][1] + ny * s;
             samples.push((s, bilinear(&field, x, y)));
             s += 0.1 * scale;
@@ -56,11 +56,13 @@ fn main() {
         let mut cand = Vec::new();
         for j in 1..samples.len().saturating_sub(1) {
             let (sv, ev) = samples[j];
-            if ev >= samples[j-1].1 && ev >= samples[j+1].1 && ev > 0.15 { cand.push((sv, ev)); }
+            if ev >= samples[j-1].1 && ev >= samples[j+1].1 && ev > 0.08 { cand.push((sv, ev)); }
         }
         cand.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        cand.truncate(3);
-        cand.push((0.0, bilinear(&field, pts[i][0], pts[i][1]) * 0.5));
+        cand.truncate(5);
+        if cand.is_empty() {
+            cand.push((0.0, bilinear(&field, pts[i][0], pts[i][1]) * 0.5));
+        }
         candidates.push(cand);
     }
     let neg = f32::NEG_INFINITY;

@@ -1042,6 +1042,51 @@ mean response 0.414
 
 F15 记 PARTIAL。
 
+### 法向搜索区间修正
+
+原区间：
+
+```text
+±2×scale（4× = ±2 原像素）
+step .1×scale
+top 3 + base 候选
+threshold .15
+```
+
+问题：
+
+```text
+真实边超出 ±2 原像素 → 被丢弃
+DP 退回 base → 凹口不贴
+```
+
+修正：
+
+```text
+±6×scale
+top 5
+threshold .08
+base 只在无候选时使用
+```
+
+结果：
+
+```text
+mean response 0.414 → 0.911
+凹口明显改善
+```
+
+![wide](<workspace>/output/reference-analysis/observation-benchmark/edgefield-dp-wide.png)
+
+结论：
+
+```text
+区间太窄会丢弃真实边
+base 兜底会掩盖丢弃
+```
+
+F15 更新为 PARTIAL（明显改善，未全通过）。
+
 
 
 ## 高保真像素采样（允许噪点）
