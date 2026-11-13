@@ -856,6 +856,30 @@ coverage 目标确实能改善边界
 
 记 PARTIAL：评价函数成立，控制点优化未做。
 
+真实全 edge 上复核：全局仿射是负优化。
+
+```text
+一个 scale/dx/dy 同时移动所有边
+→ 某些边变好
+→ 另一些边必然变差
+```
+
+结论：
+
+```text
+全局仿射不能用于真实边界
+F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
+```
+
+正确形式必须是：
+
+```text
+每条 shared edge 独立控制点
+局部 band 内 coverage
+端点/切向固定
+不允许全局 transform
+```
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：
