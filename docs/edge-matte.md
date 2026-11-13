@@ -1003,6 +1003,40 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## 同色碎片连接（深棕区域）
+
+原图深棕不是噪点，是真实深棕区域被采样冲碎。
+实验：
+
+```text
+10 色量化
+每个非黑颜色类做 7px 闭运算
+类内颜色距离 < 60 的像素回填类色
+再跑 4× 采样
+```
+
+结果：
+
+```text
+objects 1019 → 787
+深棕碎片连成连续区域
+```
+
+![link](<workspace>/output/reference-analysis/observation-benchmark/linked-compare.png)
+
+左：barrier 采样  
+右：同色碎片连接后
+
+结论：
+
+```text
+同色类连接能恢复真实碎片区域
+但 7px 闭运算有过度连接风险
+需要按组件距离/边界约束，不是统一半径
+```
+
+F18 记 PARTIAL。
+
 ## 区域一致性覆盖
 
 新增 `--region-consistency`：
