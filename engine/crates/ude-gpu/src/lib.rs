@@ -20,6 +20,55 @@ struct FrameKeep {
     bind_groups: Vec<wgpu::BindGroup>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TextureKey {
+    width: u32,
+    height: u32,
+    depth: u32,
+    sample_count: u32,
+    format: wgpu::TextureFormat,
+    usage: u32,
+}
+
+impl TextureKey {
+    fn from_descriptor(descriptor: &wgpu::TextureDescriptor<'_>) -> Self {
+        Self {
+            width: descriptor.size.width,
+            height: descriptor.size.height,
+            depth: descriptor.size.depth_or_array_layers,
+            sample_count: descriptor.sample_count,
+            format: descriptor.format,
+            usage: descriptor.usage.bits(),
+        }
+    }
+
+    fn from_texture(texture: &wgpu::Texture) -> Self {
+        Self {
+            width: texture.width(),
+            height: texture.height(),
+            depth: texture.depth_or_array_layers(),
+            sample_count: texture.sample_count(),
+            format: texture.format(),
+            usage: texture.usage().bits(),
+        }
+    }
+
+    fn bytes(self) -> u64 {
+        let bpp = match self.format {
+            wgpu::TextureFormat::Rgba32Float => 16u64,
+            wgpu::TextureFormat::Depth32Float => 4u64,
+            _ => 4u64,
+        };
+        self.width as u64
+            * self.height as u64
+            * self.depth as u64
+            * self.sample_count as u64
+            * bpp
+    }
+}
+
+const TEXTURE_POOL_BYTES: u64 = 1024 * 1024 * 1024;
+
 mod fonts;
 pub mod frame_graph;
 mod text;
@@ -413,6 +462,8 @@ pub struct GpuRenderer {
     texture_bytes: Cell<u64>,
     upload_keep: RefCell<FrameKeep>,
     staging_buffers: RefCell<Vec<wgpu::Buffer>>,
+    texture_pool: RefCell<Vec<(TextureKey, wgpu::Texture)>>,
+    texture_pool_bytes: Cell<u64>,
     chunk_texture_bytes: Cell<u64>,
     peak_texture_bytes: Cell<u64>,
 }
@@ -1317,6 +1368,8 @@ impl GpuRenderer {
             texture_bytes: Cell::new(0),
             upload_keep: RefCell::new(FrameKeep::default()),
             staging_buffers: RefCell::new(Vec::new()),
+            texture_pool: RefCell::new(Vec::new()),
+            texture_pool_bytes: Cell::new(0),
             chunk_texture_bytes: Cell::new(0),
             peak_texture_bytes: Cell::new(0),
         })
@@ -2172,8 +2225,13 @@ impl GpuRenderer {
         self.flush_pending();
         self.executor.end();
         self.recycle_staging();
-        self.effect_textures.borrow_mut().clear();
-        drop(layer_textures);
+        self.recycle_textures(layer_textures.drain(..));
+        self.recycle_textures(self.effect_textures.borrow_mut().drain(..));
+        self.recycle_textures(content_keep.textures.drain(..));
+        self.recycle_textures(textures);
+        if let Some(texture) = glass_texture.take() {
+            self.recycle_texture(texture);
+        }
         drop(blend_keep);
         drop(content_keep);
 
@@ -4129,6 +4187,17 @@ impl GpuRenderer {
             * descriptor.size.height as u64
             * descriptor.size.depth_or_array_layers as u64;
         let bytes = pixels * bytes_per_pixel * descriptor.sample_count as u64;
+        let key = TextureKey::from_descriptor(descriptor);
+        let pooled = {
+            let pool = self.texture_pool.borrow();
+            pool.iter().position(|(pooled, _)| *pooled == key)
+        };
+        if let Some(index) = pooled {
+            let (_, texture) = self.texture_pool.borrow_mut().remove(index);
+            self.texture_pool_bytes
+                .set(self.texture_pool_bytes.get().saturating_sub(bytes));
+            return texture;
+        }
         self.texture_count.set(self.texture_count.get() + 1);
         self.texture_bytes.set(self.texture_bytes.get() + bytes);
         let chunk = self.chunk_texture_bytes.get() + bytes;
@@ -4137,6 +4206,24 @@ impl GpuRenderer {
             self.peak_texture_bytes.set(chunk);
         }
         self.device.create_texture(descriptor)
+    }
+
+    fn recycle_texture(&self, texture: wgpu::Texture) {
+        let key = TextureKey::from_texture(&texture);
+        let bytes = key.bytes();
+        let mut pool = self.texture_pool.borrow_mut();
+        let used = self.texture_pool_bytes.get();
+        if used + bytes > TEXTURE_POOL_BYTES {
+            return;
+        }
+        self.texture_pool_bytes.set(used + bytes);
+        pool.push((key, texture));
+    }
+
+    fn recycle_textures(&self, textures: impl IntoIterator<Item = wgpu::Texture>) {
+        for texture in textures {
+            self.recycle_texture(texture);
+        }
     }
 
     fn attachment_texture(&self, label: &str, width: u32, height: u32) -> wgpu::Texture {
@@ -5860,5 +5947,27 @@ mod scene3d_frame_tests {
             let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
             assert_eq!(out.report.submit_count, 1, "pathtrace pass {pass} must use the frame encoder");
         }
+    }
+}
+
+#[cfg(test)]
+mod texture_pool_tests {
+    use super::*;
+
+    #[test]
+    fn transient_textures_are_reused_across_frames() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 32.0, 32.0);
+        spec.fill = Some("#ffffff".to_string());
+        doc.add_layer(spec).expect("layer");
+        let first = renderer.render(&doc, 1.0, Path::new(".")).expect("first");
+        let second = renderer.render(&doc, 1.0, Path::new(".")).expect("second");
+        assert!(
+            second.report.texture_count < first.report.texture_count,
+            "pool did not reuse textures: first={} second={}",
+            first.report.texture_count,
+            second.report.texture_count
+        );
     }
 }

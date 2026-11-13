@@ -112,8 +112,7 @@ finish content/effect
 
 ### 4. texture upload
 
-`upload_rgba` 仍是独立的 copy/upload 命令缓冲。  
-content encoder 只负责绘制，不含上传。
+位图上传已统一到 `stage_rgba`；staging buffer 池化。全画布 transient 纹理帧末回收进 1GB 纹理池。
 
 ## 根本约束：类别批处理无法表达嵌套依赖
 

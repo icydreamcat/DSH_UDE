@@ -181,9 +181,14 @@ fn main() {
 
     let renderer = GpuRenderer::new().expect("gpu");
     let scale = std::env::var("UDE_POSTER_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    let out = renderer.render(&doc, scale, Path::new(".")).expect("render");
-    let image = image::RgbaImage::from_raw(out.width, out.height, out.rgba).expect("image");
+    let repeat = std::env::var("UDE_POSTER_REPEAT").ok().and_then(|v| v.parse().ok()).unwrap_or(1usize).max(1);
     let target = std::env::var("UDE_POSTER_OUT").unwrap_or_else(|_| "a4-poster.png".to_string());
-    image.save(&target).expect("save");
-    println!("saved {target} {}x{} submit={} ms={} textures={} bytes={} peak={}", out.width, out.height, out.report.submit_count, out.report.elapsed_ms, out.report.texture_count, out.report.texture_bytes, out.report.peak_texture_bytes);
+    for pass in 0..repeat {
+        let out = renderer.render(&doc, scale, Path::new(".")).expect("render");
+        println!("pass={pass} {}x{} submit={} ms={} textures={} bytes={} peak={}", out.width, out.height, out.report.submit_count, out.report.elapsed_ms, out.report.texture_count, out.report.texture_bytes, out.report.peak_texture_bytes);
+        if pass + 1 == repeat {
+            let image = image::RgbaImage::from_raw(out.width, out.height, out.rgba).expect("image");
+            image.save(&target).expect("save");
+        }
+    }
 }
