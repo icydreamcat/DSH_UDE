@@ -1055,6 +1055,32 @@ F18 记 NEGATIVE。
 不再使用全类闭运算；同色连接必须限制在
 “同一表面、未跨其他颜色类、按组件距离”的局部范围。
 
+### 闭运算半径 2–5px 对照
+
+固定其他参数，只改闭运算半径：
+
+| 半径 | objects |
+|---:|---:|
+| 2px | 772 |
+| 3px | 785 |
+| 4px | 789 |
+| 5px | 779 |
+
+![grid](<workspace>/output/reference-analysis/observation-benchmark/link-radius-grid.png)
+
+上左 2 / 上右 3 / 下左 4 / 下右 5。
+
+结果：
+
+```text
+2px 损伤最小
+半径越大，头发被并成整块越严重
+5px 已明显过度连接
+```
+
+但即使 2px，仍是全类闭运算，有跨边界风险。
+F18 保持 NEGATIVE；只记录 2px 是当前最不坏的值。
+
 ## 区域一致性覆盖
 
 新增 `--region-consistency`：
