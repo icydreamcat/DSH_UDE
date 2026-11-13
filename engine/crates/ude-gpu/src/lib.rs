@@ -3462,22 +3462,21 @@ impl GpuRenderer {
         Ok((output, view))
     }
 
-    fn apply_drop_shadow_blur_gpu(
+    fn apply_blurred_halo_gpu(
         &self,
         source: &wgpu::Texture,
-        effect: &ude_core::LayerEffect,
+        color: &str,
+        opacity: f32,
+        dx: f32,
+        dy: f32,
+        spread: f32,
+        size: f32,
         width: u32,
         height: u32,
     ) -> Result<(wgpu::Texture, wgpu::TextureView, Vec<wgpu::Texture>)> {
-        let ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, .. } = effect else {
-            return Err(UdeError::Unsupported("not a drop shadow".into()));
-        };
         let [r,g,b,a] = parse_hex(color)?;
-        let radians = angle.to_radians();
-        let dx = -radians.sin() * *distance;
-        let dy = radians.cos() * *distance;
         let shadow_uniform = DropShadowUniform {
-            color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * *opacity],
+            color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * opacity],
             params: [dx, dy, spread.round().max(0.0), 0.0],
         };
         let shadow = self.attachment_texture("ude-shadow-only", width, height);
@@ -3512,7 +3511,7 @@ impl GpuRenderer {
         }
         self.submit(encoder.finish());
 
-        let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: *size });
+        let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
         let mut keep = vec![shadow];
         let (blurred, blur_keep) = self.apply_blur_filter(&keep[0], &blur_entry, width, height, &mut self.pending.borrow_mut())?
             .ok_or_else(|| UdeError::Unsupported("shadow blur failed".into()))?;
@@ -3572,11 +3571,19 @@ impl GpuRenderer {
         }
         if ordered.len() == 1 && ordered[0].scope().is_none() {
             match ordered[0].effect() {
-                ude_core::LayerEffect::DropShadow { blend: ude_core::BlendMode::Normal, size, .. } => {
+                ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 {
                         return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height);
                     }
-                    let (out, view, _keep) = self.apply_drop_shadow_blur_gpu(&texture, ordered[0].effect(), width, height)?;
+                    let radians = angle.to_radians();
+                    let dx = -radians.sin() * *distance;
+                    let dy = radians.cos() * *distance;
+                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height)?;
+                    return Ok((out, view));
+                }
+                ude_core::LayerEffect::OuterGlow { color, opacity, spread, size, blend: ude_core::BlendMode::Normal } => {
+                    if *size < 0.5 { return Err(UdeError::Unsupported("outer glow size0 not on GPU".into())); }
+                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *spread, *size, width, height)?;
                     return Ok((out, view));
                 }
                 ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. } => {
@@ -5151,6 +5158,30 @@ mod gpu_shadow_blur_tests {
         let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
         let below = at(12, 20);
         assert!(below[0] > 40, "below {:?}", below);
+        assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_glow_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_outer_glow_surrounds_rect() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 10.0, 10.0, 12.0, 12.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::OuterGlow {
+            color: "#ff0000".into(), opacity: 1.0, spread: 2.0, size: 3.0, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let outside = at(16, 6);
+        let center = at(16, 16);
+        assert!(outside[0] > 30, "outside {:?}", outside);
+        assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
         assert_eq!(out.report.submit_count, 1);
     }
 }
