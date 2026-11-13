@@ -204,5 +204,6 @@ R8 CPU effects/filters parallel    MISSING
 ```
 
 First slice landed: `EngineService::save_session` / `load_session`
-(document + selection + workspace + design metadata). Assets stay external.
+(document + selection + workspace + design metadata + job metadata).
+Running jobs restore as `interrupted`; assets stay external.
 

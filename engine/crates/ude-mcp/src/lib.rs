@@ -141,6 +141,35 @@ impl JobQueue {
         }
     }
 
+    fn snapshot(&self) -> Vec<Value> {
+        self.list()
+    }
+
+    fn restore(&self, values: &[Value]) {
+        let mut inner = self.inner.lock().expect("job queue lock");
+        for value in values {
+            let Some(id) = value.get("id").and_then(Value::as_str) else { continue; };
+            if inner.jobs.contains_key(id) { continue; }
+            let view = JobView {
+                id: id.to_string(),
+                state: "interrupted".to_string(),
+                format: value.get("format").and_then(Value::as_str).unwrap_or("png").to_string(),
+                path: value.get("path").and_then(Value::as_str).unwrap_or("").to_string(),
+                progress: value.get("progress").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+                bytes: value.get("bytes").and_then(Value::as_u64).unwrap_or(0) as usize,
+                error: Some("session restored; job was interrupted".to_string()),
+            };
+            if let Some(number) = id.strip_prefix("job-").and_then(|n| n.parse::<u64>().ok()) {
+                inner.next = inner.next.max(number);
+            }
+            inner.jobs.insert(id.to_string(), JobState {
+                view,
+                cancelled: Arc::new(AtomicBool::new(false)),
+                children: Arc::new(Mutex::new(Vec::new())),
+            });
+        }
+    }
+
     fn get(&self, id: &str) -> Option<Value> {
         self.inner
             .lock()
@@ -2697,6 +2726,7 @@ impl EngineService {
             "design_plan": self.session.design_plan,
             "design_concept": self.session.design_concept,
             "canvas_preset": self.session.canvas_preset,
+            "jobs": self.session.jobs.snapshot(),
         });
         if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
         std::fs::write(path, serde_json::to_vec_pretty(&state)?)?;
@@ -2717,6 +2747,7 @@ impl EngineService {
         if let Some(plan) = value.get("design_plan") { self.session.design_plan = (!plan.is_null()).then(|| plan.clone()); }
         if let Some(concept) = value.get("design_concept") { self.session.design_concept = (!concept.is_null()).then(|| concept.clone()); }
         if let Some(preset) = value.get("canvas_preset").and_then(Value::as_str) { self.session.canvas_preset = preset.to_string(); }
+        if let Some(jobs) = value.get("jobs").and_then(Value::as_array) { self.session.jobs.restore(jobs); }
         Ok(())
     }
 }
@@ -13114,6 +13145,21 @@ mod engine_service_session_tests {
         })).expect("response");
         assert!(response.get("result").is_some(), "{response:?}");
         assert!(service.session().doc.is_some());
+    }
+
+    #[test]
+    fn session_restores_jobs_as_interrupted() {
+        let mut service = EngineService::new();
+        let queue = service.session().jobs.clone();
+        let (_id, _cancelled, _children) = queue.create("png", "cache/job.png").expect("job");
+        let path = std::env::temp_dir().join(format!("ude-jobs-{}.json", std::process::id()));
+        service.save_session(&path).expect("save");
+        let mut restored = EngineService::new();
+        restored.load_session(&path).expect("load");
+        let jobs = restored.session().jobs.list();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0]["state"], "interrupted");
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
