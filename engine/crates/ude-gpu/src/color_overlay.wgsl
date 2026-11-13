@@ -1,4 +1,4 @@
-struct Uniforms { color: vec4<f32> }
+struct Uniforms { color: vec4<f32>, params: vec4<f32> }
 @group(0) @binding(0) var source_tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var<uniform> uniforms: Uniforms;
@@ -26,6 +26,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ao = sa + da - sa * da;
     if (ao <= 0.0001) { return vec4<f32>(0.0,0.0,0.0,0.0); }
     let cs = uniforms.color.rgb;
-    let out = (sa * cs + da * cb * (1.0 - sa)) / ao;
+    var mixed = cs;
+    let mode = uniforms.params.x;
+    if (mode > 0.5 && mode < 1.5) { mixed = cb * cs; }
+    else if (mode > 1.5 && mode < 2.5) { mixed = cb + cs - cb * cs; }
+    else if (mode > 2.5 && mode < 3.5) {
+        mixed = select(1.0 - 2.0*(1.0-cb)*(1.0-cs), 2.0*cb*cs, cb <= vec3<f32>(0.5));
+    }
+    else if (mode > 3.5 && mode < 4.5) { mixed = min(cb, cs); }
+    else if (mode > 4.5 && mode < 5.5) { mixed = max(cb, cs); }
+    let out = (sa * cs + da * cb * (1.0 - sa) + sa * da * (mixed - cs)) / ao;
     return vec4<f32>(srgb_to_linear(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0))), ao);
 }

@@ -280,7 +280,7 @@ struct BlurUniform { dir: f32, radius: f32, width: f32, height: f32 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct ColorOverlayUniform { color: [f32; 4] }
+struct ColorOverlayUniform { color: [f32; 4], params: [f32; 4] }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -3231,11 +3231,20 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
-        let ude_core::LayerEffect::ColorOverlay { color, opacity, .. } = effect else {
+        let ude_core::LayerEffect::ColorOverlay { color, opacity, blend } = effect else {
             return Err(UdeError::Unsupported("not a color overlay".into()));
         };
         let [r,g,b,a] = parse_hex(color)?;
-        let uniform = ColorOverlayUniform { color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * *opacity] };
+        let mode = match blend {
+            ude_core::BlendMode::Normal => 0.0,
+            ude_core::BlendMode::Multiply => 1.0,
+            ude_core::BlendMode::Screen => 2.0,
+            ude_core::BlendMode::Overlay => 3.0,
+            ude_core::BlendMode::Darken => 4.0,
+            ude_core::BlendMode::Lighten => 5.0,
+            _ => return Err(UdeError::Unsupported("color overlay blend not on GPU".into())),
+        };
+        let uniform = ColorOverlayUniform { color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * *opacity], params: [mode,0.0,0.0,0.0] };
         let output = self.attachment_texture("ude-color-overlay-output", width, height);
         let output_view = output.create_view(&Default::default());
         let source_view = source.create_view(&Default::default());
@@ -3285,8 +3294,10 @@ impl GpuRenderer {
             return Ok((texture, view));
         }
         if ordered.len() == 1 {
-            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
-                return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
+            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend, .. }) = &ordered[0] {
+                if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) {
+                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
+                }
             }
         }
         let rgba = self.read_texture_rgba(&texture, width, height)?;
@@ -4713,6 +4724,21 @@ mod gpu_blur_tests {
 #[cfg(test)]
 mod gpu_effect_tests {
     use super::*;
+
+    #[test]
+    fn gpu_color_overlay_multiply_keeps_red() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(8, 8, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 8.0, 8.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay {
+            color: "#ff0000".into(), opacity: 1.0, blend: ude_core::BlendMode::Multiply,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let p = &out.rgba[..4];
+        assert!(p[0] > 240 && p[1] < 15 && p[2] < 15, "got {:?}", &out.rgba[..4]);
+    }
 
     #[test]
     fn gpu_color_overlay_replaces_opaque_layer() {
