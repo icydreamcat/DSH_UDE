@@ -59,6 +59,7 @@ const HUE_SHADER: &str = include_str!("hue_saturation.wgsl");
 const VIGNETTE_SHADER: &str = include_str!("vignette.wgsl");
 const DUOTONE_SHADER: &str = include_str!("duotone.wgsl");
 const CURVES_SHADER: &str = include_str!("curves.wgsl");
+const BLUR_SHADER: &str = include_str!("blur.wgsl");
 const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
@@ -274,6 +275,10 @@ struct CurvesUniform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct BlurUniform { dir: f32, radius: f32, width: f32, height: f32 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct ParticleVertex {
     center: [f32; 2],
     velocity: [f32; 2],
@@ -352,6 +357,7 @@ pub struct GpuRenderer {
     vignette_pipeline: wgpu::RenderPipeline,
     duotone_pipeline: wgpu::RenderPipeline,
     curves_pipeline: wgpu::RenderPipeline,
+    blur_pipeline: wgpu::RenderPipeline,
     particle_pipeline: wgpu::RenderPipeline,
     particle_layout: wgpu::BindGroupLayout,
     scene3d_pipeline_msaa: wgpu::RenderPipeline,
@@ -1064,6 +1070,15 @@ impl GpuRenderer {
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
 
+        let blur_shader = shader_module(&device, "ude-blur-shader", BLUR_SHADER);
+        let blur_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-blur-pipeline"),
+            layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &blur_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &blur_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+
         let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
         let blend_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1166,6 +1181,7 @@ impl GpuRenderer {
             vignette_pipeline,
             duotone_pipeline,
             curves_pipeline,
+            blur_pipeline,
             particle_pipeline,
             particle_layout,
             scene3d_pipeline_msaa,
@@ -1630,6 +1646,61 @@ impl GpuRenderer {
         Ok(Some(output))
     }
 
+    fn apply_blur_filter(
+        &self,
+        source: &wgpu::Texture,
+        entry: &FilterEntry,
+        width: u32,
+        height: u32,
+        submissions: &mut Vec<wgpu::CommandBuffer>,
+    ) -> Result<Option<(wgpu::Texture, Vec<wgpu::Texture>)>> {
+        let CanvasFilter::Blur { radius } = entry.filter() else { return Ok(None); };
+        if *radius < 0.5 { return Ok(None); }
+        let third = ((*radius / 3.0).round() as u32).max(1);
+        let mut current = source.create_view(&Default::default());
+        let mut textures = Vec::new();
+        for iteration in 0..3 {
+            for dir in 0..2 {
+                let output = self.attachment_texture("ude-blur-output", width, height);
+                let output_view = output.create_view(&Default::default());
+                let uniform = BlurUniform { dir: dir as f32, radius: third as f32, width: width as f32, height: height as f32 };
+                let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("ude-blur-uniform"), size: std::mem::size_of::<BlurUniform>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+                });
+                self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+                let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("ude-blur-bind-group"), layout: &self.glass_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&current) },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                        wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+                    ],
+                });
+                let mut encoder = self.device.create_command_encoder(&Default::default());
+                {
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("ude-blur-pass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &output_view, resolve_target: None, depth_slice: None,
+                            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                        })],
+                        depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+                    });
+                    pass.set_pipeline(&self.blur_pipeline);
+                    pass.set_bind_group(0, &bind_group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+                submissions.push(encoder.finish());
+                textures.push(output);
+                current = textures.last().unwrap().create_view(&Default::default());
+                let _ = iteration;
+            }
+        }
+        let final_texture = textures.pop().expect("blur output");
+        Ok(Some((final_texture, textures)))
+    }
+
     fn render_inner(
         &self,
         doc: &Document,
@@ -1791,12 +1862,21 @@ impl GpuRenderer {
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
+        let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
         let frame_graph = FrameGraph::build(doc, width, height);
         for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
             let Some(index) = pass.index else { continue; };
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
+            if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
+                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                if let Some((output, keep)) = self.apply_blur_filter(source, entry, width, height, &mut glass_submits)? {
+                    glass_texture = Some(output);
+                    blur_keep.extend(keep);
+                    continue;
+                }
+            }
             if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut glass_submits)? {
@@ -4540,5 +4620,20 @@ mod gpu_curves_tests {
         let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
         let p = &out.rgba[..4];
         assert!((p[0] as i32 - 127).abs() <= 5, "got {:?}", &out.rgba[..4]);
+    }
+}
+
+#[cfg(test)]
+mod gpu_blur_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_blur_keeps_flat_gray() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(16, 16, "#808080").expect("doc");
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Blur { radius: 3.0 })).expect("filter");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let p = &out.rgba[..4];
+        assert!((p[0] as i32 - 128).abs() <= 6, "got {:?}", &out.rgba[..4]);
     }
 }
