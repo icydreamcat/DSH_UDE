@@ -2560,6 +2560,35 @@ mean_response 0.975
 
 F73 记 DONE（基线恢复）。
 
+## 恢复：4× + adaptive256 + 魔棒区域优化
+
+```text
+rawsample-4x-p256-crisp.png (4096)
+→ magic wand 区域优化
+→ 区域 median 扁平
+```
+
+结果：
+
+```text
+regions 4474
+assigned 16,724,811
+unassigned 52,405
+tol 20 / step 4
+```
+
+![wand4x](<workspace>/output/reference-analysis/observation-benchmark/wand-4x-p256.png)
+
+结论：
+
+```text
+256 色不硬拆
+4× 超采样
+魔棒清理区域
+```
+
+F74 记 DONE（版本恢复）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
