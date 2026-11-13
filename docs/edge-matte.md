@@ -1875,6 +1875,38 @@ wand 坐标可以直接作为函数初始点
 
 F50 记 PARTIAL：坐标→平滑函数成立；双端 robust 权重未接。
 
+## wand 初始点 + 鲁棒重拟合
+
+```text
+wand 边界点
+→ fit_pen
+→ 点到函数残差
+→ 剔除 > 2.5×median 的毛刺
+→ 重拟合
+```
+
+color-photo（tol20）：
+
+```text
+raw 3786
+kept 3523（剔除 263）
+segments 310
+```
+
+![robust](<workspace>/output/reference-analysis/observation-benchmark/robust-wand-boundary.png)
+
+红：原始 wand 点  
+绿：鲁棒 refit
+
+结论：
+
+```text
+毛刺点被剔除
+主曲线继续平滑
+```
+
+F51 记 PARTIAL：单边界鲁棒成立；A/B 双端权重未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
