@@ -97,10 +97,43 @@ finish content/effect
 `upload_rgba` 仍是独立的 copy/upload 命令缓冲。  
 content encoder 只负责绘制，不含上传。
 
+## 根本约束：类别批处理无法表达嵌套依赖
+
+当前编码顺序是：
+
+```text
+content encoder
+→ effect encoder
+→ blend encoder
+→ filter/readback
+```
+
+但 group/precomp 的子 composition 是：
+
+```text
+child content
+→ child effect
+→ child blend
+→ parent content（group draw 采样 child 最终纹理）
+→ parent effect
+→ parent blend
+```
+
+也就是说，**child blend 必须先于 parent content**。  
+按类别批处理时，所有 content 先于所有 blend，无法表达这个拓扑顺序。
+
+所以：
+
+```text
+不是 FrameRecorder 少传一个 encoder
+而是需要 pass dependency scheduler
+```
+
 ## 结论
 
 ```text
-2D content pass 大部分已共享 encoder
+2D content pass 已共享 encoder
+group/precomp 的 content pass 已共享
 frame-level single encoder 尚未完成
-group/precomp/scene3d 是剩余架构卡点
+剩余问题不是资源生命周期，而是 pass 依赖顺序
 ```
