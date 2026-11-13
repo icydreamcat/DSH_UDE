@@ -1624,6 +1624,38 @@ majority_changed 588
 
 F42 记 PARTIAL：干净 label 成立；全局均衡未接。
 
+## 全局边界场（marching squares）
+
+```text
+clean labels
+→ 全局 boundary mask
+→ 高斯平滑
+→ iso 0.5
+→ chain loops
+→ cubic fit
+```
+
+结果：
+
+```text
+loops 335
+segments 1809
+```
+
+![global](<workspace>/output/reference-analysis/observation-benchmark/global-equilibrium.png)
+
+特点：
+
+```text
+一个场生成所有边界
+不是逐 edge 独立拟合
+边界连续/不重叠
+```
+
+仍有少量纹理小 loop，下一步才做 face fill/共享边引用。
+
+F43 记 PARTIAL。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
