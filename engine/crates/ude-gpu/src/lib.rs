@@ -1923,10 +1923,16 @@ impl GpuRenderer {
                     &mut content_keep,
                 )?,
                 LayerKind::Scene3d => self.scene3d_layer(doc, layer, scale, width, height)?,
-                LayerKind::Group => self.group_layer(doc, layer, scale, base_dir, width, height)?,
-                LayerKind::Precomp => {
-                    self.precomp_layer(doc, layer, scale, base_dir, width, height)?
-                }
+                LayerKind::Group => self.record_group_layer(
+                    doc, layer, scale, base_dir, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
+                LayerKind::Precomp => self.record_precomp_layer(
+                    doc, layer, scale, base_dir, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
             };
             let effect_indices: Vec<usize> = frame_graph.passes.iter()
                 .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
@@ -2240,7 +2246,7 @@ impl GpuRenderer {
         Ok(crop_alpha(&rgba, width, height))
     }
 
-    fn group_layer(
+    fn record_group_layer(
         &self,
         doc: &Document,
         layer: &Layer,
@@ -2248,6 +2254,8 @@ impl GpuRenderer {
         base_dir: &Path,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let mut child = doc.clone();
         child.composition.layers = layer.children.clone();
@@ -2259,10 +2267,10 @@ impl GpuRenderer {
         let output = self.render(&child, scale, base_dir)?;
         let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
             .ok_or_else(|| UdeError::Gpu("group readback has invalid dimensions".to_string()))?;
-        self.draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Stretch)
+        self.record_draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Stretch, encoder, keep)
     }
 
-    fn precomp_layer(
+    fn group_layer(
         &self,
         doc: &Document,
         layer: &Layer,
@@ -2270,6 +2278,25 @@ impl GpuRenderer {
         base_dir: &Path,
         width: u32,
         height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_group_layer(doc, layer, scale, base_dir, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
+    }
+
+    fn record_precomp_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let precomp_id = layer
             .precomp_id
@@ -2297,11 +2324,28 @@ impl GpuRenderer {
         let output = self.render(&evaluated, 1.0, base_dir)?;
         let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
             .ok_or_else(|| UdeError::Gpu("precomp readback has invalid dimensions".to_string()))?;
-        self.draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Cover)
+        self.record_draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Cover, encoder, keep)
+    }
+
+    fn precomp_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_precomp_layer(doc, layer, scale, base_dir, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_rgba_layer(
+    fn record_draw_rgba_layer(
         &self,
         doc: &Document,
         layer: &Layer,
@@ -2310,6 +2354,8 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         fit: ImageFit,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
@@ -2318,9 +2364,10 @@ impl GpuRenderer {
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-nested-vertices", &vertices);
+        keep.textures.push(image_texture);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(buffer);
         let (texture, view) = self.layer_texture("ude-layer-nested", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-nested-pass"),
@@ -2339,12 +2386,10 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.texture_pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("nested bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("nested buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(image_texture);
         Ok((texture, view))
     }
 

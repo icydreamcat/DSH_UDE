@@ -45,7 +45,9 @@ gpu-effects-demo submit_count = 1
 
 ### 1. group / precomp
 
-这两个 layer 当前通过 `self.render(&child)` 做**嵌套整帧 render**，里面会：
+content pass 已迁入共享 content encoder：`record_group_layer` / `record_precomp_layer` 的清屏 + quad 不再自建 encoder。
+
+但子 composition 仍通过 `self.render(&child)` 做**嵌套整帧 render**，里面会：
 
 ```text
 自己 build plan
@@ -54,7 +56,7 @@ gpu-effects-demo submit_count = 1
 返回 RGBA
 ```
 
-所以不是“再传一个 encoder”就能合并。需要：
+所以 group/precomp 的**子帧**仍不是共享 encoder。需要：
 
 ```text
 recursive FrameRecorder

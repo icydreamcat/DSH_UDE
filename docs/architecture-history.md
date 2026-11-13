@@ -22,6 +22,7 @@
 - v0.8.432：GPU effect pass 并入同一 encoder；CPU effect/mask 仍显式 flush；layer 内容未合并。
 - v0.8.433：solid/path 之外的 content encoder 开始；rect/ellipse 进 content encoder；其他 layer 仍独立。
 - v0.8.434：solid/path/particle/image/video/text 共享 content encoder；group/precomp/scene3d 仍是嵌套帧卡点。
+- v0.8.435：group/precomp 的 content pass 纳入共享 encoder；子 composition 仍是嵌套帧。
 
 当前架构见 [architecture.md](architecture.md)。
 
