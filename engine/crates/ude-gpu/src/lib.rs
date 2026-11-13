@@ -1314,7 +1314,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Glass {
             blur,
@@ -1390,7 +1390,6 @@ impl GpuRenderer {
                 },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-glass-pass"),
@@ -1412,7 +1411,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1450,7 +1448,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Posterize { levels } = entry.filter() else {
             return Ok(None);
@@ -1475,7 +1473,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-posterize-pass"),
@@ -1494,7 +1491,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1504,7 +1500,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Levels { black, white, gamma } = entry.filter() else {
             return Ok(None);
@@ -1529,7 +1525,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-levels-pass"),
@@ -1548,7 +1543,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1558,7 +1552,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::HueSaturation { hue, saturation, lightness } = entry.filter() else {
             return Ok(None);
@@ -1583,7 +1577,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-hue-pass"),
@@ -1602,7 +1595,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1612,7 +1604,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Vignette { amount, radius } = entry.filter() else { return Ok(None); };
         let output = self.attachment_texture("ude-vignette-output", width, height);
@@ -1632,7 +1624,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-vignette-pass"),
@@ -1646,7 +1637,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1656,7 +1646,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Duotone { shadows, midtones, highlights, strength } = entry.filter() else { return Ok(None); };
         let lo = parse_hex(shadows)?; let mid = parse_hex(midtones)?; let hi = parse_hex(highlights)?;
@@ -1678,7 +1668,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-duotone-pass"),
@@ -1692,7 +1681,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1702,7 +1690,7 @@ impl GpuRenderer {
         entry: &FilterEntry,
         width: u32,
         height: u32,
-        submissions: &mut Vec<wgpu::CommandBuffer>,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let CanvasFilter::Curves { points } = entry.filter() else { return Ok(None); };
         let mut sorted = points.clone();
@@ -1729,7 +1717,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-curves-pass"),
@@ -1743,7 +1730,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        submissions.push(encoder.finish());
         Ok(Some(output))
     }
 
@@ -1754,6 +1740,20 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         submissions: &mut Vec<wgpu::CommandBuffer>,
+    ) -> Result<Option<(wgpu::Texture, Vec<wgpu::Texture>)>> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let result = self.record_blur_filter(source, entry, width, height, &mut encoder)?;
+        submissions.push(encoder.finish());
+        Ok(result)
+    }
+
+    fn record_blur_filter(
+        &self,
+        source: &wgpu::Texture,
+        entry: &FilterEntry,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<(wgpu::Texture, Vec<wgpu::Texture>)>> {
         let CanvasFilter::Blur { radius } = entry.filter() else { return Ok(None); };
         if *radius < 0.5 { return Ok(None); }
@@ -1778,8 +1778,7 @@ impl GpuRenderer {
                         wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
                     ],
                 });
-                let mut encoder = self.device.create_command_encoder(&Default::default());
-                {
+                        {
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("ude-blur-pass"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1792,8 +1791,7 @@ impl GpuRenderer {
                     pass.set_bind_group(0, &bind_group, &[]);
                     pass.draw(0..3, 0..1);
                 }
-                submissions.push(encoder.finish());
-                textures.push(output);
+                        textures.push(output);
                 current = textures.last().unwrap().create_view(&Default::default());
                 let _ = iteration;
             }
@@ -1966,12 +1964,16 @@ impl GpuRenderer {
 
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
+        let mut filter_encoder = self.device.create_command_encoder(&Default::default());
         for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
             let Some(index) = pass.index else { continue; };
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
             if pass.backend == PassBackend::Cpu {
+                self.executor.push(filter_encoder.finish());
+                filter_encoder = self.device.create_command_encoder(&Default::default());
+                self.flush_pending();
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 let rgba = self.read_texture_rgba(source, width, height)?;
                 let processed = effects::apply_canvas_filters(rgba, width, height, std::slice::from_ref(entry))?;
@@ -1984,7 +1986,7 @@ impl GpuRenderer {
             }
             if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some((output, keep)) = self.apply_blur_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some((output, keep)) = self.record_blur_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     blur_keep.extend(keep);
                     continue;
@@ -1992,42 +1994,42 @@ impl GpuRenderer {
             }
             if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_duotone_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_duotone_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_vignette_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_vignette_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_hue_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_hue_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
+                if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut filter_encoder)? {
                     glass_texture = Some(output);
                     continue;
                 }
@@ -2035,13 +2037,14 @@ impl GpuRenderer {
             if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some(output) =
-                    self.apply_glass_filter(source, entry, width, height, &mut self.executor.pending_mut())?
+                    self.apply_glass_filter(source, entry, width, height, &mut filter_encoder)?
                 {
                     glass_texture = Some(output);
                     continue;
                 }
             }
         }
+        self.executor.push(filter_encoder.finish());
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
