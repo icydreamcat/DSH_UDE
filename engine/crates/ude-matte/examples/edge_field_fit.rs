@@ -35,24 +35,69 @@ fn main() {
         let a = p.as_array().unwrap();
         [a[0].as_f64().unwrap() as f32 * scale, a[1].as_f64().unwrap() as f32 * scale]
     }).collect();
-    let mut snapped = Vec::with_capacity(pts.len());
+    // Multi-candidate search: keep local maxima along the normal, then choose a
+    // continuous sequence with DP instead of taking the loudest pixel at each
+    // point independently.
     let mut response_sum = 0.0f32;
+    let mut candidates: Vec<Vec<(f32, f32)>> = Vec::with_capacity(pts.len());
     for i in 0..pts.len() {
         let prev = pts[(i + pts.len() - 1) % pts.len()];
         let next = pts[(i + 1) % pts.len()];
         let mut tx = next[0] - prev[0]; let mut ty = next[1] - prev[1];
         let l = (tx*tx + ty*ty).sqrt().max(1e-6); tx /= l; ty /= l;
         let (nx, ny) = (-ty, tx);
-        let mut best_s = 0.0f32; let mut best_v = -1.0f32;
+        let mut samples = Vec::new();
         let mut s = -2.0f32 * scale;
         while s <= 2.0 * scale {
             let x = pts[i][0] + nx * s; let y = pts[i][1] + ny * s;
-            let e = bilinear(&field, x, y);
-            if e > best_v { best_v = e; best_s = s; }
+            samples.push((s, bilinear(&field, x, y)));
             s += 0.1 * scale;
         }
-        response_sum += best_v;
-        snapped.push([pts[i][0] + nx * best_s, pts[i][1] + ny * best_s]);
+        let mut cand = Vec::new();
+        for j in 1..samples.len().saturating_sub(1) {
+            let (sv, ev) = samples[j];
+            if ev >= samples[j-1].1 && ev >= samples[j+1].1 && ev > 0.15 { cand.push((sv, ev)); }
+        }
+        cand.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        cand.truncate(3);
+        cand.push((0.0, bilinear(&field, pts[i][0], pts[i][1]) * 0.5));
+        candidates.push(cand);
+    }
+    let neg = f32::NEG_INFINITY;
+    let mut dp = vec![neg; candidates[0].len()];
+    let mut parent: Vec<Vec<usize>> = candidates.iter().map(|c| vec![usize::MAX; c.len()]).collect();
+    for (j, (_, e)) in candidates[0].iter().enumerate() { dp[j] = *e * 4.0; }
+    for i in 1..candidates.len() {
+        let mut next_dp = vec![neg; candidates[i].len()];
+        for (j, (sj, ej)) in candidates[i].iter().enumerate() {
+            for (k, (sk, _)) in candidates[i-1].iter().enumerate() {
+                if !dp[k].is_finite() { continue; }
+                let cost = dp[k] + *ej * 4.0 - 1.2 * (sj - sk).powi(2) - 0.15 * sj.abs();
+                if cost > next_dp[j] { next_dp[j] = cost; parent[i][j] = k; }
+            }
+        }
+        dp = next_dp;
+    }
+    let mut state = dp.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap()).map(|(i, _)| i).unwrap_or(0);
+    let mut chosen = vec![0usize; candidates.len()];
+    for i in (0..candidates.len()).rev() {
+        if state >= candidates[i].len() { state = 0; }
+        chosen[i] = state;
+        if i > 0 {
+            state = parent[i][state];
+            if state == usize::MAX { state = 0; }
+        }
+    }
+    let mut snapped = Vec::with_capacity(pts.len());
+    for i in 0..pts.len() {
+        let prev = pts[(i + pts.len() - 1) % pts.len()];
+        let next = pts[(i + 1) % pts.len()];
+        let mut tx = next[0] - prev[0]; let mut ty = next[1] - prev[1];
+        let l = (tx*tx + ty*ty).sqrt().max(1e-6); tx /= l; ty /= l;
+        let (nx, ny) = (-ty, tx);
+        let s = candidates[i][chosen[i]].0;
+        snapped.push([pts[i][0] + nx * s, pts[i][1] + ny * s]);
+        response_sum += candidates[i][chosen[i]].1;
     }
     let pen = fit_pen(&snapped, 0.5 * scale);
     let func = PathFunction::from_pen(&pen);

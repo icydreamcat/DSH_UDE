@@ -1003,6 +1003,47 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## 多候选边 + DP 连续性
+
+每个点保留最多 3 个局部 edge 最大值 + base 候选，
+用 DP 选连续路径：
+
+```text
+cost = edge_response*4
+     - 1.2 * (s_i - s_{i-1})²
+     - 0.15 * |s_i|
+```
+
+结果：
+
+```text
+points 83
+segments 83
+mean response 0.414
+凹口仍不贴
+```
+
+![dp](<workspace>/output/reference-analysis/observation-benchmark/edgefield-dp-4x.png)
+
+结论：
+
+```text
+多候选 + 连续性方向成立
+但候选质量/代价权重不足
+很多点退回 base 候选
+```
+
+下一步需要：
+
+```text
+按 edge 宽度/双边界生成候选
+而不是单点局部最大
+```
+
+F15 记 PARTIAL。
+
+
+
 ## 高保真像素采样（允许噪点）
 
 旧方案，不做平滑，目标是保留区域/边缘信息：
