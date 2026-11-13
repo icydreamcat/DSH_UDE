@@ -1245,6 +1245,38 @@ fallback 36
 
 F32 记 PARTIAL。
 
+## 函数层 face merge（设计，未实现）
+
+碎片应在函数层合并：
+
+```text
+两个相邻 face 共享 edge e
+删除 e
+A 剩余 loop + B 剩余 loop 拼接
+端点 splice + G1
+```
+
+细小区块：
+
+```text
+被包围 → dissolve inner loop
+弱共享边 → merge faces
+明显色差/强边界 → 保留
+```
+
+不是像素覆盖，也不是重新拟合。
+
+判据：
+
+```text
+ΔE 小
+边界 support 弱
+面积/尺度小
+不跨强边
+```
+
+F33 记 MISSING：`merge_faces(edge_id)` 尚未实现。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
