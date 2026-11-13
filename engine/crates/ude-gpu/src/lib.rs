@@ -1857,23 +1857,38 @@ impl GpuRenderer {
         let textures = [tex_a, tex_b];
         let views = [view_a, view_b];
         let mut current = 0usize;
-        self.clear_view(
-            &views[current],
-            wgpu::Color {
-                r: background[0] as f64,
-                g: background[1] as f64,
-                b: background[2] as f64,
-                a: background[3] as f64,
-            },
-        );
 
         let mut visible_layer_count = 0usize;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
-        let mut blend_encoder = self.device.create_command_encoder(&Default::default());
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
-        let mut effect_encoder: Option<wgpu::CommandEncoder> = None;
-        let mut content_encoder: Option<wgpu::CommandEncoder> = Some(self.device.create_command_encoder(&Default::default()));
         let mut content_keep = FrameKeep::default();
+        let mut frame_encoder: Option<wgpu::CommandEncoder> =
+            Some(self.device.create_command_encoder(&Default::default()));
+        {
+            let encoder = frame_encoder.as_mut().expect("frame encoder");
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-frame-clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &views[current],
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: background[0] as f64,
+                            g: background[1] as f64,
+                            b: background[2] as f64,
+                            a: background[3] as f64,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+
         for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1883,76 +1898,24 @@ impl GpuRenderer {
             }
             visible_layer_count += 1;
 
+            let encoder = frame_encoder.as_mut().expect("frame encoder");
             let (layer_texture, layer_view) = match layer.kind {
                 LayerKind::Rect | LayerKind::Ellipse => {
-                    self.record_solid_layer(
-                        doc,
-                        layer,
-                        width,
-                        height,
-                        content_encoder.as_mut().expect("content encoder"),
-                        &mut content_keep,
-                    )?
+                    self.record_solid_layer(doc, layer, width, height, encoder, &mut content_keep)?
                 }
-                LayerKind::Image => self.record_image_layer(
-                    doc, layer, scale, base_dir, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
-                LayerKind::Video => self.record_video_layer(
-                    doc, layer, scale, base_dir, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
-                LayerKind::Text => self.record_text_layer(
-                    doc, layer, scale, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
-                LayerKind::Particle => self.record_particle_layer(
-                    doc, layer, scale, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
-                LayerKind::Path => self.record_path_layer(
-                    doc,
-                    layer,
-                    width,
-                    height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
+                LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                LayerKind::Path => self.record_path_layer(doc, layer, width, height, encoder, &mut content_keep)?,
                 LayerKind::Scene3d => self.scene3d_layer(doc, layer, scale, width, height)?,
-                LayerKind::Group => self.record_group_layer(
-                    doc, layer, scale, base_dir, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
-                LayerKind::Precomp => self.record_precomp_layer(
-                    doc, layer, scale, base_dir, width, height,
-                    content_encoder.as_mut().expect("content encoder"),
-                    &mut content_keep,
-                )?,
+                LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
             };
             let effect_indices: Vec<usize> = frame_graph.passes.iter()
                 .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
                 .filter_map(|p| p.index)
                 .collect();
-            let has_cpu_effect = effect_indices.len() != 1 || effect_indices.iter().any(|index| {
-                frame_graph.passes.iter().any(|pass| {
-                    pass.kind == FramePassKind::LayerEffect
-                        && pass.layer_id.as_deref() == Some(layer.id.as_str())
-                        && pass.index == Some(*index)
-                        && pass.backend == PassBackend::Cpu
-                })
-            });
-            if has_cpu_effect || layer.mask.is_some() {
-                if let Some(encoder) = content_encoder.take() {
-                    self.executor.push(encoder.finish());
-                }
-                self.flush_pending();
-                content_encoder = Some(self.device.create_command_encoder(&Default::default()));
-            }
             let (layer_texture, layer_view) = self.apply_effects_if_needed(
                 layer,
                 layer_texture,
@@ -1960,16 +1923,21 @@ impl GpuRenderer {
                 width,
                 height,
                 &effect_indices,
-                &mut effect_encoder,
+                &mut frame_encoder,
             )?;
+            if frame_encoder.is_none() {
+                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+            }
             if layer.mask.is_some() {
-                if let Some(encoder) = effect_encoder.take() {
+                if let Some(encoder) = frame_encoder.take() {
                     self.executor.push(encoder.finish());
                 }
                 self.flush_pending();
+                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
             }
             let (layer_texture, layer_view) =
                 self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
+
             let next = 1 - current;
             let uniform = BlendUniform {
                 mode: layer.blend.as_u32(),
@@ -1982,44 +1950,26 @@ impl GpuRenderer {
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            self.queue
-                .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+            self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
             let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("ude-blend-bind-group"),
                 layout: &self.blend_layout,
                 entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&views[current]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&layer_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::Buffer(
-                            uniform_buffer.as_entire_buffer_binding(),
-                        ),
-                    },
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&views[current]) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&layer_view) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()) },
                 ],
             });
-
             {
-                let mut pass = blend_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                let encoder = frame_encoder.as_mut().expect("frame encoder");
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ude-blend-pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &views[next],
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -2034,17 +1984,13 @@ impl GpuRenderer {
             current = next;
             layer_textures.push(layer_texture);
         }
-        if let Some(encoder) = content_encoder.take() {
-            self.executor.push(encoder.finish());
-        }
-        if let Some(encoder) = effect_encoder.take() {
-            self.executor.push(encoder.finish());
-        }
-        self.executor.push(blend_encoder.finish());
 
+        if frame_encoder.is_none() {
+            frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+        }
+        let mut filter_encoder = frame_encoder.take().expect("frame encoder");
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
-        let mut filter_encoder = self.device.create_command_encoder(&Default::default());
         for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
             let Some(index) = pass.index else { continue; };
             let Some(entry) = doc.filters().get(index) else {

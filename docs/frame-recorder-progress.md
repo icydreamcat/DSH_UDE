@@ -1,5 +1,7 @@
 # FrameRecorder 迁移进度
 
+> v0.8.438：渲染已改为按 layer 顺序单 encoder 录制；group/precomp 是独立嵌套帧。
+
 > 分支：`refactor/frame-recorder`  
 > 基线 tag：`v0.8.432`  
 > 当前快照：2026-11-14
@@ -129,7 +131,22 @@ child content
 而是需要 pass dependency scheduler
 ```
 
-## Blocked（round 3）
+## 已解决：类别批处理
+
+v0.8.438 已改为：
+
+```text
+clear
+→ for each layer: content → effect → mask → blend
+→ filters
+→ readback
+```
+
+全部录进**同一个 frame encoder**，不再分 content/effect/blend 三段 encoder。
+
+group/precomp 的 `self.render(&child)` 仍是一个独立嵌套帧；它内部同样是一个 encoder，但不是父帧 encoder。
+
+## 历史 Blocked（round 3）
 
 同一条件已连续三个 goal round：
 
