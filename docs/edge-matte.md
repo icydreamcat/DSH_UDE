@@ -2410,6 +2410,38 @@ magic_wand_demo / wand_*
 
 F68 记 DONE（清理）。
 
+## 管线闭环：闭合双边
+
+```text
+硬 256 采样
+→ wand_multi
+→ graph
+→ 每个 label d_in-d_out=0
+→ face 填充
+```
+
+结果：
+
+```text
+faces 5574
+全图干净
+无黑洞
+```
+
+![closed](<workspace>/output/reference-analysis/observation-benchmark/pipeline-closed.png)
+
+切片：
+
+```text
+01_sample / 01b_indexed
+02_wand_labels
+03_graph
+04_bilateral
+05_render
+```
+
+F69 记 PARTIAL：管线闭环；函数仍是 polygon loop，未转 cubic。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

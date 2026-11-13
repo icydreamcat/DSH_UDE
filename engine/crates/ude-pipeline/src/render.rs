@@ -1,8 +1,7 @@
-//! Render stage: serializes shared-edge faces.  No fitting.
+//! Render stage: closed bilateral loops only.
 
 use crate::bilateral_all::Output;
 use crate::sample::SampledImage;
-use ude_matte::region_graph::face_loop_paths;
 
 pub fn to_svg(image: &SampledImage, out: &Output, colors: &[[u8;3]]) -> String {
     let w=image.width; let h=image.height;
@@ -10,11 +9,10 @@ pub fn to_svg(image: &SampledImage, out: &Output, colors: &[[u8;3]]) -> String {
     for face in &out.faces {
         let c=colors.get(face.region).copied().unwrap_or([120,120,120]);
         let mut d=String::new();
-        for path in face_loop_paths(&out.graph, face) {
-            for (i,s) in path.segments.iter().enumerate() {
-                if i==0 { d.push_str(&format!("M{:.2},{:.2} ",s.p0[0],s.p0[1])); }
-                d.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",s.p1[0],s.p1[1],s.p2[0],s.p2[1],s.p3[0],s.p3[1]));
-            }
+        for lp in &face.loops {
+            if lp.len()<3 { continue; }
+            d.push_str(&format!("M{:.2},{:.2} ",lp[0][0],lp[0][1]));
+            for p in &lp[1..] { d.push_str(&format!("L{:.2},{:.2} ",p[0],p[1])); }
             d.push('Z');
         }
         if !d.is_empty() {
