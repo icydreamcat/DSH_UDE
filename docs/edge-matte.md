@@ -1656,6 +1656,43 @@ segments 1809
 
 F43 记 PARTIAL。
 
+## 全像素 seed，杜绝漏选
+
+之前 step16 + BFS 填充：
+
+```text
+小块漏选
+边界噪点被填给邻区
+```
+
+现在：
+
+```text
+遍历每个未分配像素
+每个像素都可以成为 seed
+不再 BFS 硬填
+```
+
+color-photo（tol24）：
+
+```text
+regions 7672
+assigned 1,048,576
+unassigned 0
+```
+
+![full](<workspace>/output/reference-analysis/observation-benchmark/wand-global-full.png)
+
+结果：
+
+```text
+每个像素都有色块归属
+没有漏选
+没有把噪点硬填进邻区
+```
+
+F44 记 DONE（全覆盖）；区域数量多但这是真实色块数。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

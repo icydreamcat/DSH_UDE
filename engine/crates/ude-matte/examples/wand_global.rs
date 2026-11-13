@@ -10,7 +10,7 @@ fn main() {
     if args.len() < 3 { eprintln!("usage: wand_global <image> <out.png> [tol] [step]"); std::process::exit(2); }
     let image = image::open(&args[1]).expect("image").to_rgba8();
     let tol: f32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(24.0);
-    let step: u32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(16);
+    let step: u32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1);
     let (w, h) = image.dimensions();
     let mut labels = vec![usize::MAX; (w * h) as usize];
     let mut out = image.clone();
