@@ -3,7 +3,6 @@
 use ude_matte::curve::{CubicBezier, JoinKind, PathFunction};
 use ude_matte::AlphaPlane;
 
-const N: usize = 24;
 const W: u32 = 256;
 
 fn inside(poly: &[[f32; 2]], p: [f32; 2]) -> bool {
@@ -78,7 +77,10 @@ fn main() {
         if inside(&raw, [x as f32 + 0.5, y as f32 + 0.5]) { alpha[(y * W + x) as usize] = 1.0; }
     }}
     let plane = AlphaPlane { width: W, height: W, alpha, confidence: vec![1.0; (W * W) as usize] };
-    let mut ctrl = resample(&raw, N);
+    let adaptive = ude_matte::adaptive_fit::fit(&raw, 0.5);
+    let mut ctrl: Vec<[f32; 2]> = adaptive.segments.iter().map(|s| s[0]).collect();
+    if ctrl.len() < 4 { ctrl = resample(&raw, 4); }
+    println!("adaptive_segments={} ctrl={}", adaptive.segments.len(), ctrl.len());
     let lambda = 0.0015f32;
     let score = |p: &[[f32; 2]]| catmull_closed(p).coverage_error_soft(&plane, 2) + lambda * curvature(p);
     let mut best = score(&ctrl);

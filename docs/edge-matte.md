@@ -1090,6 +1090,31 @@ v0.8.151 撤销，记录在 `rejected.md`。
 双边 coverage 目标本身没有 N；
 N 必须由积分误差自适应产生。
 
+### 导入旧骨架，去掉 max_segments
+
+从 `86788bc` 导入 `curve_fit` 的 LS + worst-point 递归，
+删除 `max_segments`，只保留 tolerance/depth 停止。
+
+真实 `region-0001`：
+
+```text
+adaptive_segments 34
+控制点 34（N 为输出）
+init soft 0.034206 / curvature 17.118
+final soft 0.004913 / curvature 8.886
+```
+
+![adaptive](<workspace>/output/reference-analysis/observation-benchmark/two-sided-adaptive.png)
+
+优于固定 24 点：
+
+```text
+fixed24 soft 0.006889
+adaptive soft 0.004913
+```
+
+F30 记 PARTIAL：N 自适应成立；覆盖误差仍用 supersampling，未精确积分。
+
 ## 双边样条拟合（合成圆通过）
 
 变量从逐 cubic 控制点改为：

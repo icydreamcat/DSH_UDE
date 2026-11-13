@@ -7,6 +7,7 @@
 use image::RgbaImage;
 use std::collections::VecDeque;
 
+pub mod adaptive_fit;
 pub mod boundary;
 pub mod boundary_denoise;
 pub mod contour;
