@@ -1003,6 +1003,40 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## Adobe 式自适应 256 色池
+
+修正 `prefilter::quantize`：
+
+```text
+5-bit 实际颜色直方图
+颜色数 <= 256 → 原样保留
+颜色数 > 256 → median-cut 合并到上限
+```
+
+256 是**上限池**，不是固定 256 个候选。
+
+4× 对照（左 palette8+link4 / 中 palette0 / 右 palette256）：
+
+![3way](<workspace>/output/reference-analysis/observation-benchmark/palette-3way.png)
+
+结果：
+
+| 版本 | objects | 绿色布 |
+|---|---:|---|
+| palette8 | 789 | 丢失，变米色 |
+| palette0 | 957 | 恢复 |
+| palette256 | 1011 | 恢复 |
+
+结论：
+
+```text
+palette8 是颜色读取错误的根因
+自适应 256 池能保留绿色/低饱和色域
+palette256 与 palette0 视觉接近
+```
+
+F20 记 PARTIAL：颜色池修好；区域合并仍需局部模型。
+
 ## 颜色读取：palette=8 是错的
 
 左：palette=8 + 同色连接  

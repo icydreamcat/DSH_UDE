@@ -196,57 +196,81 @@ mod guided_tests {
 
 /// Deterministic k-means colour quantization.  Small palettes flatten JPEG
 /// noise and reduce the number of tiny vector regions.
-pub fn quantize(image: &RgbaImage, colors: usize, iterations: usize) -> RgbaImage {
-    let colors = colors.clamp(2, 32);
+pub fn quantize(image: &RgbaImage, max_colors: usize, _iterations: usize) -> RgbaImage {
+    let max_colors = max_colors.clamp(2, 256);
     let (width, height) = image.dimensions();
-    let n = (width * height) as usize;
-    let step = (n / 20000).max(1);
-    let mut centers: Vec<[f32; 3]> = Vec::new();
-    let mut index = 0;
-    while centers.len() < colors && index < n {
-        let p = image.get_pixel(index as u32 % width, index as u32 / width);
-        let c = [p[0] as f32, p[1] as f32, p[2] as f32];
-        if centers.iter().all(|existing| (existing[0] - c[0]).abs() + (existing[1] - c[1]).abs() + (existing[2] - c[2]).abs() > 12.0) {
-            centers.push(c);
-        }
-        index += step;
+    // 5-bit histogram: actual image colours, not 256 fixed candidates.
+    let bins = 32usize;
+    let mut sums = vec![[0u64; 3]; bins * bins * bins];
+    let mut counts = vec![0u64; bins * bins * bins];
+    for p in image.pixels() {
+        let r = (p[0] >> 3) as usize; let g = (p[1] >> 3) as usize; let b = (p[2] >> 3) as usize;
+        let i = (r * bins + g) * bins + b;
+        sums[i][0] += p[0] as u64; sums[i][1] += p[1] as u64; sums[i][2] += p[2] as u64;
+        counts[i] += 1;
     }
-    while centers.len() < colors { centers.push([255.0, 255.0, 255.0]); }
-    for _ in 0..iterations.max(1) {
-        let mut sums = vec![[0.0f64; 3]; colors];
-        let mut counts = vec![0u64; colors];
-        for y in 0..height {
-            for x in 0..width {
-                let p = image.get_pixel(x, y);
-                let c = [p[0] as f32, p[1] as f32, p[2] as f32];
-                let mut best = 0usize; let mut best_d = f32::MAX;
-                for (i, center) in centers.iter().enumerate() {
-                    let d = (center[0] - c[0]).powi(2) + (center[1] - c[1]).powi(2) + (center[2] - c[2]).powi(2);
-                    if d < best_d { best_d = d; best = i; }
-                }
-                sums[best][0] += c[0] as f64; sums[best][1] += c[1] as f64; sums[best][2] += c[2] as f64;
-                counts[best] += 1;
-            }
-        }
-        for i in 0..colors {
-            if counts[i] > 0 {
-                centers[i] = [(sums[i][0] / counts[i] as f64) as f32, (sums[i][1] / counts[i] as f64) as f32, (sums[i][2] / counts[i] as f64) as f32];
-            }
-        }
+    let mut entries: Vec<(usize, [f32; 3], u64)> = (0..counts.len())
+        .filter(|i| counts[*i] > 0)
+        .map(|i| (i, [sums[i][0] as f32 / counts[i] as f32, sums[i][1] as f32 / counts[i] as f32, sums[i][2] as f32 / counts[i] as f32], counts[i]))
+        .collect();
+    if entries.len() <= max_colors {
+        // Nothing to merge: keep the original image exactly.
+        return image.clone();
     }
-    let mut out = RgbaImage::new(width, height);
-    for y in 0..height {
-        for x in 0..width {
-            let p = image.get_pixel(x, y);
-            let c = [p[0] as f32, p[1] as f32, p[2] as f32];
-            let mut best = 0usize; let mut best_d = f32::MAX;
-            for (i, center) in centers.iter().enumerate() {
-                let d = (center[0] - c[0]).powi(2) + (center[1] - c[1]).powi(2) + (center[2] - c[2]).powi(2);
-                if d < best_d { best_d = d; best = i; }
+    // Median cut over actual histogram entries.
+    let mut boxes: Vec<Vec<usize>> = vec![(0..entries.len()).collect()];
+    while boxes.len() < max_colors {
+        let mut best = None; let mut best_score = -1.0f32;
+        for (bi, b) in boxes.iter().enumerate() {
+            if b.len() < 2 { continue; }
+            let mut lo = [f32::MAX; 3]; let mut hi = [f32::MIN; 3]; let mut weight = 0u64;
+            for &i in b {
+                let c = entries[i].1;
+                for k in 0..3 { lo[k] = lo[k].min(c[k]); hi[k] = hi[k].max(c[k]); }
+                weight += entries[i].2;
             }
-            let center = centers[best];
-            out.put_pixel(x, y, Rgba([center[0] as u8, center[1] as u8, center[2] as u8, p[3]]));
+            let range = (hi[0]-lo[0]).max(hi[1]-lo[1]).max(hi[2]-lo[2]);
+            let score = range * (weight as f32).sqrt();
+            if score > best_score { best_score = score; best = Some(bi); }
         }
+        let Some(bi) = best else { break; };
+        let b = boxes.remove(bi);
+        let mut lo = [f32::MAX; 3]; let mut hi = [f32::MIN; 3];
+        for &i in &b { let c = entries[i].1; for k in 0..3 { lo[k] = lo[k].min(c[k]); hi[k] = hi[k].max(c[k]); } }
+        let axis = (0..3).max_by(|a, b| (hi[*a]-lo[*a]).partial_cmp(&(hi[*b]-lo[*b])).unwrap()).unwrap();
+        let mut sorted = b.clone();
+        sorted.sort_by(|a, b| entries[*a].1[axis].partial_cmp(&entries[*b].1[axis]).unwrap());
+        let total: u64 = sorted.iter().map(|i| entries[*i].2).sum();
+        let mut acc = 0u64; let mut split = 1usize;
+        for (k, &i) in sorted.iter().enumerate() {
+            acc += entries[i].2;
+            if acc * 2 >= total { split = (k + 1).clamp(1, sorted.len() - 1); break; }
+        }
+        boxes.push(sorted[..split].to_vec());
+        boxes.push(sorted[split..].to_vec());
+    }
+    let palette: Vec<[u8; 3]> = boxes.iter().map(|b| {
+        let mut sum = [0u64; 3]; let mut n = 0u64;
+        for &i in b { sum[0] += (entries[i].1[0] as u64) * entries[i].2; sum[1] += (entries[i].1[1] as u64) * entries[i].2; sum[2] += (entries[i].1[2] as u64) * entries[i].2; n += entries[i].2; }
+        [ (sum[0] / n.max(1)) as u8, (sum[1] / n.max(1)) as u8, (sum[2] / n.max(1)) as u8 ]
+    }).collect();
+    // LUT over 32^3 bins.
+    let mut lut = vec![0u8; bins * bins * bins * 3];
+    for r in 0..bins { for g in 0..bins { for b in 0..bins {
+        let c = [(r as f32 + 0.5) * 8.0, (g as f32 + 0.5) * 8.0, (b as f32 + 0.5) * 8.0];
+        let mut best = 0usize; let mut bd = f32::MAX;
+        for (pi, p) in palette.iter().enumerate() {
+            let d = (p[0] as f32 - c[0]).powi(2) + (p[1] as f32 - c[1]).powi(2) + (p[2] as f32 - c[2]).powi(2);
+            if d < bd { bd = d; best = pi; }
+        }
+        let i = ((r * bins + g) * bins + b) * 3;
+        lut[i] = palette[best][0]; lut[i+1] = palette[best][1]; lut[i+2] = palette[best][2];
+    }}}
+    let mut out = image.clone();
+    for p in out.pixels_mut() {
+        let r = (p[0] >> 3) as usize; let g = (p[1] >> 3) as usize; let b = (p[2] >> 3) as usize;
+        let i = ((r * bins + g) * bins + b) * 3;
+        p[0] = lut[i]; p[1] = lut[i+1]; p[2] = lut[i+2];
     }
     out
 }
