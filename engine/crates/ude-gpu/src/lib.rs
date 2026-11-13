@@ -3382,14 +3382,17 @@ impl GpuRenderer {
         if ordered.is_empty() {
             return Ok((texture, view));
         }
-        if ordered.len() == 1 {
-            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
-                return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
-            }
-            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend, .. }) = &ordered[0] {
-                if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) {
+        if ordered.len() == 1 && ordered[0].scope().is_none() {
+            match ordered[0].effect() {
+                ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. } => {
+                    return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
+                }
+                ude_core::LayerEffect::ColorOverlay { blend, .. }
+                    if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) =>
+                {
                     return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
                 }
+                _ => {}
             }
         }
         let rgba = self.read_texture_rgba(&texture, width, height)?;

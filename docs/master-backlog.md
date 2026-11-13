@@ -60,7 +60,7 @@ shared engine service. Audit: [completeness-audit.md](completeness-audit.md).
 |---|---|---|
 | E0 | `EngineService` facade shared by MCP/CLI/panel | PARTIAL：adapter 旁路关闭；内部 handler 仍 &mut Session |
 | E1 | persistent scene/material/asset session | PARTIAL：document/selection/workspace save/load；assets 外置 |
-| E2 | GPU effect/filter graph (CPU oracle only) | PARTIAL: FrameGraph order; 7 filters; ColorOverlay + Stroke(O/I/C) GPU; other effects CPU |
+| E2 | GPU effect/filter graph (CPU oracle only) | PARTIAL: FrameGraph order; 7 filters; ColorOverlay+Stroke GPU actually used; other effects CPU |
 | E3 | unified wgpu/Vulkan scene path | PARTIAL |
 | E4 | durable job queue + budgets | PARTIAL: job budget=16 enforced; persistence pending |
 | E5 | project-level benchmark, not shader-only | PARTIAL: service+CLI; empty-project smoke, rich fixture pending |
@@ -82,7 +82,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R4 | GPU-resident scene cache | PARTIAL |
 | R5 | service-level benchmark | DONE: ude benchmark + project fixture |
 | R9 | CPU `RenderPlanner` (parallel, deterministic) | PARTIAL：确定性 pass 列表已有；并行准备/GPU 消费未接 |
-| R10 | one RenderGraph → one GPU submit/readback | PARTIAL：layer/effect/filter deferred；submit 6→5，仍有 readback flush |
+| R10 | one RenderGraph → one GPU submit/readback | DONE: GPU-only project submit=1 |
 | R11 | tools emit intents, never render | PARTIAL |
 | R7 | CPU reference parallel (Rayon) | DONE：640² 16spp 45→7.8s (8 threads) |
 | R8 | CPU effects/filters parallel | MISSING |
