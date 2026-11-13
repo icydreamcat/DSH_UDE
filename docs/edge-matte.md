@@ -1484,6 +1484,42 @@ unassigned 25,616
 
 F38 记 PARTIAL：全局扁平化成立；未接 region graph/函数。
 
+## 魔棒 labels → RegionGraph → 函数矢量化
+
+完整链路：
+
+```text
+global magic wand
+→ labels
+→ RegionGraph
+→ 每条 shared edge 一个 function
+→ face 引用渲染
+```
+
+结果：
+
+```text
+regions 193
+faces 632
+segments 1908
+functions 1908
+missing 0
+```
+
+![vector](<workspace>/output/reference-analysis/observation-benchmark/wand-vectorize.png)
+
+视觉：
+
+```text
+区域干净
+颜色保留
+边界由函数表示
+```
+
+仍有少量黑点，但结构已通。
+
+F39 记 PARTIAL：链路通过；黑点/短边还要整理。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
