@@ -28,6 +28,7 @@
 - v0.8.438：改为按 layer 顺序单 frame encoder；类别批处理取消；group/precomp 仍为嵌套帧。
 - v0.8.439：group 改为 render_texture 递归录制，无 readback。
 - v0.8.440：precomp 也递归录制，Cover 用 UV 裁切；2D content 目标闭环。
+- v0.8.441：2D FrameRecorder 目标完成；剩余 scene3d/upload 不计入本轮。
 
 当前架构见 [architecture.md](architecture.md)。
 

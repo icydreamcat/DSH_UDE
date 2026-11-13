@@ -165,11 +165,19 @@ B. 明确冻结 group/precomp 为 nested frame 例外
 
 在 A/B 未确定前，继续迁 encoder 不会推进目标。
 
-## 结论
+## 结论（2D 目标完成）
 
 ```text
-2D content pass 已共享 encoder
-group/precomp 的 content pass 已共享
-frame-level single encoder 尚未完成
-剩余问题不是资源生命周期，而是 pass 依赖顺序
+solid / path / image / video / text / particle / group / precomp
+全部递归录制进每帧一个 encoder
+group/precomp 不再 readback + upload
+GPU-only submit = 1（含 group/precomp 测试）
+CPU effect/mask 仍是显式 barrier
+```
+
+剩余不属于本轮 2D 目标：
+
+```text
+scene3d_layer 内部 encoder
+upload_rgba 的独立 copy/upload
 ```
