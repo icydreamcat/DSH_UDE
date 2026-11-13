@@ -1749,6 +1749,38 @@ segments 8740
 
 F46 记 NEGATIVE。
 
+## 复用魔棒：mask = 填充 + 边界
+
+不再另做颜色类/边缘器：
+
+```text
+magic wand alpha
+→ 局部 bbox
+→ iso 0.5 等值线
+→ fit cubic
+→ 同一 alpha 填充
+```
+
+color-photo（tol24）：
+
+```text
+regions 7672
+loops 8601
+segments 36750
+```
+
+![wandfunc](<workspace>/output/reference-analysis/observation-benchmark/wand-regions-function.png)
+
+结果：
+
+```text
+无黑洞
+颜色保留
+边界由 cubic 表示
+```
+
+F47 记 PARTIAL：链路成立；段数高，后续做函数合并。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
