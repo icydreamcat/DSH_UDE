@@ -4910,5 +4910,6 @@ mod gpu_stroke_tests {
         let inside = at(8, 8);
         assert!(band[0] > 180 && band[1] < 60, "band {:?}", band);
         assert!(inside[0] > 230 && inside[1] > 230, "inside {:?}", inside);
+        assert_eq!(out.report.submit_count, 1, "stroke must stay on GPU");
     }
 }
