@@ -2165,6 +2165,30 @@ bilateral 输出大色块+尖刺
 
 F59 记 PARTIAL：管线闭环；bilateral 形态失败。
 
+## 双 front 零等值线（负结果）
+
+```text
+A/B 两个距离场
+f = d_A - d_B
+f = 0 作为碰撞线
+```
+
+结果：
+
+```text
+轮廓变成大 blob
+细节丢失
+```
+
+原因：
+
+```text
+Manhattan 距离 + 只取最大 loop
+零等值线不是真正双 front 对撞
+```
+
+F60 记 NEGATIVE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

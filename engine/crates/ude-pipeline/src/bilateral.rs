@@ -66,26 +66,12 @@ pub fn fit(map: &LabelMap, image: &SampledImage) -> Result<Vec<Face>, Error> {
     let b: Vec<bool> = map.labels.iter().map(|l| *l==1).collect();
     let da=distance(&a,w,h); let db=distance(&b,w,h);
     let f: Vec<f32> = (0..w*h).map(|i| da[i]-db[i]).collect();
-    let plane=AlphaPlane{width:map.width,height:map.height,alpha:a.iter().map(|v| if *v {1.0} else {0.0}).collect(),confidence:vec![1.0;w*h]};
-    let raw=chain_segments(&iso_segments(&plane,0.5)).into_iter().max_by_key(|p| p.len()).unwrap_or_default();
+    // Two fronts: A expands from A, B expands from B; collision is the
+    // zero level set of d_A - d_B.  Shared anchors are the two region masks.
+    let plane=AlphaPlane{width:map.width,height:map.height,alpha:f.clone(),confidence:vec![1.0;w*h]};
+    let raw=chain_segments(&iso_segments(&plane,0.0)).into_iter().max_by_key(|p| p.len()).unwrap_or_default();
     if raw.len()<16 { return Err(Error::Unavailable); }
-    let mut pts=resample(&raw,512);
-    let n=pts.len();
-    let (pressure,data,smooth)=(0.04f32,0.55f32,0.22f32);
-    for _ in 0..80 {
-        let old=pts.clone();
-        for i in 0..n {
-            let prev=old[(i+n-1)%n]; let next=old[(i+1)%n]; let p=old[i];
-            let tx=next[0]-prev[0]; let ty=next[1]-prev[1];
-            let tl=(tx*tx+ty*ty).sqrt().max(1e-6);
-            let nx=-ty/tl; let ny=tx/tl;
-            let fv=sample(&f,w,h,p);
-            let lap=[(prev[0]+next[0])*0.5-p[0],(prev[1]+next[1])*0.5-p[1]];
-            let v=fv*data+pressure;
-            pts[i]=[p[0]+v*nx+smooth*lap[0],p[1]+v*ny+smooth*lap[1]];
-        }
-        if pts.iter().any(|p| p[0]<2.0||p[1]<2.0||p[0]>map.width as f32-2.0||p[1]>map.height as f32-2.0) { break; }
-    }
+    let pts=raw;
     let mut rs=Vec::new(); let mut gs=Vec::new(); let mut bs=Vec::new();
     for y in 0..image.height { for x in 0..image.width {
         let l=map.labels[((y+1)*map.width + x+1) as usize];
