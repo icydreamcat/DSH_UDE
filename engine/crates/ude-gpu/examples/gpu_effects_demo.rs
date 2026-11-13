@@ -22,7 +22,7 @@ fn main() {
     shadow.fill = Some("#ffffff".to_string());
     let shadow_id = doc.add_layer(shadow).expect("shadow").id.clone();
     doc.add_effect(&shadow_id, EffectEntry::Plain(LayerEffect::DropShadow {
-        color: "#ffaa33".into(), opacity: 0.9, angle: 35.0, distance: 12.0, spread: 0.0, size: 0.0, blend: BlendMode::Normal,
+        color: "#ffaa33".into(), opacity: 0.9, angle: 35.0, distance: 12.0, spread: 0.0, size: 3.0, blend: BlendMode::Normal,
     })).expect("shadow");
 
     let renderer = GpuRenderer::new().expect("gpu");

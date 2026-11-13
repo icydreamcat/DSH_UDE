@@ -63,6 +63,8 @@ const BLUR_SHADER: &str = include_str!("blur.wgsl");
 const COLOR_OVERLAY_SHADER: &str = include_str!("color_overlay.wgsl");
 const STROKE_SHADER: &str = include_str!("stroke.wgsl");
 const DROP_SHADOW_SHADER: &str = include_str!("drop_shadow.wgsl");
+const SHADOW_ONLY_SHADER: &str = include_str!("shadow_only.wgsl");
+const SHADOW_OVER_SHADER: &str = include_str!("shadow_over.wgsl");
 const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
@@ -376,6 +378,8 @@ pub struct GpuRenderer {
     color_overlay_pipeline: wgpu::RenderPipeline,
     stroke_pipeline: wgpu::RenderPipeline,
     drop_shadow_pipeline: wgpu::RenderPipeline,
+    shadow_only_pipeline: wgpu::RenderPipeline,
+    shadow_over_pipeline: wgpu::RenderPipeline,
     particle_pipeline: wgpu::RenderPipeline,
     particle_layout: wgpu::BindGroupLayout,
     scene3d_pipeline_msaa: wgpu::RenderPipeline,
@@ -1126,6 +1130,13 @@ impl GpuRenderer {
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
 
+        let shadow_only_shader = shader_module(&device, "ude-shadow-only-shader", SHADOW_ONLY_SHADER);
+        let shadow_only_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-shadow-only-pipeline"), layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &shadow_only_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &shadow_only_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
         let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
         let blend_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1173,6 +1184,14 @@ impl GpuRenderer {
             }],
         });
         let particle_shader = shader_module(&device, "ude-particle-shader", PARTICLE_SHADER);
+        let shadow_over_shader = shader_module(&device, "ude-shadow-over-shader", SHADOW_OVER_SHADER);
+        let shadow_over_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-shadow-over-pipeline"), layout: Some(&blend_pipeline_layout),
+            vertex: wgpu::VertexState { module: &shadow_over_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &shadow_over_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+
         let particle_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("ude-particle-pipeline-layout"),
@@ -1232,6 +1251,8 @@ impl GpuRenderer {
             color_overlay_pipeline,
             stroke_pipeline,
             drop_shadow_pipeline,
+            shadow_only_pipeline,
+            shadow_over_pipeline,
             particle_pipeline,
             particle_layout,
             scene3d_pipeline_msaa,
@@ -3441,6 +3462,101 @@ impl GpuRenderer {
         Ok((output, view))
     }
 
+    fn apply_drop_shadow_blur_gpu(
+        &self,
+        source: &wgpu::Texture,
+        effect: &ude_core::LayerEffect,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView, Vec<wgpu::Texture>)> {
+        let ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, .. } = effect else {
+            return Err(UdeError::Unsupported("not a drop shadow".into()));
+        };
+        let [r,g,b,a] = parse_hex(color)?;
+        let radians = angle.to_radians();
+        let dx = -radians.sin() * *distance;
+        let dy = radians.cos() * *distance;
+        let shadow_uniform = DropShadowUniform {
+            color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * *opacity],
+            params: [dx, dy, spread.round().max(0.0), 0.0],
+        };
+        let shadow = self.attachment_texture("ude-shadow-only", width, height);
+        let shadow_view = shadow.create_view(&Default::default());
+        let source_view = source.create_view(&Default::default());
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-shadow-only-uniform"), size: std::mem::size_of::<DropShadowUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&shadow_uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-shadow-only-bind-group"), layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-shadow-only-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &shadow_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.shadow_only_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+
+        let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: *size });
+        let mut keep = vec![shadow];
+        let (blurred, blur_keep) = self.apply_blur_filter(&keep[0], &blur_entry, width, height, &mut self.pending.borrow_mut())?
+            .ok_or_else(|| UdeError::Unsupported("shadow blur failed".into()))?;
+        keep.extend(blur_keep);
+
+        let output = self.attachment_texture("ude-shadow-composite", width, height);
+        let output_view = output.create_view(&Default::default());
+        let shadow_view = blurred.create_view(&Default::default());
+        let layer_view = source.create_view(&Default::default());
+        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0] };
+        let blend_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-shadow-over-uniform"), size: std::mem::size_of::<BlendUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&blend_buffer, 0, bytemuck::bytes_of(&blend_uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-shadow-over-bind-group"), layout: &self.blend_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&shadow_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&layer_view) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: blend_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-shadow-over-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.shadow_over_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+        keep.push(blurred);
+        let view = output.create_view(&Default::default());
+        Ok((output, view, keep))
+    }
+
     fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -3456,8 +3572,12 @@ impl GpuRenderer {
         }
         if ordered.len() == 1 && ordered[0].scope().is_none() {
             match ordered[0].effect() {
-                ude_core::LayerEffect::DropShadow { blend: ude_core::BlendMode::Normal, size, .. } if *size < 0.5 => {
-                    return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height);
+                ude_core::LayerEffect::DropShadow { blend: ude_core::BlendMode::Normal, size, .. } => {
+                    if *size < 0.5 {
+                        return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height);
+                    }
+                    let (out, view, _keep) = self.apply_drop_shadow_blur_gpu(&texture, ordered[0].effect(), width, height)?;
+                    return Ok((out, view));
                 }
                 ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. } => {
                     return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
@@ -5009,6 +5129,28 @@ mod gpu_shadow_tests {
         let above = at(7, 2);
         assert!(below[0] > 150, "below {:?}", below);
         assert!(above[0] < 60, "above {:?}", above);
+        assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_shadow_blur_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_drop_shadow_with_blur_stays_gpu() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 8.0, 8.0, 10.0, 10.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::DropShadow {
+            color: "#ff0000".into(), opacity: 1.0, angle: 0.0, distance: 5.0, spread: 0.0, size: 3.0, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let below = at(12, 20);
+        assert!(below[0] > 40, "below {:?}", below);
         assert_eq!(out.report.submit_count, 1);
     }
 }
