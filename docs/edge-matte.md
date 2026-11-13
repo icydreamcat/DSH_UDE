@@ -1115,6 +1115,50 @@ adaptive soft 0.004913
 
 F30 记 PARTIAL：N 自适应成立；覆盖误差仍用 supersampling，未精确积分。
 
+## 采样 loop 接局部拟合（失败）
+
+把 vectorize JSON 的 76 个 object outer/holes 直接喂给基线：
+
+```text
+fit_pen_cornered → PathFunction → merge_adjacent
+```
+
+结果：
+
+```text
+loops 76
+segments 918 → 915
+pen_max_err 11.811
+填充重叠/破面
+```
+
+对比 matte loop 基线：
+
+```text
+loops 58
+segments 979 → 571
+pen_max_err 1.311
+```
+
+结论：
+
+```text
+基线没坏
+是 JSON outer/holes 不是干净闭合 loop
+不能直接进 fit_pen_cornered
+```
+
+需要先做：
+
+```text
+去重/闭合
+outer/holes 分离
+自交清理
+共享边
+```
+
+F31 记 NEGATIVE（直接接入）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
