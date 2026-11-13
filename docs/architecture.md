@@ -1777,7 +1777,7 @@ Python Factory                         Rust Runtime/Compiler
 - [~] **D13 P1** GPU 不可用错误 + CPU fallback 接口（错误已有；fallback 未做）。
 - [ ] **D14 P1** 性能基准（1080p/4K）。
 - [x] **D15 P0** canvas filters（blur/posterize/duotone/levels/hueSaturation/filmGrain/sharpen/motionBlur/unsharp/highPass/curves/vignette/glass）——当前是 CPU 参考路径，GPU 化见 D16。
-- [ ] **D16 P0** GPU effects/filters：把 dropShadow/outerGlow/blur 族从 CPU readback 移到 GPU pass；CPU 参考路径保留对账。
+- [~] **D16 P0** GPU effects/filters：Posterize/Levels/HueSaturation/Vignette/Duotone/Curves/Blur 已 GPU；effect 层仍 CPU；FrameGraph 驱动顺序。
 - [ ] **D17 P0** GPU static batch：批量基础素材/卡片一次上传、多帧复用；纹理池/预算；减少每层 readback→upload。
 
 ### 10.6 E. 内容

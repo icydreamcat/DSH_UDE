@@ -48,7 +48,7 @@
 | A 基础/仓库 | 布局、错误、schema、CI、依赖审计 | 6 crate；hygiene CI；四区布局 | 无 cargo fmt/clippy/test CI；无依赖许可审计 | `[~]` |
 | B Document | Composition/Layer/Effect/Mask/Keyframe/Asset、undo、autosave | v3、group/precomp、video、keyframe/timing/audio、undo/autosave | `adjustments`、`markers`、`locked`、多 mask、`LayerContent` enum、asset hash/import、JSON Schema | `[~]` |
 | C MCP | doc/layer/effect/mask/timeline/render/measure/asset、resources、jobs | 83 tools、jobs、4 resources、scope、timeline；5 design verbs + 19 project tools + scene3d | `measure_report`、asset import/list、preview/report resource、expectedRevision/conflict、HTTP/token；更多 design verbs | `[~]` |
-| D GPU | render worker、纹理池、16F、mask/group/adjustment pass、GPU effects | wgpu、17 blend、mask、group/precomp pass、effects/filters | 静态同步渲染、`Rgba8UnormSrgb`、CPU effects/filters、readback→upload group pass、无纹理池/预算、无 adjustment pass、无 4K 基准 | `[~]` |
+| D GPU | render worker、纹理池、16F、mask/group/adjustment pass、GPU effects | wgpu、17 blend、mask、group/precomp pass、effects/filters | 静态同步渲染、`Rgba8UnormSrgb`、CPU effects + 7 GPU filters、readback→upload group pass、无纹理池/预算、无 adjustment pass、无 4K 基准 | `[~]` |
 | E 内容 | path、text runs、font registry、overflow report | text shaping/CJK/rich runs/vertical/text-on-path、image、video、group/precomp、OS 字体注册表 | shape boolean、glyph atlas、缺字/溢出报告、bundled fallback | `[~]` |
 | F 时间 | fps/frame/keyframe/easing/markers/audio/proxy | keyframe/easing/timing、多轨 audio、frame cache、proxy 文件、resume、hardCancel | audio envelope 求值、markers、真正“同一 job 续跑”、proxy 被编辑预览消费、视频内嵌音频、更多 keyframe 路径 | `[~]` |
 | G 编码 | PSD、MP4/WebM/GIF、音频 | 全部格式 + audio + proxy | ffmpeg 许可审计、PDF/SVG/ProRes/CMYK/硬件编码、PSD 组结构/调整层/导入 | `[~]` |

@@ -188,7 +188,7 @@ no adapter calls sample/wand_multi/magic_wand directly
 ```text
 E0 EngineService facade            PARTIAL  adapter 旁路关闭；内部 handler 仍 &mut Session
 E1 persistent session              PARTIAL  document/selection/workspace save/load
-E2 GPU effect/filter graph         MISSING
+E2 GPU effect/filter graph         PARTIAL  7 GPU filters; effects CPU; FrameGraph order
 E3 unified wgpu/Vulkan scene       PARTIAL
 E4 durable job queue + budgets     PARTIAL
 E5 project-level benchmark         MISSING

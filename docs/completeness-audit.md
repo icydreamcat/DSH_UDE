@@ -26,7 +26,7 @@ real question is where each capability executes.
 |---|---|---|---|
 | 2D compositing | wgpu layers/blends | design verbs | no persistent composition service |
 | text/layout | CPU shaping + GPU raster | text tools | no layout engine/editor |
-| effects/filters | mostly CPU reference | tool calls per effect | GPU effect graph, layer-level blur/glow |
+| effects/filters | 7 GPU filters + CPU effects | tool calls per effect | GPU effect graph, layer-level shadow/glow |
 | 3D raster | wgpu triangle pass | scene3d tools | no scene editor/precomp runtime |
 | 3D ray/path | wgpu + Vulkan shaders | one-shot snapshot tools | no per-frame Vulkan layer, no shared IBL |
 | material | CPU/Vulkan/wgpu separate paths | material tools | one runtime, node editor, HDRI, parity |
