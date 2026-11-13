@@ -122,6 +122,21 @@ mod tests {
     }
 
     #[test]
+    fn graph_carries_layer_effect_order() {
+        let mut doc = Document::new(32, 32, "#000000").unwrap();
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).unwrap().id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { color: "#ff0000".into(), opacity: 1.0, blend: ude_core::BlendMode::Normal })).unwrap();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { color: "#0000ff".into(), opacity: 1.0, blend: ude_core::BlendMode::Normal })).unwrap();
+        let graph = FrameGraph::build(&doc, 32, 32);
+        let effects: Vec<_> = graph.passes.iter()
+            .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(id.as_str()))
+            .filter_map(|p| p.index).collect();
+        assert_eq!(effects, vec![0, 1]);
+    }
+
+    #[test]
     fn graph_carries_filter_indices() {
         let mut doc = Document::new(32, 32, "#000000").unwrap();
         doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 4 })).unwrap();

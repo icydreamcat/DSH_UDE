@@ -1748,6 +1748,7 @@ impl GpuRenderer {
 
         let graph = RenderGraph::build(doc);
         let render_plan = &graph.plan;
+        let frame_graph = FrameGraph::build(doc, width, height);
         let available = doc.renderable_layers();
         let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
         for layer_id in render_plan.layer_ids() {
@@ -1782,7 +1783,10 @@ impl GpuRenderer {
                     self.precomp_layer(doc, layer, scale, base_dir, width, height)?
                 }
             };
-            let effect_indices = render_plan.effect_indices(&layer.id);
+            let effect_indices: Vec<usize> = frame_graph.passes.iter()
+                .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
+                .filter_map(|p| p.index)
+                .collect();
             let (layer_texture, layer_view) = self.apply_effects_if_needed(
                 layer,
                 layer_texture,
@@ -1863,7 +1867,6 @@ impl GpuRenderer {
         let mut glass_submits: Vec<wgpu::CommandBuffer> = Vec::new();
         let mut cpu_filters: Vec<FilterEntry> = Vec::new();
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
-        let frame_graph = FrameGraph::build(doc, width, height);
         for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
             let Some(index) = pass.index else { continue; };
             let Some(entry) = doc.filters().get(index) else {
@@ -3214,11 +3217,12 @@ impl GpuRenderer {
         height: u32,
         effect_indices: &[usize],
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
-        if layer.effects.is_empty() {
+        let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
+        if ordered.is_empty() {
             return Ok((texture, view));
         }
         let rgba = self.read_texture_rgba(&texture, width, height)?;
-        let processed = effects::apply_layer_effects(rgba, width, height, &layer.effects)?;
+        let processed = effects::apply_layer_effects(rgba, width, height, &ordered)?;
         let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
             UdeError::InvalidDocument("effect output does not match the canvas".to_string())
         })?;
