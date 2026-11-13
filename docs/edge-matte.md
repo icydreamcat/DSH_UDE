@@ -953,6 +953,29 @@ mean edge response 0.928
 
 F12 记 PARTIAL。
 
+### 低分辨率定位 + 4× EdgeField 细化
+
+区域仍来自 1× JSON，只把坐标映射到 4× 原图：
+
+```text
+scale 4
+outer points 83
+fitted segments 74
+mean edge response 0.928 → 0.959
+```
+
+![4x](<workspace>/output/reference-analysis/observation-benchmark/edgefield-fit-4x.png)
+
+结论：
+
+```text
+颜色区域在 1×/2× 确定
+几何边界在 4× EdgeField 细化
+比 4× 重新分色干净
+```
+
+F12 仍 PARTIAL：单色域、无法向候选约束。
+
 ## 高保真像素采样（允许噪点）
 
 旧方案，不做平滑，目标是保留区域/边缘信息：
