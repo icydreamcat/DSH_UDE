@@ -79,9 +79,10 @@ struct JobState {
     children: Arc<Mutex<Vec<Child>>>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct JobQueue {
     inner: Arc<Mutex<JobInner>>,
+    budget: usize,
 }
 
 #[derive(Default)]
@@ -90,13 +91,22 @@ struct JobInner {
     jobs: HashMap<String, JobState>,
 }
 
+impl Default for JobQueue {
+    fn default() -> Self { Self { inner: Arc::new(Mutex::new(JobInner::default())), budget: 16 } }
+}
+
 impl JobQueue {
     fn create(
         &self,
         format: &str,
         path: &str,
-    ) -> (String, Arc<AtomicBool>, Arc<Mutex<Vec<Child>>>) {
+    ) -> Result<(String, Arc<AtomicBool>, Arc<Mutex<Vec<Child>>>)> {
         let mut inner = self.inner.lock().expect("job queue lock");
+        if inner.jobs.len() >= self.budget {
+            return Err(UdeError::Unsupported(format!(
+                "job budget exceeded: {} active of {}", inner.jobs.len(), self.budget
+            )));
+        }
         inner.next += 1;
         let id = format!("job-{}", inner.next);
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -117,7 +127,7 @@ impl JobQueue {
                 children: children.clone(),
             },
         );
-        (id, cancelled, children)
+        Ok((id, cancelled, children))
     }
 
     fn update(&self, id: &str, state: &str, progress: f32, bytes: usize, error: Option<String>) {
@@ -9082,7 +9092,7 @@ fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
         let mut worker_args = args.clone();
         worker_args["async"] = Value::Bool(false);
         let queue = session.jobs.clone();
-        let (id, cancelled, _children) = queue.create(format_name, &path.display().to_string());
+        let (id, cancelled, _children) = queue.create(format_name, &path.display().to_string())?;
         let job_id = id.clone();
         let format_owned = format_name.to_string();
         std::thread::spawn(move || {
@@ -9425,7 +9435,7 @@ fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
         None
     };
     let queue = session.jobs.clone();
-    let (id, cancelled, children) = queue.create(&format, &path.display().to_string());
+    let (id, cancelled, children) = queue.create(&format, &path.display().to_string())?;
     let job_id = id.clone();
     let format_label = format.clone();
     let path_label = path.display().to_string();
@@ -11431,9 +11441,18 @@ mod tests {
     }
 
     #[test]
+    fn job_queue_enforces_budget() {
+        let queue = JobQueue::default();
+        for i in 0..16 {
+            queue.create("png", &format!("cache/job-{i}.png")).expect("within budget");
+        }
+        assert!(queue.create("png", "cache/overflow.png").is_err());
+    }
+
+    #[test]
     fn job_queue_exposes_state_and_cancellation() {
         let queue = JobQueue::default();
-        let (id, cancelled, _children) = queue.create("png", "cache/job.png");
+        let (id, cancelled, _children) = queue.create("png", "cache/job.png").expect("job");
         assert_eq!(queue.get(&id).unwrap()["state"], "queued");
         queue.update(&id, "running", 0.5, 10, None);
         assert_eq!(queue.get(&id).unwrap()["progress"], 0.5);
