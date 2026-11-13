@@ -228,14 +228,30 @@ faces 88
 segments 242
 ```
 
-![regions](<workspace>/output/reference-analysis/observation-benchmark/vectorclean-regions.png)
-
-结论：
+但视觉对照发现：
 
 ```text
-像素采样矢量化本身就是强降噪/区域归并
-先矢量化再函数拟合，比先滤波再全局 k-means 干净得多
-detail mask 可用于局部回补，而不是全局调参
+直接采样：干净
+再过 all_regions：出现黑边和区域泄露
+两者 mean diff 8.9 / 255
+```
+
+![compare](<workspace>/output/reference-analysis/observation-benchmark/pixelvector-vs-regions.png)
+
+更正结论：
+
+```text
+干净的是像素采样矢量化本身
+all_regions 的二次全局 k-means 会破坏干净输入
+不能把干净栅格再喂回全局量化
+```
+
+正确接法：
+
+```text
+ude-vectorize 的 region graph
+→ 直接做 detail mask / 区域合并 / 函数拟合
+不再经过 all_regions 的全局 k-means
 ```
 
 ## 安洁莉娜图：色彩清理实验
