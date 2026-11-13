@@ -441,6 +441,71 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
     total_merged
 }
 
+/// Merge two faces across one shared segment: delete the edge and re-chain the
+/// remaining references into closed loops. This is a function/topology merge,
+/// not a pixel fill.
+pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: usize) -> bool {
+    let owners: Vec<usize> = faces.iter().enumerate()
+        .filter(|(_, f)| f.contours.iter().any(|c| c.iter().any(|r| r.seg == edge_id)))
+        .map(|(i, _)| i).collect();
+    if owners.len() != 2 { return false; }
+    let (ia, ib) = (owners[0], owners[1]);
+    let mut refs: Vec<SegRef> = Vec::new();
+    for face_index in [ia, ib] {
+        for contour in &faces[face_index].contours {
+            for r in contour { if r.seg != edge_id { refs.push(*r); } }
+        }
+    }
+    let start_point = |r: &SegRef| -> [i32; 2] {
+        let s = &graph.segments[r.seg];
+        let p = if r.forward { s.points[0] } else { *s.points.last().unwrap() };
+        [p.0, p.1]
+    };
+    let end_point = |r: &SegRef| -> [i32; 2] {
+        let s = &graph.segments[r.seg];
+        let p = if r.forward { *s.points.last().unwrap() } else { s.points[0] };
+        [p.0, p.1]
+    };
+    let mut used = vec![false; refs.len()];
+    let mut loops = Vec::new();
+    for start in 0..refs.len() {
+        if used[start] { continue; }
+        used[start] = true;
+        let first = refs[start];
+        let origin = start_point(&first);
+        let mut chain = vec![first];
+        let mut current = end_point(&first);
+        loop {
+            if current == origin { break; }
+            let mut found = None;
+            for j in 0..refs.len() {
+                if used[j] { continue; }
+                if start_point(&refs[j]) == current { found = Some((j, false)); break; }
+                if end_point(&refs[j]) == current { found = Some((j, true)); break; }
+            }
+            let Some((j, reverse)) = found else { break; };
+            used[j] = true;
+            let mut r = refs[j];
+            if reverse {
+                let s = &graph.segments[r.seg];
+                r.forward = !r.forward;
+                let p = if r.forward { *s.points.last().unwrap() } else { s.points[0] };
+                current = [p.0, p.1];
+            } else {
+                current = end_point(&r);
+            }
+            chain.push(r);
+        }
+        if chain.len() >= 2 && current == origin { loops.push(chain); }
+    }
+    if loops.is_empty() { return false; }
+    let region = faces[ia].region;
+    faces.remove(ib.max(ia));
+    faces.remove(ib.min(ia));
+    faces.push(Face { region, island: 0, contours: loops });
+    true
+}
+
 /// Whether an ordered face contour closes on itself.  This is a topology
 /// check only; it does not fit or smooth anything.
 pub fn contour_is_closed(graph: &Graph, contour: &[SegRef]) -> bool {
@@ -800,6 +865,22 @@ mod tests {
                 assert!(signed_area(&points).abs() > 1.0, "face {} zero area", face.region);
             }
         }
+    }
+
+    #[test]
+    fn merge_faces_removes_shared_edge_and_keeps_closed_loop() {
+        let w = 8usize; let h = 8usize;
+        let mut values = vec![0usize; w*h];
+        for y in 0..h { for x in 0..w { values[y*w+x] = if x < 4 { 0 } else { 1 }; } }
+        let m = map(8, 8, &values);
+        let g = extract(&m);
+        let mut f = faces(&g, &m);
+        let before = f.len();
+        let shared = g.segments.iter().position(|s| s.left != usize::MAX && s.right != usize::MAX).expect("shared");
+        assert!(merge_faces_across_edge(&mut f, &g, shared), "merge failed");
+        assert!(f.len() < before, "face count did not drop");
+        assert!(f.iter().all(|face| face.contours.iter().all(|c| c.iter().all(|r| r.seg != shared))));
+        assert!(f.iter().all(|face| face.contours.iter().all(|c| contour_is_closed(&g, c))));
     }
 
     #[test]

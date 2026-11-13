@@ -1275,7 +1275,23 @@ A 剩余 loop + B 剩余 loop 拼接
 不跨强边
 ```
 
-F33 记 MISSING：`merge_faces(edge_id)` 尚未实现。
+F33 记 PARTIAL：`merge_faces_across_edge` 已实现。
+
+合成两块共享边：
+
+```text
+shared edge 1
+faces 2 → 1
+内部边消失
+剩余 loop 闭合
+```
+
+![merge](<workspace>/output/reference-analysis/observation-benchmark/face-merge-compare.png)
+
+左：合并前  
+右：删共享边后
+
+拓扑成立；真实区域的颜色/支持度判据未接。
 
 ### 运行中的基线：局部拟合 + 合并
 
