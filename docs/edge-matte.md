@@ -1035,6 +1035,34 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
+### 关闭 SVG 抗锯齿
+
+输出加：
+
+```text
+shape-rendering="crispEdges"
+```
+
+4× crispEdges：
+
+```text
+objects 1026
+coverage 全图
+边缘是硬像素阶梯
+```
+
+![crisp](<workspace>/output/reference-analysis/observation-benchmark/rawsample-4x-crisp.png)
+
+结论：
+
+```text
+抗锯齿会制造半透明缝
+函数拟合阶段不需要 AA
+crispEdges 给拟合提供确定边界
+```
+
+最终输出仍可在拟合后重新开启 AA。
+
 ## bleed 与双边边界
 
 `bleed=1` 会让相邻 region 各扩 1px，合起来 2px 重叠；
