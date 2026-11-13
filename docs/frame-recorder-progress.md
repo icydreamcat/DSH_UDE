@@ -223,6 +223,17 @@ UDE_CPU_FILTER_ORACLE=1   # 强制 filter/effect 走 CPU
 UDE_COMPLEX_NO_FILTERS=1  # complex fixture 清空 canvas filters
 ```
 
+## 干净版 fixture
+
+`ude-gpu/examples/clean_frame.rs`：规整 2×3 卡片、标题、image、group/precomp，无随机旋转。
+
+```text
+当前 GPU 与 CPU oracle 视觉一致
+submit = 3（GPU 后处理）/ 21（CPU oracle）
+```
+
+复杂 fixture 的“失真”来自 fixture 自身的随机旋转/重叠和 text 换行，不是迁移回归。
+
 ## 结论（2D 目标完成）
 
 ```text
