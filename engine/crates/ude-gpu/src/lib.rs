@@ -1881,6 +1881,7 @@ impl GpuRenderer {
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
         let mut content_keep = FrameKeep::default();
+        let (_shared_msaa, shared_msaa_view) = self.msaa_texture("ude-shared-msaa", width, height);
         let mut frame_encoder: Option<wgpu::CommandEncoder> =
             Some(self.device.create_command_encoder(&Default::default()));
         {
@@ -1920,13 +1921,13 @@ impl GpuRenderer {
             let encoder = frame_encoder.as_mut().expect("frame encoder");
             let (layer_texture, layer_view) = match layer.kind {
                 LayerKind::Rect | LayerKind::Ellipse => {
-                    self.record_solid_layer(doc, layer, width, height, encoder, &mut content_keep)?
+                    self.record_solid_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?
                 }
                 LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                 LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                 LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
                 LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                LayerKind::Path => self.record_path_layer(doc, layer, width, height, encoder, &mut content_keep)?,
+                LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
                 LayerKind::Scene3d => self.scene3d_layer(doc, layer, scale, width, height)?,
                 LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                 LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
@@ -2454,6 +2455,7 @@ impl GpuRenderer {
         layer: &Layer,
         width: u32,
         height: u32,
+        msaa_view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
         keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
@@ -2470,15 +2472,13 @@ impl GpuRenderer {
             });
             return Ok((texture, view));
         }
-        let (msaa, msaa_view) = self.msaa_texture("ude-layer-solid-msaa", width, height);
         let buffer = self.vertex_buffer("ude-solid-vertices", &vertices);
-        keep.textures.push(msaa);
         keep.buffers.push(buffer);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-solid-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &msaa_view,
+                    view: msaa_view,
                     depth_slice: None,
                     resolve_target: Some(&view),
                     ops: wgpu::Operations {
@@ -2507,7 +2507,8 @@ impl GpuRenderer {
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let mut keep = FrameKeep::default();
-        let output = self.record_solid_layer(doc, layer, width, height, &mut encoder, &mut keep)?;
+        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-solid-msaa", width, height);
+        let output = self.record_solid_layer(doc, layer, width, height, &msaa_view, &mut encoder, &mut keep)?;
         self.submit(encoder.finish());
         drop(keep);
         Ok(output)
@@ -2519,6 +2520,7 @@ impl GpuRenderer {
         layer: &Layer,
         width: u32,
         height: u32,
+        msaa_view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
         keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
@@ -2536,15 +2538,13 @@ impl GpuRenderer {
             });
             return Ok((texture, view));
         }
-        let (msaa, msaa_view) = self.msaa_texture("ude-layer-path-msaa", width, height);
         let buffer = self.vertex_buffer("ude-path-vertices", &vertices);
-        keep.textures.push(msaa);
         keep.buffers.push(buffer);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-path-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &msaa_view,
+                    view: msaa_view,
                     depth_slice: None,
                     resolve_target: Some(&view),
                     ops: wgpu::Operations {
@@ -2573,7 +2573,8 @@ impl GpuRenderer {
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let mut keep = FrameKeep::default();
-        let output = self.record_path_layer(doc, layer, width, height, &mut encoder, &mut keep)?;
+        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-path-msaa", width, height);
+        let output = self.record_path_layer(doc, layer, width, height, &msaa_view, &mut encoder, &mut keep)?;
         self.submit(encoder.finish());
         drop(keep);
         Ok(output)

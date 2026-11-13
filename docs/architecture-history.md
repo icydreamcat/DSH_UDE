@@ -33,6 +33,7 @@
 - v0.8.443：CPU oracle 对照；确认基线 alpha bug，当前 GPU 与 CPU 一致。
 - v0.8.444：干净 fixture 对照；当前 GPU 与 CPU oracle 视觉一致。
 - v0.8.445：4K plain 对照；确认噪点来自 fixture 的 Posterize/FilmGrain。
+- v0.8.446：全帧共享 MSAA；A4 300DPI 不再 OOM；新增 A4 海报 fixture。
 
 当前架构见 [architecture.md](architecture.md)。
 

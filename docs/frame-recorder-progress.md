@@ -253,6 +253,23 @@ submit = 1
 
 之前的低清晰度/噪点来自 fixture：480×270 + Posterize 12 + FilmGrain 0.08，不是 FrameRecorder。
 
+## 共享 MSAA（A4 300DPI）
+
+A4 300DPI 海报首次渲染 OOM。原因不是 FrameRecorder 逻辑，而是 40+ solid/path 每层各留一张 MSAA 纹理到整帧提交。
+
+修复：全帧共享一张 MSAA，solid/path pass 复用。
+
+结果：
+
+```text
+2480x3508 A4 300DPI
+submit = 7
+耗时 ~20s
+不再 OOM
+```
+
+示例：`ude-gpu/examples/a4_poster.rs`
+
 ## 结论（2D 目标完成）
 
 ```text
