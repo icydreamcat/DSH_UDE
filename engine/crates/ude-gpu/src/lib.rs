@@ -1981,6 +1981,12 @@ impl GpuRenderer {
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
+            // Scoped filters depend on per-pixel mask blending; keep them on the
+            // CPU oracle instead of silently applying the filter full-frame.
+            if entry.scope().is_some() {
+                cpu_filters.push(entry.clone());
+                continue;
+            }
             if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some((output, keep)) = self.apply_blur_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
@@ -5334,5 +5340,27 @@ mod gpu_inner_glow_tests {
         assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
         assert!(outside[0] < 40, "outside {:?}", outside);
         assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_scoped_filter_tests {
+    use super::*;
+
+    #[test]
+    fn scoped_filter_falls_back_to_cpu_mask() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(8, 8, "#808080").expect("doc");
+        doc.add_filter(FilterEntry::Scoped {
+            id: None,
+            filter: CanvasFilter::Posterize { levels: 2 },
+            scope: Some(ude_core::MaskSpec::Rect { x: 0.0, y: 0.0, w: 4.0, h: 8.0, corner_radius: 0.0, feather: 0.0, invert: false, opacity: 1.0 }),
+        }).expect("filter");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let left = &out.rgba[..4];
+        let right_idx = ((4 * 8 + 6) * 4) as usize;
+        let right = &out.rgba[right_idx..right_idx + 4];
+        assert_ne!(left[0], 128, "left should be filtered: {:?}", left);
+        assert_eq!(right[0], 128, "right should stay unfiltered: {:?}", right);
     }
 }
