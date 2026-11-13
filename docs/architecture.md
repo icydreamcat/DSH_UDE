@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.433`。  
+> 快照：2026-11-14，`v0.8.434`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -476,7 +476,7 @@ Rust skill runtime
   GPU-only 帧一次 submit
 
 未完成（引擎）：
-  one command encoder（filter+readback+blend+effect+solid layer 已单 encoder；其余 layer 未合并）
+  one command encoder（filter+readback+blend+effect + solid/path/particle/image/video/text 已共享；group/precomp/scene3d 未合并）
   CPU effect 全量 GPU 化
   job 运行中恢复
   EngineService handler 收口 &mut Session

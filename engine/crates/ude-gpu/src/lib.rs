@@ -7,6 +7,7 @@ use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
 struct FrameKeep {
     textures: Vec<wgpu::Texture>,
     buffers: Vec<wgpu::Buffer>,
+    bind_groups: Vec<wgpu::BindGroup>,
 }
 
 mod fonts;
@@ -1893,11 +1894,34 @@ impl GpuRenderer {
                         &mut content_keep,
                     )?
                 }
-                LayerKind::Image => self.image_layer(doc, layer, scale, base_dir, width, height)?,
-                LayerKind::Video => self.video_layer(doc, layer, scale, base_dir, width, height)?,
-                LayerKind::Text => self.text_layer(doc, layer, scale, width, height)?,
-                LayerKind::Particle => self.particle_layer(doc, layer, scale, width, height)?,
-                LayerKind::Path => self.path_layer(doc, layer, width, height)?,
+                LayerKind::Image => self.record_image_layer(
+                    doc, layer, scale, base_dir, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
+                LayerKind::Video => self.record_video_layer(
+                    doc, layer, scale, base_dir, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
+                LayerKind::Text => self.record_text_layer(
+                    doc, layer, scale, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
+                LayerKind::Particle => self.record_particle_layer(
+                    doc, layer, scale, width, height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
+                LayerKind::Path => self.record_path_layer(
+                    doc,
+                    layer,
+                    width,
+                    height,
+                    content_encoder.as_mut().expect("content encoder"),
+                    &mut content_keep,
+                )?,
                 LayerKind::Scene3d => self.scene3d_layer(doc, layer, scale, width, height)?,
                 LayerKind::Group => self.group_layer(doc, layer, scale, base_dir, width, height)?,
                 LayerKind::Precomp => {
@@ -2389,23 +2413,33 @@ impl GpuRenderer {
         Ok(output)
     }
 
-    fn path_layer(
+    fn record_path_layer(
         &self,
         doc: &Document,
         layer: &Layer,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let mut vertices = path_fill_vertices(doc, layer)?;
         vertices.extend(path_vertices(doc, layer)?);
         let (texture, view) = self.layer_texture("ude-layer-path", width, height);
         if vertices.is_empty() {
-            self.clear_view(&view, wgpu::Color::TRANSPARENT);
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-path-clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view, depth_slice: None, resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
             return Ok((texture, view));
         }
-        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-path-msaa", width, height);
+        let (msaa, msaa_view) = self.msaa_texture("ude-layer-path-msaa", width, height);
         let buffer = self.vertex_buffer("ude-path-vertices", &vertices);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        keep.textures.push(msaa);
+        keep.buffers.push(buffer);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-path-pass"),
@@ -2424,31 +2458,56 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.solid_pipeline_msaa);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("path buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
         Ok((texture, view))
     }
 
-    fn particle_layer(
+    fn path_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_path_layer(doc, layer, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
+    }
+
+    fn record_particle_layer(
         &self,
         doc: &Document,
         layer: &Layer,
         scale: f32,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let spec = layer.particle.as_ref().ok_or_else(|| {
             UdeError::InvalidDocument("particle layer has no particle data".to_string())
         })?;
         let (texture, view) = self.layer_texture("ude-layer-particle", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
         let vertices = particle_vertices(layer, spec, scale)?;
         if vertices.is_empty() {
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-particle-clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view, depth_slice: None, resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
             return Ok((texture, view));
         }
         let buffer = self.vertex_buffer("ude-particle-vertices", &vertices);
+        keep.buffers.push(buffer);
+        let vertex_index = keep.buffers.len() - 1;
         let fps = parse_fps(&doc.composition.duration.fps);
         let time = layer.evaluated_frame as f32 / fps;
         let uniform = ParticleUniform {
@@ -2485,7 +2544,8 @@ impl GpuRenderer {
                 resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()),
             }],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        keep.buffers.push(uniform_buffer);
+        keep.bind_groups.push(bind_group);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-particle-pass"),
@@ -2504,15 +2564,30 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.particle_pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("particle bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers[vertex_index].slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
         Ok((texture, view))
     }
 
-    fn image_layer(
+    fn particle_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_particle_layer(doc, layer, scale, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
+    }
+
+    fn record_image_layer(
         &self,
         doc: &Document,
         layer: &Layer,
@@ -2520,6 +2595,8 @@ impl GpuRenderer {
         base_dir: &Path,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let image = layer
             .image
@@ -2536,10 +2613,11 @@ impl GpuRenderer {
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-texture-vertices", &vertices);
+        keep.textures.push(image_texture);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(buffer);
 
         let (texture, view) = self.layer_texture("ude-layer-image", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-image-pass"),
@@ -2558,13 +2636,44 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.texture_pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("image bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("image buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(image_texture);
         Ok((texture, view))
+    }
+
+    fn image_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_image_layer(doc, layer, scale, base_dir, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
+    }
+
+    fn text_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_text_layer(doc, layer, scale, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
     }
 
     fn scene3d_layer(
@@ -3222,7 +3331,7 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
-    fn video_layer(
+    fn record_video_layer(
         &self,
         doc: &Document,
         layer: &Layer,
@@ -3230,6 +3339,8 @@ impl GpuRenderer {
         base_dir: &Path,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let video = layer
             .video
@@ -3308,10 +3419,11 @@ impl GpuRenderer {
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-video-vertices", &vertices);
+        keep.textures.push(image_texture);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(buffer);
 
         let (texture, view) = self.layer_texture("ude-layer-video", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-video-pass"),
@@ -3330,22 +3442,39 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.texture_pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("video bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("video buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(image_texture);
         Ok((texture, view))
     }
 
-    fn text_layer(
+    fn video_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scale: f32,
+        base_dir: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_video_layer(doc, layer, scale, base_dir, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
+    }
+
+    fn record_text_layer(
         &self,
         doc: &Document,
         layer: &Layer,
         scale: f32,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let spec = layer
             .text
@@ -3363,10 +3492,11 @@ impl GpuRenderer {
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-text-vertices", &vertices);
+        keep.textures.push(image_texture);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(buffer);
 
         let (texture, view) = self.layer_texture("ude-layer-text", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-text-pass"),
@@ -3385,12 +3515,10 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.texture_pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("text bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("text buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(image_texture);
         Ok((texture, view))
     }
 
