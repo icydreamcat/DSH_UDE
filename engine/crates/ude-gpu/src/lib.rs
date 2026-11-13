@@ -4835,6 +4835,24 @@ mod gpu_stroke_tests {
     use super::*;
 
     #[test]
+    fn gpu_center_stroke_is_a_band_not_fill() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(16, 16, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 4.0, 4.0, 8.0, 8.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke {
+            color: "#ff0000".into(), opacity: 1.0, size: 2.0, position: ude_core::StrokePosition::Center, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*16+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let edge = at(4, 8);
+        let center = at(8, 8);
+        assert!(edge[0] > 180 && edge[1] < 80, "edge {:?}", edge);
+        assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
+    }
+
+    #[test]
     fn gpu_inside_stroke_stays_inside() {
         let Ok(renderer) = GpuRenderer::new() else { return; };
         let mut doc = Document::new(16, 16, "#000000").expect("doc");

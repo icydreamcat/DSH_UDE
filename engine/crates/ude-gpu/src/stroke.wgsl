@@ -35,7 +35,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = uniforms.params.z;
     var band = clamp(grown - cut, 0.0, 1.0);
     if (mode > 0.5 && mode < 1.5) { band = clamp(cut - select(0.0, 1.0, eroded > 0.5), 0.0, 1.0); }
-    else if (mode > 1.5) { band = select(grown, select(0.0, 1.0, eroded > 0.5), eroded > 0.5); }
+    else if (mode > 1.5) { band = clamp(grown - eroded, 0.0, 1.0); }
     let sa = band * uniforms.params.y * uniforms.color.a;
     let da = base.a;
     let ao = sa + da - sa * da;

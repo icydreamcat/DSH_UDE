@@ -548,7 +548,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
                 StrokePosition::Center => {
                     let eroded = erode_plane(&alpha, width, height, r);
                     for (i, value) in band.iter_mut().enumerate() {
-                        *value = if eroded[i] > 127 { 255 } else { grown[i] };
+                        *value = grown[i].saturating_sub(eroded[i]);
                     }
                 }
             }
