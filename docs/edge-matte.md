@@ -2009,6 +2009,33 @@ face 全闭合
 
 F54 记 PARTIAL：成品完整；不是所有 edge 都双端。
 
+## 气球式整体位移
+
+```text
+一条闭合曲线 512 点
+所有点同时更新
+v = 双侧势场 + 曲率 + 小压力
+```
+
+color-photo（tol20, 120 iter）：
+
+```text
+mean|f| 0.920 -> 0.527
+points 512
+```
+
+![balloon](<workspace>/output/reference-analysis/observation-benchmark/balloon-contour2.png)
+
+特点：
+
+```text
+整条曲线共同位移
+没有逐点删除
+没有逐 edge 拟合
+```
+
+F55 记 PARTIAL：A/B 整体演化成立；全色域多区域未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
