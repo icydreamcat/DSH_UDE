@@ -3306,13 +3306,15 @@ impl GpuRenderer {
         let ude_core::LayerEffect::Stroke { color, opacity, size, position, .. } = effect else {
             return Err(UdeError::Unsupported("not a stroke".into()));
         };
-        if !matches!(position, ude_core::StrokePosition::Outside) {
-            return Err(UdeError::Unsupported("only outside stroke on GPU".into()));
-        }
+        let mode = match position {
+            ude_core::StrokePosition::Outside => 0.0,
+            ude_core::StrokePosition::Inside => 1.0,
+            ude_core::StrokePosition::Center => 2.0,
+        };
         let [r,g,b,a] = parse_hex(color)?;
         let uniform = StrokeUniform {
             color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0],
-            params: [size.round().max(1.0), *opacity, 0.0, 0.0],
+            params: [size.round().max(1.0), *opacity, mode, 0.0],
         };
         let output = self.attachment_texture("ude-stroke-output", width, height);
         let output_view = output.create_view(&Default::default());
@@ -3363,7 +3365,7 @@ impl GpuRenderer {
             return Ok((texture, view));
         }
         if ordered.len() == 1 {
-            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke { position: ude_core::StrokePosition::Outside, blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
+            if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
                 return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
             }
             if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend, .. }) = &ordered[0] {
@@ -4831,6 +4833,24 @@ mod gpu_effect_tests {
 #[cfg(test)]
 mod gpu_stroke_tests {
     use super::*;
+
+    #[test]
+    fn gpu_inside_stroke_stays_inside() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(16, 16, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 4.0, 4.0, 8.0, 8.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke {
+            color: "#ff0000".into(), opacity: 1.0, size: 2.0, position: ude_core::StrokePosition::Inside, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*16+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let edge = at(4, 8);
+        let center = at(8, 8);
+        assert!(edge[0] > 180 && edge[1] < 80, "edge {:?}", edge);
+        assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
+    }
 
     #[test]
     fn gpu_outside_stroke_appears_next_to_rect() {

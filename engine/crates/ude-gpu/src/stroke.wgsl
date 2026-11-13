@@ -23,14 +23,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let r = i32(max(uniforms.params.x, 0.0));
     let texel = vec2<f32>(1.0) / vec2<f32>(textureDimensions(source_tex));
     var grown = 0.0;
+    var eroded = 1.0;
     for (var y = -r; y <= r; y = y + 1) {
         for (var x = -r; x <= r; x = x + 1) {
             let s = textureSample(source_tex, samp, clamp(in.uv + vec2<f32>(f32(x),f32(y))*texel, vec2<f32>(0.0), vec2<f32>(1.0)));
             grown = max(grown, s.a);
+            eroded = min(eroded, s.a);
         }
     }
     let cut = select(0.0, 1.0, base.a > 0.5);
-    let band = clamp(grown - cut, 0.0, 1.0);
+    let mode = uniforms.params.z;
+    var band = clamp(grown - cut, 0.0, 1.0);
+    if (mode > 0.5 && mode < 1.5) { band = clamp(cut - select(0.0, 1.0, eroded > 0.5), 0.0, 1.0); }
+    else if (mode > 1.5) { band = select(grown, select(0.0, 1.0, eroded > 0.5), eroded > 0.5); }
     let sa = band * uniforms.params.y * uniforms.color.a;
     let da = base.a;
     let ao = sa + da - sa * da;
