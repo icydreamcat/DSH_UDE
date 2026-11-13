@@ -1693,6 +1693,27 @@ unassigned 0
 
 F44 记 DONE（全覆盖）；区域数量多但这是真实色块数。
 
+## 全像素 labels 的函数
+
+```text
+7672 个真实色块
+→ 全局 boundary field
+→ iso 0.5
+→ 289 loops
+→ 2938 cubic segments
+```
+
+![func](<workspace>/output/reference-analysis/observation-benchmark/global-full-functions.png)
+
+说明：
+
+```text
+每条边界都是函数
+小 loop 对应真实色块，不是漏选
+```
+
+F45 记 PARTIAL：函数覆盖完整；小 loop 的表示/合并还没做。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
