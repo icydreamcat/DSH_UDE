@@ -388,6 +388,7 @@ pub struct GpuRenderer {
     text_engine: RefCell<Option<TextEngine>>,
     scene3d_history: RefCell<std::collections::HashMap<String, Scene3dHistory>>,
     executor: FrameExecutor,
+    effect_textures: RefCell<Vec<wgpu::Texture>>,
 }
 
 impl GpuRenderer {
@@ -1285,6 +1286,7 @@ impl GpuRenderer {
             text_engine: RefCell::new(None),
             scene3d_history: RefCell::new(std::collections::HashMap::new()),
             executor: FrameExecutor::new(),
+            effect_textures: RefCell::new(Vec::new()),
         })
     }
 
@@ -1809,6 +1811,7 @@ impl GpuRenderer {
     ) -> Result<RenderOutput> {
         doc.validate()?;
         self.executor.begin();
+        self.effect_textures.borrow_mut().clear();
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
         }
@@ -1860,6 +1863,7 @@ impl GpuRenderer {
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         let mut blend_encoder = self.device.create_command_encoder(&Default::default());
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
+        let mut effect_encoder: Option<wgpu::CommandEncoder> = None;
         for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1895,7 +1899,14 @@ impl GpuRenderer {
                 width,
                 height,
                 &effect_indices,
+                &mut effect_encoder,
             )?;
+            if layer.mask.is_some() {
+                if let Some(encoder) = effect_encoder.take() {
+                    self.executor.push(encoder.finish());
+                }
+                self.flush_pending();
+            }
             let (layer_texture, layer_view) =
                 self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
             let next = 1 - current;
@@ -1961,6 +1972,9 @@ impl GpuRenderer {
             blend_keep.push((uniform_buffer, bind_group));
             current = next;
             layer_textures.push(layer_texture);
+        }
+        if let Some(encoder) = effect_encoder.take() {
+            self.executor.push(encoder.finish());
         }
         self.executor.push(blend_encoder.finish());
 
@@ -2080,6 +2094,7 @@ impl GpuRenderer {
         self.executor.push(filter_encoder.finish());
         self.flush_pending();
         self.executor.end();
+        self.effect_textures.borrow_mut().clear();
         drop(layer_textures);
         drop(blend_keep);
 
@@ -2147,6 +2162,7 @@ impl GpuRenderer {
             LayerKind::Group => self.group_layer(doc, layer, 1.0, base_dir, width, height)?,
             LayerKind::Precomp => self.precomp_layer(doc, layer, 1.0, base_dir, width, height)?,
         };
+        let mut effect_encoder: Option<wgpu::CommandEncoder> = None;
         let (texture, view) = self.apply_effects_if_needed(
             layer,
             texture,
@@ -2154,7 +2170,12 @@ impl GpuRenderer {
             width,
             height,
             &(0..layer.effects.len()).collect::<Vec<_>>(),
+            &mut effect_encoder,
         )?;
+        if let Some(encoder) = effect_encoder.take() {
+            self.executor.push(encoder.finish());
+        }
+        self.submit_many(Vec::new());
         let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
@@ -3320,6 +3341,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ude_core::LayerEffect::ColorOverlay { color, opacity, blend } = effect else {
             return Err(UdeError::Unsupported("not a color overlay".into()));
@@ -3351,7 +3373,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-color-overlay-pass"),
@@ -3365,7 +3386,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3376,6 +3396,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ude_core::LayerEffect::Stroke { color, opacity, size, position, .. } = effect else {
             return Err(UdeError::Unsupported("not a stroke".into()));
@@ -3406,7 +3427,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-stroke-pass"),
@@ -3420,7 +3440,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3431,6 +3450,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, .. } = effect else {
             return Err(UdeError::Unsupported("not a drop shadow".into()));
@@ -3462,7 +3482,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-drop-shadow-pass"),
@@ -3476,7 +3495,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3492,6 +3510,7 @@ impl GpuRenderer {
         size: f32,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView, Vec<wgpu::Texture>)> {
         let [r,g,b,a] = parse_hex(color)?;
         let shadow_uniform = DropShadowUniform {
@@ -3514,7 +3533,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-shadow-only-pass"),
@@ -3528,11 +3546,10 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
 
         let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
         let mut keep = vec![shadow];
-        let (blurred, blur_keep) = self.apply_blur_filter(&keep[0], &blur_entry, width, height, &mut self.executor.pending_mut())?
+        let (blurred, blur_keep) = self.record_blur_filter(&keep[0], &blur_entry, width, height, encoder)?
             .ok_or_else(|| UdeError::Unsupported("shadow blur failed".into()))?;
         keep.extend(blur_keep);
 
@@ -3555,7 +3572,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 3, resource: blend_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-shadow-over-pass"),
@@ -3569,8 +3585,8 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         keep.push(blurred);
+        self.effect_textures.borrow_mut().extend(keep.drain(..));
         let view = output.create_view(&Default::default());
         Ok((output, view, keep))
     }
@@ -3586,6 +3602,7 @@ impl GpuRenderer {
         size: f32,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let [r,g,b,a] = parse_hex(color)?;
         let uniform = DropShadowUniform {
@@ -3608,7 +3625,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-inner-only-pass"),
@@ -3622,11 +3638,10 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
 
-        let (halo, _keep) = if size >= 0.5 {
+        let (halo, keep) = if size >= 0.5 {
             let entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
-            self.apply_blur_filter(&inner, &entry, width, height, &mut self.executor.pending_mut())?
+            self.record_blur_filter(&inner, &entry, width, height, encoder)?
                 .ok_or_else(|| UdeError::Unsupported("inner blur failed".into()))?
         } else {
             (inner, Vec::new())
@@ -3651,7 +3666,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 3, resource: blend_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-inner-over-pass"),
@@ -3665,7 +3679,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3732,6 +3745,16 @@ impl GpuRenderer {
         Ok(Some(output))
     }
 
+    fn effect_encoder<'a>(
+        &self,
+        slot: &'a mut Option<wgpu::CommandEncoder>,
+    ) -> &'a mut wgpu::CommandEncoder {
+        if slot.is_none() {
+            *slot = Some(self.device.create_command_encoder(&Default::default()));
+        }
+        slot.as_mut().expect("effect encoder")
+    }
+
     fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -3740,6 +3763,7 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         effect_indices: &[usize],
+        effect_encoder: &mut Option<wgpu::CommandEncoder>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
         if ordered.is_empty() {
@@ -3749,12 +3773,13 @@ impl GpuRenderer {
             match ordered[0].effect() {
                 ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 {
-                        return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height);
+                        return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
                     }
                     let radians = angle.to_radians();
                     let dx = -radians.sin() * *distance;
                     let dy = radians.cos() * *distance;
-                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height)?;
+                    let encoder = self.effect_encoder(effect_encoder);
+                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height, encoder)?;
                     return Ok((out, view));
                 }
                 ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend: ude_core::BlendMode::Normal }
@@ -3769,27 +3794,34 @@ impl GpuRenderer {
                     let radians = angle.to_radians();
                     let dx = -radians.sin() * *distance;
                     let dy = radians.cos() * *distance;
-                    return self.apply_inner_halo_gpu(&texture, color, *opacity, dx, dy, *choke, *size, width, height);
+                    let encoder = self.effect_encoder(effect_encoder);
+                    return self.apply_inner_halo_gpu(&texture, color, *opacity, dx, dy, *choke, *size, width, height, encoder);
                 }
                 ude_core::LayerEffect::InnerGlow { color, opacity, choke, size, blend: ude_core::BlendMode::Normal } => {
-                    return self.apply_inner_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *choke, *size, width, height);
+                    let encoder = self.effect_encoder(effect_encoder);
+                    return self.apply_inner_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *choke, *size, width, height, encoder);
                 }
                 ude_core::LayerEffect::OuterGlow { color, opacity, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 { return Err(UdeError::Unsupported("outer glow size0 not on GPU".into())); }
-                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *spread, *size, width, height)?;
+                    let encoder = self.effect_encoder(effect_encoder);
+                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *spread, *size, width, height, encoder)?;
                     return Ok((out, view));
                 }
                 ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. } => {
-                    return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
+                    return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
                 }
                 ude_core::LayerEffect::ColorOverlay { blend, .. }
                     if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) =>
                 {
-                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
+                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
                 }
                 _ => {}
             }
         }
+        if let Some(encoder) = effect_encoder.take() {
+            self.executor.push(encoder.finish());
+        }
+        self.flush_pending();
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         let processed = effects::apply_layer_effects(rgba, width, height, &ordered)?;
         let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
