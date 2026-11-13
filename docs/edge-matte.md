@@ -1003,6 +1003,38 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## 双边竞争 gap 填充
+
+替换单边最近填充：
+
+```text
+gap 连通块
+收集两侧 claim
+claims >= 2 → 多源 BFS 对撞
+claims == 1 → 不填，保持 unknown
+```
+
+4× palette256 bleed0：
+
+```text
+objects 1034 → 1031
+coverage 全图
+```
+
+![competition](<workspace>/output/reference-analysis/observation-benchmark/competition-compare.png)
+
+左：bleed0 单边  
+右：双边竞争
+
+结论：
+
+```text
+缝隙不再靠单边覆盖
+单侧 gap 不会擅自侵入
+```
+
+F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
+
 ## bleed 与双边边界
 
 `bleed=1` 会让相邻 region 各扩 1px，合起来 2px 重叠；

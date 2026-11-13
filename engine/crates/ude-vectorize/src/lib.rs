@@ -198,7 +198,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     let barrier_opt = if options.detail_edges || options.edge_barrier { Some(barrier.as_slice()) } else { None };
     let (mut labels, mut colors, mut components) = segment_frontend(&source, &options, barrier_opt)?;
     if options.edge_barrier && !options.detail_edges {
-        fill_unlabeled_nearest(&mut labels, width, height);
+        fill_gaps_competition(&mut labels, width, height);
         components = rebuild_components(&labels);
     }
     if options.region_denoise {
@@ -376,28 +376,6 @@ impl Component {
     fn len(&self) -> usize { self.pixels.len() }
 }
 
-fn fill_unlabeled_nearest(labels: &mut [usize], width: u32, height: u32) {
-    let mut queue = std::collections::VecDeque::new();
-    for y in 0..height { for x in 0..width {
-        let i = (y * width + x) as usize;
-        if labels[i] != usize::MAX {
-            queue.push_back((x, y));
-        }
-    }}
-    while let Some((x, y)) = queue.pop_front() {
-        let l = labels[(y * width + x) as usize];
-        for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
-            let nx = x as i32 + dx; let ny = y as i32 + dy;
-            if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
-            let ni = (ny as u32 * width + nx as u32) as usize;
-            if labels[ni] == usize::MAX { labels[ni] = l; queue.push_back((nx as u32, ny as u32)); }
-        }
-    }
-}
-
-/// Coarse region pass: inside a region, overwrite colour outliers with the
-/// region's mean. Boundary pixels are never touched. This stops compression
-/// speckle from becoming its own colour region in the final sampling pass.
 fn suppress_region_outliers(image: &mut image::RgbaImage, tolerance: f32) {
     let (labels, colors, _) = segment(image, tolerance * 2.0, None);
     let (w, h) = image.dimensions();
@@ -419,6 +397,64 @@ fn suppress_region_outliers(image: &mut image::RgbaImage, tolerance: f32) {
         if d.sqrt() > tolerance * 1.5 { *p = image::Rgba([c.0, c.1, c.2, 255]); }
     }}
     *image = out;
+}
+
+fn fill_gaps_competition(labels: &mut [usize], width: u32, height: u32) {
+    let n = (width * height) as usize;
+    let mut seen = vec![false; n];
+    for start in 0..n {
+        if labels[start] != usize::MAX || seen[start] { continue; }
+        let mut comp = Vec::new();
+        let mut stack = vec![start];
+        seen[start] = true;
+        let mut claims = std::collections::HashSet::new();
+        while let Some(i) = stack.pop() {
+            comp.push(i);
+            let x = i as u32 % width; let y = i as u32 / width;
+            for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                let nx = x as i32 + dx; let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let ni = (ny as u32 * width + nx as u32) as usize;
+                if labels[ni] != usize::MAX { claims.insert(labels[ni]); }
+                else if !seen[ni] { seen[ni] = true; stack.push(ni); }
+            }
+        }
+        if claims.len() < 2 { continue; }
+        let mut in_comp = vec![false; n];
+        for &i in &comp { in_comp[i] = true; }
+        // Multi-source BFS: both sides invade until collision.
+        let mut dist = vec![usize::MAX; n];
+        let mut owner = vec![usize::MAX; n];
+        let mut queue = std::collections::VecDeque::new();
+        for &i in &comp {
+            let x = i as u32 % width; let y = i as u32 / width;
+            for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                let nx = x as i32 + dx; let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let ni = (ny as u32 * width + nx as u32) as usize;
+                let l = labels[ni];
+                if l == usize::MAX { continue; }
+                if dist[i] == usize::MAX { dist[i] = 1; owner[i] = l; queue.push_back(i); }
+                else if dist[i] == 1 && owner[i] != l { owner[i] = usize::MAX; }
+            }
+        }
+        while let Some(i) = queue.pop_front() {
+            let d = dist[i]; let o = owner[i];
+            if o == usize::MAX { continue; }
+            let x = i as u32 % width; let y = i as u32 / width;
+            for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                let nx = x as i32 + dx; let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 { continue; }
+                let ni = (ny as u32 * width + nx as u32) as usize;
+                if !in_comp[ni] || labels[ni] != usize::MAX || dist[ni] < d + 1 { continue; }
+                if dist[ni] == usize::MAX { dist[ni] = d + 1; owner[ni] = o; queue.push_back(ni); }
+                else if owner[ni] != o { owner[ni] = usize::MAX; }
+            }
+        }
+        for &i in &comp {
+            if owner[i] != usize::MAX { labels[i] = owner[i]; }
+        }
+    }
 }
 
 fn segment(image: &image::RgbaImage, tolerance: f32, barrier: Option<&[bool]>) -> (Vec<usize>, Vec<(u8, u8, u8)>, Vec<Component>) {
