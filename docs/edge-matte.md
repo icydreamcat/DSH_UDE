@@ -1714,6 +1714,41 @@ F44 记 DONE（全覆盖）；区域数量多但这是真实色块数。
 
 F45 记 PARTIAL：函数覆盖完整；小 loop 的表示/合并还没做。
 
+## 颜色类整体 + 独立填充（负结果）
+
+```text
+256 量化
+每色全局 class mask
+class 轮廓 evenodd 填充
+```
+
+结果：
+
+```text
+classes 256
+loops 2182
+segments 8740
+黑块/挖洞严重
+```
+
+原因：
+
+```text
+每个颜色类独立 evenodd
+多个 class 的 loop 互相覆盖/挖洞
+没有 planar face ownership
+```
+
+结论：
+
+```text
+同色身份对了
+但填充必须由统一平面分割的 face 拥有
+不能每类各自 evenodd
+```
+
+F46 记 NEGATIVE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
