@@ -129,8 +129,8 @@ batch render coalescing        DONE
 EngineService facade           PARTIAL
 CPU ray reference parallel     DONE
 one 2D+3D RenderGraph          MISSING
-CPU planner / pass compiler    MISSING
-GPU effect/filter passes       PARTIAL: 7 filters + ColorOverlay/Stroke GPU; other effects CPU; FrameGraph order
+CPU planner / pass compiler    PARTIAL: RenderPlan exists; renderer still plans after clear_view, CPU filters run after readback
+GPU effect/filter passes       PARTIAL: filters/effects on GPU, but dispatch is renderer-local; FrameGraph is not an executor
 handlers that still render     render_preview/export, scene3d_add, material_compare
 ```
 
