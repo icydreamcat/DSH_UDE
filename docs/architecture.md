@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.456`。  
+> 快照：2026-11-14，`v0.8.457`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -180,11 +180,23 @@ ScenePort { backend(), render_scene(SceneRequest) }
   VulkanBridge
 ```
 
+渲染执行已统一到帧 encoder：
+
+```text
+scene3d CPU fallback  record_scene3d_layer
+scene3d GPU raster    record_scene3d_gpu_layer
+scene3d GPU ray       record_scene3d_gpu_ray_layer
+                      ray / denoise / temporal / composite 同一 encoder
+```
+
+这三条路径都不再自己 `submit`；纹理、bind group、buffer 进入 `FrameKeep`，`scene3d_history` 仍持有跨帧 history 纹理。
+
 仍未统一：
 
 ```text
 scene3d_preview 工具仍直接走 CPU
-scene3d_layer 仍是 GpuRenderer 内部方法
+upload_rgba 仍走 queue.write_texture
+ScenePort 工具入口还没全部切换
 ```
 
 3D 仍是多后端；ScenePort 已覆盖 CPU/wgpu/Vulkan 三个实现，但工具入口还没全部切换。

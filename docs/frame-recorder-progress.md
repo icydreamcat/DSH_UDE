@@ -45,16 +45,28 @@ gpu-effects-demo submit_count = 1
 
 ## 未完成
 
-### 1. scene3d CPU fallback（已接入）
+### 1. scene3d（已接入）
 
-`record_scene3d_layer` 的 CPU fallback 已复用 frame encoder 与 FrameKeep，不再自己 create/submit。
+三条路径都已复用 frame encoder 与 FrameKeep：
+
+```text
+CPU fallback   record_scene3d_layer
+GPU raster     record_scene3d_gpu_layer
+GPU ray        record_scene3d_gpu_ray_layer
+               ray / denoise / temporal / composite 同一 encoder
+```
+
+回归测试：
+
+```text
+raster     submit_count = 1
+pathtrace  连续两帧 submit_count = 1（history 正常）
+```
 
 仍剩余：
 
 ```text
-scene3d_gpu_layer      独立 encoder/msaa
-scene3d_gpu_ray_layer  独立 encoder/history
-upload_rgba            queue.write_texture
+upload_rgba  queue.write_texture
 ```
 
 原始剩余说明：

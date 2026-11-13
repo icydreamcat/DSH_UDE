@@ -2844,13 +2844,13 @@ impl GpuRenderer {
             .ok_or_else(|| UdeError::InvalidDocument("scene3d layer has no scene".to_string()))?
             .clone();
         if scene.render.mode == "raster" {
-            return self.scene3d_gpu_layer(doc, layer, &scene, scale, width, height);
+            return self.record_scene3d_gpu_layer(doc, layer, &scene, scale, width, height, encoder, keep);
         }
         if matches!(scene.render.mode.as_str(), "raytrace" | "pathtrace" | "gi")
             && scene.render.scope != "selected"
             && scene.objects.len() <= 64
         {
-            return self.scene3d_gpu_ray_layer(doc, layer, &scene, scale, width, height);
+            return self.record_scene3d_gpu_ray_layer(doc, layer, &scene, scale, width, height, encoder, keep);
         }
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
@@ -2901,6 +2901,24 @@ impl GpuRenderer {
         scale: f32,
         width: u32,
         height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_scene3d_gpu_ray_layer(doc, layer, scene, scale, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        Ok(output)
+    }
+
+    fn record_scene3d_gpu_ray_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scene: &ude_scene3d::Scene3d,
+        scale: f32,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
@@ -3075,7 +3093,6 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let world_view = world_texture.create_view(&Default::default());
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-scene3d-ray-pass"),
@@ -3113,7 +3130,12 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(uniform_buffer);
+        keep.buffers.push(object_buffer);
+        keep.buffers.push(bvh_buffer);
+        keep.buffers.push(tile_buffer);
+        keep.buffers.extend(atlas_buffers);
 
         let mut denoise_texture: Option<wgpu::Texture> = None;
         let mut denoise_view: Option<wgpu::TextureView> = None;
@@ -3135,8 +3157,7 @@ impl GpuRenderer {
             });
             let view = texture.create_view(&Default::default());
             let bind_group = self.texture_bind_group(&scene_view);
-            let mut encoder = self.device.create_command_encoder(&Default::default());
-            {
+                {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ude-scene3d-denoise-pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -3157,8 +3178,8 @@ impl GpuRenderer {
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            self.submit(encoder.finish());
-            denoise_texture = Some(texture);
+            keep.bind_groups.push(bind_group);
+                denoise_texture = Some(texture);
             denoise_view = Some(view);
         }
         let pathtrace = scene.render.mode == "pathtrace" || scene.render.mode == "gi";
@@ -3231,8 +3252,7 @@ impl GpuRenderer {
                         },
                     ],
                 });
-                let mut encoder = self.device.create_command_encoder(&Default::default());
-                {
+                        {
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("ude-scene3d-temporal-pass"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -3253,8 +3273,9 @@ impl GpuRenderer {
                     pass.set_bind_group(0, &bind_group, &[]);
                     pass.draw(0..3, 0..1);
                 }
-                self.submit(encoder.finish());
-                temporal_texture = Some(texture);
+                keep.bind_groups.push(bind_group);
+                keep.buffers.push(temporal_buffer);
+                        temporal_texture = Some(texture);
                 temporal_view = Some(view);
             }
         }
@@ -3266,8 +3287,6 @@ impl GpuRenderer {
         let source_bind_group = self.texture_bind_group(source_view);
         let composite_buffer = self.vertex_buffer("ude-scene3d-ray-composite", &vertices);
         let (texture, view) = self.layer_texture("ude-layer-scene3d-ray", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-scene3d-ray-composite-pass"),
@@ -3290,8 +3309,11 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, composite_buffer.slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(source_bind_group);
+        keep.bind_groups.push(source_bind_group);
+        keep.buffers.push(composite_buffer);
+        let mut world_texture = Some(world_texture);
+        let mut world_view = Some(world_view);
+        let mut stored_history = false;
         if pathtrace {
             if let (Some(t), Some(v)) = (temporal_texture.take(), temporal_view.take()) {
                 self.scene3d_history.borrow_mut().insert(
@@ -3299,30 +3321,41 @@ impl GpuRenderer {
                     Scene3dHistory {
                         texture: t,
                         view: v,
-                        world_texture: world_texture,
-                        world_view: world_view,
+                        world_texture: world_texture.take().expect("world texture"),
+                        world_view: world_view.take().expect("world view"),
                         view_proj: current_view_proj,
                         width: target_w,
                         height: target_h,
                     },
                 );
+                stored_history = true;
             } else if let (Some(t), Some(v)) = (denoise_texture.take(), denoise_view.take()) {
                 self.scene3d_history.borrow_mut().insert(
                     layer.id.clone(),
                     Scene3dHistory {
                         texture: t,
                         view: v,
-                        world_texture: world_texture,
-                        world_view: world_view,
+                        world_texture: world_texture.take().expect("world texture"),
+                        world_view: world_view.take().expect("world view"),
                         view_proj: current_view_proj,
                         width: target_w,
                         height: target_h,
                     },
                 );
+                stored_history = true;
             }
         }
-        drop(denoise_texture);
-        drop(scene_texture);
+        keep.textures.push(scene_texture);
+        if !stored_history {
+            if let Some(world) = world_texture.take() {
+                keep.textures.push(world);
+            }
+        }
+        if temporal_view.is_some() {
+            if let Some(denoise) = denoise_texture.take() {
+                keep.textures.push(denoise);
+            }
+        }
         Ok((texture, view))
     }
 
@@ -3334,6 +3367,24 @@ impl GpuRenderer {
         scale: f32,
         width: u32,
         height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_scene3d_gpu_layer(doc, layer, scene, scale, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        Ok(output)
+    }
+
+    fn record_scene3d_gpu_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        scene: &ude_scene3d::Scene3d,
+        scale: f32,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
@@ -3370,6 +3421,9 @@ impl GpuRenderer {
             })
             .collect();
         let vertex_buffer = self.vertex_buffer("ude-scene3d-vertices", &gpu_vertices);
+        keep.buffers.push(uniform_buffer);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(vertex_buffer);
         let scene_texture = self.tracked_texture(&wgpu::TextureDescriptor {
             label: Some("ude-scene3d-color"),
             size: wgpu::Extent3d {
@@ -3417,8 +3471,9 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let depth_view = depth_texture.create_view(&Default::default());
+        keep.textures.push(msaa_texture);
+        keep.textures.push(depth_texture);
         let background = scene3d_clear_color(&scene.background);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-scene3d-gpu-pass"),
@@ -3444,19 +3499,18 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.scene3d_pipeline_msaa);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("scene3d bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("scene3d vertices").slice(..));
             pass.draw(0..gpu_vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(msaa_texture);
+        keep.textures.push(scene_texture);
 
         let vertices = textured_vertices(doc, layer);
         let source_bind_group = self.texture_bind_group(&scene_view);
         let composite_buffer = self.vertex_buffer("ude-scene3d-composite", &vertices);
+        keep.bind_groups.push(source_bind_group);
+        keep.buffers.push(composite_buffer);
         let (texture, view) = self.layer_texture("ude-layer-scene3d", width, height);
-        self.clear_view(&view, wgpu::Color::TRANSPARENT);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-scene3d-composite-pass"),
@@ -3475,12 +3529,10 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.texture_pipeline);
-            pass.set_bind_group(0, &source_bind_group, &[]);
-            pass.set_vertex_buffer(0, composite_buffer.slice(..));
+            pass.set_bind_group(0, keep.bind_groups.last().expect("scene3d composite bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("scene3d composite vertices").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
-        drop(scene_texture);
         Ok((texture, view))
     }
 
@@ -5972,5 +6024,43 @@ mod complex_frame_tests {
         assert_eq!(a.rgba, b.rgba, "repeat render must be deterministic");
         assert!(a.rgba.chunks(4).filter(|p| p[3] > 0).count() > 128 * 96 / 2);
         assert!(a.report.submit_count >= 2, "CPU barrier must be explicit");
+    }
+}
+
+#[cfg(test)]
+mod scene3d_frame_tests {
+    use super::*;
+
+    fn scene(mode: &str) -> ude_scene3d::Scene3d {
+        serde_json::from_value(serde_json::json!({
+            "camera": { "position": [0.0, 0.0, 4.0], "target": [0.0, 0.0, 0.0] },
+            "objects": [{ "shape": "sphere", "position": [0.0, 0.0, 0.0], "size": [1.0, 1.0, 1.0], "color": "#ff4444" }],
+            "render": { "mode": mode }
+        })).expect("scene")
+    }
+
+    fn doc(mode: &str) -> Document {
+        let mut doc = Document::new(64, 64, "#101010").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Scene3d, 0.0, 0.0, 64.0, 64.0);
+        spec.scene3d = Some(scene(mode));
+        doc.add_layer(spec).expect("layer");
+        doc
+    }
+
+    #[test]
+    fn scene3d_raster_records_single_submit() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let out = renderer.render(&doc("raster"), 1.0, Path::new(".")).expect("render");
+        assert_eq!(out.report.submit_count, 1, "raster scene3d must use the frame encoder");
+    }
+
+    #[test]
+    fn scene3d_pathtrace_records_single_submit_across_history() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let doc = doc("pathtrace");
+        for pass in 0..2 {
+            let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+            assert_eq!(out.report.submit_count, 1, "pathtrace pass {pass} must use the frame encoder");
+        }
     }
 }
