@@ -2036,6 +2036,34 @@ points 512
 
 F55 记 PARTIAL：A/B 整体演化成立；全色域多区域未接。
 
+## 全局场直接填 loop（负结果）
+
+尝试：
+
+```text
+clean labels
+→ 全局 boundary field
+→ iso loops
+→ 每个 loop 填充内部取色
+```
+
+结果：
+
+```text
+loops 256
+segments 1529
+但填充是线框/错色
+```
+
+原因：
+
+```text
+iso loop 是边界线，不是 face 区域
+没有 face ownership
+```
+
+F56 记 NEGATIVE：全局场不能直接代替 face 分区。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
