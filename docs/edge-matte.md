@@ -1781,6 +1781,37 @@ segments 36750
 
 F47 记 PARTIAL：链路成立；段数高，后续做函数合并。
 
+## 两阶段：wand 只跑一次
+
+```text
+阶段1 collect_regions:
+  magic_wand -> WandRegion { alpha, color, bbox }
+
+阶段2 fit:
+  只读 WandRegion.alpha
+  iso 0.5 -> cubic fit -> merge
+  不再调用 magic_wand
+```
+
+color-photo（tol24）：
+
+```text
+collected_regions 7672
+loops 8601
+segments 36750
+```
+
+![two-stage](<workspace>/output/reference-analysis/observation-benchmark/wand-regions-function2.png)
+
+结论：
+
+```text
+函数合并直接消费魔棒边界值
+没有第二次魔棒
+```
+
+F48 记 DONE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
