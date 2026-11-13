@@ -31,10 +31,10 @@ fn main() {
     let mut graph = extract(&map);
     fit_graph_edges(&mut graph, 0.5);
     let mut face_list = faces(&graph, &map);
-    let colors = [[220,70,60],[60,120,220],[80,190,120]];
+    let colors = [[220,70,60],[205,82,72],[80,190,120]];
     render(&face_list, &graph, &colors, "face-merge-before.svg");
     let shared = graph.segments.iter().position(|s| s.left != usize::MAX && s.right != usize::MAX).expect("shared");
-    let ok = merge_faces_across_edge(&mut face_list, &graph, shared, &colors, 500.0);
+    let ok = merge_faces_across_edge(&mut face_list, &graph, shared, &colors, 40.0);
     render(&face_list, &graph, &colors, "face-merge-after.svg");
     println!("shared={shared} merged={ok} faces={}", face_list.len());
 }

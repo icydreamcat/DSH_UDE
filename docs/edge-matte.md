@@ -1313,6 +1313,20 @@ merge 按两侧面积加权
 
 真实区域的 ΔE/支持度选边仍未接。
 
+修正：平滑是**边缘**，不是颜色渐变。
+
+```text
+面积加权混色 → 错误，产生第三种颜色
+现在：ΔE 门内合并，颜色取面积主导侧
+```
+
+![dominant](<workspace>/output/reference-analysis/observation-benchmark/face-merge3-compare.png)
+
+左：两块接近红  
+右：删边后一块红，不做渐变
+
+如果颜色差异大，ΔE 门拒绝合并。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

@@ -474,11 +474,9 @@ pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: us
     if delta > max_delta { return false; }
     let aa = face_area(&faces[ia]).max(1.0);
     let ab = face_area(&faces[ib]).max(1.0);
-    let merged_color = [
-        ((ca[0] as f32 * aa + cb[0] as f32 * ab) / (aa + ab)).round() as u8,
-        ((ca[1] as f32 * aa + cb[1] as f32 * ab) / (aa + ab)).round() as u8,
-        ((ca[2] as f32 * aa + cb[2] as f32 * ab) / (aa + ab)).round() as u8,
-    ];
+    // Smoothing is on the edge, not a colour gradient.  Keep the dominant
+    // region's colour instead of inventing an averaged third colour.
+    let merged_color = if aa >= ab { ca } else { cb };
     let mut refs: Vec<SegRef> = Vec::new();
     for face_index in [ia, ib] {
         for contour in &faces[face_index].contours {
