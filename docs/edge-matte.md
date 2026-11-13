@@ -2133,6 +2133,38 @@ missing_bilateral_is_an_error_not_a_fallback
 
 F58 记 PARTIAL：执行体独立；bilateral 未实现。
 
+## 独立管线首次闭环
+
+```text
+ude-pipeline run()
+sample -> wand -> graph -> bilateral -> render
+```
+
+结果：
+
+```text
+size 1026x1026
+faces 1
+```
+
+![pipe](<workspace>/output/reference-analysis/observation-benchmark/pipeline-two-domain.png)
+
+问题：
+
+```text
+bilateral 输出大色块+尖刺
+形态错误
+```
+
+结论：
+
+```text
+执行体独立成立
+双端求解器仍不对
+```
+
+F59 记 PARTIAL：管线闭环；bilateral 形态失败。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

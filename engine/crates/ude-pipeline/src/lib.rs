@@ -45,10 +45,10 @@ pub fn run(image: &RgbaImage, options: PipelineOptions) -> Result<PipelineOutput
     let sampled = sample::from_rgba(image);
     let labels = wand::background_labels(&sampled, options.tolerance);
     let map = graph::build(&labels, sampled.width, sampled.height);
-    let faces = bilateral::fit(&map).map_err(|e| match e {
+    let faces = bilateral::fit(&map, &sampled).map_err(|e| match e {
         bilateral::Error::Unavailable => PipelineError::BilateralUnavailable,
     })?;
-    let svg = render::to_svg(&map, &faces);
+    let svg = render::to_svg(&sampled, &faces);
     Ok(PipelineOutput { width: map.width, height: map.height, svg, faces: faces.len() })
 }
 
@@ -58,9 +58,14 @@ mod tests {
     use image::RgbaImage;
 
     #[test]
-    fn missing_bilateral_is_an_error_not_a_fallback() {
-        let image = RgbaImage::new(8, 8);
+    fn pipeline_runs_two_domain_bilateral_stage() {
+        let mut image = RgbaImage::new(32, 32);
+        for y in 0..32 { for x in 0..32 {
+            *image.get_pixel_mut(x, y) = if x < 16 { image::Rgba([40, 80, 200, 255]) } else { image::Rgba([200, 120, 40, 255]) };
+        }}
         let result = run(&image, PipelineOptions::default());
-        assert!(matches!(result, Err(PipelineError::BilateralUnavailable)));
+        assert!(result.is_ok(), "pipeline should run: {result:?}");
+        let out = result.unwrap();
+        assert!(out.svg.contains("<polygon"), "bilateral face missing");
     }
 }
