@@ -7818,11 +7818,14 @@ fn vulkan_render(
             width, height, &workspace,
         )?);
     }
-    session
+    let backend = session
         .vulkan
         .as_ref()
-        .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?
-        .render(scene)
+        .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?;
+    use ude_scene3d::{ScenePort, SceneRequest};
+    backend
+        .render_scene(&SceneRequest { scene, width, height, frame: 0 })
+        .map_err(UdeError::Unsupported)
 }
 
 fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Result<Value> {

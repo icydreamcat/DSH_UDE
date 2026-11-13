@@ -129,9 +129,10 @@ batch render coalescing        DONE
 EngineService facade           PARTIAL
 CPU ray reference parallel     DONE
 one 2D+3D RenderGraph          MISSING
-CPU planner / pass compiler    PARTIAL: RenderPlan exists; renderer still plans after clear_view, CPU filters run after readback
-GPU effect/filter passes       PARTIAL: filters/effects on GPU, but dispatch is renderer-local; FrameGraph is not an executor
+CPU planner / pass compiler    PARTIAL: plan built before clear_view; CPU filters are explicit passes; executor still not one encoder
+GPU effect/filter passes       PARTIAL: backend is CPU-planned; FrameExecutor owns pending; not one encoder yet
 handlers that still render     render_preview/export, scene3d_add, material_compare
+3D ScenePort                  PARTIAL: CPU + Vulkan; wgpu pending
 ```
 
 

@@ -91,14 +91,15 @@ FZ-7 GPU-only 一帧一次 submit
 | `current-state` 写 7 个 skill 草稿 | repo 内 8 个 logic 包，1 published | 改为 8 包状态 |
 | `current-state` 写 192 draft | repo 内无 192 证据 | 标为无证据，不再作为结论 |
 | Plan/free 描述与面板规格混淆 | panel 只存默认值；运行中状态在 EngineService | 明确边界 |
+| CPU filter 原为 post-readback 列表 | 与 pass 顺序冲突 | 改为显式 readback→CPU→upload pass |
+| pending 队列在 GpuRenderer | 不是 frame-local | 迁入 FrameExecutor |
+| 3D CPU/Vulkan 调用形状不同 | 后端各自为政 | 新增 ScenePort；wgpu 待接 |
 
 ## 4. 未冻结 / 欠账
 
 ```text
-FrameGraph executor（当前仍是 renderer 管理队列）
-CPU filter 的 pass 顺序（当前 post-readback）
 RenderGraph / FrameGraph 类型合一
-3D 多后端统一 ScenePort
+3D 的 wgpu 后端接入 ScenePort
 job 运行中恢复
 EngineService handler 的 &mut Session 收口
 ```

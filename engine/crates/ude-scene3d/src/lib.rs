@@ -7,6 +7,8 @@
 use std::time::Instant;
 
 pub mod material_graph;
+pub mod port;
+pub use port::*;
 
 pub use material_graph::{
     AtlasObject, BakedMaterial, MaterialAtlasBake, MaterialGraph, MaterialNode, MaterialNodeKind,
@@ -1533,6 +1535,15 @@ mod tests {
             render: RenderSettings::default(),
             environment: Environment::default(),
         }
+    }
+
+    #[test]
+    fn cpu_scene_port_matches_render_at() {
+        let scene = scene();
+        let request = SceneRequest { scene: &scene, width: 96, height: 64, frame: 0 };
+        let port = CpuScenePort;
+        let out = port.render_scene(&request).expect("cpu port");
+        assert_eq!(out, render_at(&scene, 96, 64, 0));
     }
 
     #[test]

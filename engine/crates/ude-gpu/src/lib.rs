@@ -1,7 +1,7 @@
 //! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
 
 mod effects;
-use crate::frame_graph::{FrameGraph, FramePassKind, PassBackend};
+use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
 mod fonts;
 pub mod frame_graph;
 mod text;
@@ -400,9 +400,7 @@ pub struct GpuRenderer {
     sampler: wgpu::Sampler,
     text_engine: RefCell<Option<TextEngine>>,
     scene3d_history: RefCell<std::collections::HashMap<String, Scene3dHistory>>,
-    submit_count: Cell<u32>,
-    deferred: Cell<bool>,
-    pending: RefCell<Vec<wgpu::CommandBuffer>>,
+    executor: FrameExecutor,
 }
 
 impl GpuRenderer {
@@ -1290,9 +1288,7 @@ impl GpuRenderer {
             sampler,
             text_engine: RefCell::new(None),
             scene3d_history: RefCell::new(std::collections::HashMap::new()),
-            submit_count: Cell::new(0),
-            deferred: Cell::new(false),
-            pending: RefCell::new(Vec::new()),
+            executor: FrameExecutor::new(),
         })
     }
 
@@ -1425,31 +1421,31 @@ impl GpuRenderer {
     }
 
     fn submit(&self, buffer: wgpu::CommandBuffer) {
-        if self.deferred.get() {
-            self.pending.borrow_mut().push(buffer);
+        if self.executor.is_deferred() {
+            self.executor.push(buffer);
             return;
         }
-        self.submit_count.set(self.submit_count.get() + 1);
         self.queue.submit(Some(buffer));
+        self.executor.mark_submit();
     }
 
     fn submit_many(&self, buffers: Vec<wgpu::CommandBuffer>) {
         if buffers.is_empty() {
             return;
         }
-        if self.deferred.get() {
-            self.pending.borrow_mut().extend(buffers);
+        if self.executor.is_deferred() {
+            self.executor.extend(buffers);
             return;
         }
-        self.submit_count.set(self.submit_count.get() + 1);
         self.queue.submit(buffers);
+        self.executor.mark_submit();
     }
 
     fn flush_pending(&self) {
-        let buffers = std::mem::take(&mut *self.pending.borrow_mut());
+        let buffers = self.executor.take();
         if buffers.is_empty() { return; }
-        self.submit_count.set(self.submit_count.get() + 1);
         self.queue.submit(buffers);
+        self.executor.mark_submit();
     }
 
     fn apply_posterize_filter(
@@ -1818,9 +1814,7 @@ impl GpuRenderer {
         cancel: Option<&AtomicBool>,
     ) -> Result<RenderOutput> {
         doc.validate()?;
-        self.submit_count.set(0);
-        self.deferred.set(true);
-        self.pending.borrow_mut().clear();
+        self.executor.begin();
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
         }
@@ -1976,7 +1970,6 @@ impl GpuRenderer {
         }
 
         let mut glass_texture: Option<wgpu::Texture> = None;
-        let mut cpu_filters: Vec<FilterEntry> = Vec::new();
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
         for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
             let Some(index) = pass.index else { continue; };
@@ -1984,12 +1977,19 @@ impl GpuRenderer {
                 continue;
             };
             if pass.backend == PassBackend::Cpu {
-                cpu_filters.push(entry.clone());
+                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                let rgba = self.read_texture_rgba(source, width, height)?;
+                let processed = effects::apply_canvas_filters(rgba, width, height, std::slice::from_ref(entry))?;
+                let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+                    UdeError::InvalidDocument("CPU filter output does not match the canvas".to_string())
+                })?;
+                let (output, _view) = self.upload_rgba(&image);
+                glass_texture = Some(output);
                 continue;
             }
             if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some((output, keep)) = self.apply_blur_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some((output, keep)) = self.apply_blur_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     blur_keep.extend(keep);
                     continue;
@@ -1997,42 +1997,42 @@ impl GpuRenderer {
             }
             if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_duotone_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_duotone_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_vignette_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_vignette_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_hue_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_hue_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
             }
             if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut self.pending.borrow_mut())? {
+                if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut self.executor.pending_mut())? {
                     glass_texture = Some(output);
                     continue;
                 }
@@ -2040,13 +2040,12 @@ impl GpuRenderer {
             if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
                 let source = glass_texture.as_ref().unwrap_or(&textures[current]);
                 if let Some(output) =
-                    self.apply_glass_filter(source, entry, width, height, &mut self.pending.borrow_mut())?
+                    self.apply_glass_filter(source, entry, width, height, &mut self.executor.pending_mut())?
                 {
                     glass_texture = Some(output);
                     continue;
                 }
             }
-            cpu_filters.push(entry.clone());
         }
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
@@ -2082,7 +2081,7 @@ impl GpuRenderer {
         );
         self.submit(encoder.finish());
         self.flush_pending();
-        self.deferred.set(false);
+        self.executor.end();
         drop(layer_textures);
 
         let slice = readback.slice(..);
@@ -2108,12 +2107,6 @@ impl GpuRenderer {
         drop(data);
         readback.unmap();
 
-        let rgba = if cpu_filters.is_empty() {
-            rgba
-        } else {
-            effects::apply_canvas_filters(rgba, width, height, &cpu_filters)?
-        };
-
         let report = RenderReport {
             width,
             height,
@@ -2123,7 +2116,7 @@ impl GpuRenderer {
             filter_count: doc.filters().len(),
             renderer: self.renderer_name(),
             elapsed_ms: started.elapsed().as_millis(),
-            submit_count: self.submit_count.get(),
+            submit_count: self.executor.count(),
         };
         Ok(RenderOutput {
             width,
@@ -3540,7 +3533,7 @@ impl GpuRenderer {
 
         let blur_entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
         let mut keep = vec![shadow];
-        let (blurred, blur_keep) = self.apply_blur_filter(&keep[0], &blur_entry, width, height, &mut self.pending.borrow_mut())?
+        let (blurred, blur_keep) = self.apply_blur_filter(&keep[0], &blur_entry, width, height, &mut self.executor.pending_mut())?
             .ok_or_else(|| UdeError::Unsupported("shadow blur failed".into()))?;
         keep.extend(blur_keep);
 
@@ -3634,7 +3627,7 @@ impl GpuRenderer {
 
         let (halo, _keep) = if size >= 0.5 {
             let entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
-            self.apply_blur_filter(&inner, &entry, width, height, &mut self.pending.borrow_mut())?
+            self.apply_blur_filter(&inner, &entry, width, height, &mut self.executor.pending_mut())?
                 .ok_or_else(|| UdeError::Unsupported("inner blur failed".into()))?
         } else {
             (inner, Vec::new())
@@ -3795,9 +3788,10 @@ impl GpuRenderer {
             },
         );
         self.flush_pending();
-        let was_deferred = self.deferred.replace(false);
+        let was_deferred = self.executor.is_deferred();
+        self.executor.set_deferred(false);
         self.submit(encoder.finish());
-        self.deferred.set(was_deferred);
+        self.executor.set_deferred(was_deferred);
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -5362,5 +5356,6 @@ mod gpu_scoped_filter_tests {
         let right = &out.rgba[right_idx..right_idx + 4];
         assert_ne!(left[0], 128, "left should be filtered: {:?}", left);
         assert_eq!(right[0], 128, "right should stay unfiltered: {:?}", right);
+        assert!(out.report.submit_count >= 2, "CPU pass must be an explicit barrier");
     }
 }

@@ -4,7 +4,66 @@
 //! identities. The executor migration follows; no pass function may submit its
 //! own command buffer in the final design.
 
+use std::cell::{Cell, RefCell};
+
 use ude_core::{Document, RenderPassKind, RenderPlan, RenderPlanner};
+
+
+/// Frame-local command queue. The renderer records into it; only this executor
+/// may take the buffers and account for a queue submission.
+pub struct FrameExecutor {
+    deferred: Cell<bool>,
+    pending: RefCell<Vec<wgpu::CommandBuffer>>,
+    submits: Cell<u32>,
+}
+
+impl FrameExecutor {
+    pub fn new() -> Self {
+        Self { deferred: Cell::new(false), pending: RefCell::new(Vec::new()), submits: Cell::new(0) }
+    }
+
+    pub fn begin(&self) {
+        self.deferred.set(true);
+        self.pending.borrow_mut().clear();
+        self.submits.set(0);
+    }
+
+    pub fn end(&self) {
+        self.deferred.set(false);
+    }
+
+    pub fn is_deferred(&self) -> bool {
+        self.deferred.get()
+    }
+
+    pub fn set_deferred(&self, value: bool) {
+        self.deferred.set(value);
+    }
+
+    pub fn push(&self, buffer: wgpu::CommandBuffer) {
+        self.pending.borrow_mut().push(buffer);
+    }
+
+    pub fn extend(&self, buffers: Vec<wgpu::CommandBuffer>) {
+        self.pending.borrow_mut().extend(buffers);
+    }
+
+    pub fn pending_mut(&self) -> std::cell::RefMut<'_, Vec<wgpu::CommandBuffer>> {
+        self.pending.borrow_mut()
+    }
+
+    pub fn take(&self) -> Vec<wgpu::CommandBuffer> {
+        std::mem::take(&mut *self.pending.borrow_mut())
+    }
+
+    pub fn mark_submit(&self) {
+        self.submits.set(self.submits.get() + 1);
+    }
+
+    pub fn count(&self) -> u32 {
+        self.submits.get()
+    }
+}
 
 pub type ResourceId = u32;
 pub type FramePassId = u32;

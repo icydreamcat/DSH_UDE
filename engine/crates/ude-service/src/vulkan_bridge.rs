@@ -9,7 +9,7 @@ use std::path::Path;
 use libloading::Library;
 use serde_json::Value;
 use ude_core::UdeError;
-use ude_scene3d::Scene3d;
+use ude_scene3d::{Scene3d, ScenePort, SceneRequest};
 
 #[repr(C)]
 struct UdeVkImage {
@@ -110,6 +110,22 @@ impl VulkanBridge {
         let rgba = unsafe { std::slice::from_raw_parts(image.data, image.len).to_vec() };
         unsafe { (self.free)(&mut image) };
         Ok(rgba)
+    }
+}
+
+impl ScenePort for VulkanBridge {
+    fn backend(&self) -> &'static str {
+        "vulkan"
+    }
+
+    fn render_scene(&self, request: &SceneRequest<'_>) -> std::result::Result<Vec<u8>, String> {
+        if self.width != request.width || self.height != request.height {
+            return Err(format!(
+                "Vulkan backend is {}x{}, request is {}x{}",
+                self.width, self.height, request.width, request.height
+            ));
+        }
+        self.render(request.scene).map_err(|error| error.to_string())
     }
 }
 

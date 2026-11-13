@@ -69,7 +69,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见
 ## 关键事实
 
 ```text
-version:           v0.8.421
+version:           v0.8.422
 tools:             112
 tests:             158
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3

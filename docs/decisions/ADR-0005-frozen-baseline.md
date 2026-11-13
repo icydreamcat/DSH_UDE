@@ -42,6 +42,8 @@ Freeze-Impact:
 | FZ-4 | wand/sample 唯一归属 `ude-matte`；`ude-pipeline` 只 re-export | `ude-matte::{magic_wand,wand_multi,sample}` | 优化算法必须保持 `magic_wand` 语义 |
 | FZ-5 | CPU 先完成 `RenderPlan` + `FrameGraph`，再分配/清理 GPU 资源；pass 的 backend 由 CPU 规划 | `FrameGraph::from_plan` + `PassBackend`；plan 在 `clear_view` 之前 | GPU executor 可以替换，规划顺序不能倒置 |
 | FZ-6 | GPU filter/effect 已覆盖的集合必须保持 `submit_count == 1`；CPU 回退必须显式 | GPU 测试断言；scoped filter 回退测试 | 新 effect 先接 FrameGraph pass，再进 renderer |
+| FZ-8 | CPU filter 是 FrameGraph 内的显式 pass：readback → CPU → upload，不得攒到最后 | `scoped_filter_falls_back_to_cpu_mask` + barrier 断言 | 只能优化 barrier，不能改顺序语义 |
+| FZ-9 | FrameExecutor 拥有 pending 队列与 submit 计数 | `FrameExecutor` 字段/方法；demo submit=1 | 设备 submit 可留在 renderer，队列所有权不能回退 |
 | FZ-7 | 一个 GPU-only 帧只允许一次 queue submit；CPU 断点必须如实报告为额外提交 | demo `submit=1`；R10 仍为 PARTIAL 直到 executor 完成 | 允许显式 CPU barrier，不允许“假装一次” |
 
 ### 3. 当前不冻结
@@ -88,3 +90,6 @@ EngineService 内部 handler 的 &mut Session 收口
 1. `FrameGraph` 在 `clear_view` / GPU 资源分配之前构建。
 2. `FramePass` 增加 `PassBackend::{Gpu,Cpu}`，由 CPU 规划；renderer 不再自行判断 scoped filter。
 3. R10 从 DONE 改回 PARTIAL：deferred submit 不是 CPU planner。
+4. CPU filter 改为 pass 位置的显式 readback→CPU→upload。
+5. pending 队列与 submit 计数迁入 `FrameExecutor`。
+6. 新增 `ScenePort`：CPU 与 Vulkan 共用请求/结果接口；wgpu 尚未接入。
