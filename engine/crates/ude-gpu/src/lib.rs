@@ -63,6 +63,7 @@ const BLUR_SHADER: &str = include_str!("blur.wgsl");
 const COLOR_OVERLAY_SHADER: &str = include_str!("color_overlay.wgsl");
 const STROKE_SHADER: &str = include_str!("stroke.wgsl");
 const DROP_SHADOW_SHADER: &str = include_str!("drop_shadow.wgsl");
+const GRADIENT_OVERLAY_SHADER: &str = include_str!("gradient_overlay.wgsl");
 const SHADOW_ONLY_SHADER: &str = include_str!("shadow_only.wgsl");
 const SHADOW_OVER_SHADER: &str = include_str!("shadow_over.wgsl");
 const INNER_ONLY_SHADER: &str = include_str!("inner_only.wgsl");
@@ -298,6 +299,14 @@ struct DropShadowUniform { color: [f32; 4], params: [f32; 4] }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct GradientOverlayUniform {
+    stops: [[f32; 4]; 16],
+    params: [f32; 4],
+    extra: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct ParticleVertex {
     center: [f32; 2],
     velocity: [f32; 2],
@@ -357,6 +366,7 @@ pub struct GpuRenderer {
     color_overlay_pipeline: wgpu::RenderPipeline,
     stroke_pipeline: wgpu::RenderPipeline,
     drop_shadow_pipeline: wgpu::RenderPipeline,
+    gradient_overlay_pipeline: wgpu::RenderPipeline,
     shadow_only_pipeline: wgpu::RenderPipeline,
     shadow_over_pipeline: wgpu::RenderPipeline,
     inner_only_pipeline: wgpu::RenderPipeline,
@@ -1116,6 +1126,14 @@ impl GpuRenderer {
             fragment: Some(wgpu::FragmentState { module: &shadow_only_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
+        let gradient_overlay_shader = shader_module(&device, "ude-gradient-overlay-shader", GRADIENT_OVERLAY_SHADER);
+        let gradient_overlay_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-gradient-overlay-pipeline"), layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &gradient_overlay_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &gradient_overlay_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+
         let blend_shader = shader_module(&device, "ude-blend-shader", BLEND_SHADER);
         let blend_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1245,6 +1263,7 @@ impl GpuRenderer {
             color_overlay_pipeline,
             stroke_pipeline,
             drop_shadow_pipeline,
+            gradient_overlay_pipeline,
             shadow_only_pipeline,
             shadow_over_pipeline,
             inner_only_pipeline,
@@ -3647,6 +3666,68 @@ impl GpuRenderer {
         Ok((output, view))
     }
 
+    fn apply_gradient_overlay_gpu(
+        &self,
+        source: &wgpu::Texture,
+        effect: &ude_core::LayerEffect,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<wgpu::Texture>> {
+        let ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend } = effect else {
+            return Ok(None);
+        };
+        if !matches!(blend, ude_core::BlendMode::Normal) || gradient.stops.len() < 2 || gradient.stops.len() > 16 {
+            return Ok(None);
+        }
+        let mut stops = [[0.0f32; 4]; 16];
+        for (i, stop) in gradient.stops.iter().enumerate() {
+            let [r,g,b,a] = parse_hex(stop)?;
+            stops[i] = [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0];
+        }
+        let uniform = GradientOverlayUniform {
+            stops,
+            params: [
+                gradient.stops.len() as f32,
+                gradient.angle.to_radians(),
+                gradient.scale,
+                if gradient.reverse { 1.0 } else { 0.0 },
+            ],
+            extra: [*opacity, width as f32, height as f32, 0.0],
+        };
+        let output = self.attachment_texture("ude-gradient-overlay-output", width, height);
+        let output_view = output.create_view(&Default::default());
+        let source_view = source.create_view(&Default::default());
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-gradient-overlay-uniform"), size: std::mem::size_of::<GradientOverlayUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-gradient-overlay-bind-group"), layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-gradient-overlay-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.gradient_overlay_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+        Ok(Some(output))
+    }
+
     fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -3671,6 +3752,14 @@ impl GpuRenderer {
                     let dy = radians.cos() * *distance;
                     let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height)?;
                     return Ok((out, view));
+                }
+                ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend: ude_core::BlendMode::Normal }
+                    if gradient.stops.len() <= 16 =>
+                {
+                    if let Some(output) = self.apply_gradient_overlay_gpu(&texture, ordered[0].effect(), width, height)? {
+                        let view = output.create_view(&Default::default());
+                        return Ok((output, view));
+                    }
                 }
                 ude_core::LayerEffect::InnerShadow { color, opacity, angle, distance, choke, size, blend: ude_core::BlendMode::Normal } => {
                     let radians = angle.to_radians();
@@ -5333,5 +5422,31 @@ mod gpu_scoped_filter_tests {
         assert_ne!(left[0], 128, "left should be filtered: {:?}", left);
         assert_eq!(right[0], 128, "right should stay unfiltered: {:?}", right);
         assert!(out.report.submit_count >= 2, "CPU pass must be an explicit barrier");
+    }
+}
+
+#[cfg(test)]
+mod gpu_gradient_overlay_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_gradient_overlay_runs_horizontally() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 16, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 32.0, 16.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::GradientOverlay {
+            gradient: ude_core::GradientSpec { angle: 0.0, stops: vec!["#000000".into(), "#ffffff".into()], scale: 1.0, reverse: false },
+            opacity: 1.0,
+            blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let left = at(1, 8);
+        let right = at(30, 8);
+        assert!(left[0] < 40, "left {:?}", left);
+        assert!(right[0] > 210, "right {:?}", right);
+        assert_eq!(out.report.submit_count, 1);
     }
 }

@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.427`。  
+> 快照：2026-11-14，`v0.8.428`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -150,11 +150,12 @@ Blur / Posterize / Levels / HueSaturation /
 Vignette / Duotone / Curves / Glass
 ```
 
-GPU effect（6）：
+GPU effect（7）：
 
 ```text
 ColorOverlay / Stroke / DropShadow /
-OuterGlow / InnerShadow / InnerGlow
+OuterGlow / InnerShadow / InnerGlow /
+GradientOverlay（Normal，≤16 stops）
 ```
 
 其余 filter/effect 走 CPU oracle。  

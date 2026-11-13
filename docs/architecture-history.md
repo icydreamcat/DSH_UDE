@@ -15,6 +15,7 @@
 - `FrameExecutor` 接管 pending 队列与 submit 计数。
 - `ScenePort` 覆盖 CPU / wgpu (`RenderService`) / Vulkan。
 - 文档事实纠偏：112 tools / design 74；repo 8 skills（1 published + 7 draft）；Factory staging 192 drafts。
+- v0.8.428：`GradientOverlay` 接入 GPU（Normal，≤16 stops）。
 
 当前架构见 [architecture.md](architecture.md)。
 

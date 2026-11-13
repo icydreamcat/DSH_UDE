@@ -227,6 +227,11 @@ fn effect_backend(entry: &ude_core::EffectEntry) -> PassBackend {
         {
             PassBackend::Gpu
         }
+        ude_core::LayerEffect::GradientOverlay { gradient, blend: ude_core::BlendMode::Normal, .. }
+            if gradient.stops.len() <= 16 =>
+        {
+            PassBackend::Gpu
+        }
         ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. }
         | ude_core::LayerEffect::DropShadow { blend: ude_core::BlendMode::Normal, .. }
         | ude_core::LayerEffect::OuterGlow { blend: ude_core::BlendMode::Normal, .. }

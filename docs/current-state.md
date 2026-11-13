@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，`v0.8.427`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-14，`v0.8.428`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
@@ -18,8 +18,9 @@
 - 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
 - 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。
 - 变换：scale / rotation / skew / 2D projective perspective。
-- 滤镜：13 canvas filters（含 WGSL glass）+ 10 layer effects。
-- 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端。
+- 滤镜：13 canvas filters；GPU 8 条。
+- Effects：10 layer effects；GPU 7 条（GradientOverlay 新增，Normal/≤16 stops）。
+- 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan。
 - Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。
 - 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
 - Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。
@@ -69,7 +70,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ## 关键事实
 
 ```text
-version:           v0.8.427
+version:           v0.8.428
 tools:             112
 tests:             158
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
