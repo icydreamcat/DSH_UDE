@@ -170,7 +170,7 @@ fn main() {
     text(&mut doc, "stat-c", 1510.0, 3060.0, 700.0, 90.0, "A4 / 300", 86.0, "#FFFFFF", "Arial", 800);
     text(&mut doc, "stat-c-l", 1510.0, 3150.0, 700.0, 50.0, "2480 × 3508", 26.0, "#8C96B8", "Arial", 600);
     text(&mut doc, "footer", 190.0, 3340.0, 2100.0, 50.0, "CPU PLAN  →  FRAMEGRAPH  →  GPU EXECUTE  →  ONE SUBMIT", 28.0, "#8FE3FF", "Arial", 700);
-    text(&mut doc, "build", 1780.0, 190.0, 520.0, 40.0, "BUILD 2026.11 / 0.8.447", 24.0, "#8C96B8", "Arial", 600);
+    text(&mut doc, "build", 1780.0, 190.0, 520.0, 40.0, "BUILD 2026.11 / 0.8.451", 24.0, "#8C96B8", "Arial", 600);
 
     // finish: subtle depth
     if std::env::var_os("UDE_POSTER_PLAIN").is_some() {

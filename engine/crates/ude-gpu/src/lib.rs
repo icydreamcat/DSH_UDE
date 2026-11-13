@@ -3945,7 +3945,7 @@ impl GpuRenderer {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let [r,g,b,a] = parse_hex(color)?;
-        let factor = Self::halo_downsample(size);
+        let factor = 1u32;
         let bw = (width / factor).max(1);
         let bh = (height / factor).max(1);
         let uniform = DropShadowUniform {
@@ -4167,9 +4167,13 @@ impl GpuRenderer {
         self.flush_pending();
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         let processed = effects::apply_layer_effects(rgba, width, height, &ordered)?;
-        let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+        let mut image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
             UdeError::InvalidDocument("effect output does not match the canvas".to_string())
         })?;
+        for pixel in image.pixels_mut() {
+            let a = pixel[3] as u32;
+            for c in 0..3 { pixel[c] = ((pixel[c] as u32 * a) / 255) as u8; }
+        }
         let (new_texture, new_view) = self.upload_rgba(&image);
         Ok((new_texture, new_view))
     }

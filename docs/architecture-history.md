@@ -38,6 +38,7 @@
 - v0.8.448：RenderReport 增加纹理数量/累计字节；A4 基线 118 张 / 3.2GB。
 - v0.8.449：纹理预算默认 1GB；A4 峰值 1.11GB；分块提交。
 - v0.8.450：precomp 父 scale/Path 边框/自适应 ellipse；OuterGlow 硬边待修。
+- v0.8.451：OuterGlow premultiplied alpha 修复；inner 全分辨率；A4 0.36s。
 
 当前架构见 [architecture.md](architecture.md)。
 

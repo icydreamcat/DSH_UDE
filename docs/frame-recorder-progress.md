@@ -360,6 +360,34 @@ CPU apply_one 单测有渐变，但 render 路径没有
 这不是 blur shader 本身：canvas Blur 测试有正确渐变。  
 下一步只查 effect 合成链路，不再改 encoder。
 
+## OuterGlow 硬边修复（v0.8.451）
+
+根因不是 blur，是 alpha 约定不一致：
+
+```text
+MSAA layer 输出：premultiplied
+blend shader：src.rgb / src.a
+CPU/GPU effect 输出：straight alpha
+→ glow 低 alpha 的 RGB 被放大 255 倍 → 硬白边
+```
+
+修复：
+
+```text
+shadow_over 输出 premultiplied
+CPU effect 输出 premultiplied
+inner halo 强制全分辨率，避免小画布降采样失真
+```
+
+A4 300DPI 结果：
+
+```text
+submit = 3
+elapsed ≈ 0.36s
+peak_texture_bytes ≈ 1.11GB
+glow 平滑，无硬边
+```
+
 ## 结论（2D 目标完成）
 
 ```text
