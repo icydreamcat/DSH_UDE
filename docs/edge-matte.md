@@ -880,6 +880,52 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## EdgeField 局部回拟合（单色域验证）
+
+不再用 outer 折线点拟合，改为：
+
+```text
+outer 只定位 interface + 法向
+沿法向 ±2px 搜索原图 EdgeField
+亚像素最大值点
+fit_pen 闭合成函数
+```
+
+最大非背景色域（region-0001）：
+
+```text
+outer points 83
+fitted nodes 74
+fitted segments 74
+mean edge response 0.928
+```
+
+![fit](<workspace>/output/reference-analysis/observation-benchmark/edgefield-fit-crop.png)
+
+```text
+红：outer 折线
+绿：EdgeField 回拟合
+```
+
+结果：
+
+```text
+绿线整体更贴原图暗边，尾部更平滑
+但局部法向搜索会跳到邻近边，出现尖点
+```
+
+结论：
+
+```text
+数据源从折线点换成原图 EdgeField，方向成立
+下一步需要：
+  法向候选约束
+  端点/切向连续
+  相邻色域共享 interface
+```
+
+F12 记 PARTIAL。
+
 ## 高保真像素采样（允许噪点）
 
 旧方案，不做平滑，目标是保留区域/边缘信息：
