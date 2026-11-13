@@ -550,7 +550,7 @@ pub fn serve_stdio() -> Result<()> {
                 continue;
             }
         };
-        if let Some(response) = handle_message(service.session_mut(), message) {
+        if let Some(response) = service.handle_message(message) {
             serde_json::to_writer(&mut stdout, &response)?;
             stdout.write_all(b"\n")?;
             stdout.flush()?;
@@ -2753,6 +2753,11 @@ impl RenderToolRequest {
 }
 
 impl EngineService {
+    /// Adapter entry: MCP/CLI/panel hand a raw JSON-RPC message to the facade.
+    pub fn handle_message(&mut self, message: Value) -> Option<Value> {
+        handle_message(&mut self.session, message)
+    }
+
     /// Unified render entry; preview and export share this boundary.
     pub fn render(&mut self, request: &Value) -> Result<Value> {
         let request = RenderToolRequest::from_value(request)?;
@@ -13080,6 +13085,17 @@ mod tests {
 #[cfg(test)]
 mod engine_service_session_tests {
     use super::*;
+
+    #[test]
+    fn adapter_entry_uses_engine_service_facade() {
+        let mut service = EngineService::new();
+        let response = service.handle_message(json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "doc_create", "arguments": {} }
+        })).expect("response");
+        assert!(response.get("result").is_some(), "{response:?}");
+        assert!(service.session().doc.is_some());
+    }
 
     #[test]
     fn session_roundtrips_document_and_revision() {

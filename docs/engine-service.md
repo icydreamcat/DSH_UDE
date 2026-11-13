@@ -186,7 +186,7 @@ no adapter calls sample/wand_multi/magic_wand directly
 ## Engine/Service 欠账清单
 
 ```text
-E0 EngineService facade            PARTIAL  owns Session; handlers still &mut Session
+E0 EngineService facade            PARTIAL  adapter 走 handle_message；内部 handler 仍 &mut Session
 E1 persistent session              PARTIAL  document/selection/workspace save/load
 E2 GPU effect/filter graph         MISSING
 E3 unified wgpu/Vulkan scene       PARTIAL
