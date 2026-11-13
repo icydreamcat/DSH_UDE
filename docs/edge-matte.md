@@ -1087,6 +1087,38 @@ base 兜底会掩盖丢弃
 
 F15 更新为 PARTIAL（明显改善，未全通过）。
 
+### 全 object / 全 contour 回拟合
+
+之前 `edge_field_fit` 只处理单个 object outer，
+所以裁图里看起来“丢区域”。改为遍历：
+
+```text
+所有 objects
+outer + holes
+每条 contour 都走 4× EdgeField / DP
+```
+
+结果：
+
+```text
+objects 76
+contours 76
+fitted 76
+mean response 0.941
+```
+
+![all](<workspace>/output/reference-analysis/observation-benchmark/all-contours-fit.png)
+
+结论：
+
+```text
+丢区域不是 edge 拟合失败
+是范围只取了单个 outer
+全 object/全 contour 后覆盖完整
+```
+
+F15 仍 PARTIAL：只是 outline overlay，尚未做 face fill / 共享 interface。
+
 
 
 ## 高保真像素采样（允许噪点）

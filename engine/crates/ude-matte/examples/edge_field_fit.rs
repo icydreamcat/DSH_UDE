@@ -1,8 +1,4 @@
-//! Edge-field refit of one region interface.
-//!
-//! The region polygon is only used to locate the interface and its normal.
-//! The actual fit samples the continuous EdgeField of the original image
-//! inside a narrow normal band, then fits one closed cubic path.
+//! Fit every contour (outer + holes) of every JSON region at high-res edge field.
 
 use ude_matte::curve::PathFunction;
 use ude_matte::pen::fit_pen;
@@ -18,26 +14,9 @@ fn bilinear(field: &EdgeField, x: f32, y: f32) -> f32 {
     (a * (1.0-fx) + b * fx) * (1.0-fy) + (c * (1.0-fx) + d * fx) * fy
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.len() < 4 { eprintln!("usage: edge_field_fit <image> <scene.json> <out.svg>"); std::process::exit(2); }
-    let image = image::open(&args[1]).expect("image").to_rgba8();
-    let sigma: f32 = std::env::args().nth(4).and_then(|v| v.parse().ok()).unwrap_or(0.0);
-    let field = EdgeField::from_image(&image).smoothed(sigma);
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&args[2]).unwrap()).unwrap();
-    let scene_w = v["width"].as_f64().unwrap_or(image.width() as f64) as f32;
-    let scale = image.width() as f32 / scene_w.max(1.0);
-    let obj = v["objects"].as_array().unwrap().iter()
-        .filter(|o| o["object_id"] != "region-0000")
-        .max_by(|a, b| a["area"].as_f64().unwrap_or(0.0).partial_cmp(&b["area"].as_f64().unwrap_or(0.0)).unwrap())
-        .expect("object");
-    let pts: Vec<[f32;2]> = obj["outer"].as_array().unwrap().iter().map(|p| {
-        let a = p.as_array().unwrap();
-        [a[0].as_f64().unwrap() as f32 * scale, a[1].as_f64().unwrap() as f32 * scale]
-    }).collect();
-    // Multi-candidate search: keep local maxima along the normal, then choose a
-    // continuous sequence with DP instead of taking the loudest pixel at each
-    // point independently.
+fn fit_contour(raw: &[[f32; 2]], scale: f32, field: &EdgeField) -> Option<(PathFunction, f32)> {
+    if raw.len() < 4 { return None; }
+    let pts: Vec<[f32; 2]> = raw.iter().map(|p| [p[0] * scale, p[1] * scale]).collect();
     let mut response_sum = 0.0f32;
     let mut candidates: Vec<Vec<(f32, f32)>> = Vec::with_capacity(pts.len());
     for i in 0..pts.len() {
@@ -50,7 +29,7 @@ fn main() {
         let mut s = -6.0f32 * scale;
         while s <= 6.0 * scale {
             let x = pts[i][0] + nx * s; let y = pts[i][1] + ny * s;
-            samples.push((s, bilinear(&field, x, y)));
+            samples.push((s, bilinear(field, x, y)));
             s += 0.1 * scale;
         }
         let mut cand = Vec::new();
@@ -60,9 +39,7 @@ fn main() {
         }
         cand.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         cand.truncate(5);
-        if cand.is_empty() {
-            cand.push((0.0, bilinear(&field, pts[i][0], pts[i][1]) * 0.5));
-        }
+        if cand.is_empty() { cand.push((0.0, bilinear(field, pts[i][0], pts[i][1]) * 0.5)); }
         candidates.push(cand);
     }
     let neg = f32::NEG_INFINITY;
@@ -85,10 +62,7 @@ fn main() {
     for i in (0..candidates.len()).rev() {
         if state >= candidates[i].len() { state = 0; }
         chosen[i] = state;
-        if i > 0 {
-            state = parent[i][state];
-            if state == usize::MAX { state = 0; }
-        }
+        if i > 0 { state = parent[i][state]; if state == usize::MAX { state = 0; } }
     }
     let mut snapped = Vec::with_capacity(pts.len());
     for i in 0..pts.len() {
@@ -102,24 +76,57 @@ fn main() {
         response_sum += candidates[i][chosen[i]].1;
     }
     let pen = fit_pen(&snapped, 0.5 * scale);
-    let func = PathFunction::from_pen(&pen);
-    let mut minx = f32::MAX; let mut miny = f32::MAX; let mut maxx = 0.0f32; let mut maxy = 0.0f32;
-    for p in &pts { minx = minx.min(p[0]); miny = miny.min(p[1]); maxx = maxx.max(p[0]); maxy = maxy.max(p[1]); }
-    let pad = 30.0 * scale;
-    let (x0, y0, w, h) = (minx-pad, miny-pad, maxx-minx+pad*2.0, maxy-miny+pad*2.0);
-    let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="{x0} {y0} {w} {h}"><image href="{}" x="0" y="0" width="{}" height="{}"/>"#,
-        std::path::Path::new(&args[1]).file_name().unwrap().to_string_lossy(), image.width(), image.height());
-    svg.push_str("<path d=\"M");
-    for (i,p) in pts.iter().enumerate() { if i>0 { svg.push('L'); } svg.push_str(&format!("{:.2},{:.2} ",p[0],p[1])); }
-    svg.push_str("Z\" fill=\"none\" stroke=\"#ff3355\" stroke-width=\"1.5\"/>");
-    svg.push_str("<path d=\"");
-    for (i,c) in func.segments.iter().enumerate() {
-        if i==0 { svg.push_str(&format!("M{:.2},{:.2} ",c.p0[0],c.p0[1])); }
-        svg.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",c.p1[0],c.p1[1],c.p2[0],c.p2[1],c.p3[0],c.p3[1]));
+    if pen.nodes.len() < 2 { return None; }
+    Some((PathFunction::from_pen(&pen), response_sum / pts.len() as f32))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 4 { eprintln!("usage: edge_field_fit <image> <scene.json> <out.svg> [sigma]"); std::process::exit(2); }
+    let image = image::open(&args[1]).expect("image").to_rgba8();
+    let sigma: f32 = std::env::args().nth(4).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let field = EdgeField::from_image(&image).smoothed(sigma);
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&args[2]).unwrap()).unwrap();
+    let scene_w = v["width"].as_f64().unwrap_or(image.width() as f64) as f32;
+    let scale = image.width() as f32 / scene_w.max(1.0);
+    let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 {} {}"><image href="{}" x="0" y="0" width="{}" height="{}"/>"#,
+        image.width(), image.height(), std::path::Path::new(&args[1]).file_name().unwrap().to_string_lossy(), image.width(), image.height());
+    let mut objects = 0usize; let mut contours = 0usize; let mut fitted = 0usize; let mut sum_response = 0.0f32;
+    for o in v["objects"].as_array().into_iter().flatten() {
+        objects += 1;
+        let fill = o["fill"].as_str().unwrap_or("#00ff66");
+        let mut loops: Vec<Vec<[f32;2]>> = Vec::new();
+        for key in ["outer", "holes"] {
+            if key == "outer" {
+                if let Some(a) = o["outer"].as_array() {
+                    let pts: Vec<[f32;2]> = a.iter().filter_map(|p| {
+                        let a = p.as_array()?; Some([a.get(0)?.as_f64()? as f32, a.get(1)?.as_f64()? as f32])
+                    }).collect();
+                    loops.push(pts);
+                }
+            } else if let Some(hs) = o["holes"].as_array() {
+                for h in hs {
+                    let pts: Vec<[f32;2]> = h.as_array().into_iter().flatten().filter_map(|p| {
+                        let a = p.as_array()?; Some([a.get(0)?.as_f64()? as f32, a.get(1)?.as_f64()? as f32])
+                    }).collect();
+                    loops.push(pts);
+                }
+            }
+        }
+        for raw in loops {
+            contours += 1;
+            if let Some((func, response)) = fit_contour(&raw, scale, &field) {
+                fitted += 1; sum_response += response;
+                svg.push_str("<path d=\"");
+                for (i,c) in func.segments.iter().enumerate() {
+                    if i==0 { svg.push_str(&format!("M{:.2},{:.2} ",c.p0[0],c.p0[1])); }
+                    svg.push_str(&format!("C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} ",c.p1[0],c.p1[1],c.p2[0],c.p2[1],c.p3[0],c.p3[1]));
+                }
+                svg.push_str(&format!("Z\" fill=\"none\" stroke=\"{fill}\" stroke-width=\"1.2\" stroke-opacity=\"0.85\"/>"));
+            }
+        }
     }
-    svg.push_str("Z\" fill=\"none\" stroke=\"#00ff66\" stroke-width=\"1.2\"/>");
     svg.push_str("</svg>");
     std::fs::write(&args[3], svg).unwrap();
-    println!("object={} scale={} points={} nodes={} segments={} mean_response={:.3}",
-        obj["object_id"].as_str().unwrap_or("?"), scale, pts.len(), pen.nodes.len(), func.segments.len(), response_sum / pts.len() as f32);
+    println!("scale={scale} objects={objects} contours={contours} fitted={fitted} mean_response={:.3}", sum_response / fitted.max(1) as f32);
 }
