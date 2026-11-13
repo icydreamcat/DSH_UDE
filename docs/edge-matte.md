@@ -1520,6 +1520,42 @@ missing 0
 
 F39 记 PARTIAL：链路通过；黑点/短边还要整理。
 
+## 双边 edge energy（未证明）
+
+实现：
+
+```text
+A/B 两侧像素
+按曲线最近段判 side
+错分率作为 edge error
+优化 cubic 控制点
+```
+
+合成波浪边界：
+
+```text
+side_error 0.0000 → 0.0000
+segments 15
+```
+
+原因：
+
+```text
+初始 fit 已经贴住精确边界
+fixture 没有噪声/偏移
+无法证明双边约束的收益
+```
+
+结论：
+
+```text
+edge energy 代码有了
+但这个实验 INCONCLUSIVE
+wand_vectorize 仍是点拟合，函数质量没修好
+```
+
+F40 记 INCONCLUSIVE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
