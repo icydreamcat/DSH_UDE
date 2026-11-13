@@ -2323,7 +2323,7 @@ impl GpuRenderer {
             layer.evaluated_frame % composition.duration.frames
         };
         let evaluated = child.evaluate(frame)?;
-        let child_frame = self.render_texture(&evaluated, 1.0, base_dir)?;
+        let child_frame = self.render_texture(&evaluated, scale, base_dir)?;
         let child_w = evaluated.canvas().width as f32;
         let child_h = evaluated.canvas().height as f32;
         let target_aspect = (layer.w / layer.h.max(0.0001)).max(0.0001);

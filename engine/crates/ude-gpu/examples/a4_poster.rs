@@ -43,6 +43,36 @@ fn stroke(doc: &mut Document, layer_id: &str, color: &str, size: f32) {
     })).expect("stroke");
 }
 
+fn rounded_points(w: f32, h: f32, radius: f32) -> Vec<[f32; 2]> {
+    let r = radius.min(w * 0.5).min(h * 0.5);
+    let steps = 12;
+    let mut pts = Vec::new();
+    for (cx, cy, start) in [
+        (r, r, std::f32::consts::PI),
+        (w - r, r, 1.5 * std::f32::consts::PI),
+        (w - r, h - r, 0.0),
+        (r, h - r, 0.5 * std::f32::consts::PI),
+    ] {
+        for i in 0..=steps {
+            let a = start + (i as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
+            pts.push([(cx + r * a.cos()) / w, (cy + r * a.sin()) / h]);
+        }
+    }
+    pts
+}
+
+fn card(doc: &mut Document, id: &str, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: &str, stroke: &str, stroke_w: f32) {
+    let mut spec = LayerSpec::new(LayerKind::Path, x, y, w, h);
+    spec.id = Some(id.into());
+    spec.path = Some(PathSpec {
+        points: rounded_points(w, h, radius),
+        subpaths: Vec::new(), fill: Some(fill.into()), holes: Vec::new(),
+        fill_rule: "evenodd".into(), stroke: stroke.into(), width: stroke_w,
+        closed: true, progress: 1.0, curves: Vec::new(), width_profile: Vec::new(), dash: Vec::new(),
+    });
+    doc.add_layer(spec).expect("card path");
+}
+
 fn main() {
     let mut doc = Document::new(W, H, INK).expect("doc");
 
@@ -100,8 +130,7 @@ fn main() {
         ("card-d", 1280.0, 1840.0, "#12251E", "#45E0A0", "3D / MOTION", "ScenePort · 视频 / 音频\nCPU / wgpu / Vulkan 后端\nJobs · 录制 · 交付"),
     ];
     for (index, (id, x, y, fill, accent, head, body)) in cards.into_iter().enumerate() {
-        rect(&mut doc, id, x, y, 1010.0, 460.0, fill, 32.0, 0.92);
-        stroke(&mut doc, id, accent, 3.0);
+        card(&mut doc, id, x, y, 1010.0, 460.0, 32.0, fill, accent, 3.0);
         let bar = format!("{id}-bar");
         rect(&mut doc, &bar, x + 46.0, y + 48.0, 12.0, 86.0, accent, 6.0, 1.0);
         text(&mut doc, &format!("{id}-h"), x + 86.0, y + 44.0, 760.0, 70.0, head, 42.0, accent, "Arial", 800);
@@ -139,7 +168,7 @@ fn main() {
     text(&mut doc, "stat-c", 1510.0, 3060.0, 700.0, 90.0, "A4 / 300", 86.0, "#FFFFFF", "Arial", 800);
     text(&mut doc, "stat-c-l", 1510.0, 3150.0, 700.0, 50.0, "2480 × 3508", 26.0, "#8C96B8", "Arial", 600);
     text(&mut doc, "footer", 190.0, 3340.0, 2100.0, 50.0, "CPU PLAN  →  FRAMEGRAPH  →  GPU EXECUTE  →  ONE SUBMIT", 28.0, "#8FE3FF", "Arial", 700);
-    text(&mut doc, "build", 1780.0, 190.0, 520.0, 40.0, "BUILD 2026.11 / 0.8.445", 24.0, "#8C96B8", "Arial", 600);
+    text(&mut doc, "build", 1780.0, 190.0, 520.0, 40.0, "BUILD 2026.11 / 0.8.447", 24.0, "#8C96B8", "Arial", 600);
 
     // finish: subtle depth
     doc.add_filter(FilterEntry::Plain(CanvasFilter::Vignette { amount: 0.30, radius: 0.58 })).expect("vignette");

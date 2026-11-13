@@ -34,6 +34,7 @@
 - v0.8.444：干净 fixture 对照；当前 GPU 与 CPU oracle 视觉一致。
 - v0.8.445：4K plain 对照；确认噪点来自 fixture 的 Posterize/FilmGrain。
 - v0.8.446：全帧共享 MSAA；A4 300DPI 不再 OOM；新增 A4 海报 fixture。
+- v0.8.447：precomp 改父 scale，修复 4K 锯齿；卡片改用 Path fill+stroke。
 
 当前架构见 [architecture.md](architecture.md)。
 

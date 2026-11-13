@@ -270,6 +270,29 @@ submit = 7
 
 示例：`ude-gpu/examples/a4_poster.rs`
 
+## 像素干净修复（v0.8.447）
+
+发现两个真实问题：
+
+```text
+1. Stroke effect 是硬 alpha 方形膨胀，UI 描边会毛边/缝隙
+2. precomp 子组合固定 scale=1.0 渲染，再被父帧放大 → 4K 锯齿
+```
+
+处理：
+
+```text
+卡片描边改为单条圆角 Path：fill + stroke，一次 MSAA
+precomp 子组合改为父 scale 渲染
+```
+
+验证：
+
+```text
+1920x1080 clean crop：白边连续、无锯齿缝隙
+A4 300DPI：2480x3508，submit=7，约 17s
+```
+
 ## 结论（2D 目标完成）
 
 ```text

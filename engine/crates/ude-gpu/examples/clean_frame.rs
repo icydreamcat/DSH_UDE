@@ -1,9 +1,39 @@
 use std::path::Path;
 use ude_core::{
-    BlendMode, CanvasFilter, Document, EffectEntry, FilterEntry, ImageFit, ImageSpec, LayerEffect,
-    LayerKind, LayerSpec, TextSpec,
+    CanvasFilter, Document, FilterEntry, ImageFit, ImageSpec, LayerKind, LayerSpec, PathSpec,
+    TextSpec,
 };
 use ude_gpu::GpuRenderer;
+
+fn rounded_points(w: f32, h: f32, radius: f32) -> Vec<[f32; 2]> {
+    let r = radius.min(w * 0.5).min(h * 0.5);
+    let steps = 10;
+    let mut pts = Vec::new();
+    for (cx, cy, start) in [
+        (r, r, std::f32::consts::PI),
+        (w - r, r, 1.5 * std::f32::consts::PI),
+        (w - r, h - r, 0.0),
+        (r, h - r, 0.5 * std::f32::consts::PI),
+    ] {
+        for i in 0..=steps {
+            let a = start + (i as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
+            pts.push([(cx + r * a.cos()) / w, (cy + r * a.sin()) / h]);
+        }
+    }
+    pts
+}
+
+fn card(doc: &mut Document, id: &str, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: &str, stroke: &str, stroke_w: f32) {
+    let mut spec = LayerSpec::new(LayerKind::Path, x, y, w, h);
+    spec.id = Some(id.into());
+    spec.path = Some(PathSpec {
+        points: rounded_points(w, h, radius),
+        subpaths: Vec::new(), fill: Some(fill.into()), holes: Vec::new(),
+        fill_rule: "evenodd".into(), stroke: stroke.into(), width: stroke_w,
+        closed: true, progress: 1.0, curves: Vec::new(), width_profile: Vec::new(), dash: Vec::new(),
+    });
+    doc.add_layer(spec).expect("card path");
+}
 
 fn main() {
     let base = std::env::temp_dir().join("ude-clean-frame");
@@ -23,15 +53,10 @@ fn main() {
     for i in 0..6u32 {
         let col = i % 3;
         let row = i / 3;
-        let mut spec = LayerSpec::new(LayerKind::Rect, 30.0 + col as f32 * 140.0, 70.0 + row as f32 * 80.0, 110.0, 52.0);
-        spec.corner_radius = 10.0;
-        spec.fill = Some(colors[i as usize].into());
-        spec.id = Some(format!("card-{i}"));
-        let id = doc.add_layer(spec).unwrap().id.clone();
-        doc.add_effect(&id, EffectEntry::Plain(LayerEffect::Stroke {
-            color: "#ffffff".into(), opacity: 0.5, size: 1.5,
-            position: ude_core::StrokePosition::Outside, blend: BlendMode::Normal,
-        })).unwrap();
+        let x = 30.0 + col as f32 * 140.0;
+        let y = 70.0 + row as f32 * 80.0;
+        let id = format!("card-{i}");
+        card(&mut doc, &id, x, y, 110.0, 52.0, 10.0, colors[i as usize], "#ffffff", 1.5);
         cards.push(id);
     }
     doc.group_layers(&cards[0..3].to_vec(), Some("top".into()), Some("top".into())).unwrap();
