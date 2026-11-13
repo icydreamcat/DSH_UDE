@@ -1035,7 +1035,50 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
-### 双边 coverage 函数拟合（初版）
+### 双边样条拟合（合成圆通过）
+
+变量从逐 cubic 控制点改为：
+
+```text
+10 个闭合样条控制点
+Catmull-Rom → cubic
+目标：soft coverage + λ * 曲率
+```
+
+结果：
+
+```text
+初始 soft2 0.021864 / curvature 7.728
+最终 soft2 0.005920 / curvature 7.720
+segments 10
+```
+
+![spline](<workspace>/output/reference-analysis/observation-benchmark/two-sided-spline.png)
+
+形状：
+
+```text
+平滑圆
+不再折线
+```
+
+结论：
+
+```text
+双边 coverage + 受控样条自由度 + 曲率正则
+能同时得到贴合与平滑
+```
+
+限制：
+
+```text
+目前是 64px 合成圆
+真实多区域/细描边还没接
+```
+
+F28 记 PARTIAL（合成通过）。
+
+## 双边 coverage 函数拟合（初版）
 
 不再只拟合边界点，目标同时约束 A/B 两侧：
 
