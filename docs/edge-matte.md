@@ -2614,6 +2614,38 @@ wand-4x-p256.png (4096)
 
 F75 记 PARTIAL：视觉改善；不是矢量函数。
 
+## 复杂图测试（冻结逻辑）
+
+```text
+原图 2886×1453
+→ 基准 1443×726
+→ 4× nearest 5772×2904
+→ adaptive 256
+→ wand tol24 step4
+```
+
+结果：
+
+```text
+regions 14455
+assigned 16,741,914
+unassigned 19,974
+```
+
+对比（左 nearest / 右 median+Lanczos）：
+
+![complex](<workspace>/output/reference-analysis/observation-benchmark/complex-wand-compare.png)
+
+结论：
+
+```text
+复杂图整体站得住
+天空/云层有轻微分层与软化
+角色边缘保持
+```
+
+F76 记 PARTIAL：复杂图可用；高频天空仍偏软。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
