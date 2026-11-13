@@ -2589,6 +2589,31 @@ tol 20 / step 4
 
 F74 记 DONE（版本恢复）。
 
+## 冻结基线：去噪 + 抗锯齿
+
+```text
+wand-4x-p256.png (4096)
+→ 3×3 median
+→ Lanczos 1024
+```
+
+对比：
+
+![compare](<workspace>/output/reference-analysis/observation-benchmark/wand-aa-denoise-compare.png)
+
+左：nearest 缩小  
+右：median + Lanczos
+
+结论：
+
+```text
+噪点减少
+边缘更顺
+略有软化
+```
+
+F75 记 PARTIAL：视觉改善；不是矢量函数。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
