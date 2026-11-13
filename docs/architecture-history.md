@@ -20,6 +20,7 @@
 - v0.8.430：最终 readback copy 并入同一 filter encoder；GPU-only 仍 submit=1。
 - v0.8.431：所有 layer blend pass 并入同一 encoder；layer/effect encoder 仍独立。
 - v0.8.432：GPU effect pass 并入同一 encoder；CPU effect/mask 仍显式 flush；layer 内容未合并。
+- v0.8.433：solid/path 之外的 content encoder 开始；rect/ellipse 进 content encoder；其他 layer 仍独立。
 
 当前架构见 [architecture.md](architecture.md)。
 

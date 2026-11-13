@@ -2,6 +2,13 @@
 
 mod effects;
 use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
+
+#[derive(Default)]
+struct FrameKeep {
+    textures: Vec<wgpu::Texture>,
+    buffers: Vec<wgpu::Buffer>,
+}
+
 mod fonts;
 pub mod frame_graph;
 mod text;
@@ -1864,6 +1871,8 @@ impl GpuRenderer {
         let mut blend_encoder = self.device.create_command_encoder(&Default::default());
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
         let mut effect_encoder: Option<wgpu::CommandEncoder> = None;
+        let mut content_encoder: Option<wgpu::CommandEncoder> = Some(self.device.create_command_encoder(&Default::default()));
+        let mut content_keep = FrameKeep::default();
         for layer in ordered_layers {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
@@ -1875,7 +1884,14 @@ impl GpuRenderer {
 
             let (layer_texture, layer_view) = match layer.kind {
                 LayerKind::Rect | LayerKind::Ellipse => {
-                    self.solid_layer(doc, layer, width, height)?
+                    self.record_solid_layer(
+                        doc,
+                        layer,
+                        width,
+                        height,
+                        content_encoder.as_mut().expect("content encoder"),
+                        &mut content_keep,
+                    )?
                 }
                 LayerKind::Image => self.image_layer(doc, layer, scale, base_dir, width, height)?,
                 LayerKind::Video => self.video_layer(doc, layer, scale, base_dir, width, height)?,
@@ -1892,6 +1908,21 @@ impl GpuRenderer {
                 .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
                 .filter_map(|p| p.index)
                 .collect();
+            let has_cpu_effect = effect_indices.len() != 1 || effect_indices.iter().any(|index| {
+                frame_graph.passes.iter().any(|pass| {
+                    pass.kind == FramePassKind::LayerEffect
+                        && pass.layer_id.as_deref() == Some(layer.id.as_str())
+                        && pass.index == Some(*index)
+                        && pass.backend == PassBackend::Cpu
+                })
+            });
+            if has_cpu_effect || layer.mask.is_some() {
+                if let Some(encoder) = content_encoder.take() {
+                    self.executor.push(encoder.finish());
+                }
+                self.flush_pending();
+                content_encoder = Some(self.device.create_command_encoder(&Default::default()));
+            }
             let (layer_texture, layer_view) = self.apply_effects_if_needed(
                 layer,
                 layer_texture,
@@ -1972,6 +2003,9 @@ impl GpuRenderer {
             blend_keep.push((uniform_buffer, bind_group));
             current = next;
             layer_textures.push(layer_texture);
+        }
+        if let Some(encoder) = content_encoder.take() {
+            self.executor.push(encoder.finish());
         }
         if let Some(encoder) = effect_encoder.take() {
             self.executor.push(encoder.finish());
@@ -2097,6 +2131,7 @@ impl GpuRenderer {
         self.effect_textures.borrow_mut().clear();
         drop(layer_textures);
         drop(blend_keep);
+        drop(content_keep);
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -2289,22 +2324,32 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
-    fn solid_layer(
+    fn record_solid_layer(
         &self,
         doc: &Document,
         layer: &Layer,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let (texture, view) = self.layer_texture("ude-layer-solid", width, height);
         let vertices = solid_vertices(doc, layer)?;
         if vertices.is_empty() {
-            self.clear_view(&view, wgpu::Color::TRANSPARENT);
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-solid-clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view, depth_slice: None, resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
             return Ok((texture, view));
         }
-        let (_msaa, msaa_view) = self.msaa_texture("ude-layer-solid-msaa", width, height);
+        let (msaa, msaa_view) = self.msaa_texture("ude-layer-solid-msaa", width, height);
         let buffer = self.vertex_buffer("ude-solid-vertices", &vertices);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        keep.textures.push(msaa);
+        keep.buffers.push(buffer);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-solid-pass"),
@@ -2323,11 +2368,25 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.solid_pipeline_msaa);
-            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("solid buffer").slice(..));
             pass.draw(0..vertices.len() as u32, 0..1);
         }
-        self.submit(encoder.finish());
         Ok((texture, view))
+    }
+
+    fn solid_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut keep = FrameKeep::default();
+        let output = self.record_solid_layer(doc, layer, width, height, &mut encoder, &mut keep)?;
+        self.submit(encoder.finish());
+        drop(keep);
+        Ok(output)
     }
 
     fn path_layer(
@@ -3689,6 +3748,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Option<wgpu::Texture>> {
         let ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend } = effect else {
             return Ok(None);
@@ -3727,7 +3787,6 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
             ],
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-gradient-overlay-pass"),
@@ -3741,7 +3800,6 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
         Ok(Some(output))
     }
 
@@ -3785,7 +3843,7 @@ impl GpuRenderer {
                 ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend: ude_core::BlendMode::Normal }
                     if gradient.stops.len() <= 16 =>
                 {
-                    if let Some(output) = self.apply_gradient_overlay_gpu(&texture, ordered[0].effect(), width, height)? {
+                    if let Some(output) = self.apply_gradient_overlay_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder))? {
                         let view = output.create_view(&Default::default());
                         return Ok((output, view));
                     }
