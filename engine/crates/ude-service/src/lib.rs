@@ -6,6 +6,7 @@
 use std::path::Path;
 
 pub mod recorder;
+pub mod vector;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;

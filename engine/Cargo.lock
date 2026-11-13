@@ -1566,12 +1566,15 @@ dependencies = [
 name = "ude-service"
 version = "0.1.0"
 dependencies = [
+ "image",
  "libloading",
  "serde",
  "serde_json",
  "ude-core",
  "ude-encode",
  "ude-gpu",
+ "ude-matte",
+ "ude-pipeline",
  "ude-scene3d",
 ]
 

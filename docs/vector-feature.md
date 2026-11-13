@@ -18,10 +18,10 @@
 
 ```bash
 # 冻结矢量化：4× / 256 / wand / median
-cargo run -p ude-pipeline --bin ude-flatten -- in.png out.png 4 20 256
+ude vector-flatten --input in.png --output out.png --scale 4 --tolerance 20 --colors 256
 
 # 独立魔棒
-cargo run -p ude-pipeline --bin ude-wand -- in.png 0 0 20 mask.png
+ude wand --input in.png --output mask.png --x 0 --y 0 --tolerance 20
 ```
 
 ## 适用范围

@@ -35,6 +35,22 @@ enum Command {
         #[arg(long)]
         base: Option<PathBuf>,
     },
+    /// Flatten an image to the frozen vector baseline.
+    VectorFlatten {
+        #[arg(long)] input: PathBuf,
+        #[arg(long)] output: PathBuf,
+        #[arg(long, default_value_t = 4)] scale: u32,
+        #[arg(long, default_value_t = 20.0)] tolerance: f32,
+        #[arg(long, default_value_t = 256)] colors: usize,
+    },
+    /// Standalone magic wand selection.
+    Wand {
+        #[arg(long)] input: PathBuf,
+        #[arg(long)] output: PathBuf,
+        #[arg(long)] x: u32,
+        #[arg(long)] y: u32,
+        #[arg(long, default_value_t = 20.0)] tolerance: f32,
+    },
     /// Standalone recording control service for the DSH Settings panel.
     Recorder {
         #[command(subcommand)]
@@ -112,6 +128,20 @@ fn main() -> ExitCode {
                 }
             }
         },
+        Command::VectorFlatten { input, output, scale, tolerance, colors } => {
+            let options = ude_service::vector::FlattenOptions { scale, tolerance, colors };
+            match ude_service::vector::flatten(&input, &output, &options) {
+                Ok(r) => { println!("size={}x{} regions={}", r.width, r.height, r.regions); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("ude: {}: {e}", e.code()); ExitCode::FAILURE }
+            }
+        }
+        Command::Wand { input, output, x, y, tolerance } => {
+            let options = ude_service::vector::WandOptions { x, y, tolerance };
+            match ude_service::vector::wand(&input, &output, &options) {
+                Ok(r) => { println!("selected={} partial={}", r.selected, r.partial); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("ude: {}: {e}", e.code()); ExitCode::FAILURE }
+            }
+        }
         Command::RenderFrame {
             doc,
             out,

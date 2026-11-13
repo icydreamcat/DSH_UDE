@@ -159,3 +159,27 @@ concept is input to design compilation, not a prompt buried in the agent
 3. Named effect presets/templates; copy by template id.
 4. Concept → plan compiler interface.
 5. Plugin panel calls the same service, not separate tool logic.
+
+## VectorService / WandService
+
+Vectorisation and magic wand are service-boundary features, not ad-hoc CLIs.
+
+```text
+ude-service::vector::flatten
+ude-service::vector::wand
+```
+
+Adapters:
+
+```text
+ude vector-flatten --input ... --output ... --scale 4 --tolerance 20 --colors 256
+ude wand          --input ... --output ... --x 0 --y 0 --tolerance 20
+```
+
+Rules:
+
+```text
+adapters parse arguments only
+no adapter calls sample/wand_multi/magic_wand directly
+```
+
