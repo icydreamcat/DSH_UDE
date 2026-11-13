@@ -1035,7 +1035,38 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
-### 关闭 SVG 抗锯齿
+### 竞争扩张在 mask 层
+
+确认：`coverage=全图` 时 label 无洞，SVG 缝来自 object mask 不相接。
+
+新增：
+
+```text
+--competitive-bleed
+只向另一个前景 region 扩 1px
+不向 background 扩
+```
+
+4× palette256 crispEdges：
+
+```text
+objects 991
+coverage 全图
+```
+
+![cb](<workspace>/output/reference-analysis/observation-benchmark/rawsample-4x-competitive-bleed.png)
+
+结论：
+
+```text
+label gap fill 对 render seam 无效
+必须在 mask 层竞争扩张
+单侧不得侵入 background
+```
+
+F25 记 PARTIAL：缝基本闭合；1px 扩张可能让细描边变薄。
+
+## 关闭 SVG 抗锯齿
 
 输出加：
 

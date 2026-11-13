@@ -38,6 +38,7 @@ pub struct VectorizeOptions {
     pub detail_edges: bool,
     pub edge_barrier: bool,
     pub region_consistency: bool,
+    pub competitive_bleed: bool,
     pub edge_percentile: f32,
     pub edge_threshold: f32,
     pub min_stroke_support: f32,
@@ -73,7 +74,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, region_consistency: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, region_consistency: false, competitive_bleed: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
     }
 }
 
@@ -241,6 +242,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         strokes.extend(boundary);
         objects
     } else {
+    let background_label = components.iter().max_by_key(|c| c.pixels.len()).map(|c| c.label).unwrap_or(usize::MAX);
     let mut objects = Vec::new();
     for (index, component) in components.iter().enumerate() {
         if component.pixels.len() < options.min_area { continue; }
@@ -263,7 +265,13 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
                     for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
                         let nx = x as i32 + dx; let ny = y as i32 + dy;
                         if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32 {
-                            mask[(ny as u32 * width + nx as u32) as usize] = 1.0;
+                            let ni = (ny as u32 * width + nx as u32) as usize;
+                            if options.competitive_bleed {
+                                let nl = labels[ni];
+                                // Invade only another foreground region, never background.
+                                if nl == component.label || nl == usize::MAX || nl == background_label { continue; }
+                            }
+                            mask[ni] = 1.0;
                         }
                     }
                 }
