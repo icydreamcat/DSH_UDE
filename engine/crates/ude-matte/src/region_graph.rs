@@ -102,6 +102,8 @@ pub struct Face {
     pub region: usize,
     pub island: u32,
     pub contours: Vec<Vec<SegRef>>,
+    /// Merged/fill colour. `None` means "use the region palette colour".
+    pub color: Option<[u8; 3]>,
 }
 
 #[derive(Clone, Debug)]
@@ -444,12 +446,39 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
 /// Merge two faces across one shared segment: delete the edge and re-chain the
 /// remaining references into closed loops. This is a function/topology merge,
 /// not a pixel fill.
-pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: usize) -> bool {
+pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: usize, colors: &[[u8; 3]], max_delta: f32) -> bool {
     let owners: Vec<usize> = faces.iter().enumerate()
         .filter(|(_, f)| f.contours.iter().any(|c| c.iter().any(|r| r.seg == edge_id)))
         .map(|(i, _)| i).collect();
     if owners.len() != 2 { return false; }
     let (ia, ib) = (owners[0], owners[1]);
+    let face_area = |face: &Face| -> f32 {
+        let mut area = 0.0f32;
+        for contour in &face.contours {
+            let mut pts = Vec::new();
+            for r in contour {
+                let seg = &graph.segments[r.seg];
+                let iter: Vec<(i32, i32)> = if r.forward { seg.points.clone() } else { seg.points.iter().rev().copied().collect() };
+                for p in iter { if pts.last() != Some(&p) { pts.push(p); } }
+            }
+            for i in 0..pts.len() {
+                let a = pts[i]; let b = pts[(i + 1) % pts.len()];
+                area += a.0 as f32 * b.1 as f32 - b.0 as f32 * a.1 as f32;
+            }
+        }
+        area.abs() * 0.5
+    };
+    let ca = colors.get(faces[ia].region).copied().unwrap_or([0, 0, 0]);
+    let cb = colors.get(faces[ib].region).copied().unwrap_or([0, 0, 0]);
+    let delta = (((ca[0] as f32 - cb[0] as f32).powi(2) + (ca[1] as f32 - cb[1] as f32).powi(2) + (ca[2] as f32 - cb[2] as f32).powi(2)).sqrt());
+    if delta > max_delta { return false; }
+    let aa = face_area(&faces[ia]).max(1.0);
+    let ab = face_area(&faces[ib]).max(1.0);
+    let merged_color = [
+        ((ca[0] as f32 * aa + cb[0] as f32 * ab) / (aa + ab)).round() as u8,
+        ((ca[1] as f32 * aa + cb[1] as f32 * ab) / (aa + ab)).round() as u8,
+        ((ca[2] as f32 * aa + cb[2] as f32 * ab) / (aa + ab)).round() as u8,
+    ];
     let mut refs: Vec<SegRef> = Vec::new();
     for face_index in [ia, ib] {
         for contour in &faces[face_index].contours {
@@ -502,7 +531,7 @@ pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: us
     let region = faces[ia].region;
     faces.remove(ib.max(ia));
     faces.remove(ib.min(ia));
-    faces.push(Face { region, island: 0, contours: loops });
+    faces.push(Face { region, island: 0, contours: loops, color: Some(merged_color) });
     true
 }
 
@@ -697,7 +726,7 @@ pub fn faces(graph: &Graph, map: &LabelMap) -> Vec<Face> {
             by_island.entry((segment.right, island)).or_default().push(vec![reference]);
         }
     }
-    by_island.into_iter().map(|((region, island), contours)| Face { region, island, contours }).collect()
+    by_island.into_iter().map(|((region, island), contours)| Face { region, island, contours, color: None }).collect()
 }
 
 #[cfg(test)]
@@ -877,9 +906,10 @@ mod tests {
         let mut f = faces(&g, &m);
         let before = f.len();
         let shared = g.segments.iter().position(|s| s.left != usize::MAX && s.right != usize::MAX).expect("shared");
-        assert!(merge_faces_across_edge(&mut f, &g, shared), "merge failed");
+        assert!(merge_faces_across_edge(&mut f, &g, shared, &[[220,70,60],[60,120,220]], 500.0), "merge failed");
         assert!(f.len() < before, "face count did not drop");
         assert!(f.iter().all(|face| face.contours.iter().all(|c| c.iter().all(|r| r.seg != shared))));
+        assert!(f.iter().any(|face| face.color.is_some()), "merged colour missing");
         assert!(f.iter().all(|face| face.contours.iter().all(|c| contour_is_closed(&g, c))));
     }
 

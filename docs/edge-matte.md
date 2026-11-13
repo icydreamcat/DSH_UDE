@@ -1291,7 +1291,27 @@ faces 2 → 1
 左：合并前  
 右：删共享边后
 
-拓扑成立；真实区域的颜色/支持度判据未接。
+拓扑成立；颜色合并已接：
+
+```text
+Face.color: Option<[u8;3]>
+merge 按两侧面积加权
+ΔE > max_delta → 拒绝合并
+```
+
+合成红/蓝两块：
+
+```text
+合并色 = 面积加权 → 紫
+不是保留红或蓝
+```
+
+![color](<workspace>/output/reference-analysis/observation-benchmark/face-merge2-compare.png)
+
+左：合并前  
+右：删边 + 颜色平滑后
+
+真实区域的 ΔE/支持度选边仍未接。
 
 ### 运行中的基线：局部拟合 + 合并
 

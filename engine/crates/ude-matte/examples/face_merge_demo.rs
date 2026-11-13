@@ -7,7 +7,7 @@ const W: u32 = 32;
 fn render(faces_list: &[ude_matte::region_graph::Face], graph: &ude_matte::region_graph::Graph, colors: &[[u8;3]], path: &str) {
     let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 {W} {W}"><rect width="100%" height="100%" fill="black"/>"#);
     for face in faces_list {
-        let c = colors.get(face.region % colors.len()).copied().unwrap_or([200,200,200]);
+        let c = face.color.unwrap_or_else(|| colors.get(face.region % colors.len()).copied().unwrap_or([200,200,200]));
         let mut d = String::new();
         for function in face_loop_paths(graph, face) {
             for (i, s) in function.segments.iter().enumerate() {
@@ -34,7 +34,7 @@ fn main() {
     let colors = [[220,70,60],[60,120,220],[80,190,120]];
     render(&face_list, &graph, &colors, "face-merge-before.svg");
     let shared = graph.segments.iter().position(|s| s.left != usize::MAX && s.right != usize::MAX).expect("shared");
-    let ok = merge_faces_across_edge(&mut face_list, &graph, shared);
+    let ok = merge_faces_across_edge(&mut face_list, &graph, shared, &colors, 500.0);
     render(&face_list, &graph, &colors, "face-merge-after.svg");
     println!("shared={shared} merged={ok} faces={}", face_list.len());
 }
