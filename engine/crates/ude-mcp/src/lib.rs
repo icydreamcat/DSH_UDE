@@ -560,7 +560,7 @@ pub fn serve_stdio() -> Result<()> {
 }
 
 /// Handle one JSON-RPC message. Public for tests and embedding.
-pub fn handle_message(session: &mut Session, message: Value) -> Option<Value> {
+pub(crate) fn handle_message(session: &mut Session, message: Value) -> Option<Value> {
     let id = message.get("id").cloned();
     let method = message.get("method").and_then(Value::as_str)?;
     if method.starts_with("notifications/") {
@@ -2660,11 +2660,11 @@ impl EngineService {
         }
     }
 
-    pub fn session(&self) -> &Session {
+    pub(crate) fn session(&self) -> &Session {
         &self.session
     }
 
-    pub fn session_mut(&mut self) -> &mut Session {
+    pub(crate) fn session_mut(&mut self) -> &mut Session {
         &mut self.session
     }
 
