@@ -1,7 +1,7 @@
 //! M2 GPU renderer: per-layer textures, 16 blend modes, rect/ellipse/image/text content.
 
 mod effects;
-use crate::frame_graph::{FrameGraph, FramePassKind};
+use crate::frame_graph::{FrameGraph, FramePassKind, PassBackend};
 mod fonts;
 pub mod frame_graph;
 mod text;
@@ -1839,6 +1839,18 @@ impl GpuRenderer {
             )));
         }
 
+        // CPU planning completes before any GPU resource is allocated or cleared.
+        let graph = RenderGraph::build(doc);
+        let render_plan = &graph.plan;
+        let frame_graph = FrameGraph::from_plan(doc, render_plan, width, height);
+        let available = doc.renderable_layers();
+        let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
+        for layer_id in render_plan.layer_ids() {
+            if let Some(layer) = available.iter().find(|layer| layer.id == layer_id) {
+                ordered_layers.push(*layer);
+            }
+        }
+
         let background = hex_to_linear_rgba(&doc.canvas().background)?;
         let tex_a = self.attachment_texture("ude-accum-a", width, height);
         let tex_b = self.attachment_texture("ude-accum-b", width, height);
@@ -1857,16 +1869,6 @@ impl GpuRenderer {
             },
         );
 
-        let graph = RenderGraph::build(doc);
-        let render_plan = &graph.plan;
-        let frame_graph = FrameGraph::from_plan(render_plan, width, height);
-        let available = doc.renderable_layers();
-        let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
-        for layer_id in render_plan.layer_ids() {
-            if let Some(layer) = available.iter().find(|layer| layer.id == layer_id) {
-                ordered_layers.push(*layer);
-            }
-        }
         let mut visible_layer_count = 0usize;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         for layer in ordered_layers {
@@ -1981,9 +1983,7 @@ impl GpuRenderer {
             let Some(entry) = doc.filters().get(index) else {
                 continue;
             };
-            // Scoped filters depend on per-pixel mask blending; keep them on the
-            // CPU oracle instead of silently applying the filter full-frame.
-            if entry.scope().is_some() {
+            if pass.backend == PassBackend::Cpu {
                 cpu_filters.push(entry.clone());
                 continue;
             }

@@ -10,6 +10,12 @@ pub type ResourceId = u32;
 pub type FramePassId = u32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PassBackend {
+    Gpu,
+    Cpu,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FramePassKind {
     Layer,
     Scene3d,
@@ -28,6 +34,8 @@ pub struct FramePass {
     pub layer_id: Option<String>,
     /// Index into layer.effects or document.filters for effect/filter passes.
     pub index: Option<usize>,
+    /// CPU-planned backend. The renderer dispatches; it does not re-decide.
+    pub backend: PassBackend,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,11 +51,12 @@ impl FrameGraph {
     /// represented as explicit resources so the executor can reuse them.
     pub fn build(doc: &Document, width: u32, height: u32) -> Self {
         let plan: RenderPlan = RenderPlanner::plan(doc);
-        Self::from_plan(&plan, width, height)
+        Self::from_plan(doc, &plan, width, height)
     }
 
     /// Consume the existing CPU plan instead of traversing the document again.
-    pub fn from_plan(plan: &RenderPlan, width: u32, height: u32) -> Self {
+    /// The document is used only to classify the already-planned passes.
+    pub fn from_plan(doc: &Document, plan: &RenderPlan, width: u32, height: u32) -> Self {
         let mut passes = Vec::new();
         let mut next_resource = 0u32;
         let mut current = next_resource;
@@ -62,6 +71,21 @@ impl FrameGraph {
             };
             let output = next_resource;
             next_resource += 1;
+            let backend = match pass.kind {
+                RenderPassKind::LayerEffect => pass
+                    .layer_id
+                    .as_deref()
+                    .and_then(|id| doc.layers().iter().find(|layer| layer.id == id))
+                    .and_then(|layer| pass.index.and_then(|i| layer.effects.get(i)))
+                    .map(effect_backend)
+                    .unwrap_or(PassBackend::Cpu),
+                RenderPassKind::CanvasFilter => pass
+                    .index
+                    .and_then(|i| doc.filters().get(i))
+                    .map(filter_backend)
+                    .unwrap_or(PassBackend::Cpu),
+                RenderPassKind::Layer | RenderPassKind::Scene3d => PassBackend::Gpu,
+            };
             passes.push(FramePass {
                 id: index as u32,
                 kind,
@@ -69,6 +93,7 @@ impl FrameGraph {
                 output,
                 layer_id: pass.layer_id.clone(),
                 index: pass.index,
+                backend,
             });
             current = output;
         }
@@ -79,6 +104,7 @@ impl FrameGraph {
             output: next_resource,
             layer_id: None,
             index: None,
+            backend: PassBackend::Gpu,
         });
         Self {
             width,
@@ -107,6 +133,50 @@ impl FrameGraph {
     }
 }
 
+fn filter_backend(entry: &ude_core::FilterEntry) -> PassBackend {
+    if entry.scope().is_some() {
+        return PassBackend::Cpu;
+    }
+    match entry.filter() {
+        ude_core::CanvasFilter::Blur { .. }
+        | ude_core::CanvasFilter::Curves { .. }
+        | ude_core::CanvasFilter::Duotone { .. }
+        | ude_core::CanvasFilter::Vignette { .. }
+        | ude_core::CanvasFilter::HueSaturation { .. }
+        | ude_core::CanvasFilter::Levels { .. }
+        | ude_core::CanvasFilter::Posterize { .. }
+        | ude_core::CanvasFilter::Glass { .. } => PassBackend::Gpu,
+        _ => PassBackend::Cpu,
+    }
+}
+
+fn effect_backend(entry: &ude_core::EffectEntry) -> PassBackend {
+    if entry.scope().is_some() {
+        return PassBackend::Cpu;
+    }
+    match entry.effect() {
+        ude_core::LayerEffect::ColorOverlay { blend, .. }
+            if matches!(
+                blend,
+                ude_core::BlendMode::Normal
+                    | ude_core::BlendMode::Multiply
+                    | ude_core::BlendMode::Screen
+                    | ude_core::BlendMode::Overlay
+                    | ude_core::BlendMode::Darken
+                    | ude_core::BlendMode::Lighten
+            ) =>
+        {
+            PassBackend::Gpu
+        }
+        ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. }
+        | ude_core::LayerEffect::DropShadow { blend: ude_core::BlendMode::Normal, .. }
+        | ude_core::LayerEffect::OuterGlow { blend: ude_core::BlendMode::Normal, .. }
+        | ude_core::LayerEffect::InnerShadow { blend: ude_core::BlendMode::Normal, .. }
+        | ude_core::LayerEffect::InnerGlow { blend: ude_core::BlendMode::Normal, .. } => PassBackend::Gpu,
+        _ => PassBackend::Cpu,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,7 +187,7 @@ mod tests {
         doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 2 })).unwrap();
         let plan = RenderPlanner::plan(&doc);
         let built = FrameGraph::build(&doc, 16, 16);
-        let from_plan = FrameGraph::from_plan(&plan, 16, 16);
+        let from_plan = FrameGraph::from_plan(&doc, &plan, 16, 16);
         assert_eq!(built.passes, from_plan.passes);
     }
 
@@ -149,6 +219,21 @@ mod tests {
             .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(id.as_str()))
             .filter_map(|p| p.index).collect();
         assert_eq!(effects, vec![0, 1]);
+    }
+
+    #[test]
+    fn scoped_filter_is_planned_cpu() {
+        let mut doc = Document::new(16, 16, "#000000").unwrap();
+        doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 2 })).unwrap();
+        doc.add_filter(ude_core::FilterEntry::Scoped {
+            id: None,
+            filter: ude_core::CanvasFilter::Posterize { levels: 2 },
+            scope: Some(ude_core::MaskSpec::Rect { x: 0.0, y: 0.0, w: 8.0, h: 8.0, corner_radius: 0.0, feather: 0.0, invert: false, opacity: 1.0 }),
+        }).unwrap();
+        let graph = FrameGraph::build(&doc, 16, 16);
+        let filters: Vec<_> = graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter).collect();
+        assert_eq!(filters[0].backend, PassBackend::Gpu);
+        assert_eq!(filters[1].backend, PassBackend::Cpu);
     }
 
     #[test]
