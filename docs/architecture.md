@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.424`。  
+> 快照：2026-11-14，`v0.8.425`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -472,13 +472,20 @@ Rust skill runtime
   CPU filter 是显式 pass
   GPU-only 帧一次 submit
 
-未完成：
+未完成（引擎）：
   one command encoder
   RenderGraph / FrameGraph 类型合一
   wgpu 接入 ScenePort
   CPU effect 全量 GPU 化
   job 运行中恢复
   EngineService handler 收口 &mut Session
+
+未完成（skill / workflow / panel）：
+  Rust skill runtime（search/read/compile/categories）
+  Factory staging 192 drafts triage
+  panel skill approval UI
+  workflow transition timestamps/history
+  panel 控制运行中 mode/planLock
 ```
 
 未完成项不得写成 DONE；见 [frozen-project.md](frozen-project.md) 的“未冻结”。
