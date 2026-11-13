@@ -35,6 +35,13 @@ enum Command {
         #[arg(long)]
         base: Option<PathBuf>,
     },
+    /// Benchmark a full document through RenderService.
+    Benchmark {
+        #[arg(long)] doc: PathBuf,
+        #[arg(long)] base: Option<PathBuf>,
+        #[arg(long, default_value_t = 5)] frames: usize,
+        #[arg(long, default_value_t = 1.0)] scale: f32,
+    },
     /// Flatten an image to the frozen vector baseline.
     VectorFlatten {
         #[arg(long)] input: PathBuf,
@@ -128,6 +135,18 @@ fn main() -> ExitCode {
                 }
             }
         },
+        Command::Benchmark { doc, base, frames, scale } => {
+            let base = base.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+            let options = ude_service::benchmark::BenchmarkOptions { frames, scale };
+            match ude_service::benchmark::run_json(&doc, &base, &options) {
+                Ok(r) => {
+                    println!("frames={} total_ms={:.1} mean_ms={:.1} p95_ms={:.1} min_ms={:.1} max_ms={:.1}",
+                        r.frames, r.total_ms, r.mean_ms, r.p95_ms, r.min_ms, r.max_ms);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => { eprintln!("ude: {}: {e}", e.code()); ExitCode::FAILURE }
+            }
+        }
         Command::VectorFlatten { input, output, scale, tolerance, colors } => {
             let options = ude_service::vector::FlattenOptions { scale, tolerance, colors };
             match ude_service::vector::flatten(&input, &output, &options) {

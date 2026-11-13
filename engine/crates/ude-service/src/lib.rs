@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+pub mod benchmark;
 pub mod recorder;
 pub mod vector;
 pub mod vulkan_bridge;
