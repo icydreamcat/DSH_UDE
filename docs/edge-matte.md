@@ -1907,6 +1907,37 @@ segments 310
 
 F51 记 PARTIAL：单边界鲁棒成立；A/B 双端权重未接。
 
+## 连续双区域势场
+
+```text
+A = wand 背景
+B = 前景
+f = d_A - d_B
+热扩散 12 步
+f = 0 等值线
+fit cubic
+```
+
+结果：
+
+```text
+loops 1
+segments 170
+raw_points 3786
+```
+
+![continuous](<workspace>/output/reference-analysis/observation-benchmark/continuous-equilibrium.png)
+
+没有：
+
+```text
+高斯 sigma
+残差阈值剔除
+硬角点判定
+```
+
+F52 记 PARTIAL：连续场成立；凹口保留需逐段验收。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
