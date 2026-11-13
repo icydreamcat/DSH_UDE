@@ -916,6 +916,36 @@ edge2：R_line / R_fill_outer
 
 这是采样/区域模型问题，不是拟合器问题。
 
+### thin region 保护测试
+
+合成测试：2px 竖线 + 两侧色块，min_area=500。
+
+```text
+merge_small_regions 保留 thin line：PASS
+```
+
+真实图（k=10, min_area=24）：
+
+```text
+faces 195 → 425
+segments 552 → 1271
+黑描边碎片被大量保留
+视觉更差
+```
+
+结论：
+
+```text
+“面积小 + 细长”不够
+还需要：
+  连续长度
+  边界支持
+  两侧颜色对比
+否则会把压缩噪点也当描边保留
+```
+
+F9 记 PARTIAL，不接默认。
+
 ## 局部 segment 回拟合（中间负结果）
 
 从底图 SVG 的 L 段取一段折线，直接拟 cubic：

@@ -368,6 +368,13 @@ pub fn fit_edge_chains(graph: &Graph, tolerance: f32) -> Vec<EdgeChain> {
 
 /// Reassign connected components smaller than `min_area` to their dominant
 /// 4-neighbour. This is a topology filter, not a colour/threshold parameter.
+fn is_thin_component(area: usize, perimeter: usize, bbox_w: usize, bbox_h: usize) -> bool {
+    if area < 8 || perimeter == 0 { return false; }
+    let thickness = 2.0 * area as f32 / perimeter as f32;
+    let length = bbox_w.max(bbox_h) as f32;
+    thickness <= 3.0 && length >= 4.0 * thickness
+}
+
 pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
     let w = map.width as usize;
     let h = map.height as usize;
@@ -376,6 +383,7 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
         let mut comp = vec![usize::MAX; w * h];
         let mut area: Vec<usize> = Vec::new();
         let mut label: Vec<usize> = Vec::new();
+        let mut thin: Vec<bool> = Vec::new();
         for start in 0..w * h {
             if comp[start] != usize::MAX || map.labels[start] == OUTSIDE { continue; }
             let id = area.len();
@@ -383,9 +391,20 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
             let mut stack = vec![start];
             comp[start] = id;
             let mut count = 0usize;
+            let mut perimeter = 0usize;
+            let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0usize, 0usize);
             while let Some(i) = stack.pop() {
                 count += 1;
                 let x = i % w; let y = i / w;
+                min_x = min_x.min(x); min_y = min_y.min(y); max_x = max_x.max(x); max_y = max_y.max(y);
+                for (dx, dy) in [(1i32,0i32),(-1,0),(0,1),(0,-1)] {
+                    let nx = x as i32 + dx; let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { perimeter += 1; }
+                    else {
+                        let ni = ny as usize * w + nx as usize;
+                        if map.labels[ni] != l { perimeter += 1; }
+                    }
+                }
                 for (dx, dy) in [(1i32,0i32),(-1,0),(0,1),(0,-1)] {
                     let nx = x as i32 + dx; let ny = y as i32 + dy;
                     if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; }
@@ -393,11 +412,14 @@ pub fn merge_small_regions(map: &mut LabelMap, min_area: usize) -> usize {
                     if comp[ni] == usize::MAX && map.labels[ni] == l { comp[ni] = id; stack.push(ni); }
                 }
             }
-            area.push(count); label.push(l);
+            area.push(count);
+            label.push(l);
+            thin.push(is_thin_component(count, perimeter, max_x - min_x + 1, max_y - min_y + 1));
         }
         let mut changed = false;
         for id in 0..area.len() {
             if area[id] >= min_area { continue; }
+            if thin[id] { continue; }
             let mut votes: HashMap<usize, usize> = HashMap::new();
             for i in 0..w * h {
                 if comp[i] != id { continue; }
@@ -670,6 +692,20 @@ mod tests {
         let loops: Vec<FaceLoop> = f.iter().flat_map(|face| face.loops(&g)).collect();
         assert!(!loops.is_empty());
         assert!(loops.iter().all(|l| l.closed), "full-region border must close around canvas");
+    }
+
+    #[test]
+    fn thin_line_region_survives_merge() {
+        let w = 64usize; let h = 64usize;
+        let mut values = vec![0usize; w * h];
+        for y in 8..56 {
+            for x in 0..64 {
+                values[y*w+x] = if x < 31 { 1 } else if x < 33 { 3 } else { 2 };
+            }
+        }
+        let mut m = map(64, 64, &values);
+        let merged = merge_small_regions(&mut m, 500);
+        assert!(m.labels.iter().any(|l| *l == 3), "thin line was merged ({merged} merges)");
     }
 
     #[test]
