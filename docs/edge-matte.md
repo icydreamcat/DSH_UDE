@@ -1812,6 +1812,37 @@ segments 36750
 
 F48 记 DONE。
 
+## 任务卡工作流实际跑通
+
+```text
+color-photo.png (1024)
+→ color-photo-4x.png (4096)
+→ rawsample-4x-p256-crisp.png (4096, adaptive256)
+→ regions-4x.json (6612 regions, 8.0MB)
+→ fit_artifact（不调用 magic_wand）
+→ workflow-4x.svg
+```
+
+结果：
+
+```text
+regions 6612
+loops 7436
+segments 55646
+```
+
+![workflow](<workspace>/output/reference-analysis/observation-benchmark/workflow-4x-preview.png)
+
+关键：
+
+```text
+魔棒只跑一次，边界落 artifact
+拟合只读 artifact
+没有换图/重跑 wand
+```
+
+F49 记 DONE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
