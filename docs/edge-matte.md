@@ -880,6 +880,32 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## 局部 segment 回拟合（中间负结果）
+
+从底图 SVG 的 L 段取一段折线，直接拟 cubic：
+
+```text
+红：底图折线
+绿：对折线点直接 cubic 拟合
+```
+
+结果：
+
+```text
+绿线偏离真实暗边，穿过黑边
+因为底图点已经被简化，丢失了原始 edge 信息
+```
+
+结论：
+
+```text
+不能只拟合底图折线点
+必须回原图，在该 segment 的局部法向带内取 edge 点
+并固定端点/切向，再拟合
+```
+
+记 NEGATIVE：采样源错误，不是拟合器错误。
+
 ## R3 最小区域合并
 
 `merge_small_regions(map, min_area)`：
