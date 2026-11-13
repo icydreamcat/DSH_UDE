@@ -50,7 +50,7 @@
 - v0.8.460：CPU effect/mask/filter 上传改 stage_rgba；删除 upload_rgba，全部位图走 encoder copy。
 - v0.8.461：staging buffer 池化；帧末回收，≤8MB/≤32 个复用。
 - v0.8.462：MCP 2026-07-28 modern 协议（server/discover、resultType、cache 字段）；DSH rc.3 auto 不再回退 legacy；引擎版本 0.8.462。
-- v0.8.462 收口：0.8 线最后一个 tag；之后不再逐提交 bump，下一里程碑 v0.9.0。见 `docs/versioning.md`。
+- v0.8.462 收口：0.8 线开发检查点；git push 只是开发同步，不是发布。以后不再逐提交 bump/打 release tag。见 `docs/versioning.md`。
 
 当前架构见 [architecture.md](architecture.md)。
 
