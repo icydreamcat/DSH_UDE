@@ -1938,6 +1938,44 @@ raw_points 3786
 
 F52 记 PARTIAL：连续场成立；凹口保留需逐段验收。
 
+## 端到端成品：shared edge 函数 + face 填充
+
+```text
+rawsample-4x-crisp.png (4096)
+→ label map
+→ RegionGraph
+→ 每条 shared edge 一个 function
+→ face 引用填充
+```
+
+结果：
+
+```text
+faces 4469
+segments 17861
+functions 17861
+missing 0
+```
+
+![final](<workspace>/output/reference-analysis/observation-benchmark/final-shared-4x.png)
+
+特点：
+
+```text
+不是 per-mask contour
+一条共享边只有一个函数
+face 只引用，不自己 fit
+```
+
+仍缺：
+
+```text
+edge function 还是点拟合
+不是双端能量推进
+```
+
+F53 记 PARTIAL（端到端成品，双端未替换）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
