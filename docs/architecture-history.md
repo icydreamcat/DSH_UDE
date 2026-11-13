@@ -32,6 +32,7 @@
 - v0.8.442：复杂 fixture 验证确定性/alpha/CPU barrier；新增自动回归。
 - v0.8.443：CPU oracle 对照；确认基线 alpha bug，当前 GPU 与 CPU 一致。
 - v0.8.444：干净 fixture 对照；当前 GPU 与 CPU oracle 视觉一致。
+- v0.8.445：4K plain 对照；确认噪点来自 fixture 的 Posterize/FilmGrain。
 
 当前架构见 [architecture.md](architecture.md)。
 

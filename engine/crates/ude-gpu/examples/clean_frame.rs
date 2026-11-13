@@ -9,10 +9,10 @@ fn main() {
     let base = std::env::temp_dir().join("ude-clean-frame");
     std::fs::create_dir_all(&base).unwrap();
     let asset = base.join("asset.png");
-    let mut img = image::RgbaImage::new(64, 64);
+    let mut img = image::RgbaImage::new(256, 256);
     for (x, y, p) in img.enumerate_pixels_mut() {
-        let u = x as f32 / 63.0;
-        let v = y as f32 / 63.0;
+        let u = x as f32 / 255.0;
+        let v = y as f32 / 255.0;
         *p = image::Rgba([(40.0 + 180.0 * u) as u8, (80.0 + 120.0 * v) as u8, (220.0 - 80.0 * u) as u8, 255]);
     }
     img.save(&asset).unwrap();
@@ -50,14 +50,17 @@ fn main() {
     image.image = Some(ImageSpec { src: "asset.png".into(), fit: ImageFit::Cover });
     doc.add_layer(image).unwrap();
 
-    doc.add_filter(FilterEntry::Plain(CanvasFilter::Blur { radius: 1.0 })).unwrap();
-    doc.add_filter(FilterEntry::Plain(CanvasFilter::Posterize { levels: 12 })).unwrap();
-    doc.add_filter(FilterEntry::Plain(CanvasFilter::FilmGrain { intensity: 0.15, amount: 0.08, seed: 5 })).unwrap();
-    doc.add_filter(FilterEntry::Plain(CanvasFilter::Vignette { amount: 0.25, radius: 0.7 })).unwrap();
+    if std::env::var_os("UDE_CLEAN_PLAIN").is_none() {
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Blur { radius: 1.0 })).unwrap();
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Posterize { levels: 12 })).unwrap();
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::FilmGrain { intensity: 0.15, amount: 0.08, seed: 5 })).unwrap();
+        doc.add_filter(FilterEntry::Plain(CanvasFilter::Vignette { amount: 0.25, radius: 0.7 })).unwrap();
+    }
 
     let renderer = GpuRenderer::new().unwrap();
-    let a = renderer.render(&doc, 1.0, &base).unwrap();
-    let b = renderer.render(&doc, 1.0, &base).unwrap();
+    let scale = if std::env::var_os("UDE_CLEAN_4K").is_some() { 4.0 } else { 1.0 };
+    let a = renderer.render(&doc, scale, &base).unwrap();
+    let b = renderer.render(&doc, scale, &base).unwrap();
     assert_eq!(a.rgba, b.rgba);
     let out = std::env::var("UDE_CLEAN_OUT").unwrap_or_else(|_| base.join("clean.png").display().to_string());
     image::RgbaImage::from_raw(a.width, a.height, a.rgba).unwrap().save(&out).unwrap();

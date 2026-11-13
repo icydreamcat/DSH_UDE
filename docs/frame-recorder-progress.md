@@ -234,6 +234,25 @@ submit = 3（GPU 后处理）/ 21（CPU oracle）
 
 复杂 fixture 的“失真”来自 fixture 自身的随机旋转/重叠和 text 换行，不是迁移回归。
 
+## 清晰度对照
+
+`clean_frame.rs` 增加：
+
+```text
+UDE_CLEAN_4K=1      scale 4.0 → 1920x1080
+UDE_CLEAN_PLAIN=1   跳过 Posterize / FilmGrain / Blur / Vignette
+```
+
+4K plain：
+
+```text
+submit = 1
+文字/圆角/卡片边缘清晰
+无色块噪点
+```
+
+之前的低清晰度/噪点来自 fixture：480×270 + Posterize 12 + FilmGrain 0.08，不是 FrameRecorder。
+
 ## 结论（2D 目标完成）
 
 ```text
