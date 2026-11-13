@@ -2501,6 +2501,35 @@ palette seed 没覆盖完整区域
 
 F71 记 NEGATIVE：反向逻辑成立，区域并集不完整。
 
+## 回退到早期采样基线
+
+当前主基线恢复为：
+
+```text
+pixelvector-clean.png/json/svg
+k=8, min_area=24
+direct ude-vectorize
+```
+
+降为实验、不作为基线：
+
+```text
+4×/256 采样
+hard 256 quantize
+wand_multi exhaustive
+thin-line barrier
+inverse edge selection
+```
+
+原因：
+
+```text
+后续实验没有超过 pixelvector-clean 的可用性
+继续叠加只会偏离基线
+```
+
+F72 记 DONE（回退）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
