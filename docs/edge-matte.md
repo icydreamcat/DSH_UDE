@@ -187,7 +187,58 @@ checker 渲染出现：
 segment 共享成立，face 闭合/边界 face 还没补齐。
 `region_graph` 仍是点段，尚未接 PathFunction。
 
-### 安洁莉娜图：色彩清理实验
+### 像素采样矢量化作为降噪中台
+
+思路：先让 `ude-vectorize` 做**激进像素采样**，得到干净区域图，
+再喂给分区/函数拟合；它不是最终输出，而是 mid-level 表示。
+
+安洁莉娜图参数：
+
+```text
+tolerance 30
+min_area 120
+merge_diff 40
+palette_colors 8
+smooth guided, sigma 20
+```
+
+输出：
+
+```text
+objects=76 paths=76 regions=299
+coverage=1048576 uncovered=0
+```
+
+![pixelvector](<workspace>/output/reference-analysis/observation-benchmark/pixelvector-clean.png)
+
+双对照差分（原图 vs 矢量采样）：
+
+```text
+mean diff 5.06 / 255
+高差异 tile 326 / 4096
+```
+
+高差异主要在边缘带，不是大面积色彩泄露；
+可作为 detail mask，只在丢失区回补。
+
+再把干净图喂给 `all_regions`（k=8, min_area=24）：
+
+```text
+faces 88
+segments 242
+```
+
+![regions](<workspace>/output/reference-analysis/observation-benchmark/vectorclean-regions.png)
+
+结论：
+
+```text
+像素采样矢量化本身就是强降噪/区域归并
+先矢量化再函数拟合，比先滤波再全局 k-means 干净得多
+detail mask 可用于局部回补，而不是全局调参
+```
+
+## 安洁莉娜图：色彩清理实验
 
 输入 `color-photo.png`，边缘保持双边滤波：
 
