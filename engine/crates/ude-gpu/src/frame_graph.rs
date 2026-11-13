@@ -43,6 +43,11 @@ impl FrameGraph {
     /// represented as explicit resources so the executor can reuse them.
     pub fn build(doc: &Document, width: u32, height: u32) -> Self {
         let plan: RenderPlan = RenderPlanner::plan(doc);
+        Self::from_plan(&plan, width, height)
+    }
+
+    /// Consume the existing CPU plan instead of traversing the document again.
+    pub fn from_plan(plan: &RenderPlan, width: u32, height: u32) -> Self {
         let mut passes = Vec::new();
         let mut next_resource = 0u32;
         let mut current = next_resource;
@@ -105,6 +110,16 @@ impl FrameGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_plan_matches_build() {
+        let mut doc = Document::new(16, 16, "#000000").unwrap();
+        doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 2 })).unwrap();
+        let plan = RenderPlanner::plan(&doc);
+        let built = FrameGraph::build(&doc, 16, 16);
+        let from_plan = FrameGraph::from_plan(&plan, 16, 16);
+        assert_eq!(built.passes, from_plan.passes);
+    }
 
     #[test]
     fn graph_starts_with_layer_and_ends_with_readback() {

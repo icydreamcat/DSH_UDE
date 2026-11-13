@@ -1859,7 +1859,7 @@ impl GpuRenderer {
 
         let graph = RenderGraph::build(doc);
         let render_plan = &graph.plan;
-        let frame_graph = FrameGraph::build(doc, width, height);
+        let frame_graph = FrameGraph::from_plan(render_plan, width, height);
         let available = doc.renderable_layers();
         let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
         for layer_id in render_plan.layer_ids() {
