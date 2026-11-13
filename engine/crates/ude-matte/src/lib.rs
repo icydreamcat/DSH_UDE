@@ -12,6 +12,7 @@ pub mod boundary;
 pub mod boundary_denoise;
 pub mod contour;
 pub mod curve;
+pub mod magic_wand;
 pub mod pen;
 pub mod region_graph;
 pub mod selection;

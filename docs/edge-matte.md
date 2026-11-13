@@ -1384,6 +1384,42 @@ missing_refs 0
 
 F35 记 PARTIAL。
 
+## 魔棒选区（补上）
+
+实现：
+
+```text
+magic_wand(image, seed, tolerance)
+4 邻接 flood fill
+seed 颜色距离 <= tolerance
+1.5×tolerance 边缘部分选中
+```
+
+背景 seed (0,0) tol20：
+
+![bg](<workspace>/output/reference-analysis/observation-benchmark/magic-wand-a.png)
+
+头发 seed (300,300) tol30：
+
+![hair](<workspace>/output/reference-analysis/observation-benchmark/magic-wand-b.png)
+
+结果：
+
+```text
+背景一次选干净
+头发只选同一色带
+边界无碎片
+```
+
+结论：
+
+```text
+魔棒正是缺失的局部选区/清理工具
+比截图 nearest palette 干净
+```
+
+F36 记 PARTIAL：工具成立；多 seed/区域图/动态 tolerance 未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
