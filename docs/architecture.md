@@ -133,6 +133,8 @@ UDE_GPU_TEXTURE_BUDGET_MB 可覆盖
 超预算自动分块 submit，限制峰值
 staging buffer 帧末回收池化
 全画布 transient 纹理帧末回收，1GB 池上限；下一帧复用
+无 effect/mask 的 rect/ellipse/path 使用 layer-local target：
+  按层 AABB 建局部纹理，blend 用 rect 映射
 ```
 
 ### 4.3 Review / Final

@@ -3,6 +3,7 @@ struct Uniforms {
     opacity: f32,
     pad0: u32,
     pad1: u32,
+    rect: vec4<f32>,
 }
 
 @group(0) @binding(0) var backdrop: texture_2d<f32>;
@@ -190,7 +191,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let backdrop_sample = textureSample(backdrop, samp, in.uv);
     let cb = backdrop_sample.rgb;
     let ca = backdrop_sample.a;
-    let src = textureSample(source_tex, samp, in.uv);
+    let local_uv = (in.uv - uniforms.rect.xy) / max(uniforms.rect.zw, vec2<f32>(0.0001));
+    var src = vec4<f32>(0.0);
+    if (all(local_uv >= vec2<f32>(0.0)) && all(local_uv <= vec2<f32>(1.0))) {
+        src = textureSample(source_tex, samp, local_uv);
+    }
     let straight = src.rgb / max(src.a, 0.0001);
     let alpha_s = clamp(src.a * uniforms.opacity, 0.0, 1.0);
     let b = blend(cb, straight, uniforms.mode);

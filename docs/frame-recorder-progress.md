@@ -112,7 +112,7 @@ finish content/effect
 
 ### 4. texture upload
 
-位图上传已统一到 `stage_rgba`；staging buffer 池化。全画布 transient 纹理帧末回收进 1GB 纹理池。
+位图上传已统一到 `stage_rgba`；staging buffer 池化。全画布 transient 纹理帧末回收进 1GB 纹理池；无 effect/mask 的 rect/ellipse/path 走 layer-local target。
 
 ## 根本约束：类别批处理无法表达嵌套依赖
 

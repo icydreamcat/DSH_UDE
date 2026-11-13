@@ -291,6 +291,7 @@ struct BlendUniform {
     mode: u32,
     opacity: f32,
     pad: [u32; 2],
+    rect: [f32; 4],
 }
 
 #[repr(C)]
@@ -1983,18 +1984,47 @@ impl GpuRenderer {
             visible_layer_count += 1;
 
             let encoder = frame_encoder.as_mut().expect("frame encoder");
-            let (layer_texture, layer_view) = match layer.kind {
-                LayerKind::Rect | LayerKind::Ellipse => {
-                    self.record_solid_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?
+            let local = local_layer_bounds(layer);
+            let mut blend_rect = [0.0f32, 0.0, 1.0, 1.0];
+            let (layer_texture, layer_view) = if let Some([bx, by, bw, bh]) = local {
+                let lw = ((bw * scale).round() as u32).max(1);
+                let lh = ((bh * scale).round() as u32).max(1);
+                let mut local_doc = Document::new(lw, lh, "#00000000")
+                    .map_err(|error| UdeError::InvalidDocument(format!("local layer doc: {error}")))?;
+                let mut local_layer = layer.clone();
+                local_layer.x -= bx;
+                local_layer.y -= by;
+                let (local_msaa, local_msaa_view) = self.msaa_texture("ude-local-layer-msaa", lw, lh);
+                content_keep.textures.push(local_msaa);
+                blend_rect = [
+                    bx / doc.canvas().width as f32,
+                    by / doc.canvas().height as f32,
+                    bw / doc.canvas().width as f32,
+                    bh / doc.canvas().height as f32,
+                ];
+                match layer.kind {
+                    LayerKind::Rect | LayerKind::Ellipse => {
+                        self.record_solid_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
+                    }
+                    LayerKind::Path => {
+                        self.record_path_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
+                    }
+                    _ => unreachable!("local layer kind"),
                 }
-                LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
-                LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+            } else {
+                match layer.kind {
+                    LayerKind::Rect | LayerKind::Ellipse => {
+                        self.record_solid_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?
+                    }
+                    LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
+                    LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                    LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                }
             };
             let effect_indices: Vec<usize> = frame_graph.passes.iter()
                 .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
@@ -2027,6 +2057,7 @@ impl GpuRenderer {
                 mode: layer.blend.as_u32(),
                 opacity: layer.opacity,
                 pad: [0, 0],
+                rect: blend_rect,
             };
             let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("ude-blend-uniform"),
@@ -3797,7 +3828,7 @@ impl GpuRenderer {
         let output_view = output.create_view(&Default::default());
         let shadow_view = blurred.create_view(&Default::default());
         let layer_view = source.create_view(&Default::default());
-        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0] };
+        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0], rect: [0.0,0.0,1.0,1.0] };
         let blend_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ude-shadow-over-uniform"), size: std::mem::size_of::<BlendUniform>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
@@ -3897,7 +3928,7 @@ impl GpuRenderer {
         let output_view = output.create_view(&Default::default());
         let halo_view = halo.create_view(&Default::default());
         let layer_view = source.create_view(&Default::default());
-        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0] };
+        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0], rect: [0.0,0.0,1.0,1.0] };
         let blend_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ude-inner-over-uniform"), size: std::mem::size_of::<BlendUniform>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
@@ -4962,6 +4993,42 @@ fn perspective_rect_vertices(layer: &Layer, cw: f32, ch: f32, color: [f32; 4]) -
         }
     }
     vertices
+}
+
+fn local_layer_bounds(layer: &Layer) -> Option<[f32; 4]> {
+    if !matches!(layer.kind, LayerKind::Rect | LayerKind::Ellipse | LayerKind::Path) {
+        return None;
+    }
+    if !layer.effects.is_empty() || layer.mask.is_some() {
+        return None;
+    }
+    let corners = [
+        (layer.x, layer.y),
+        (layer.x + layer.w, layer.y),
+        (layer.x, layer.y + layer.h),
+        (layer.x + layer.w, layer.y + layer.h),
+    ];
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for (x, y) in corners {
+        let (tx, ty) = transform_point(layer, x, y);
+        min_x = min_x.min(tx);
+        min_y = min_y.min(ty);
+        max_x = max_x.max(tx);
+        max_y = max_y.max(ty);
+    }
+    let margin = if layer.kind == LayerKind::Path {
+        layer.path.as_ref().map(|path| path.width * 2.0).unwrap_or(8.0)
+    } else {
+        1.0
+    };
+    let x = min_x - margin;
+    let y = min_y - margin;
+    let w = (max_x - min_x + margin * 2.0).max(1.0);
+    let h = (max_y - min_y + margin * 2.0).max(1.0);
+    Some([x, y, w, h])
 }
 
 fn solid_vertices(doc: &Document, layer: &Layer, width: u32, height: u32) -> Result<Vec<SolidVertex>> {
