@@ -2382,6 +2382,34 @@ bilateral_all 还是 per-edge Catmull
 
 F67 记 PARTIAL：采样修复；bilateral 未修。
 
+## 实验代码清理
+
+删除被管线取代的重复 examples：
+
+```text
+two_sided_*
+balloon_contour
+continuous_equilibrium
+global_*
+color_class_*
+curve_distortion
+fit_artifact / wand_artifact
+shared_edge_pipeline
+...
+共 21 个
+```
+
+保留：
+
+```text
+closed_bilateral
+shared_edge_chains
+function_validate
+magic_wand_demo / wand_*
+```
+
+F68 记 DONE（清理）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
