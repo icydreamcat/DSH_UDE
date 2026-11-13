@@ -18,6 +18,12 @@ fn save_rgb(image: &SampledImage, path: &Path) {
 
 pub fn sample(image: &SampledImage, dir: &Path) {
     save_rgb(image, &dir.join("01_sample.png"));
+    let mut palette_img = RgbaImage::new(image.width, image.height);
+    for (i,p) in palette_img.pixels_mut().enumerate() {
+        let c = image.palette[image.indices[i] as usize];
+        *p = Rgba([c[0],c[1],c[2],255]);
+    }
+    palette_img.save(dir.join("01b_indexed.png")).unwrap();
 }
 
 pub fn wand(image: &SampledImage, wand: &WandLabels, dir: &Path) {

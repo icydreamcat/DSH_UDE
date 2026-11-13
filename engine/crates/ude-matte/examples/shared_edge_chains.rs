@@ -42,18 +42,14 @@ fn main() {
     let (w,h)=image.dimensions();
     let rgba=image.clone();
     let (wu,hu)=(w as usize,h as usize);
-    let mut labels=vec![usize::MAX;wu*hu];
+    // Workflow: input is the wand-labels artifact, never the original image.
+    let mut labels=vec![0usize;wu*hu];
     let mut colors=Vec::new();
-    for idx in 0..wu*hu {
-        if labels[idx]!=usize::MAX { continue; }
-        let wand=ude_matte::magic_wand::magic_wand(&rgba,((idx%wu) as u32,(idx/wu) as u32),tol);
-        let mut members=Vec::new();
-        for (i,a) in wand.alpha.iter().enumerate() { if *a>0.5 && labels[i]==usize::MAX { members.push(i); } }
-        if members.is_empty() { continue; }
-        let id=colors.len();
-        let mut rs=Vec::new();
-        for &i in &members { labels[i]=id; rs.push(image.get_pixel((i%wu) as u32,(i/wu) as u32)[0]); }
-        rs.sort_unstable(); colors.push(rs[rs.len()/2]);
+    let mut index: HashMap<[u8;3],usize>=HashMap::new();
+    for (i,p) in image.pixels().enumerate() {
+        let c=[p[0],p[1],p[2]];
+        let id=*index.entry(c).or_insert_with(||{colors.push(c);colors.len()-1});
+        labels[i]=id;
     }
     // boundary edges between pixel centers
     let mut edges: Vec<([f32;2],[f32;2],usize,usize,u32)> = Vec::new();

@@ -2357,6 +2357,31 @@ cubic 从 25439 降到 4731
 
 F66 记 PARTIAL：函数网络成立；face 填充未接。
 
+## 采样硬 256 索引
+
+```text
+top palette 256
+nearest 映射
+无 AA/dither
+```
+
+结果：
+
+```text
+faces 12630 -> 5574
+```
+
+![indexed](<workspace>/output/reference-analysis/observation-benchmark/pipeline-trace2/01b_indexed.png)
+
+但最终仍黑：
+
+```text
+bilateral_all 还是 per-edge Catmull
+不是双边
+```
+
+F67 记 PARTIAL：采样修复；bilateral 未修。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
