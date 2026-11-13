@@ -880,6 +880,44 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## 高保真像素采样（允许噪点）
+
+旧方案，不做平滑，目标是保留区域/边缘信息：
+
+```text
+preset sketch
+smooth none
+tolerance 4
+min_area 4
+merge_diff 8
+palette 32
+max_objects 4000
+```
+
+输出：
+
+```text
+objects 4434
+regions 4000
+coverage 全图
+```
+
+![raw](<workspace>/output/reference-analysis/observation-benchmark/rawsample.png)
+
+特点：
+
+```text
+噪点多
+细节/描边保留
+不替函数做平滑
+```
+
+这可以作为像素采样阶段输入；
+后续边界不能拟合这些 outer 折线，
+必须回原图 EdgeField 取亚像素证据。
+
+F11 记 PARTIAL。
+
 ## 每个色域对象的接口函数拟合
 
 输入改为 vectorize JSON 的区域对象，不再从截图反推 label。
