@@ -2064,6 +2064,39 @@ iso loop 是边界线，不是 face 区域
 
 F56 记 NEGATIVE：全局场不能直接代替 face 分区。
 
+## 曲线失真实验：点拟合跟着噪点走
+
+合成：
+
+```text
+base: y = 256 + 30 sin(x/50)
+mask: + 4 sin(x/3) + 1.5 cos(x/1.7)
++ 像素抖动 + 1200 斑点
+```
+
+魔棒取边界点后 `fit_pen_open`：
+
+```text
+raw 误差 2.603
+fit 误差 2.949（更差）
+segments 151
+```
+
+![distort](<workspace>/output/reference-analysis/observation-benchmark/curve-distortion-result.png)
+
+青：基准  
+红：wand 原始  
+绿：cubic 拟合
+
+结论：
+
+```text
+点拟合把噪点也拟进去
+没有双端能量，拟合不会更接近真值
+```
+
+F57 记 NEGATIVE（点拟合对失真曲线无效）。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
