@@ -65,6 +65,8 @@ const STROKE_SHADER: &str = include_str!("stroke.wgsl");
 const DROP_SHADOW_SHADER: &str = include_str!("drop_shadow.wgsl");
 const SHADOW_ONLY_SHADER: &str = include_str!("shadow_only.wgsl");
 const SHADOW_OVER_SHADER: &str = include_str!("shadow_over.wgsl");
+const INNER_ONLY_SHADER: &str = include_str!("inner_only.wgsl");
+const INNER_OVER_SHADER: &str = include_str!("inner_over.wgsl");
 const ELLIPSE_SEGMENTS: u32 = 64;
 
 /// A rendered RGBA8 frame plus the facts a caller can check.
@@ -380,6 +382,8 @@ pub struct GpuRenderer {
     drop_shadow_pipeline: wgpu::RenderPipeline,
     shadow_only_pipeline: wgpu::RenderPipeline,
     shadow_over_pipeline: wgpu::RenderPipeline,
+    inner_only_pipeline: wgpu::RenderPipeline,
+    inner_over_pipeline: wgpu::RenderPipeline,
     particle_pipeline: wgpu::RenderPipeline,
     particle_layout: wgpu::BindGroupLayout,
     scene3d_pipeline_msaa: wgpu::RenderPipeline,
@@ -1192,6 +1196,21 @@ impl GpuRenderer {
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
 
+        let inner_only_shader = shader_module(&device, "ude-inner-only-shader", INNER_ONLY_SHADER);
+        let inner_only_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-inner-only-pipeline"), layout: Some(&glass_pipeline_layout),
+            vertex: wgpu::VertexState { module: &inner_only_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &inner_only_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+        let inner_over_shader = shader_module(&device, "ude-inner-over-shader", INNER_OVER_SHADER);
+        let inner_over_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ude-inner-over-pipeline"), layout: Some(&blend_pipeline_layout),
+            vertex: wgpu::VertexState { module: &inner_over_shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &inner_over_shader, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8UnormSrgb, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+
         let particle_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("ude-particle-pipeline-layout"),
@@ -1253,6 +1272,8 @@ impl GpuRenderer {
             drop_shadow_pipeline,
             shadow_only_pipeline,
             shadow_over_pipeline,
+            inner_only_pipeline,
+            inner_over_pipeline,
             particle_pipeline,
             particle_layout,
             scene3d_pipeline_msaa,
@@ -3556,6 +3577,101 @@ impl GpuRenderer {
         Ok((output, view, keep))
     }
 
+    fn apply_inner_halo_gpu(
+        &self,
+        source: &wgpu::Texture,
+        color: &str,
+        opacity: f32,
+        dx: f32,
+        dy: f32,
+        choke: f32,
+        size: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let [r,g,b,a] = parse_hex(color)?;
+        let uniform = DropShadowUniform {
+            color: [r as f32/255.0, g as f32/255.0, b as f32/255.0, a as f32/255.0 * opacity],
+            params: [dx, dy, choke.round().max(0.0), 0.0],
+        };
+        let inner = self.attachment_texture("ude-inner-only", width, height);
+        let inner_view = inner.create_view(&Default::default());
+        let source_view = source.create_view(&Default::default());
+        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-inner-only-uniform"), size: std::mem::size_of::<DropShadowUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-inner-only-bind-group"), layout: &self.glass_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-inner-only-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &inner_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.inner_only_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+
+        let (halo, _keep) = if size >= 0.5 {
+            let entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
+            self.apply_blur_filter(&inner, &entry, width, height, &mut self.pending.borrow_mut())?
+                .ok_or_else(|| UdeError::Unsupported("inner blur failed".into()))?
+        } else {
+            (inner, Vec::new())
+        };
+
+        let output = self.attachment_texture("ude-inner-composite", width, height);
+        let output_view = output.create_view(&Default::default());
+        let halo_view = halo.create_view(&Default::default());
+        let layer_view = source.create_view(&Default::default());
+        let blend_uniform = BlendUniform { mode: 0, opacity: 1.0, pad: [0,0] };
+        let blend_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-inner-over-uniform"), size: std::mem::size_of::<BlendUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&blend_buffer, 0, bytemuck::bytes_of(&blend_uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-inner-over-bind-group"), layout: &self.blend_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&halo_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&layer_view) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: blend_buffer.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-inner-over-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &output_view, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+            });
+            pass.set_pipeline(&self.inner_over_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.submit(encoder.finish());
+        let view = output.create_view(&Default::default());
+        Ok((output, view))
+    }
+
     fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -3580,6 +3696,15 @@ impl GpuRenderer {
                     let dy = radians.cos() * *distance;
                     let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height)?;
                     return Ok((out, view));
+                }
+                ude_core::LayerEffect::InnerShadow { color, opacity, angle, distance, choke, size, blend: ude_core::BlendMode::Normal } => {
+                    let radians = angle.to_radians();
+                    let dx = -radians.sin() * *distance;
+                    let dy = radians.cos() * *distance;
+                    return self.apply_inner_halo_gpu(&texture, color, *opacity, dx, dy, *choke, *size, width, height);
+                }
+                ude_core::LayerEffect::InnerGlow { color, opacity, choke, size, blend: ude_core::BlendMode::Normal } => {
+                    return self.apply_inner_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *choke, *size, width, height);
                 }
                 ude_core::LayerEffect::OuterGlow { color, opacity, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 { return Err(UdeError::Unsupported("outer glow size0 not on GPU".into())); }
@@ -5182,6 +5307,32 @@ mod gpu_glow_tests {
         let center = at(16, 16);
         assert!(outside[0] > 30, "outside {:?}", outside);
         assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
+        assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_inner_glow_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_inner_glow_stays_inside() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 8.0, 8.0, 16.0, 16.0);
+        spec.fill = Some("#ffffff".to_string());
+        let id = doc.add_layer(spec).expect("layer").id.clone();
+        doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::InnerGlow {
+            color: "#ff0000".into(), opacity: 1.0, choke: 2.0, size: 3.0, blend: ude_core::BlendMode::Normal,
+        })).expect("effect");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        let edge = at(9, 16);
+        let center = at(16, 16);
+        let outside = at(4, 16);
+        assert!(edge[0] > 150 && edge[1] < 100, "edge {:?}", edge);
+        assert!(center[0] > 230 && center[1] > 230, "center {:?}", center);
+        assert!(outside[0] < 40, "outside {:?}", outside);
         assert_eq!(out.report.submit_count, 1);
     }
 }
