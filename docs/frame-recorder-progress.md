@@ -400,6 +400,27 @@ A4 300DPI 实测：
 
 默认改为 512MB：峰值约 595MB，给视频/音频留余量；累计仍 3.0GB，下一步才是纹理池/layer-local target。
 
+## 激进内存默认（v0.8.454）
+
+32GB 设计机允许 UDE 用更多内存换单帧提交：
+
+```text
+A4 300DPI
+默认预算 4096MB
+peak ≈ 3.0GB
+submit = 1
+elapsed ≈ 368ms
+```
+
+对比：
+
+```text
+2048MB → peak 2.16GB / submit 2 / 356ms
+4096MB → peak 3.00GB / submit 1 / 368ms
+```
+
+原则：设计机优先性能；`UDE_GPU_TEXTURE_BUDGET_MB` 可调低给其他应用让路。
+
 ## 结论（2D 目标完成）
 
 ```text

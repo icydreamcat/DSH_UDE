@@ -40,6 +40,8 @@
 - v0.8.450：precomp 父 scale/Path 边框/自适应 ellipse；OuterGlow 硬边待修。
 - v0.8.451：OuterGlow premultiplied alpha 修复；inner 全分辨率；A4 0.36s。
 - v0.8.452：纹理预算默认 512MB；A4 峰值 595MB / 6 submit / 342ms。
+- v0.8.453：预算默认值调整（开发中间态）。
+- v0.8.454：激进默认 4GB；A4 峰值 3.0GB / submit 1 / 368ms。
 
 当前架构见 [architecture.md](architecture.md)。
 
