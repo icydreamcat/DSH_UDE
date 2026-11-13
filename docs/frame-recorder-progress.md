@@ -45,16 +45,21 @@ gpu-effects-demo submit_count = 1
 
 ## 未完成
 
-### 1. 剩余：scene3d / upload
+### 1. scene3d CPU fallback（已接入）
 
-2D layer 内容已全部递归录制。剩余不是 2D content，而是：
+`record_scene3d_layer` 的 CPU fallback 已复用 frame encoder 与 FrameKeep，不再自己 create/submit。
+
+仍剩余：
 
 ```text
-scene3d_layer 内部 encoder
-upload_rgba 的独立 copy/upload
+scene3d_gpu_layer      独立 encoder/msaa
+scene3d_gpu_ray_layer  独立 encoder/history
+upload_rgba            queue.write_texture
 ```
 
-这两项不属于本轮 2D layer 目标。
+原始剩余说明：
+
+2D layer 内容已全部递归录制。scene3d CPU fallback 已接入；GPU raster/ray 与 upload 仍独立。
 
 ### 2. scene3d_layer
 
