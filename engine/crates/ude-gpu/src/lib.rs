@@ -1826,6 +1826,7 @@ impl GpuRenderer {
                 width,
                 height,
                 &effect_indices,
+                &mut deferred_submits,
             )?;
             let (layer_texture, layer_view) =
                 self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height)?;
@@ -2073,6 +2074,7 @@ impl GpuRenderer {
             LayerKind::Group => self.group_layer(doc, layer, 1.0, base_dir, width, height)?,
             LayerKind::Precomp => self.precomp_layer(doc, layer, 1.0, base_dir, width, height)?,
         };
+        let mut effect_submits = Vec::new();
         let (texture, view) = self.apply_effects_if_needed(
             layer,
             texture,
@@ -2080,7 +2082,9 @@ impl GpuRenderer {
             width,
             height,
             &(0..layer.effects.len()).collect::<Vec<_>>(),
+            &mut effect_submits,
         )?;
+        self.submit_many(effect_submits);
         let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height)?;
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
@@ -3246,6 +3250,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        submissions: &mut Vec<wgpu::CommandBuffer>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ude_core::LayerEffect::ColorOverlay { color, opacity, blend } = effect else {
             return Err(UdeError::Unsupported("not a color overlay".into()));
@@ -3291,7 +3296,7 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
+        submissions.push(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3302,6 +3307,7 @@ impl GpuRenderer {
         effect: &ude_core::LayerEffect,
         width: u32,
         height: u32,
+        submissions: &mut Vec<wgpu::CommandBuffer>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ude_core::LayerEffect::Stroke { color, opacity, size, position, .. } = effect else {
             return Err(UdeError::Unsupported("not a stroke".into()));
@@ -3346,7 +3352,7 @@ impl GpuRenderer {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.submit(encoder.finish());
+        submissions.push(encoder.finish());
         let view = output.create_view(&Default::default());
         Ok((output, view))
     }
@@ -3359,6 +3365,7 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         effect_indices: &[usize],
+        submissions: &mut Vec<wgpu::CommandBuffer>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
         if ordered.is_empty() {
@@ -3366,11 +3373,11 @@ impl GpuRenderer {
         }
         if ordered.len() == 1 {
             if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. }) = &ordered[0] {
-                return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height);
+                return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height, submissions);
             }
             if let ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay { blend, .. }) = &ordered[0] {
                 if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) {
-                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height);
+                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height, submissions);
                 }
             }
         }
