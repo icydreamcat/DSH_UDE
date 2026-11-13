@@ -1035,7 +1035,44 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
-### 原图颜色引导扩张
+### 双边 coverage 函数拟合（初版）
+
+不再只拟合边界点，目标同时约束 A/B 两侧：
+
+```text
+coverage(A) + coverage(B) + curvature
+```
+
+合成圆：
+
+```text
+初始点拟合 soft2 0.010986
+中间优化     0.003662
+G1 约束后    0.010132
+segments 25
+```
+
+![fit](<workspace>/output/reference-analysis/observation-benchmark/two-sided-after.png)
+
+结论：
+
+```text
+双边目标能降低覆盖误差
+但当前只做控制点坐标下降
+形状仍偏折线
+```
+
+不足：
+
+```text
+搜索步长/变量不足
+没有全局曲率项
+G1 约束会抵消部分覆盖收益
+```
+
+F27 记 PARTIAL。
+
+## 原图颜色引导扩张
 
 新增 `--guided-bleed`：
 
