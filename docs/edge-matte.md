@@ -1035,7 +1035,44 @@ coverage 全图
 
 F23 记 PARTIAL：填充逻辑成立；SVG 抗锯齿缝隙仍需共享 edge。
 
-### 双边样条拟合（合成圆通过）
+### 真实色域双边样条
+
+用 vectorize JSON 的 `region-0001` outer 建 mask，
+在 256² 上做双边 coverage + 曲率优化。
+
+12 控制点：
+
+```text
+soft 0.061996 → 0.019077
+但路径抄近路，穿过区域内部
+```
+
+24 控制点：
+
+```text
+soft 0.026466 → 0.006889
+curvature 13.161 → 10.278
+```
+
+![region](<workspace>/output/reference-analysis/observation-benchmark/two-sided-region24.png)
+
+结果：
+
+```text
+24 点能贴住真实头发区域
+12 点自由度不够，会塌缩/抄近路
+```
+
+结论：
+
+```text
+双边样条能接真实色域
+控制点数要随区域复杂度增加
+```
+
+F29 记 PARTIAL（单区域通过，未全色域/共享边）。
+
+## 双边样条拟合（合成圆通过）
 
 变量从逐 cubic 控制点改为：
 
