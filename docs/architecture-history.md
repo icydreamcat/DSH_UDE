@@ -26,6 +26,7 @@
 - v0.8.436：确认嵌套依赖需要 pass dependency scheduler；类别批处理不能直接做到单 encoder。
 - v0.8.437：FrameRecorder 内容迁移在 group/precomp 依赖处 blocked；等待 scheduler 或 nested-frame 例外决策。
 - v0.8.438：改为按 layer 顺序单 frame encoder；类别批处理取消；group/precomp 仍为嵌套帧。
+- v0.8.439：group 改为 render_texture 递归录制，无 readback；precomp 因 Cover 语义保留嵌套帧。
 
 当前架构见 [architecture.md](architecture.md)。
 

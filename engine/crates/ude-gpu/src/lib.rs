@@ -3,6 +3,16 @@
 mod effects;
 use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
 
+enum FrameOutput {
+    Image(RenderOutput),
+    Texture(FrameTexture),
+}
+
+struct FrameTexture {
+    view: wgpu::TextureView,
+    keep: FrameKeep,
+}
+
 #[derive(Default)]
 struct FrameKeep {
     textures: Vec<wgpu::Texture>,
@@ -1305,7 +1315,10 @@ impl GpuRenderer {
     /// Render a document at `scale`. `base_dir` is the workspace root for image
     /// `src` paths.
     pub fn render(&self, doc: &Document, scale: f32, base_dir: &Path) -> Result<RenderOutput> {
-        self.render_inner(doc, scale, base_dir, None)
+        match self.render_inner(doc, scale, base_dir, None, true)? {
+            FrameOutput::Image(output) => Ok(output),
+            FrameOutput::Texture(_) => Err(UdeError::Gpu("unexpected texture frame".to_string())),
+        }
     }
 
     pub fn render_with_cancel(
@@ -1315,7 +1328,10 @@ impl GpuRenderer {
         base_dir: &Path,
         cancel: &AtomicBool,
     ) -> Result<RenderOutput> {
-        self.render_inner(doc, scale, base_dir, Some(cancel))
+        match self.render_inner(doc, scale, base_dir, Some(cancel), true)? {
+            FrameOutput::Image(output) => Ok(output),
+            FrameOutput::Texture(_) => Err(UdeError::Gpu("unexpected texture frame".to_string())),
+        }
     }
 
     fn apply_glass_filter(
@@ -1816,10 +1832,13 @@ impl GpuRenderer {
         scale: f32,
         base_dir: &Path,
         cancel: Option<&AtomicBool>,
-    ) -> Result<RenderOutput> {
+        readback: bool,
+    ) -> Result<FrameOutput> {
         doc.validate()?;
-        self.executor.begin();
-        self.effect_textures.borrow_mut().clear();
+        if readback {
+            self.executor.begin();
+            self.effect_textures.borrow_mut().clear();
+        }
         if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Err(UdeError::Unsupported("cancelled".to_string()));
         }
@@ -2071,6 +2090,27 @@ impl GpuRenderer {
             }
         }
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
+        if !readback {
+            let view = final_texture.create_view(&Default::default());
+            self.executor.push(filter_encoder.finish());
+            let mut keep = FrameKeep::default();
+            keep.textures.extend(layer_textures.drain(..));
+            keep.textures.extend(content_keep.textures.drain(..));
+            keep.buffers.extend(content_keep.buffers.drain(..));
+            keep.bind_groups.extend(content_keep.bind_groups.drain(..));
+            keep.textures.extend(blur_keep.drain(..));
+            for (buffer, bind_group) in blend_keep.drain(..) {
+                keep.buffers.push(buffer);
+                keep.bind_groups.push(bind_group);
+            }
+            for texture in textures {
+                keep.textures.push(texture);
+            }
+            if let Some(texture) = glass_texture.take() {
+                keep.textures.push(texture);
+            }
+            return Ok(FrameOutput::Texture(FrameTexture { view, keep }));
+        }
         let unpadded_bytes_per_row = width * 4;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
@@ -2143,12 +2183,24 @@ impl GpuRenderer {
             elapsed_ms: started.elapsed().as_millis(),
             submit_count: self.executor.count(),
         };
-        Ok(RenderOutput {
+        Ok(FrameOutput::Image(RenderOutput {
             width,
             height,
             rgba,
             report,
-        })
+        }))
+    }
+
+    fn render_texture(
+        &self,
+        doc: &Document,
+        scale: f32,
+        base_dir: &Path,
+    ) -> Result<FrameTexture> {
+        match self.render_inner(doc, scale, base_dir, None, false)? {
+            FrameOutput::Texture(frame) => Ok(frame),
+            FrameOutput::Image(_) => Err(UdeError::Gpu("unexpected image frame".to_string())),
+        }
     }
 
     /// Render one layer at document scale and crop to its alpha bounds. Hidden
@@ -2210,10 +2262,13 @@ impl GpuRenderer {
         child.composition.filter_keyframes.clear();
         child.composition.audio = None;
         child.composition.audio_tracks.clear();
-        let output = self.render(&child, scale, base_dir)?;
-        let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
-            .ok_or_else(|| UdeError::Gpu("group readback has invalid dimensions".to_string()))?;
-        self.record_draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Stretch, encoder, keep)
+        let child_frame = self.render_texture(&child, scale, base_dir)?;
+        let source_view = child_frame.view;
+        let output = self.record_texture_view_layer(doc, layer, &source_view, width, height, encoder, keep)?;
+        keep.textures.extend(child_frame.keep.textures);
+        keep.buffers.extend(child_frame.keep.buffers);
+        keep.bind_groups.extend(child_frame.keep.bind_groups);
+        Ok(output)
     }
 
     fn group_layer(
@@ -2288,6 +2343,45 @@ impl GpuRenderer {
         self.submit(encoder.finish());
         drop(keep);
         Ok(output)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_texture_view_layer(
+        &self,
+        doc: &Document,
+        layer: &Layer,
+        source_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let vertices = textured_vertices(doc, layer);
+        let bind_group = self.texture_bind_group(source_view);
+        let buffer = self.vertex_buffer("ude-group-vertices", &vertices);
+        keep.bind_groups.push(bind_group);
+        keep.buffers.push(buffer);
+        let (texture, view) = self.layer_texture("ude-layer-group", width, height);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-group-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.texture_pipeline);
+            pass.set_bind_group(0, keep.bind_groups.last().expect("group bind group"), &[]);
+            pass.set_vertex_buffer(0, keep.buffers.last().expect("group buffer").slice(..));
+            pass.draw(0..vertices.len() as u32, 0..1);
+        }
+        Ok((texture, view))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -5660,6 +5754,27 @@ mod gpu_gradient_overlay_tests {
         let right = at(30, 8);
         assert!(left[0] < 40, "left {:?}", left);
         assert!(right[0] > 210, "right {:?}", right);
+        assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_group_recorder_tests {
+    use super::*;
+
+    #[test]
+    fn group_renders_without_nested_readback() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut red = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 8.0, 8.0, 16.0, 16.0);
+        red.id = Some("red".into());
+        red.fill = Some("#ff0000".to_string());
+        doc.add_layer(red).expect("layer");
+        doc.group_layers(&["red".to_string()], Some("g".into()), Some("group".into())).expect("group");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        assert!(at(16, 16)[0] > 200, "center {:?}", at(16,16));
+        assert!(at(2, 2)[0] < 30, "corner {:?}", at(2,2));
         assert_eq!(out.report.submit_count, 1);
     }
 }

@@ -45,11 +45,9 @@ gpu-effects-demo submit_count = 1
 
 ## 未完成
 
-### 1. group / precomp
+### 1. precomp
 
-content pass 已迁入共享 content encoder：`record_group_layer` / `record_precomp_layer` 的清屏 + quad 不再自建 encoder。
-
-但子 composition 仍通过 `self.render(&child)` 做**嵌套整帧 render**，里面会：
+precomp 仍通过 `self.render(&child)` 做**嵌套整帧 render**，里面会：
 
 ```text
 自己 build plan
@@ -144,7 +142,9 @@ clear
 
 全部录进**同一个 frame encoder**，不再分 content/effect/blend 三段 encoder。
 
-group/precomp 的 `self.render(&child)` 仍是一个独立嵌套帧；它内部同样是一个 encoder，但不是父帧 encoder。
+group 已改为 `render_texture(&child)`：子帧只录命令、不 readback，父帧采样其纹理，submit=1。
+
+precomp 仍用 `self.render(&child)`，因为现有语义是 child canvas → Cover 到 layer，直接采样纹理只能 Stretch，会改变画面。
 
 ## 历史 Blocked（round 3）
 
