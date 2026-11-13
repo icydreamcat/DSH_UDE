@@ -29,6 +29,7 @@
 - v0.8.439：group 改为 render_texture 递归录制，无 readback。
 - v0.8.440：precomp 也递归录制，Cover 用 UV 裁切；2D content 目标闭环。
 - v0.8.441：2D FrameRecorder 目标完成；剩余 scene3d/upload 不计入本轮。
+- v0.8.442：复杂 fixture 验证确定性/alpha/CPU barrier；新增自动回归。
 
 当前架构见 [architecture.md](architecture.md)。
 

@@ -165,6 +165,34 @@ B. 明确冻结 group/precomp 为 nested frame 例外
 
 在 A/B 未确定前，继续迁 encoder 不会推进目标。
 
+## 复杂 fixture 验证
+
+`ude-gpu/examples/complex_frame.rs`：
+
+```text
+640x360
+24 shapes
+path / particle / image / text
+nested group + precomp
+GPU effects + CPU filters + scoped filter
+masks
+```
+
+结果：
+
+```text
+两次渲染逐字节一致
+alpha 覆盖 230400 / 230400
+submit = 19（CPU barrier 显式）
+耗时 225ms（RTX 4060）
+```
+
+自动回归：
+
+```text
+complex_frame_is_deterministic_with_barriers PASS
+```
+
 ## 结论（2D 目标完成）
 
 ```text

@@ -5820,3 +5820,52 @@ mod gpu_precomp_recorder_tests {
         assert_eq!(out.report.submit_count, 1);
     }
 }
+
+#[cfg(test)]
+mod complex_frame_tests {
+    use super::*;
+
+    #[test]
+    fn complex_frame_is_deterministic_with_barriers() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(128, 96, "#101018").expect("doc");
+        let mut ids = Vec::new();
+        for i in 0..8u32 {
+            let mut spec = ude_core::LayerSpec::new(
+                if i % 2 == 0 { ude_core::LayerKind::Rect } else { ude_core::LayerKind::Ellipse },
+                8.0 + (i % 4) as f32 * 26.0,
+                8.0 + (i / 4) as f32 * 34.0,
+                24.0,
+                18.0,
+            );
+            spec.id = Some(format!("s{i}"));
+            spec.fill = Some(format!("#{:02x}{:02x}{:02x}", 60 + i * 20, 120 + i * 10, 200 - i * 15));
+            spec.opacity = 0.8;
+            spec.mask = if i % 3 == 0 {
+                Some(ude_core::MaskSpec::Rect { x: 8.0 + (i % 4) as f32 * 26.0, y: 8.0, w: 24.0, h: 18.0, corner_radius: 2.0, feather: 0.0, invert: false, opacity: 1.0 })
+            } else { None };
+            let id = doc.add_layer(spec).expect("layer").id.clone();
+            if i % 2 == 0 {
+                doc.add_effect(&id, ude_core::EffectEntry::Plain(ude_core::LayerEffect::ColorOverlay {
+                    color: "#ff6688".into(), opacity: 0.35, blend: ude_core::BlendMode::Overlay,
+                })).expect("overlay");
+            }
+            ids.push(id);
+        }
+        doc.group_layers(&ids[0..4].to_vec(), Some("g1".into()), Some("g1".into())).expect("g1");
+        doc.group_layers(&["g1".to_string(), ids[4].clone()], Some("g2".into()), Some("g2".into())).expect("g2");
+        doc.precomp_from_group("g2").expect("precomp");
+        doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::FilmGrain { intensity: 0.2, amount: 0.1, seed: 3 })).expect("grain");
+        doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 6 })).expect("posterize");
+        doc.add_filter(ude_core::FilterEntry::Scoped {
+            id: None,
+            filter: ude_core::CanvasFilter::HueSaturation { hue: 20.0, saturation: 0.1, lightness: 0.0 },
+            scope: Some(ude_core::MaskSpec::Rect { x: 0.0, y: 0.0, w: 64.0, h: 96.0, corner_radius: 0.0, feather: 0.0, invert: false, opacity: 1.0 }),
+        }).expect("scoped");
+        let a = renderer.render(&doc, 1.0, Path::new(".")).expect("a");
+        let b = renderer.render(&doc, 1.0, Path::new(".")).expect("b");
+        assert_eq!(a.rgba, b.rgba, "repeat render must be deterministic");
+        assert!(a.rgba.chunks(4).filter(|p| p[3] > 0).count() > 128 * 96 / 2);
+        assert!(a.report.submit_count >= 2, "CPU barrier must be explicit");
+    }
+}
