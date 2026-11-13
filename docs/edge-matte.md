@@ -946,6 +946,26 @@ segments 552 → 1271
 
 F9 记 PARTIAL，不接默认。
 
+更正：thin 保护应在干净重采样图上测试，不在原图。
+
+干净图 `pixelvector-clean`（k=8, min_area=24）：
+
+```text
+无 thin 保护：faces 88
+有 thin 保护：faces 129
+视觉：眼睛处重新出现黑洞
+```
+
+结论：
+
+```text
+thin 保护仍然过度
+不是原图脏导致的
+干净底图本身已经处理了描边
+```
+
+因此 F9 仍不接默认。
+
 ## 局部 segment 回拟合（中间负结果）
 
 从底图 SVG 的 L 段取一段折线，直接拟 cubic：
