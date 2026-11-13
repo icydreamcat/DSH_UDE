@@ -177,7 +177,7 @@ CPU 不等于“临时补丁”：它是冻结的对账路径，但必须在 pla
 
 ```text
 CPU raster/ray     ude-scene3d
-wgpu scene3d layer GpuRenderer::scene3d_layer
+wgpu scene3d layer record_scene3d_gpu_* 
 Vulkan             ude-service::VulkanBridge
 ```
 
