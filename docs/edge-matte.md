@@ -1420,6 +1420,38 @@ seed 颜色距离 <= tolerance
 
 F36 记 PARTIAL：工具成立；多 seed/区域图/动态 tolerance 未接。
 
+## 魔棒区域抹平（wand_flatten）
+
+每个 seed：
+
+```text
+magic wand 选中连通区域
+计算 median 色
+整块抹平
+边界不动
+```
+
+演示 seeds：
+
+```text
+(0,0) tol20   background 777148 px
+(300,300) tol30 hair band 17295 px
+(350,450) tol25 1051 px（黑描边带）
+(520,520) tol30 衣服 9058 px
+```
+
+![flat](<workspace>/output/reference-analysis/observation-benchmark/wand-flatten.png)
+
+结果：
+
+```text
+区域内部被 median 抹平
+区域边界保持
+没有跨区域渐变
+```
+
+F37 记 PARTIAL：工具成立；多 seed 自动布点/动态 tolerance 未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
