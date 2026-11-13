@@ -129,6 +129,32 @@ child content
 而是需要 pass dependency scheduler
 ```
 
+## Blocked（round 3）
+
+同一条件已连续三个 goal round：
+
+```text
+group/precomp 子组合必须先 child blend、再 parent content
+当前 FrameGraph 只按类别顺序执行
+没有 pass dependency scheduler
+```
+
+证据：
+
+```text
+ude-gpu/src/lib.rs:2267   self.render(&child)
+ude-gpu/src/frame_graph.rs 只有 forward dependency 校验，没有调度
+```
+
+要继续，只能二选一：
+
+```text
+A. 新增 pass dependency scheduler / recursive FrameRecorder（改渲染架构）
+B. 明确冻结 group/precomp 为 nested frame 例外
+```
+
+在 A/B 未确定前，继续迁 encoder 不会推进目标。
+
 ## 结论
 
 ```text

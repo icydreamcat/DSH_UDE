@@ -24,6 +24,7 @@
 - v0.8.434：solid/path/particle/image/video/text 共享 content encoder；group/precomp/scene3d 仍是嵌套帧卡点。
 - v0.8.435：group/precomp 的 content pass 纳入共享 encoder；子 composition 仍是嵌套帧。
 - v0.8.436：确认嵌套依赖需要 pass dependency scheduler；类别批处理不能直接做到单 encoder。
+- v0.8.437：FrameRecorder 内容迁移在 group/precomp 依赖处 blocked；等待 scheduler 或 nested-frame 例外决策。
 
 当前架构见 [architecture.md](architecture.md)。
 
