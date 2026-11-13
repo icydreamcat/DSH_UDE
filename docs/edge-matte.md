@@ -1452,6 +1452,38 @@ magic wand 选中连通区域
 
 F37 记 PARTIAL：工具成立；多 seed 自动布点/动态 tolerance 未接。
 
+## 全局魔棒扁平化
+
+```text
+step 16 网格布 seed
+每个未分配 seed 跑 magic wand
+选中像素归新 region
+区域内 median 抹平
+已分配跳过
+```
+
+color-photo（tol24, step16）：
+
+```text
+regions 193
+assigned 1,022,960
+unassigned 25,616
+```
+
+![global](<workspace>/output/reference-analysis/observation-benchmark/wand-global.png)
+
+结果：
+
+```text
+全局颜色干净
+绿色/深棕保留
+边界平滑
+```
+
+未分配主要是背景/边界带，留给 interface。
+
+F38 记 PARTIAL：全局扁平化成立；未接 region graph/函数。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
