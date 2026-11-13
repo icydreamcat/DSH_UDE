@@ -3,7 +3,7 @@ use ude_core::{BlendMode, Document, EffectEntry, LayerEffect, LayerKind, LayerSp
 use ude_gpu::GpuRenderer;
 
 fn main() {
-    let mut doc = Document::new(480, 240, "#101014").expect("doc");
+    let mut doc = Document::new(720, 240, "#101014").expect("doc");
     let mut left = LayerSpec::new(LayerKind::Rect, 60.0, 70.0, 120.0, 100.0);
     left.fill = Some("#ffffff".to_string());
     let left_id = doc.add_layer(left).expect("left").id.clone();
@@ -17,6 +17,13 @@ fn main() {
     doc.add_effect(&right_id, EffectEntry::Plain(LayerEffect::Stroke {
         color: "#33ddff".into(), opacity: 1.0, size: 8.0, position: StrokePosition::Outside, blend: BlendMode::Normal,
     })).expect("stroke");
+
+    let mut shadow = LayerSpec::new(LayerKind::Rect, 540.0, 70.0, 120.0, 100.0);
+    shadow.fill = Some("#ffffff".to_string());
+    let shadow_id = doc.add_layer(shadow).expect("shadow").id.clone();
+    doc.add_effect(&shadow_id, EffectEntry::Plain(LayerEffect::DropShadow {
+        color: "#ffaa33".into(), opacity: 0.9, angle: 35.0, distance: 12.0, spread: 0.0, size: 0.0, blend: BlendMode::Normal,
+    })).expect("shadow");
 
     let renderer = GpuRenderer::new().expect("gpu");
     let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
