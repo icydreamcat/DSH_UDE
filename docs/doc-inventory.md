@@ -83,3 +83,5 @@ vector-reconstruction.md 与当前实现对齐
 ```
 
 后续只允许把 A 类文档当状态源；B/C/D 类引用时必须标注“历史/参考”。
+
+- [versioning.md](versioning.md) — 版本号/发布/tag 策略
