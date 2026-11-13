@@ -880,6 +880,48 @@ F7 从 PARTIAL 降为 NEGATIVE（全局参数版本）
 不允许全局 transform
 ```
 
+## 每个色域对象的接口函数拟合
+
+输入改为 vectorize JSON 的区域对象，不再从截图反推 label。
+
+```text
+objects 76
+fitted  76
+function segments 1526
+```
+
+做法：
+
+```text
+每个 object.outer 折线
+→ fit_pen 连续 cubic
+→ 每个色域单独成 face
+```
+
+对照原图：
+
+| 版本 | mean diff | p95 |
+|---|---:|---:|
+| pixelvector 底图 | 5.06 | 17.3 |
+| 逐对象函数拟合 | 4.58 | 24.0 |
+
+视觉：
+
+```text
+整体更平滑，所有色域都有边界
+但相邻 object 独立拟合，出现少量叠色/缝隙
+```
+
+结论：
+
+```text
+输入层级对了：按色域对象，不是整图轮廓
+但共享 interface 还没统一
+相邻 object 的边界必须只拟合一次
+```
+
+F10 记 PARTIAL。
+
 ## 描边是区域，不是中心线
 
 深色描边不是数学线，而是有宽度的区域：
