@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.462`。  
+> 快照：2026-11-14，开发构建 `0.8.462`（dev checkpoint，未发布）。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -123,6 +123,16 @@ GPU-only 帧：一次 queue submit
 
 `FrameExecutor` 拥有 pending 队列和 submit 计数；  
 设备 `queue.submit` 仍由持有 device/queue 的 renderer 执行。
+
+纹理预算：
+
+```text
+默认 4096MB（设计机优先性能）
+面板 Performance → GPU 内存预算
+UDE_GPU_TEXTURE_BUDGET_MB 可覆盖
+超预算自动分块 submit，限制峰值
+staging buffer 帧末回收池化
+```
 
 ### 4.3 Review / Final
 

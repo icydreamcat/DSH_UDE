@@ -1,5 +1,9 @@
 # FrameRecorder 迁移进度
 
+> 本文件是 FrameRecorder 迁移过程日志，不是当前架构。
+> 当前实现以 [architecture.md](architecture.md) 为准；旧数字（3.2GB/512MB/旧 submit 次数）只代表当时状态。
+> 版本迭代全量记录见 [architecture-history.md](architecture-history.md)。
+
 > v0.8.438：渲染已改为按 layer 顺序单 encoder 录制；group/precomp 是独立嵌套帧。
 
 > 分支：`refactor/frame-recorder`  
