@@ -29,6 +29,8 @@ struct Args {
     bleed: u32,
     #[arg(long)]
     edges: bool,
+    #[arg(long)]
+    edge_barrier: bool,
     #[arg(long, default_value_t = 0.97)]
     edge_percentile: f32,
     #[arg(long, default_value_t = 18.0)]
@@ -176,6 +178,7 @@ fn real_main() {
         simplify: args.simplify,
         bleed: args.bleed,
         detail_edges: args.edges,
+        edge_barrier: args.edge_barrier,
         edge_percentile: args.edge_percentile,
         edge_threshold: args.edge_threshold,
         min_stroke_support: args.min_stroke_support,

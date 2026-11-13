@@ -1003,6 +1003,42 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## Edge-barrier 采样
+
+新增 `--edge-barrier`：
+
+```text
+高梯度像素 → barrier
+区域只在低梯度 core 内生长
+barrier 最后归并到最近区域
+```
+
+4×（tolerance 16, min_area 64, palette 8）：
+
+| 版本 | objects |
+|---|---:|
+| 无 barrier | 806 |
+| edge-barrier | 1019 |
+
+![barrier](<workspace>/output/reference-analysis/observation-benchmark/barrier-compare.png)
+
+结果：
+
+```text
+皮肤/脸部溢出减少
+尾部高频噪点仍在
+```
+
+结论：
+
+```text
+边界优先采样方向成立
+但 barrier 只压边界穿越
+不能消除 4× 插值高频噪声
+```
+
+F16 记 PARTIAL。
+
 ## 多候选边 + DP 连续性
 
 每个点保留最多 3 个局部 edge 最大值 + base 候选，
