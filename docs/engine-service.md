@@ -183,3 +183,26 @@ adapters parse arguments only
 no adapter calls sample/wand_multi/magic_wand directly
 ```
 
+## Engine/Service 欠账清单
+
+```text
+E0 EngineService facade            PARTIAL  owns Session; handlers still &mut Session
+E1 persistent session              PARTIAL  document/selection/workspace save/load
+E2 GPU effect/filter graph         MISSING
+E3 unified wgpu/Vulkan scene       PARTIAL
+E4 durable job queue + budgets     PARTIAL
+E5 project-level benchmark         MISSING
+R1 EngineService::render facade    PARTIAL
+R2 one 2D+3D RenderGraph           PARTIAL
+R3 no tool-level rendering         PARTIAL
+R4 GPU-resident scene cache        PARTIAL
+R5 service-level benchmark         MISSING
+R9 CPU RenderPlanner parallel      PARTIAL
+R10 one submit/readback            PARTIAL
+R11 tools emit intents             PARTIAL
+R8 CPU effects/filters parallel    MISSING
+```
+
+First slice landed: `EngineService::save_session` / `load_session`
+(document + selection + workspace + design metadata). Assets stay external.
+

@@ -2672,6 +2672,43 @@ impl EngineService {
     pub fn execute(&mut self, name: &str, args: &Value) -> Result<Value> {
         execute_on_session(&mut self.session, name, args)
     }
+
+    /// Persist the session state (document + selection + workspace + design
+    /// metadata).  Assets stay external; this is the durable session boundary.
+    pub fn save_session(&self, path: &std::path::Path) -> Result<()> {
+        let state = json!({
+            "version": 1,
+            "document": self.session.doc.as_ref().map(serde_json::to_value).transpose()?,
+            "revision": self.session.revision,
+            "workspace": self.session.workspace,
+            "selection": self.session.selection,
+            "design_mode": self.session.design_mode,
+            "plan_lock": self.session.plan_lock,
+            "design_plan": self.session.design_plan,
+            "design_concept": self.session.design_concept,
+            "canvas_preset": self.session.canvas_preset,
+        });
+        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+        std::fs::write(path, serde_json::to_vec_pretty(&state)?)?;
+        Ok(())
+    }
+
+    /// Restore a session previously written by `save_session`.
+    pub fn load_session(&mut self, path: &std::path::Path) -> Result<()> {
+        let value: Value = serde_json::from_slice(&std::fs::read(path)?)?;
+        if let Some(doc) = value.get("document") {
+            self.session.doc = if doc.is_null() { None } else { Some(serde_json::from_value(doc.clone())?) };
+        }
+        self.session.revision = value.get("revision").and_then(Value::as_u64).unwrap_or(0);
+        self.session.workspace = value.get("workspace").and_then(Value::as_str).map(std::path::PathBuf::from);
+        if let Some(sel) = value.get("selection") { self.session.selection = sel.clone(); }
+        if let Some(mode) = value.get("design_mode").and_then(Value::as_str) { self.session.design_mode = mode.to_string(); }
+        self.session.plan_lock = value.get("plan_lock").and_then(Value::as_bool).unwrap_or(false);
+        if let Some(plan) = value.get("design_plan") { self.session.design_plan = (!plan.is_null()).then(|| plan.clone()); }
+        if let Some(concept) = value.get("design_concept") { self.session.design_concept = (!concept.is_null()).then(|| concept.clone()); }
+        if let Some(preset) = value.get("canvas_preset").and_then(Value::as_str) { self.session.canvas_preset = preset.to_string(); }
+        Ok(())
+    }
 }
 
 impl Default for EngineService {
@@ -13038,4 +13075,26 @@ mod tests {
         assert!(session.doc.as_ref().map(|doc| doc.layers().len()).unwrap_or(0) > 0);
     }
 
+}
+
+#[cfg(test)]
+mod engine_service_session_tests {
+    use super::*;
+
+    #[test]
+    fn session_roundtrips_document_and_revision() {
+        let mut service = EngineService::new();
+        service.execute("doc_create", &json!({})).expect("doc_create");
+        service.execute("layer_add", &json!({
+            "x": 10, "y": 20, "w": 100, "h": 40, "fill": "#ff0000"
+        })).expect("layer_add");
+        let revision = service.session().revision;
+        let path = std::env::temp_dir().join(format!("ude-session-{}.json", std::process::id()));
+        service.save_session(&path).expect("save");
+        let mut restored = EngineService::new();
+        restored.load_session(&path).expect("load");
+        assert!(restored.session().doc.is_some());
+        assert_eq!(restored.session().revision, revision);
+        let _ = std::fs::remove_file(path);
+    }
 }
