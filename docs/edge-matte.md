@@ -254,6 +254,43 @@ ude-vectorize 的 region graph
 不再经过 all_regions 的全局 k-means
 ```
 
+## 细节回补（保留干净底图）
+
+底图：`pixelvector-clean.png`（最干净版本，保留）。
+细节层：同图低容差矢量化。
+
+```text
+tolerance 6, min_area 8, merge_diff 10
+palette 12, smooth sigma 4
+objects 377 / regions 817
+```
+
+detail mask：原图 vs 底图的高差异 tile。
+
+mask 内合成细节层：
+
+| 版本 | 全图 mean diff | mask 内 mean diff |
+|---|---:|---:|
+| 干净底图 | 5.06 | 27.68 |
+| 回补 | 4.62 | 22.26 |
+| 精细层单独 | 3.80 | 22.26 |
+
+结论：
+
+```text
+细节回补有效，mask 内误差下降
+但精细层会带粗糙/碎片
+底图仍保留为最好版本
+细节层暂不并入正式输出
+```
+
+下一步只需优化：
+
+```text
+detail mask 收紧到“直线/曲线细节”
+而不是整条边界带
+```
+
 ## 安洁莉娜图：色彩清理实验
 
 输入 `color-photo.png`，边缘保持双边滤波：
