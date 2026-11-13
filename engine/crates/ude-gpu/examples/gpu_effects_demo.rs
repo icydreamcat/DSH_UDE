@@ -1,0 +1,26 @@
+use std::path::Path;
+use ude_core::{BlendMode, Document, EffectEntry, LayerEffect, LayerKind, LayerSpec, StrokePosition};
+use ude_gpu::GpuRenderer;
+
+fn main() {
+    let mut doc = Document::new(480, 240, "#101014").expect("doc");
+    let mut left = LayerSpec::new(LayerKind::Rect, 60.0, 70.0, 120.0, 100.0);
+    left.fill = Some("#ffffff".to_string());
+    let left_id = doc.add_layer(left).expect("left").id.clone();
+    doc.add_effect(&left_id, EffectEntry::Plain(LayerEffect::ColorOverlay {
+        color: "#ff3355".into(), opacity: 0.85, blend: BlendMode::Normal,
+    })).expect("overlay");
+
+    let mut right = LayerSpec::new(LayerKind::Rect, 300.0, 70.0, 120.0, 100.0);
+    right.fill = Some("#ffffff".to_string());
+    let right_id = doc.add_layer(right).expect("right").id.clone();
+    doc.add_effect(&right_id, EffectEntry::Plain(LayerEffect::Stroke {
+        color: "#33ddff".into(), opacity: 1.0, size: 8.0, position: StrokePosition::Outside, blend: BlendMode::Normal,
+    })).expect("stroke");
+
+    let renderer = GpuRenderer::new().expect("gpu");
+    let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+    let image = image::RgbaImage::from_raw(out.width, out.height, out.rgba).expect("image");
+    image.save("gpu-effects-demo.png").expect("save");
+    println!("{}x{} renderer={} submit={}", out.width, out.height, out.report.renderer, out.report.submit_count);
+}
