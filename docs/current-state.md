@@ -20,7 +20,7 @@
 - 变换：scale / rotation / skew / 2D projective perspective。
 - 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；2D group/precomp 递归录制，无 readback；scene3d CPU/GPU raster/ray 也已共用帧 encoder；CPU barrier 显式。
 - Effects：10 layer effects；GPU 7 条（GradientOverlay 新增，Normal/≤16 stops）。
-- 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan。
+- 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan；`scene3d_preview` 入口走 `CpuScenePort`。
 - Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。
 - 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
 - Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。

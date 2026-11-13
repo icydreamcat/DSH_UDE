@@ -218,11 +218,11 @@ scene3d GPU ray       record_scene3d_gpu_ray_layer
 仍未统一：
 
 ```text
-scene3d_preview 工具仍直接走 CPU
-ScenePort 工具入口还没全部切换
+scene3d_preview 已走 CpuScenePort（CPU backend）
+GPU/Vulkan 工具入口还没切到 RenderService / VulkanBridge
 ```
 
-3D 仍是多后端；ScenePort 已覆盖 CPU/wgpu/Vulkan 三个实现，但工具入口还没全部切换。
+3D 仍是多后端；ScenePort 已覆盖 CPU/wgpu/Vulkan 三个实现，预览工具入口统一到 CPU port，GPU 入口仍待切。
 
 ## 7. Agent 编排
 

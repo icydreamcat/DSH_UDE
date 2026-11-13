@@ -136,7 +136,24 @@ impl SceneService {
         width: u32,
         height: u32,
     ) -> (Vec<u8>, ude_scene3d::RenderStats) {
-        ude_scene3d::render_with_stats(scene, width, height)
+        let port = ude_scene3d::CpuScenePort;
+        Self::preview_with_port(&port, scene, width, height)
+            .unwrap_or_else(|_| ude_scene3d::render_with_stats(scene, width, height))
+    }
+
+    pub fn preview_with_port(
+        port: &dyn ude_scene3d::ScenePort,
+        scene: &ude_scene3d::Scene3d,
+        width: u32,
+        height: u32,
+    ) -> Result<(Vec<u8>, ude_scene3d::RenderStats), String> {
+        let request = ude_scene3d::SceneRequest {
+            scene,
+            width,
+            height,
+            frame: 0,
+        };
+        port.render_scene_with_stats(&request)
     }
 }
 

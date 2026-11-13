@@ -7732,7 +7732,13 @@ fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Value> {
             "scene3d scope=selected needs selected_objects".to_string(),
         ));
     }
-    let (rgba, stats) = ude_service::SceneService::preview(&scene, width, height);
+    let (rgba, stats) = ude_service::SceneService::preview_with_port(
+        &ude_scene3d::CpuScenePort,
+        &scene,
+        width,
+        height,
+    )
+    .map_err(ude_core::UdeError::Unsupported)?;
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let id = args
         .get("id")
@@ -7852,6 +7858,7 @@ fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Result<Value> {
         "height": height,
         "objects": scene.objects.len(),
         "mode": scene.render.mode.clone(),
+        "backend": "cpu",
         "samples": scene.render.effective_samples(),
         "bounces": scene.render.effective_bounces(),
         "context": scene.render.context.clone(),

@@ -2,7 +2,7 @@
 //!
 //! This is the boundary that keeps 3D backends from becoming separate tools.
 
-use crate::{render_at, Scene3d};
+use crate::{render_at, render_with_stats_at, RenderStats, Scene3d};
 
 #[derive(Debug, Clone, Copy)]
 pub struct SceneRequest<'a> {
@@ -24,6 +24,25 @@ impl SceneRequest<'_> {
 pub trait ScenePort {
     fn backend(&self) -> &'static str;
     fn render_scene(&self, request: &SceneRequest<'_>) -> Result<Vec<u8>, String>;
+    fn render_scene_with_stats(
+        &self,
+        request: &SceneRequest<'_>,
+    ) -> Result<(Vec<u8>, RenderStats), String> {
+        let rgba = self.render_scene(request)?;
+        Ok((
+            rgba,
+            RenderStats {
+                mode: self.backend().to_string(),
+                width: request.width,
+                height: request.height,
+                triangles: 0,
+                primary_rays: 0,
+                samples: 0,
+                bounces: 0,
+                elapsed_ms: 0,
+            },
+        ))
+    }
 }
 
 pub struct CpuScenePort;
@@ -36,5 +55,18 @@ impl ScenePort for CpuScenePort {
     fn render_scene(&self, request: &SceneRequest<'_>) -> Result<Vec<u8>, String> {
         request.validate()?;
         Ok(render_at(request.scene, request.width, request.height, request.frame))
+    }
+
+    fn render_scene_with_stats(
+        &self,
+        request: &SceneRequest<'_>,
+    ) -> Result<(Vec<u8>, RenderStats), String> {
+        request.validate()?;
+        Ok(render_with_stats_at(
+            request.scene,
+            request.width,
+            request.height,
+            request.frame,
+        ))
     }
 }
