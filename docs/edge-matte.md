@@ -1115,6 +1115,27 @@ adaptive soft 0.004913
 
 F30 记 PARTIAL：N 自适应成立；覆盖误差仍用 supersampling，未精确积分。
 
+### 运行中的基线：局部拟合 + 合并
+
+`examples/function_validate.rs` 一直是可运行版本：
+
+```text
+每个 loop：fit_pen_cornered
+→ PathFunction
+→ merge_adjacent
+```
+
+重新验证：
+
+```text
+loops 58
+segments 979 → 571
+pen_max_err 1.311
+```
+
+这条管线应在采样结果上继续，
+不要再用固定 N 的新 spline 替代。
+
 ## 双边样条拟合（合成圆通过）
 
 变量从逐 cubic 控制点改为：
