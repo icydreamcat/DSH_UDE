@@ -42,6 +42,7 @@
 - v0.8.452：纹理预算默认 512MB；A4 峰值 595MB / 6 submit / 342ms。
 - v0.8.453：预算默认值调整（开发中间态）。
 - v0.8.454：激进默认 4GB；A4 峰值 3.0GB / submit 1 / 368ms。
+- v0.8.455：面板 Performance 增加 GPU 内存预算；Host 写入快照供 Engine 消费。
 
 当前架构见 [architecture.md](architecture.md)。
 

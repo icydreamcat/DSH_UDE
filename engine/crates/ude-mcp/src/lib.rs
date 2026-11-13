@@ -378,6 +378,13 @@ impl Session {
                 std::env::set_var("UDE_GPU_MODE", gpu);
             }
         }
+        if let Some(mb) = value.get("gpuMemoryMb").and_then(Value::as_u64) {
+            if (64..=65536).contains(&mb) {
+                unsafe {
+                    std::env::set_var("UDE_GPU_TEXTURE_BUDGET_MB", mb.to_string());
+                }
+            }
+        }
         self.settings_source = Some(path.display().to_string());
     }
 

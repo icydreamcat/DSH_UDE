@@ -13,7 +13,7 @@
 ```text
 designMode：规则模式 / 自由模式
 planLock 写入策略
-性能：CPU/GPU/RT intensity/SPP + 1080p/4K canvas 预设
+性能：CPU/GPU/GPU 内存预算/RT intensity/SPP + 1080p/4K canvas 预设
 内置独立录制器（窗口/显示器 + 音频）
 素材：宽类型 registry（icon/material/sfx/user imports）
 AI 生图 / 生视频 provider 配置与任务
@@ -82,6 +82,7 @@ defaultPlanLock: on | off
   "performance": {
     "cpuCores": 8,
     "gpu": "auto|discrete|integrated",
+    "gpuMemoryMb": 4096,
     "raytracing": {
       "mode": "off|engine|vulkan",
       "intensity": 0.5,
@@ -212,6 +213,7 @@ recording_stop     停止并返回文件
 Canvas preset   1080p (1920×1080) / 4K (3840×2160)
 CPU cores       1..N（应用到 Rayon/worker 池，需重建池）
 GPU             auto / discrete / integrated；检测 adapter type
+GPU memory      64..65536 MB；默认 4096；写入 UDE_GPU_TEXTURE_BUDGET_MB
 Ray tracing     off / engine / vulkan
 Intensity       0..1，光追结果与光栅结果的混合比例
 SPP             单像素光线数
@@ -286,7 +288,7 @@ official vs local 标识
 Settings → UDE
   General       workspace/output/cache/ffmpeg/Vulkan
   Design        defaultMode / defaultPlanLock / block strategy
-  Performance   CPU cores / GPU / RT mode+intensity / SPP / canvas preset
+  Performance   CPU cores / GPU / GPU memory MB / RT mode+intensity / SPP / canvas preset
   Recording     live source/audio, codec/bitrate/folder, aiAllowed, start/stop/timer
   Assets        roots / broad types / missing report
   AI            image/video provider / credential status / test

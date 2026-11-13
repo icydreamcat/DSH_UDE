@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
       strategyPool: 'B · 常驻 Block 池（大任务）',
       cpu: 'CPU 核心数',
       gpu: 'GPU 选择',
+      gpuMemory: 'GPU 内存预算 (MB)',
       rtMode: '光线追踪',
       rtIntensity: 'RT 混合强度',
       spp: '单像素光线数',
@@ -72,6 +73,7 @@ window.__ModuleLoader__.load({
       'help.blockWidth': '每一层最多拆多少个设计块；超过时排队或合并。',
       'help.cpu': '引擎用于 CPU 规划/效果的 worker 数。保存后下次启动生效。',
       'help.gpu': '自动选择，或强制独显/集显。不可用时任务应报错而不是静默换后端。',
+      'help.gpuMemory': '纹理内存预算，单位 MB；默认 4096。设计机可调高换性能，内存紧张时调低。',
       'help.rtMode': '关闭光追、用引擎光追、或用 Vulkan 光追。',
       'help.rtIntensity': '光追结果与光栅结果的混合比例，0 为全光栅，1 为全光追。不是灯光强度。',
       'help.spp': '每像素光线采样数。越高越干净，成本越高。',
@@ -144,6 +146,7 @@ window.__ModuleLoader__.load({
       strategyNote: 'Use A for small tasks; B keeps design workers warm and clears task context between blocks.',
       cpu: 'CPU cores',
       gpu: 'GPU selection',
+      gpuMemory: 'GPU memory budget (MB)',
       rtMode: 'Ray tracing',
       rtIntensity: 'RT blend intensity',
       spp: 'Samples per pixel',
@@ -173,6 +176,7 @@ window.__ModuleLoader__.load({
       'help.blockWidth': 'Maximum blocks per level; excess blocks queue or merge.',
       'help.cpu': 'Worker count for CPU planning/effects. Applied on the next start.',
       'help.gpu': 'Automatic, discrete or integrated GPU. An unavailable choice should fail visibly, never silently switch.',
+      'help.gpuMemory': 'Texture memory budget in MB; default 4096. Raise for speed on a design workstation, lower under memory pressure.',
       'help.rtMode': 'Ray tracing off, engine ray tracing, or Vulkan ray tracing.',
       'help.rtIntensity': 'Blend ratio between ray-traced and raster results: 0 raster, 1 full ray tracing. Not light strength.',
       'help.spp': 'Samples per pixel. Higher is cleaner and slower.',
@@ -418,6 +422,7 @@ window.__ModuleLoader__.load({
       const runChecks = async () => {
         const errors = []
         if (!Number.isInteger(Number(draft.cpuCores)) || Number(draft.cpuCores) < 1) errors.push('CPU cores must be >= 1')
+        if (!Number.isInteger(Number(draft.gpuMemoryMb)) || Number(draft.gpuMemoryMb) < 64) errors.push('GPU memory budget must be an integer >= 64 MB')
         if (!Number.isFinite(Number(draft.rtIntensity)) || Number(draft.rtIntensity) < 0 || Number(draft.rtIntensity) > 1) errors.push('RT intensity must be 0..1')
         if (!Number.isInteger(Number(draft.spp)) || Number(draft.spp) < 1) errors.push('SPP must be >= 1')
         if (!String(draft.recordingOutput || '').trim()) errors.push('Recording output folder is required')
@@ -488,6 +493,7 @@ window.__ModuleLoader__.load({
         h(Section, { title: t('performance') },
           h(Row, { label: t('cpu'), help: t('help.cpu') }, number('cpuCores', 1, 64, 1)),
           h(Row, { label: t('gpu'), help: t('help.gpu') }, select('gpuMode', [['auto', t('mode.auto')], ['discrete', t('mode.discrete')], ['integrated', t('mode.integrated')]])),
+          h(Row, { label: t('gpuMemory'), help: t('help.gpuMemory') }, number('gpuMemoryMb', 64, 65536, 64)),
           h(Row, { label: t('rtMode'), help: t('help.rtMode') }, select('rtMode', [['off', t('mode.rt.off')], ['engine', t('mode.rt.engine')], ['vulkan', t('mode.rt.vulkan')]])),
           h(Row, { label: t('rtIntensity'), help: t('help.rtIntensity'), hint: t('hint.blend') }, h('input', {
             type: 'range', min: 0, max: 1, step: 0.05, value: draft.rtIntensity ?? 0.5,
