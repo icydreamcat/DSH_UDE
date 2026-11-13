@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.457`。  
+> 快照：2026-11-14，`v0.8.458`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -141,6 +141,11 @@ layer pass
   → layer effects
   → mask
   → blend
+
+位图来源（image / video / text / scene3d CPU）
+  → stage_rgba：staging buffer + encoder.copy_buffer_to_texture
+  → staging buffer 进 FrameKeep
+  → 不再直接 queue.write_texture
 ```
 
 GPU filter（8）：

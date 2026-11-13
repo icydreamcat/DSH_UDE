@@ -45,6 +45,7 @@
 - v0.8.455：面板 Performance 增加 GPU 内存预算；Host 写入快照供 Engine 消费。
 - v0.8.456：scene3d CPU fallback 接入共享 frame encoder/FrameKeep。
 - v0.8.457：scene3d GPU raster/ray 接入共享 encoder；raster/pathtrace submit=1。
+- v0.8.458：image/video/text/scene3d CPU 上传改为 stage_rgba + encoder copy；staging 进 FrameKeep。
 
 当前架构见 [architecture.md](architecture.md)。
 

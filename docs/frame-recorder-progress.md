@@ -63,10 +63,19 @@ raster     submit_count = 1
 pathtrace  连续两帧 submit_count = 1（history 正常）
 ```
 
+位图上传：
+
+```text
+image / video / text / scene3d CPU → stage_rgba
+  staging buffer + encoder.copy_buffer_to_texture
+  buffer 进 FrameKeep
+```
+
 仍剩余：
 
 ```text
-upload_rgba  queue.write_texture
+CPU effect / canvas filter 的 upload_rgba 仍走 queue.write_texture
+旧 *_layer 单层 wrapper 仍走 upload_rgba
 ```
 
 原始剩余说明：

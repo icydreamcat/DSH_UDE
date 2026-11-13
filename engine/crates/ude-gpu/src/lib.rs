@@ -2452,7 +2452,7 @@ impl GpuRenderer {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
         let fitted = fit_image(rgba, target_w, target_h, fit);
-        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let (image_texture, image_view) = self.stage_rgba(&fitted, encoder, keep);
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-nested-vertices", &vertices);
@@ -2746,7 +2746,7 @@ impl GpuRenderer {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
         let fitted = fit_image(&decoded, target_w, target_h, image.fit);
-        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let (image_texture, image_view) = self.stage_rgba(&fitted, encoder, keep);
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-texture-vertices", &vertices);
@@ -2859,7 +2859,7 @@ impl GpuRenderer {
         let decoded = image::RgbaImage::from_raw(target_w, target_h, rgba).ok_or_else(|| {
             UdeError::InvalidDocument("scene3d render returned an invalid buffer".to_string())
         })?;
-        let (image_texture, image_view) = self.upload_rgba(&decoded);
+        let (image_texture, image_view) = self.stage_rgba(&decoded, encoder, keep);
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-scene3d-vertices", &vertices);
@@ -3620,7 +3620,7 @@ impl GpuRenderer {
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
         let fitted = fit_image(&decoded, target_w, target_h, video.fit);
-        let (image_texture, image_view) = self.upload_rgba(&fitted);
+        let (image_texture, image_view) = self.stage_rgba(&fitted, encoder, keep);
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-video-vertices", &vertices);
@@ -3693,7 +3693,7 @@ impl GpuRenderer {
         let text_image = text::render_text(engine, spec, target_w, target_h, scale)?;
         drop(engine_ref);
 
-        let (image_texture, image_view) = self.upload_rgba(&text_image);
+        let (image_texture, image_view) = self.stage_rgba(&text_image, encoder, keep);
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-text-vertices", &vertices);
@@ -4423,6 +4423,70 @@ impl GpuRenderer {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
+        let view = texture.create_view(&Default::default());
+        (texture, view)
+    }
+
+    fn stage_rgba(
+        &self,
+        image: &RgbaImage,
+        encoder: &mut wgpu::CommandEncoder,
+        keep: &mut FrameKeep,
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let width = image.width();
+        let height = image.height();
+        let unpadded = (width * 4) as usize;
+        let padded = unpadded.div_ceil(256) * 256;
+        let mut bytes = vec![0u8; padded * height as usize];
+        for row in 0..height as usize {
+            let src = &image.as_raw()[row * unpadded..(row + 1) * unpadded];
+            bytes[row * padded..row * padded + unpadded].copy_from_slice(src);
+        }
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-upload-staging"),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, &bytes);
+        let texture = self.tracked_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-upload-texture"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        encoder.copy_buffer_to_texture(
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded as u32),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        keep.buffers.push(buffer);
         let view = texture.create_view(&Default::default());
         (texture, view)
     }
