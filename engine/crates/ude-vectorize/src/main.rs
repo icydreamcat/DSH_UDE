@@ -31,6 +31,8 @@ struct Args {
     edges: bool,
     #[arg(long)]
     edge_barrier: bool,
+    #[arg(long)]
+    region_consistency: bool,
     #[arg(long, default_value_t = 0.97)]
     edge_percentile: f32,
     #[arg(long, default_value_t = 18.0)]
@@ -179,6 +181,7 @@ fn real_main() {
         bleed: args.bleed,
         detail_edges: args.edges,
         edge_barrier: args.edge_barrier,
+        region_consistency: args.region_consistency,
         edge_percentile: args.edge_percentile,
         edge_threshold: args.edge_threshold,
         min_stroke_support: args.min_stroke_support,

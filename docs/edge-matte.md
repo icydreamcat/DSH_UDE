@@ -1003,6 +1003,43 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## 区域一致性覆盖
+
+新增 `--region-consistency`：
+
+```text
+粗分割（tolerance×2）识别区域
+区域内部像素若偏离区域主色 > 1.5×tolerance
+→ 覆盖为区域主色
+边界像素不动
+再正式采样
+```
+
+4×（edge-barrier 基础上）：
+
+| 版本 | objects |
+|---|---:|
+| edge-barrier | 1019 |
+| + region-consistency | 1051 |
+
+![consistency](<workspace>/output/reference-analysis/observation-benchmark/consistency-compare.png)
+
+结果：
+
+```text
+皮肤/头发内部更干净
+尾部高频噪点仍在
+```
+
+结论：
+
+```text
+区域主色覆盖能压内部离群点
+但无法处理跨区域/高频纹理
+```
+
+F17 记 PARTIAL。
+
 ## Edge-barrier 采样
 
 新增 `--edge-barrier`：

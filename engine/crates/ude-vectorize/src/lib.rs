@@ -37,6 +37,7 @@ pub struct VectorizeOptions {
     pub bleed: u32,
     pub detail_edges: bool,
     pub edge_barrier: bool,
+    pub region_consistency: bool,
     pub edge_percentile: f32,
     pub edge_threshold: f32,
     pub min_stroke_support: f32,
@@ -72,7 +73,7 @@ pub struct VectorizeOptions {
 
 impl Default for VectorizeOptions {
     fn default() -> Self {
-        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
+        Self { tolerance: 18.0, min_area: 24, max_objects: 300, max_dimension: 0, simplify: 1.2, bleed: 1, detail_edges: false, edge_barrier: false, region_consistency: false, edge_percentile: 0.97, edge_threshold: 18.0, min_stroke_support: 0.15, snap_radius: 2.5, hierarchical: "stacked".to_string(), good_min_area: 12, merge_diff: 12.0, underlay: false, absorb_thin: false, color_bits: 8, frontend: "regions".to_string(), boundary_lines: false, legacy_fit: false, evenodd: false, smooth: "guided".to_string(), smooth_sigma: 24.0, no_underlay: false, boundary_chains: false, gradient_merge: false, line_layer: true, palette_colors: 0, guided_radius: 4, guided_eps: 100.0, ude_point_budget: 120_000, fit_epsilon: 0.8, contour_smoothing: 2, geometric: false, subpixel: false, region_denoise: false, denoise_detail: 0.25, edge_refine: false }
     }
 }
 
@@ -193,6 +194,7 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
         let edge = edge_mask(&source, options.edge_percentile);
         for (i, e) in edge.iter().enumerate() { if *e > 0.5 { barrier[i] = true; } }
     }
+    if options.region_consistency { suppress_region_outliers(&mut source, options.tolerance); }
     let barrier_opt = if options.detail_edges || options.edge_barrier { Some(barrier.as_slice()) } else { None };
     let (mut labels, mut colors, mut components) = segment_frontend(&source, &options, barrier_opt)?;
     if options.edge_barrier && !options.detail_edges {
@@ -391,6 +393,32 @@ fn fill_unlabeled_nearest(labels: &mut [usize], width: u32, height: u32) {
             if labels[ni] == usize::MAX { labels[ni] = l; queue.push_back((nx as u32, ny as u32)); }
         }
     }
+}
+
+/// Coarse region pass: inside a region, overwrite colour outliers with the
+/// region's mean. Boundary pixels are never touched. This stops compression
+/// speckle from becoming its own colour region in the final sampling pass.
+fn suppress_region_outliers(image: &mut image::RgbaImage, tolerance: f32) {
+    let (labels, colors, _) = segment(image, tolerance * 2.0, None);
+    let (w, h) = image.dimensions();
+    let mut out = image.clone();
+    for y in 0..h { for x in 0..w {
+        let i = (y * w + x) as usize;
+        let label = labels[i];
+        if label == usize::MAX || label >= colors.len() { continue; }
+        let mut interior = true;
+        for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+            let nx = x as i32 + dx; let ny = y as i32 + dy;
+            if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { interior = false; break; }
+            if labels[(ny as u32 * w + nx as u32) as usize] != label { interior = false; break; }
+        }
+        if !interior { continue; }
+        let p = out.get_pixel_mut(x, y);
+        let c = colors[label];
+        let d = ((p[0] as i32 - c.0 as i32).pow(2) + (p[1] as i32 - c.1 as i32).pow(2) + (p[2] as i32 - c.2 as i32).pow(2)) as f32;
+        if d.sqrt() > tolerance * 1.5 { *p = image::Rgba([c.0, c.1, c.2, 255]); }
+    }}
+    *image = out;
 }
 
 fn segment(image: &image::RgbaImage, tolerance: f32, barrier: Option<&[bool]>) -> (Vec<usize>, Vec<(u8, u8, u8)>, Vec<Component>) {
