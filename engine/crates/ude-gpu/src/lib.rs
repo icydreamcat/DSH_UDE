@@ -2264,7 +2264,7 @@ impl GpuRenderer {
         child.composition.audio_tracks.clear();
         let child_frame = self.render_texture(&child, scale, base_dir)?;
         let source_view = child_frame.view;
-        let output = self.record_texture_view_layer(doc, layer, &source_view, width, height, encoder, keep)?;
+        let output = self.record_texture_view_layer(doc, layer, &source_view, width, height, [0.0, 0.0, 1.0, 1.0], encoder, keep)?;
         keep.textures.extend(child_frame.keep.textures);
         keep.buffers.extend(child_frame.keep.buffers);
         keep.bind_groups.extend(child_frame.keep.bind_groups);
@@ -2322,10 +2322,24 @@ impl GpuRenderer {
             layer.evaluated_frame % composition.duration.frames
         };
         let evaluated = child.evaluate(frame)?;
-        let output = self.render(&evaluated, 1.0, base_dir)?;
-        let rgba = RgbaImage::from_raw(output.width, output.height, output.rgba)
-            .ok_or_else(|| UdeError::Gpu("precomp readback has invalid dimensions".to_string()))?;
-        self.record_draw_rgba_layer(doc, layer, &rgba, scale, width, height, ImageFit::Cover, encoder, keep)
+        let child_frame = self.render_texture(&evaluated, 1.0, base_dir)?;
+        let child_w = evaluated.canvas().width as f32;
+        let child_h = evaluated.canvas().height as f32;
+        let target_aspect = (layer.w / layer.h.max(0.0001)).max(0.0001);
+        let child_aspect = (child_w / child_h.max(0.0001)).max(0.0001);
+        let uv_rect = if child_aspect > target_aspect {
+            let w = target_aspect / child_aspect;
+            [(1.0 - w) * 0.5, 0.0, w, 1.0]
+        } else {
+            let h = child_aspect / target_aspect;
+            [0.0, (1.0 - h) * 0.5, 1.0, h]
+        };
+        let source_view = child_frame.view;
+        let output = self.record_texture_view_layer(doc, layer, &source_view, width, height, uv_rect, encoder, keep)?;
+        keep.textures.extend(child_frame.keep.textures);
+        keep.buffers.extend(child_frame.keep.buffers);
+        keep.bind_groups.extend(child_frame.keep.bind_groups);
+        Ok(output)
     }
 
     fn precomp_layer(
@@ -2353,10 +2367,11 @@ impl GpuRenderer {
         source_view: &wgpu::TextureView,
         width: u32,
         height: u32,
+        uv_rect: [f32; 4],
         encoder: &mut wgpu::CommandEncoder,
         keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
-        let vertices = textured_vertices(doc, layer);
+        let vertices = textured_vertices_uv(doc, layer, uv_rect);
         let bind_group = self.texture_bind_group(source_view);
         let buffer = self.vertex_buffer("ude-group-vertices", &vertices);
         keep.bind_groups.push(bind_group);
@@ -5004,6 +5019,10 @@ fn solid_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
 }
 
 fn textured_vertices(doc: &Document, layer: &Layer) -> Vec<TextureVertex> {
+    textured_vertices_uv(doc, layer, [0.0, 0.0, 1.0, 1.0])
+}
+
+fn textured_vertices_uv(doc: &Document, layer: &Layer, uv_rect: [f32; 4]) -> Vec<TextureVertex> {
     let cw = doc.canvas().width as f32;
     let ch = doc.canvas().height as f32;
     let steps = if has_perspective(layer) { 12u32 } else { 1u32 };
@@ -5014,7 +5033,9 @@ fn textured_vertices(doc: &Document, layer: &Layer) -> Vec<TextureVertex> {
             let u = x as f32 / steps as f32;
             let v = y as f32 / steps as f32;
             let (tx, ty) = transform_point(layer, layer.x + u * layer.w, layer.y + v * layer.h);
-            points.push((ndc_x(tx, cw), ndc_y(ty, ch), u, v));
+            let uu = uv_rect[0] + u * (uv_rect[2] - uv_rect[0]);
+            let vv = uv_rect[1] + v * (uv_rect[3] - uv_rect[1]);
+            points.push((ndc_x(tx, cw), ndc_y(ty, ch), uu, vv));
         }
     }
     let mut vertices = Vec::with_capacity((steps * steps * 6) as usize);
@@ -5775,6 +5796,27 @@ mod gpu_group_recorder_tests {
         let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
         assert!(at(16, 16)[0] > 200, "center {:?}", at(16,16));
         assert!(at(2, 2)[0] < 30, "corner {:?}", at(2,2));
+        assert_eq!(out.report.submit_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod gpu_precomp_recorder_tests {
+    use super::*;
+
+    #[test]
+    fn precomp_renders_without_nested_readback() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let mut doc = Document::new(32, 32, "#000000").expect("doc");
+        let mut red = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 8.0, 8.0, 16.0, 16.0);
+        red.id = Some("red".into());
+        red.fill = Some("#ff0000".to_string());
+        doc.add_layer(red).expect("layer");
+        doc.group_layers(&["red".to_string()], Some("g".into()), Some("group".into())).expect("group");
+        doc.precomp_from_group("g").expect("precomp");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        let at = |x: usize, y: usize| { let i=(y*32+x)*4; [out.rgba[i],out.rgba[i+1],out.rgba[i+2]] };
+        assert!(at(16, 16)[0] > 200, "center {:?}", at(16,16));
         assert_eq!(out.report.submit_count, 1);
     }
 }

@@ -45,25 +45,16 @@ gpu-effects-demo submit_count = 1
 
 ## 未完成
 
-### 1. precomp
+### 1. 剩余：scene3d / upload
 
-precomp 仍通过 `self.render(&child)` 做**嵌套整帧 render**，里面会：
-
-```text
-自己 build plan
-自己 clear / 分配
-自己 readback
-返回 RGBA
-```
-
-所以 group/precomp 的**子帧**仍不是共享 encoder。需要：
+2D layer 内容已全部递归录制。剩余不是 2D content，而是：
 
 ```text
-recursive FrameRecorder
-或 group/precomp 改成真正的 pass 组合
+scene3d_layer 内部 encoder
+upload_rgba 的独立 copy/upload
 ```
 
-在此之前，group/precomp 会保留独立帧边界，不能宣称 frame-level one encoder。
+这两项不属于本轮 2D layer 目标。
 
 ### 2. scene3d_layer
 
@@ -144,7 +135,9 @@ clear
 
 group 已改为 `render_texture(&child)`：子帧只录命令、不 readback，父帧采样其纹理，submit=1。
 
-precomp 仍用 `self.render(&child)`，因为现有语义是 child canvas → Cover 到 layer，直接采样纹理只能 Stretch，会改变画面。
+precomp 也改为 `render_texture(&child)`；Cover 通过 UV 裁切实现，不再 readback/upload。
+
+2D 目标清单已闭环：solid/path/image/text/particle/group/precomp。
 
 ## 历史 Blocked（round 3）
 

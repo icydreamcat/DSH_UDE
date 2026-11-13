@@ -18,7 +18,7 @@
 - 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
 - 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。
 - 变换：scale / rotation / skew / 2D projective perspective。
-- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；group 递归无 readback；precomp/scene3d 仍是嵌套帧；CPU barrier 显式。
+- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；2D group/precomp 递归录制，无 readback；scene3d 仍是嵌套帧；CPU barrier 显式。
 - Effects：10 layer effects；GPU 7 条（GradientOverlay 新增，Normal/≤16 stops）。
 - 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan。
 - Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。
