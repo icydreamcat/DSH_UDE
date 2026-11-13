@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.461`。  
+> 快照：2026-11-14，`v0.8.462`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -30,7 +30,7 @@ CPU 参考路径只作为显式回退/对账
 
 ```text
 接口层
-  MCP stdio tools
+  MCP stdio tools（2026-07-28 modern + 2025 legacy fallback）
   ude CLI
   DSH Settings → UDE 面板
   agent preset / skills

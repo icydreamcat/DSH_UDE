@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，`v0.8.428`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-14，`v0.8.462`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
@@ -10,7 +10,7 @@
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` / `ude-vectorize` / `ude-matte`，实验 `ude-scene3d`。
 - 边界基座：`ude-matte` 提供 `EdgeField` / `AlphaMatte`；矢量化/抠图尚未迁移。
-- MCP stdio：**112 tools / 12 resources / 158 tests / jobs**；`mcp-ude` active。
+- MCP stdio：**112 tools / 12 resources / jobs**；`mcp-ude` active；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 矢量：schema v4 `VectorSubpath`；三层导出（无 children）；`.udep` 约 1.1MB；PSD 三层。
@@ -18,7 +18,7 @@
 - 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
 - 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。
 - 变换：scale / rotation / skew / 2D projective perspective。
-- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；2D group/precomp 递归录制，无 readback；scene3d 仍是嵌套帧；CPU barrier 显式。
+- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；2D group/precomp 递归录制，无 readback；scene3d CPU/GPU raster/ray 也已共用帧 encoder；CPU barrier 显式。
 - Effects：10 layer effects；GPU 7 条（GradientOverlay 新增，Normal/≤16 stops）。
 - 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan。
 - Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。
@@ -70,9 +70,9 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ## 关键事实
 
 ```text
-version:           v0.8.428
+version:           v0.8.462
 tools:             112
-tests:             158
+tests:             88 targeted (ude-mcp 48 / ude-gpu 40)
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）

@@ -1,4 +1,4 @@
-# MCP tools（M3.6）
+# MCP tools（v0.8.462）
 
 > 工具数量与分类以 [tool-inventory.md](tool-inventory.md) 为准；本文只写传输/分组说明，不重复计数。
 > **本文只列引擎工具；`skill.search/read/compile/categories` 尚未实现，不要在这里假设它们存在。** 差距见 [gap-audit.md](gap-audit.md) §3.1。
@@ -18,25 +18,37 @@ ude mcp --stdio
 
 ## 生命周期
 
+Modern（2026-07-28）：
+
+```text
+server/discover
+tools/list        （每次请求 _meta 带 protocolVersion）
+tools/call ...
+```
+
+Legacy（2025-11-25 及更早）：
+
 ```text
 initialize
 notifications/initialized
 tools/list
 tools/call ...
-...
 EOF
 ```
 
-M2 仍只实现 **legacy initialize 握手**；支持：
+支持版本：
 
 ```text
+2026-07-28  modern
+2025-11-25
 2025-06-18
 2025-03-26
 2024-11-05
 ```
 
-客户端请求 `2026-07-28` 时，M1 回 `2025-06-18`（SDK 2.x 会走 legacy 分支）。
-2026-07-28 的 modern 路径需要 `server/discover` + version negotiation，后续实现。
+`server/discover` 返回 `supportedVersions`；modern result 必须带
+`resultType: "complete"`，list/read 还带 `ttlMs` / `cacheScope`。
+DSH MCP client rc.3 的 auto 协商会选 2026-07-28，不再回退 legacy。
 
 ## Toolsets
 

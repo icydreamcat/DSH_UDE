@@ -1463,7 +1463,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ude-cli"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "clap",
  "serde_json",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "ude-core"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "serde",
  "serde_json",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "ude-encode"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "image",
  "psd",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "ude-gpu"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "ude-matte"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "image",
  "serde_json",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "ude-mcp"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "base64",
  "image",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "ude-pipeline"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "image",
  "ude-matte",
@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "ude-project"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "ciborium",
  "crc32fast",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "ude-scene3d"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "bytemuck",
  "image",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "ude-service"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "image",
  "libloading",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "ude-vectorize"
-version = "0.1.0"
+version = "0.8.462"
 dependencies = [
  "clap",
  "image",

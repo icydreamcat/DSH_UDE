@@ -249,6 +249,7 @@ pub struct Session {
     execution_recipe: Option<Value>,
     recipe_active: bool,
     block_scope: Option<String>,
+    protocol_version: String,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -292,6 +293,7 @@ impl Session {
             execution_recipe: None,
             recipe_active: false,
             block_scope: std::env::var("UDE_BLOCK_ID").ok(),
+            protocol_version: "legacy".to_string(),
         };
         session.load_workspace_settings();
         session
@@ -330,6 +332,7 @@ impl Session {
             execution_recipe: None,
             recipe_active: false,
             block_scope: std::env::var("UDE_BLOCK_ID").ok(),
+            protocol_version: "legacy".to_string(),
         };
         session.load_workspace_settings();
         session
@@ -616,9 +619,18 @@ pub(crate) fn handle_message(session: &mut Session, message: Value) -> Option<Va
         .get("params")
         .cloned()
         .unwrap_or_else(|| Value::Object(Default::default()));
+    session.protocol_version = if is_modern_request(&params) {
+        MODERN_PROTOCOL_VERSION.to_string()
+    } else {
+        "legacy".to_string()
+    };
+    if std::env::var_os("UDE_MCP_TRACE").is_some() {
+        eprintln!("ude-mcp method={method} meta={:?}", params.get("_meta"));
+    }
 
     let result: Result<Value> = match method {
         "initialize" => Ok(initialize_result(&params)),
+        "server/discover" => Ok(discover_result()),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(tools_list(session)),
         "tools/call" => Ok(call_tool(session, &params)),
@@ -635,16 +647,51 @@ pub(crate) fn handle_message(session: &mut Session, message: Value) -> Option<Va
 
     let id = id?;
     match result {
-        Ok(value) => Some(json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": value,
-        })),
+        Ok(mut value) => {
+            if is_modern_request(&params) || method == "server/discover" {
+                decorate_modern_result(method, &mut value);
+            }
+            Some(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": value,
+            }))
+        }
         Err(error) => Some(error_response(
             Some(id),
             -32603,
             format!("{}: {}", error.code(), error),
         )),
+    }
+}
+
+fn is_modern_request(params: &Value) -> bool {
+    params
+        .get("_meta")
+        .and_then(|meta| meta.get("io.modelcontextprotocol/protocolVersion"))
+        .and_then(Value::as_str)
+        .is_some_and(|version| version >= MODERN_PROTOCOL_VERSION)
+}
+
+fn decorate_modern_result(method: &str, value: &mut Value) {
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object.insert("resultType".to_string(), Value::String("complete".to_string()));
+    if matches!(
+        method,
+        "server/discover"
+            | "tools/list"
+            | "resources/list"
+            | "resources/templates/list"
+            | "resources/read"
+            | "prompts/list"
+            | "completion/complete"
+    ) {
+        object.entry("ttlMs").or_insert(Value::from(0));
+        object
+            .entry("cacheScope")
+            .or_insert(Value::String("private".to_string()));
     }
 }
 
@@ -656,27 +703,60 @@ fn error_response(id: Option<Value>, code: i64, message: String) -> Value {
     })
 }
 
+const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
+
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
+    MODERN_PROTOCOL_VERSION,
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+];
+
+fn server_info() -> Value {
+    json!({
+        "name": "ude",
+        "title": "UDE Universal Design Engine",
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+}
+
+fn server_capabilities() -> Value {
+    json!({ "tools": {}, "resources": {} })
+}
+
+fn server_instructions() -> &'static str {
+    "UDE Universal Design Engine. Use doc_create, layer_add, render_preview, doc_save."
+}
+
+fn discover_result() -> Value {
+    // Protocol 2026-07-28: discovery replaces the initialize handshake.
+    json!({
+        "supportedVersions": SUPPORTED_PROTOCOL_VERSIONS,
+        "capabilities": server_capabilities(),
+        "serverInfo": server_info(),
+        "instructions": server_instructions(),
+        "_meta": { "io.modelcontextprotocol/serverInfo": server_info() },
+    })
+}
+
 fn initialize_result(params: &Value) -> Value {
     let requested = params
         .get("protocolVersion")
         .and_then(Value::as_str)
         .unwrap_or("2025-06-18");
-    // M1 implements the legacy initialize handshake only. The 2026-07-28
-    // "modern" path needs server/discover and version negotiation; returning a
-    // modern version without that makes SDK 2.x fall back to legacy and then
-    // reject the version. Until the modern path is implemented, answer with the
-    // newest legacy revision the client also accepts.
-    let supported = ["2025-06-18", "2025-03-26", "2024-11-05"];
-    let version = if supported.contains(&requested) {
+    // Legacy initialize remains for 2025-era clients. Modern 2026-07-28
+    // clients call server/discover and carry version metadata per request.
+    let version = if SUPPORTED_PROTOCOL_VERSIONS.contains(&requested) {
         requested
     } else {
         "2025-06-18"
     };
     json!({
         "protocolVersion": version,
-        "capabilities": { "tools": {}, "resources": {} },
-        "serverInfo": { "name": "ude", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": "UDE Universal Design Engine. Use doc_create, layer_add, render_preview, doc_save."
+        "capabilities": server_capabilities(),
+        "serverInfo": server_info(),
+        "instructions": server_instructions(),
     })
 }
 
@@ -3045,6 +3125,7 @@ fn capabilities_result(session: &Session) -> Value {
         "name": "ude",
         "version": env!("CARGO_PKG_VERSION"),
         "schemaVersion": SCHEMA_VERSION,
+        "mcpProtocol": session.protocol_version,
         "toolset": active_toolset(),
         "toolsets": toolset_names(),
         "canvas": { "max": MAX_CANVAS },
@@ -10440,15 +10521,36 @@ mod tests {
     }
 
     #[test]
-    fn initialize_reports_protocol_and_tools() {
+    fn initialize_and_discovery_report_protocol_versions() {
         let mut session = Session::new();
         let response = handle_message(
             &mut session,
-            request(1, "initialize", json!({ "protocolVersion": "2026-07-28" })),
+            request(1, "initialize", json!({ "protocolVersion": "2025-06-18" })),
         )
         .expect("response");
         assert_eq!(response["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(response["result"]["serverInfo"]["name"], "ude");
+
+        let discover =
+            handle_message(&mut session, request(2, "server/discover", json!({}))).expect("response");
+        let versions = discover["result"]["supportedVersions"]
+            .as_array()
+            .expect("supported versions");
+        assert!(versions.iter().any(|value| value == "2026-07-28"));
+        assert_eq!(discover["result"]["resultType"], "complete");
+
+        let modern = handle_message(
+            &mut session,
+            request(
+                3,
+                "tools/list",
+                json!({ "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } }),
+            ),
+        )
+        .expect("response");
+        assert_eq!(modern["result"]["resultType"], "complete");
+        assert_eq!(modern["result"]["ttlMs"], 0);
+        assert_eq!(modern["result"]["cacheScope"], "private");
     }
 
     #[test]
