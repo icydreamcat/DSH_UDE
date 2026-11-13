@@ -1003,6 +1003,43 @@ sigma 4：mean response 0.806，边缘变钝
 
 F14 记 PARTIAL。
 
+## 颜色读取：palette=8 是错的
+
+左：palette=8 + 同色连接  
+右：palette=0（不全局量化）
+
+![palette](<workspace>/output/reference-analysis/observation-benchmark/palette-compare.png)
+
+palette=8 结果：
+
+```text
+绿色布被并成米色/棕色
+脸部颜色也被压扁
+objects 789
+```
+
+palette=0：
+
+```text
+绿色布恢复
+脸部颜色更准
+objects 957
+coverage 全图
+```
+
+结论：
+
+```text
+颜色错误来自全局 8 色量化
+不是边缘拟合
+低饱和/小面积色域会被 palette 吞掉
+```
+
+Adobe 式做法应是 256 色/自适应局部采样，
+不是 8 色全局 palette。
+
+F19 记 PARTIAL：palette=0 颜色恢复；仍需局部颜色模型。
+
 ## 同色碎片连接（深棕区域）
 
 原图深棕不是噪点，是真实深棕区域被采样冲碎。
