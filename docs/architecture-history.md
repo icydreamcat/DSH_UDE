@@ -17,6 +17,7 @@
 - 文档事实纠偏：112 tools / design 74；repo 8 skills（1 published + 7 draft）；Factory staging 192 drafts。
 - v0.8.428：`GradientOverlay` 接入 GPU（Normal，≤16 stops）。
 - v0.8.429：GPU filter 链改为单 encoder；CPU barrier 仍显式分裂；layer/effect encoder 未合并。
+- v0.8.430：最终 readback copy 并入同一 filter encoder；GPU-only 仍 submit=1。
 
 当前架构见 [architecture.md](architecture.md)。
 

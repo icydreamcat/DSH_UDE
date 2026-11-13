@@ -2044,7 +2044,6 @@ impl GpuRenderer {
                 }
             }
         }
-        self.executor.push(filter_encoder.finish());
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         let unpadded_bytes_per_row = width * 4;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -2055,8 +2054,7 @@ impl GpuRenderer {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
+        filter_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: final_texture,
                 mip_level: 0,
@@ -2077,7 +2075,7 @@ impl GpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.submit(encoder.finish());
+        self.executor.push(filter_encoder.finish());
         self.flush_pending();
         self.executor.end();
         drop(layer_textures);
