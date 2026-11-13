@@ -2468,6 +2468,39 @@ faces 5574 -> 2045
 
 F70 记 PARTIAL：屏障接入；细线未保住。
 
+## 反向选择边线（测试）
+
+```text
+256 palette 各取一个 seed
+wand tol6
+并集
+补集 = 红线
+```
+
+结果：
+
+```text
+claimed 870131
+edge 178445 (17.02%)
+```
+
+![inverse](<workspace>/output/reference-analysis/observation-benchmark/inverse-edges.png)
+
+问题：
+
+```text
+补集不是细线
+是大片未覆盖内部
+```
+
+原因：
+
+```text
+palette seed 没覆盖完整区域
+```
+
+F71 记 NEGATIVE：反向逻辑成立，区域并集不完整。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
