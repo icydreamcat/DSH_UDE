@@ -29,12 +29,12 @@ fn side_error(path: &PathFunction, labels: &[usize], x0: u32, y0: u32, ww: u32, 
             let d = ((p[0]-q[0]).powi(2) + (p[1]-q[1]).powi(2)).sqrt();
             if d < best { best = d; sign = (dx*(p[1]-a[1]) - dy*(p[0]-a[0])).signum(); }
         }
-        if best > 2.5 { continue; }
+        if best > 8.0 { continue; }
         total += 1;
         let expected = if label == 1 { 1.0 } else { -1.0 };
         if sign != expected { wrong += 1; }
     }}
-    if total == 0 { 0.0 } else { wrong as f32 / total as f32 }
+    if total == 0 { 0.0 } else { let e = wrong as f32 / total as f32; eprintln!("total={total} wrong={wrong} err={e}"); e }
 }
 
 fn main() {
@@ -53,6 +53,8 @@ fn main() {
     }
     let pen = fit_pen_open(&points, 0.6);
     let mut path = PathFunction::from_pen(&pen);
+    // Simulate a point fit biased to one side.
+    for s in &mut path.segments { s.p0[1] += 5.0; s.p1[1] += 5.0; s.p2[1] += 5.0; s.p3[1] += 5.0; }
     let x0 = 0; let y0 = 30; let ww = W; let hh = 40;
     let before = side_error(&path, &labels, x0, y0, ww, hh);
     let mut best = before;

@@ -1556,6 +1556,41 @@ wand_vectorize 仍是点拟合，函数质量没修好
 
 F40 记 INCONCLUSIVE。
 
+## 逐 edge 均衡脊线（负结果）
+
+尝试每条 shared edge 局部算：
+
+```text
+d_A = d_B
+取均衡脊线
+拟合 cubic
+```
+
+结果失败：
+
+```text
+face 不再闭合
+区域重叠/自交
+输出比点拟合更差
+```
+
+原因：
+
+```text
+每条 edge 独立求脊线
+没有全局一致性
+端点虽钉住，曲线仍会互相穿过
+```
+
+结论：
+
+```text
+双边均衡必须在 face/全图层面联合求解
+不能逐 edge 独立求
+```
+
+F41 记 NEGATIVE。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：

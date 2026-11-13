@@ -1,7 +1,7 @@
 //! Magic-wand labels -> RegionGraph -> one function per shared edge -> SVG.
 
 use std::collections::VecDeque;
-use ude_matte::region_graph::{extract, face_loop_paths, faces, fit_graph_edges, LabelMap};
+use ude_matte::region_graph::{extract, face_loop_paths, faces, fit_graph_edges_equilibrium, LabelMap};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -47,7 +47,7 @@ fn main() {
     }
     let map = LabelMap::new(w, h, labels).padded(1);
     let mut graph = extract(&map);
-    fit_graph_edges(&mut graph, 0.5);
+    fit_graph_edges_equilibrium(&mut graph, &map);
     let face_list = faces(&graph, &map);
     let missing = face_list.iter().flat_map(|f| f.contours.iter()).flat_map(|c| c.iter())
         .filter(|r| graph.segments[r.seg].function.is_none()).count();

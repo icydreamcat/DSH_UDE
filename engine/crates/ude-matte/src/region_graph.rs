@@ -652,6 +652,94 @@ pub fn fit_graph_edges_tube(graph: &mut Graph, tolerance: f32) {
 
 /// Fit every maximal shared segment exactly once.  Faces only reference the
 /// segment, so both sides consume the same function.
+/// Fit each shared edge to the equilibrium ridge where distance to A equals
+/// distance to B. This is the two-sided interface, not a one-sided point fit.
+pub fn fit_graph_edges_equilibrium(graph: &mut Graph, map: &LabelMap) {
+    let w = map.width; let h = map.height;
+    for i in 0..graph.segments.len() {
+        let (points, a, b) = {
+            let s = &graph.segments[i];
+            (s.points.clone(), s.left, s.right)
+        };
+        if points.len() < 2 || a == OUTSIDE || b == OUTSIDE { continue; }
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for p in &points {
+            x0 = x0.min(p.0); y0 = y0.min(p.1);
+            x1 = x1.max(p.0); y1 = y1.max(p.1);
+        }
+        let margin = 8;
+        x0 = (x0 - margin).max(0); y0 = (y0 - margin).max(0);
+        x1 = (x1 + margin).min(w as i32 - 1); y1 = (y1 + margin).min(h as i32 - 1);
+        let ww = (x1 - x0 + 1) as usize; let hh = (y1 - y0 + 1) as usize;
+        if ww < 2 || hh < 2 { continue; }
+        let mut da = vec![u32::MAX; ww * hh];
+        let mut db = vec![u32::MAX; ww * hh];
+        let mut qa = std::collections::VecDeque::new();
+        let mut qb = std::collections::VecDeque::new();
+        for yy in 0..hh { for xx in 0..ww {
+            let l = map.labels[(y0 as usize + yy) * w as usize + x0 as usize + xx];
+            let k = yy * ww + xx;
+            if l == a { da[k] = 0; qa.push_back(k); }
+            if l == b { db[k] = 0; qb.push_back(k); }
+        }}
+        let propagate = |dist: &mut Vec<u32>, q: &mut std::collections::VecDeque<usize>| {
+            while let Some(k) = q.pop_front() {
+                let d = dist[k];
+                let xx = k % ww; let yy = k / ww;
+                for (dx, dy) in [(-1i32,0i32),(1,0),(0,-1),(0,1)] {
+                    let nx = xx as i32 + dx; let ny = yy as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= ww as i32 || ny >= hh as i32 { continue; }
+                    let nk = ny as usize * ww + nx as usize;
+                    if dist[nk] > d + 1 { dist[nk] = d + 1; q.push_back(nk); }
+                }
+            }
+        };
+        propagate(&mut da, &mut qa);
+        propagate(&mut db, &mut qb);
+        let dir = {
+            let p0 = points[0]; let p1 = *points.last().unwrap();
+            let dx = (p1.0 - p0.0) as f32; let dy = (p1.1 - p0.1) as f32;
+            let len = (dx*dx + dy*dy).sqrt().max(1e-6);
+            (dx/len, dy/len)
+        };
+        let mut ridge: Vec<([f32; 2], f32)> = Vec::new();
+        for yy in 0..hh { for xx in 0..ww {
+            let k = yy * ww + xx;
+            if da[k] == u32::MAX || db[k] == u32::MAX { continue; }
+            let diff = da[k].abs_diff(db[k]);
+            if diff <= 1 {
+                let gx = x0 as f32 + xx as f32 + 0.5;
+                let gy = y0 as f32 + yy as f32 + 0.5;
+                let t = (gx - points[0].0 as f32) * dir.0 + (gy - points[0].1 as f32) * dir.1;
+                ridge.push(([gx, gy], t));
+            }
+        }}
+        if ridge.len() < 2 { continue; }
+        ridge.sort_by(|p, q| p.1.partial_cmp(&q.1).unwrap_or(std::cmp::Ordering::Equal));
+        let pts: Vec<[f32; 2]> = ridge.iter().map(|p| p.0).collect();
+        let pen = fit_pen_open(&pts, 0.4);
+        let function = if pen.nodes.len() >= 2 {
+            PathFunction::from_pen(&pen)
+        } else {
+            let p0 = pts[0]; let p3 = *pts.last().unwrap();
+            PathFunction {
+                segments: vec![CubicBezier { p0, p1: [p0[0]+(p3[0]-p0[0])/3.0, p0[1]+(p3[1]-p0[1])/3.0], p2: [p0[0]+(p3[0]-p0[0])*2.0/3.0, p0[1]+(p3[1]-p0[1])*2.0/3.0], p3 }],
+                joins: vec![JoinKind::Corner], closed: false,
+            }
+        };
+        let mut function = function;
+        // Pin the fitted ridge to the shared-edge nodes; face assembly relies
+        // on exact endpoint agreement.
+        let nseg = function.segments.len();
+        if nseg > 0 {
+            let a = points[0]; let b = *points.last().unwrap();
+            function.segments[0].p0 = [a.0 as f32, a.1 as f32];
+            function.segments[nseg - 1].p3 = [b.0 as f32, b.1 as f32];
+        }
+        graph.segments[i].function = Some(function);
+    }
+}
+
 pub fn fit_graph_edges(graph: &mut Graph, tolerance: f32) {
     for segment in &mut graph.segments {
         let points: Vec<[f32; 2]> = segment.points.iter().map(|(x, y)| [*x as f32, *y as f32]).collect();
