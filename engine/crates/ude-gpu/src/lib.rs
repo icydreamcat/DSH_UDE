@@ -2009,6 +2009,18 @@ impl GpuRenderer {
                     LayerKind::Path => {
                         self.record_path_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
                     }
+                    LayerKind::Image => {
+                        self.record_image_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
+                    }
+                    LayerKind::Video => {
+                        self.record_video_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
+                    }
+                    LayerKind::Text => {
+                        self.record_text_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
+                    }
+                    LayerKind::Particle => {
+                        self.record_particle_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
+                    }
                     _ => unreachable!("local layer kind"),
                 }
             } else {
@@ -4996,7 +5008,16 @@ fn perspective_rect_vertices(layer: &Layer, cw: f32, ch: f32, color: [f32; 4]) -
 }
 
 fn local_layer_bounds(layer: &Layer) -> Option<[f32; 4]> {
-    if !matches!(layer.kind, LayerKind::Rect | LayerKind::Ellipse | LayerKind::Path) {
+    if !matches!(
+        layer.kind,
+        LayerKind::Rect
+            | LayerKind::Ellipse
+            | LayerKind::Path
+            | LayerKind::Image
+            | LayerKind::Video
+            | LayerKind::Text
+            | LayerKind::Particle
+    ) {
         return None;
     }
     if !layer.effects.is_empty() || layer.mask.is_some() {
