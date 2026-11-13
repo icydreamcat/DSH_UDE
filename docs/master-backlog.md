@@ -80,7 +80,7 @@ See [render-pipeline.md](render-pipeline.md). Batch coalescing is done; service-
 | R2 | one 2D+3D RenderGraph | PARTIAL：Scene3d pass kind 已有；GPU 未合并 |
 | R3 | no tool-level rendering | PARTIAL |
 | R4 | GPU-resident scene cache | PARTIAL |
-| R5 | service-level benchmark | MISSING |
+| R5 | service-level benchmark | DONE: ude benchmark + project fixture |
 | R9 | CPU `RenderPlanner` (parallel, deterministic) | PARTIAL：确定性 pass 列表已有；并行准备/GPU 消费未接 |
 | R10 | one RenderGraph → one GPU submit/readback | PARTIAL：filters/effects deferred；layer 自身仍 submit |
 | R11 | tools emit intents, never render | PARTIAL |
