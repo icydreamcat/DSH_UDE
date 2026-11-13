@@ -2327,6 +2327,36 @@ F64 记 PARTIAL：函数表示成立；段数高。
 
 F65 记 PARTIAL：段数下降；仍有细节损失。
 
+## 共享边 chain merge（逼近前）
+
+```text
+labels
+→ 边界边
+→ 按端点串 maximal chain
+→ RDP
+→ Catmull
+```
+
+结果：
+
+```text
+edges 72667
+chains 4077
+cubics 4731
+```
+
+![chains](<workspace>/output/reference-analysis/observation-benchmark/shared-edge-chains.png)
+
+结论：
+
+```text
+先合并共享边链，再逼近
+cubic 从 25439 降到 4731
+一条视觉边一条 chain
+```
+
+F66 记 PARTIAL：函数网络成立；face 填充未接。
+
 ### 运行中的基线：局部拟合 + 合并
 
 `examples/function_validate.rs` 一直是可运行版本：
