@@ -1,6 +1,6 @@
 # UDE 当前架构
 
-> 快照：2026-11-14，`v0.8.425`。  
+> 快照：2026-11-14，`v0.8.426`。  
 > 本文只回答“现在是什么”。不写版本历史、不写任务状态、不写已经废弃的方案。  
 > 历史见 [architecture-history.md](architecture-history.md)；当前状态见 [current-state.md](current-state.md)；
 > 工作项见 [master-backlog.md](master-backlog.md)；冻结边界见 [frozen-project.md](frozen-project.md)。
@@ -175,16 +175,18 @@ Vulkan             ude-service::VulkanBridge
 ```text
 ScenePort { backend(), render_scene(SceneRequest) }
   CpuScenePort
+  RenderService（wgpu，synthetic scene3d layer）
   VulkanBridge
 ```
 
-尚未接入：
+仍未统一：
 
 ```text
-wgpu scene3d_layer
+scene3d_preview 工具仍直接走 CPU
+scene3d_layer 仍是 GpuRenderer 内部方法
 ```
 
-3D 仍是多后端；ScenePort 是收口方向，不是“已经统一”。
+3D 仍是多后端；ScenePort 已覆盖 CPU/wgpu/Vulkan 三个实现，但工具入口还没全部切换。
 
 ## 7. Agent 编排
 
@@ -474,8 +476,6 @@ Rust skill runtime
 
 未完成（引擎）：
   one command encoder
-  RenderGraph / FrameGraph 类型合一
-  wgpu 接入 ScenePort
   CPU effect 全量 GPU 化
   job 运行中恢复
   EngineService handler 收口 &mut Session

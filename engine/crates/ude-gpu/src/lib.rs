@@ -339,29 +339,6 @@ struct ParticleUniform {
 }
 
 /// A headless wgpu renderer.
-/// Plan-backed 2D/3D pass graph. The renderer consumes this rather than
-/// re-deriving layer order.
-#[derive(Debug, Clone)]
-pub struct RenderGraph {
-    pub plan: ude_core::RenderPlan,
-}
-
-impl RenderGraph {
-    pub fn build(doc: &Document) -> Self {
-        Self {
-            plan: ude_core::RenderPlanner::plan(doc),
-        }
-    }
-
-    pub fn layer_ids(&self) -> Vec<&str> {
-        self.plan.layer_ids()
-    }
-
-    pub fn scene3d_count(&self) -> usize {
-        self.plan.scene3d_count()
-    }
-}
-
 pub struct GpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -1834,9 +1811,8 @@ impl GpuRenderer {
         }
 
         // CPU planning completes before any GPU resource is allocated or cleared.
-        let graph = RenderGraph::build(doc);
-        let render_plan = &graph.plan;
-        let frame_graph = FrameGraph::from_plan(doc, render_plan, width, height);
+        let render_plan = ude_core::RenderPlanner::plan(doc);
+        let frame_graph = FrameGraph::from_plan(doc, &render_plan, width, height);
         let available = doc.renderable_layers();
         let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
         for layer_id in render_plan.layer_ids() {

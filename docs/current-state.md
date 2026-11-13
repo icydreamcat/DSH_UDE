@@ -1,6 +1,6 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，`v0.8.425`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-14，`v0.8.426`。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
@@ -69,7 +69,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 RenderGraph 尚缺。见
 ## 关键事实
 
 ```text
-version:           v0.8.425
+version:           v0.8.426
 tools:             112
 tests:             158
 toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3

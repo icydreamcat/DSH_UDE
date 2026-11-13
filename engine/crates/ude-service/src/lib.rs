@@ -11,7 +11,7 @@ pub mod vector;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;
-use ude_core::Document;
+use ude_core::{Document, LayerKind, LayerSpec};
 use ude_gpu::{GpuRenderer, RenderOutput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,11 +140,50 @@ impl SceneService {
     }
 }
 
+impl ude_scene3d::ScenePort for RenderService {
+    fn backend(&self) -> &'static str {
+        "wgpu"
+    }
+
+    fn render_scene(&self, request: &ude_scene3d::SceneRequest<'_>) -> Result<Vec<u8>, String> {
+        request.validate()?;
+        let mut document = Document::new(request.width, request.height, "#000000")
+            .map_err(|error| error.to_string())?;
+        let mut spec = LayerSpec::new(
+            LayerKind::Scene3d,
+            0.0,
+            0.0,
+            request.width as f32,
+            request.height as f32,
+        );
+        spec.scene3d = Some(request.scene.clone());
+        document
+            .add_layer(spec)
+            .map_err(|error| error.to_string())?;
+        let render_request = RenderRequest {
+            kind: RenderKind::Preview,
+            scale: 1.0,
+            stage: RenderStage::Final,
+        };
+        self.render_document(&document, &render_request, Path::new("."))
+            .map(|output| output.rgba)
+            .map_err(|error| error.to_string())
+    }
+}
+
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wgpu_scene_port_reports_backend() {
+        if let Ok(service) = RenderService::new() {
+            use ude_scene3d::ScenePort;
+            assert_eq!(service.backend(), "wgpu");
+        }
+    }
 
     #[test]
     fn planner_lists_visible_layer_passes_in_document_order() {
