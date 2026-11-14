@@ -550,7 +550,7 @@ BLD-1  release 构建冻结
 | S-01 | Skill runtime | OPEN | 无 `skill.search/read/compile/categories`、Rust selector/resolver/compiler |
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
-| G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以本表/current-state 为准 |
+| G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
 
 统计：
 
@@ -575,7 +575,7 @@ R11-4 工具模式
 R11-5 外部依赖自检 / 一键修复
 ```
 
-### 12.4 明确不做 / 暂缓
+### 12.4 边界口径
 
 ```text
 voice 模型权重内置              OUT_OF_SCOPE（R11-2 外部 provider）
@@ -587,7 +587,7 @@ node editor / 正式材质库        PARTIAL（E-04）
 
 ## 13. 修改规则
 
-改本文档只在发生以下变化时：
+架构正文只在发生以下变化时改：
 
 ```text
 分层/组件边界变化
@@ -596,7 +596,9 @@ crate 职责变化
 执行模型变化
 ```
 
-以下内容不写进本文：
+例外：§12 是 active 清单的唯一同步源，状态变化直接改 §12，不等架构变化。
+
+其他内容按归属放置：
 
 ```text
 版本日志        → architecture-history.md
