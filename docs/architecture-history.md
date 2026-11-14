@@ -58,6 +58,9 @@
 - 开发线 0.8.462+：layer-local 扩到 image/video/text/particle；A4 峰值 1.00GB，第二帧 452MB/49ms。
 - 开发线 0.8.462+：active 清单迁入 architecture.md §12；master-backlog 改为索引；旧 102-ID backlog 归档。
 - 开发线 0.8.462+：release 构建 `ude-mcp` 仅使用 `codegen-units=1` 规避 rustc 1.99 并行 codegen 崩溃；opt-level 仍为 3，运行时无降级（A4 280ms/57ms 不变）。
+- 开发线 0.8.462+：FrameGraph 成为唯一执行器；RenderPlan 显式规划 Mask/Blend，删除 ordered_layers 与后置 filter 阶段；A4 305ms/55ms。
+- 开发线 0.8.462+：新增 `AssetSource`（image/video 原生数据桥）与 `FrameExtension`（readback 前扩展点，有实际执行测试）；text/scene3d 仍内部直读。
+- 开发线 0.8.462+：GPU 测试并行前台会卡死；`.cargo/config.toml` 默认 `RUST_TEST_THREADS=1`，前台 42 passed/13s。
 
 当前架构见 [architecture.md](architecture.md)。
 
