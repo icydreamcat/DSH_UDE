@@ -61,6 +61,8 @@ CLI:          ude tool-manifest
 
 声明 `mode=tool`、`modelDecisions=false`、`planLock=false`、stdio/entry、session 资源与 toolCount。
 
+外部集成 smoke：`node tools/dev/tool-mode-smoke.mjs`（stdio、无 agent、无 manifest）。
+
 ## Toolsets
 
 `UDE_TOOLSET` filters `tools/list`:

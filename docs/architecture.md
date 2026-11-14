@@ -245,6 +245,7 @@ GPU/Vulkan 工具入口还没切到 RenderService / VulkanBridge
 EngineService 仍是文档/事务/权限边界
 planLock=false；面板中 planLock 自动置灰
 capability manifest：ude://tool-manifest / ude tool-manifest
+外部集成 smoke：tools/dev/tool-mode-smoke.mjs
 HTTP-JSON-RPC / SDK 仍属 R11-4 后续
 ```
 

@@ -196,7 +196,7 @@ capability manifest + schema version
 R11-4a  DONE：designMode 增加 tool；tool 强制 planLock=false；面板选项
 R11-4b  DONE：capability manifest（ude://tool-manifest）+ CLI `ude tool-manifest`
 R11-4c  TODO：无状态/有状态两种调用契约
-R11-4d  TODO：外部调用集成测试（不经过 agent）
+R11-4d  DONE：tools/dev/tool-mode-smoke.mjs（stdio、无 agent、无 manifest、2026-07-28）
 R11-4e  TODO：文档与示例 SDK
 ```
 
