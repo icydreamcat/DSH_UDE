@@ -33,6 +33,19 @@ Either mode can opt out of lock. There is no `superagent` mode: **Rules is the
 local superagent** (PM, Design Lead, Block Designer, Executor). Settings stores
 the defaults; the live state is exposed by `ude://session`.
 
+## R11 planned: tool mode (not implemented)
+
+`tool` is a planned third mode for external software/AI:
+
+```text
+rules  local multi-role design pipeline
+free   one model session, on-demand tool/skill ports
+tool   no implicit LLM decision; direct structured calls
+```
+
+Current status remains `rules | free` only. Tool mode must not change the live
+schema until [roadmap-r11.md](roadmap-r11.md) §5 is accepted and implemented.
+
 ## 2. Rule mode = local superagent
 
 ```text

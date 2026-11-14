@@ -12,7 +12,9 @@
 > 实验纪律：冻结基线，只改一个动态机制；禁止单图/单指标结论。
 
 
-> Single active backlog. Snapshot: 2026-11-12, `v0.8.247`.
+> Single active backlog. Snapshot: 2026-11-14, dev build `0.8.462`（未发布）.  
+> **当前构建冻结**：主机不稳，release 构建暂停；最新源码不等于已交付二进制。  
+> **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式）。
 > Counts are not frozen here; re-measure per crate. Last measured:
 > vectorize 43, encode 9, project 18 + compat 9, mcp 44.
 > Engine version source is `engine/Cargo.toml`.
@@ -417,4 +419,26 @@ MaterialSpec P0
 basic rect/ellipse/path mask backend
 OS-only font validation
 rich text runs / text_split / text_on_path
+```
+
+---
+
+## L. R11 planning (2026-11-14)
+
+完整规划见 [roadmap-r11.md](roadmap-r11.md)。状态均为 `PLANNED`，不是 DONE。
+
+| id | 方向 | 状态 | 边界 |
+|---|---|---|---|
+| R11-1 | 矢量函数化（论文驱动） | PLANNED | 不替换冻结 vector 路径；不搬开源实现 |
+| R11-2 | 内置机械合成 + 外置语音模型 | PLANNED | TTS 模型不捆绑；provider 与 ffmpeg 同级 |
+| R11-3 | 图形学管线/风格化着色论文与 benchmark | PLANNED | 先论文矩阵和上限，不先堆 pass |
+| R11-4 | 工具模式（无模型决策） | PLANNED | 外部软件/AI 直调；EngineService 仍是边界 |
+
+构建冻结：
+
+```text
+BLD-1  release 构建暂停，等主机稳定
+       保留 tools/bin/ude.exe 上一版可用二进制
+       最新源码已提交但未构建；不得声称已交付
+       恢复后先过 A4 / 4K 回归，再替换二进制
 ```

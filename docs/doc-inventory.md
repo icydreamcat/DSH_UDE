@@ -87,3 +87,5 @@ vector-reconstruction.md 与当前实现对齐
 - [versioning.md](versioning.md) — 版本号/发布/tag 策略
 
 - [build-stability.md](build-stability.md) — 主机随机 rustc 崩溃与构建约定
+
+- [roadmap-r11.md](roadmap-r11.md) — R11 规划：矢量函数化/音频/图形学/工具模式
