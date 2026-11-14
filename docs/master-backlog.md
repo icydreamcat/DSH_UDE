@@ -35,11 +35,14 @@ BLD-1  release 构建冻结
 | E-01 | layer-local 仍只覆盖无 effect/mask 的简单层 | PARTIAL | effect/mask/group/precomp/scene3d 仍整画布 |
 | E-02 | scene3d GPU/Vulkan 工具入口未统一 | OPEN | 预览入口走 `CpuScenePort`；GPU/Vulkan 入口待切 |
 | E-03 | Material raster/transmission 未接 | PARTIAL | wgpu ray 已采样 MaterialGraph；raster 未接，transmission 未使用 |
-| E-04 | Material 生产层 | OPEN | 无 HDRI/prefiltered env、alpha/玻璃吸收、mipmap/anisotropy、GPU codegen、node editor、正式库 |
+| E-04 | Material 生产层 / 编辑器 | PARTIAL | MaterialGraph CPU + material_preview/compare 已有；无 node editor、正式库、HDRI/prefiltered env、alpha/玻璃吸收、mipmap/anisotropy、GPU codegen |
 | E-05 | Mask 生产层 | OPEN | 无 mask editor、add/subtract/intersect、track matte、adjustment layer、mask tracking、matte export |
 | E-06 | AI image/video provider | OPEN | 无 provider 配置、任务、导入、预算/凭证 |
 | E-07 | Recording 独立 UI / loopback | PARTIAL | FFmpeg/recorder 后端与面板开始停止已有；独立进程/系统 loopback/完整 UI 未做 |
 | E-08 | Engine residual | OPEN | GPU denoise、native per-frame Vulkan、audio automation、`.udep` hardening、CI |
+| V-01 | 矢量函数化原型 | PARTIAL | `ude-vectorize/src/geometric.rs` 已有自研 contour/arc/cubic fit、`fit_closed` 测试；属技术验证，未接冻结生产路径；论文化/泛化未做 |
+| D-02 | Live studio / 画布时间线 UI | DEFERRED | 后端 timeline/keyframe/audio/jobs 已有；无 canvas/timeline 面板；产品曾定 Settings-only，但后端确为半成品 |
+| D-03 | Panel live 切换 rules/free | PARTIAL | EngineService `design_mode` 可运行态切换；面板只有默认配置，无 live 控件 |
 | S-01 | Skill runtime | OPEN | 无 `skill.search/read/compile/categories`、Rust selector/resolver/compiler |
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
@@ -51,12 +54,15 @@ BLD-1  release 构建冻结
 ## 3. 明确不在当前范围
 
 ```text
-live studio / 画布时间线面板        OUT_OF_SCOPE（面板只做 Settings）
-panel 内 live 切换 rules/free       OUT_OF_SCOPE（运行态由 EngineService 持有）
-node editor / 正式材质库            DEFERRED（材质渲染稳定后再做）
-voice 模型权重内置                  OUT_OF_SCOPE（外部 provider）
-开源 vector fit 实现                OUT_OF_SCOPE（R11-1 论文独立实现）
+live studio UI                     DEFERRED（D-02；后端半成品）
+panel live 切换                    PARTIAL（D-03；后端有 design_mode）
+node editor / 正式材质库           PARTIAL（E-04；MaterialGraph 已有，编辑器/库没有）
+voice 模型权重内置                 OUT_OF_SCOPE（R11-2 外部 provider）
+引入开源 vector fit 实现           OUT_OF_SCOPE（V-01 是自研技术验证；R11-1 论文独立实现）
 ```
+
+> 归档旧清单里的 `A16/D12` 也是 node editor 缺口，不能按“没做”一刀切；
+> `E-04` 记录的是“引擎图已有、编辑器/生产层没有”。
 
 ## 4. 完成定义
 
