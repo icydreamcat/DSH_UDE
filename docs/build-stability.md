@@ -35,6 +35,18 @@ CARGO_BUILD_JOBS=1
 
 脚本重试只处理随机崩溃，不掩盖真实编译错误；连续多次同一 crate 崩溃时停止并查主机。
 
+## 前台测试卡住（实测）
+
+```text
+cargo test -p ude-gpu --lib --no-run       3.17s（编译）
+后台 job 全量 GPU 测试                      42 passed / 4.70s
+前台同一 cargo test                         中途停住，被工具超时杀掉
+无残留 cargo/rustc/测试进程
+```
+
+结论：不是编译速度，也不是测试规划；是前台 persistent shell 与 GPU 测试子进程的执行方式问题。  
+约定：GPU 测试用后台 job；只编译用前台。
+
 ## 当前可用性
 
 ```text
