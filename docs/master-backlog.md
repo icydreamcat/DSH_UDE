@@ -433,6 +433,7 @@ rich text runs / text_split / text_on_path
 | R11-2 | 内置机械合成 + 外置语音模型 | PLANNED | TTS 模型不捆绑；provider 与 ffmpeg 同级 |
 | R11-3 | 图形学管线/风格化着色论文与 benchmark | PLANNED | 先论文矩阵和上限，不先堆 pass |
 | R11-4 | 工具模式（无模型决策） | PLANNED | 外部软件/AI 直调；EngineService 仍是边界 |
+| R11-5 | 外部依赖自检/一键修复 | PLANNED | allowlist + sha256；不静默下载，不捆绑模型 |
 
 构建冻结：
 
