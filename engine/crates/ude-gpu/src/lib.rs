@@ -78,8 +78,12 @@ impl TextureKey {
 
 const TEXTURE_POOL_BYTES: u64 = 1024 * 1024 * 1024;
 
+mod assets;
+mod extension;
 mod fonts;
 pub mod frame_graph;
+pub use assets::{AssetSource, RgbaImage, WorkspaceAssets};
+pub use extension::{ExtensionContext, FrameExtension};
 mod text;
 
 pub use fonts::{
@@ -92,7 +96,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use bytemuck::{Pod, Zeroable};
-use image::RgbaImage;
 use image::imageops::{self, FilterType};
 use serde::Serialize;
 
@@ -472,6 +475,9 @@ pub struct GpuRenderer {
     texture_bytes: Cell<u64>,
     upload_keep: RefCell<FrameKeep>,
     staging_buffers: RefCell<Vec<wgpu::Buffer>>,
+    extensions: RefCell<Vec<Box<dyn FrameExtension>>>,
+    asset_source: RefCell<Option<Box<dyn AssetSource>>>,
+    asset_custom: Cell<bool>,
     texture_pool: RefCell<Vec<(TextureKey, wgpu::Texture)>>,
     texture_pool_bytes: Cell<u64>,
     chunk_texture_bytes: Cell<u64>,
@@ -479,6 +485,24 @@ pub struct GpuRenderer {
 }
 
 impl GpuRenderer {
+    /// Register a post-frame extension. Extensions run after canvas filters and
+    /// before readback; multiple extensions run in registration order.
+    pub fn add_extension(&self, extension: Box<dyn FrameExtension>) {
+        self.extensions.borrow_mut().push(extension);
+    }
+
+    /// Inject the native asset source used by image/video passes.
+    pub fn set_asset_source(&self, source: Box<dyn AssetSource>) {
+        *self.asset_source.borrow_mut() = Some(source);
+        self.asset_custom.set(true);
+    }
+
+    fn prepare_assets(&self, base_dir: &Path) {
+        if !self.asset_custom.get() || self.asset_source.borrow().is_none() {
+            *self.asset_source.borrow_mut() = Some(Box::new(WorkspaceAssets::new(base_dir.to_path_buf())));
+        }
+    }
+
     pub fn new() -> Result<Self> {
         let instance = wgpu::Instance::default();
         let power_preference = if std::env::var("UDE_GPU_MODE")
@@ -1378,6 +1402,9 @@ impl GpuRenderer {
             texture_bytes: Cell::new(0),
             upload_keep: RefCell::new(FrameKeep::default()),
             staging_buffers: RefCell::new(Vec::new()),
+            extensions: RefCell::new(Vec::new()),
+            asset_source: RefCell::new(None),
+            asset_custom: Cell::new(false),
             texture_pool: RefCell::new(Vec::new()),
             texture_pool_bytes: Cell::new(0),
             chunk_texture_bytes: Cell::new(0),
@@ -1392,6 +1419,7 @@ impl GpuRenderer {
     /// Render a document at `scale`. `base_dir` is the workspace root for image
     /// `src` paths.
     pub fn render(&self, doc: &Document, scale: f32, base_dir: &Path) -> Result<RenderOutput> {
+        self.prepare_assets(base_dir);
         match self.render_inner(doc, scale, base_dir, None, true)? {
             FrameOutput::Image(output) => Ok(output),
             FrameOutput::Texture(_) => Err(UdeError::Gpu("unexpected texture frame".to_string())),
@@ -1405,6 +1433,7 @@ impl GpuRenderer {
         base_dir: &Path,
         cancel: &AtomicBool,
     ) -> Result<RenderOutput> {
+        self.prepare_assets(base_dir);
         match self.render_inner(doc, scale, base_dir, Some(cancel), true)? {
             FrameOutput::Image(output) => Ok(output),
             FrameOutput::Texture(_) => Err(UdeError::Gpu("unexpected texture frame".to_string())),
@@ -2241,7 +2270,34 @@ impl GpuRenderer {
             filter_encoder = Some(frame_encoder.take().unwrap_or_else(|| self.device.create_command_encoder(&Default::default())));
         }
         let mut filter_encoder = filter_encoder.take().expect("filter encoder");
-        let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
+        let mut extension_keep: Vec<wgpu::Texture> = Vec::new();
+        let mut extension_final: Option<wgpu::Texture> = None;
+        {
+            let extension_count = self.extensions.borrow().len();
+            for index in 0..extension_count {
+                let id_input = extension_final.as_ref().or(glass_texture.as_ref()).unwrap_or(&textures[current]);
+                let input_view = id_input.create_view(&Default::default());
+                let mut ctx = ExtensionContext::new(
+                    &self.device,
+                    &self.queue,
+                    &mut filter_encoder,
+                    doc,
+                    width,
+                    height,
+                    scale,
+                    &input_view,
+                    &mut extension_keep,
+                );
+                let extension_result = self.extensions.borrow()[index].record(&mut ctx)?;
+                if let Some(texture) = extension_result {
+                    extension_final = Some(texture);
+                }
+            }
+        }
+        let final_texture = extension_final
+            .as_ref()
+            .or(glass_texture.as_ref())
+            .unwrap_or(&textures[current]);
         if !readback {
             let view = final_texture.create_view(&Default::default());
             self.executor.push(filter_encoder.finish());
@@ -2743,10 +2799,12 @@ impl GpuRenderer {
             .image
             .as_ref()
             .ok_or_else(|| UdeError::InvalidDocument("image layer has no image".to_string()))?;
-        let path = resolve_asset(base_dir, &image.src)?;
-        let decoded = image::open(&path)
-            .map_err(|error| UdeError::Asset(format!("{}: {error}", path.display())))?
-            .to_rgba8();
+        let decoded = self
+            .asset_source
+            .borrow()
+            .as_ref()
+            .ok_or_else(|| UdeError::Gpu("asset source is not prepared".to_string()))?
+            .image(&image.src)?;
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
         let fitted = fit_image(&decoded, target_w, target_h, image.fit);
@@ -3475,72 +3533,17 @@ impl GpuRenderer {
             .video
             .as_ref()
             .ok_or_else(|| UdeError::InvalidDocument("video layer has no video".to_string()))?;
-        let path = resolve_asset(base_dir, &video.src)?;
-        if !path.exists() {
-            return Err(UdeError::Asset(format!(
-                "video asset does not exist: {}",
-                path.display()
-            )));
-        }
         let fps_text = video
             .fps
             .clone()
             .unwrap_or_else(|| doc.composition.duration.fps.clone());
-        let fps = fps_text
-            .split_once('/')
-            .and_then(|(n, d)| Some(n.parse::<f32>().ok()? / d.parse::<f32>().ok()?))
-            .filter(|value| *value > 0.0)
-            .unwrap_or(30.0);
         let source_frame = layer.evaluated_frame.saturating_add(video.start_frame);
-        let seconds = source_frame as f32 / fps;
-        let key = fnv1a(path.to_string_lossy().as_bytes());
-        let cache_dir = base_dir.join("cache").join("video_frames");
-        std::fs::create_dir_all(&cache_dir)?;
-        let frame_path = cache_dir.join(format!("{key:016x}-{source_frame:06}.png"));
-        if !frame_path.exists() {
-            let ffmpeg = std::env::var("FFMPEG_PATH")
-                .ok()
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| {
-                    let local = base_dir.join("tools").join("bin").join("ffmpeg.exe");
-                    let sibling = base_dir
-                        .parent()
-                        .map(|parent| parent.join("tools").join("bin").join("ffmpeg.exe"));
-                    if local.exists() {
-                        local.display().to_string()
-                    } else if sibling.as_ref().is_some_and(|path| path.exists()) {
-                        sibling.expect("checked above").display().to_string()
-                    } else {
-                        "ffmpeg".to_string()
-                    }
-                });
-            let output = std::process::Command::new(ffmpeg)
-                .arg("-y")
-                .arg("-ss")
-                .arg(format!("{seconds}"))
-                .arg("-i")
-                .arg(&path)
-                .arg("-frames:v")
-                .arg("1")
-                .arg(&frame_path)
-                .output()
-                .map_err(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        UdeError::Unsupported("ffmpeg_missing".to_string())
-                    } else {
-                        UdeError::Io(error)
-                    }
-                })?;
-            if !output.status.success() {
-                return Err(UdeError::Asset(format!(
-                    "ffmpeg could not decode video frame: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                )));
-            }
-        }
-        let decoded = image::open(&frame_path)
-            .map_err(|error| UdeError::Asset(format!("{}: {error}", frame_path.display())))?
-            .to_rgba8();
+        let decoded = self
+            .asset_source
+            .borrow()
+            .as_ref()
+            .ok_or_else(|| UdeError::Gpu("asset source is not prepared".to_string()))?
+            .video_frame(&video.src, source_frame, &fps_text)?;
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
         let fitted = fit_image(&decoded, target_w, target_h, video.fit);
@@ -4494,7 +4497,7 @@ fn color_target() -> wgpu::ColorTargetState {
     }
 }
 
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
     for byte in bytes {
         hash ^= u64::from(*byte);
@@ -5229,7 +5232,7 @@ fn ndc_y(y: f32, height: f32) -> f32 {
     1.0 - (y / height) * 2.0
 }
 
-fn resolve_asset(base: &Path, src: &str) -> Result<PathBuf> {
+pub(crate) fn resolve_asset(base: &Path, src: &str) -> Result<PathBuf> {
     let path = Path::new(src);
     if path.is_absolute()
         || path.components().any(|component| {
@@ -6086,5 +6089,36 @@ mod texture_pool_tests {
             first.report.texture_count,
             second.report.texture_count
         );
+    }
+}
+
+#[cfg(test)]
+mod extension_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    struct Mark(Arc<AtomicBool>);
+
+    impl FrameExtension for Mark {
+        fn id(&self) -> &str { "test-mark" }
+        fn record(&self, _ctx: &mut ExtensionContext<'_>) -> Result<Option<wgpu::Texture>> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn frame_extension_runs_before_readback() {
+        let Ok(renderer) = GpuRenderer::new() else { return; };
+        let ran = Arc::new(AtomicBool::new(false));
+        renderer.add_extension(Box::new(Mark(ran.clone())));
+        let mut doc = Document::new(8, 8, "#000000").expect("doc");
+        let mut spec = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 8.0, 8.0);
+        spec.fill = Some("#ffffff".to_string());
+        doc.add_layer(spec).expect("layer");
+        let out = renderer.render(&doc, 1.0, Path::new(".")).expect("render");
+        assert!(ran.load(Ordering::SeqCst), "extension hook was not called");
+        assert_eq!(out.rgba.len(), 8 * 8 * 4);
     }
 }

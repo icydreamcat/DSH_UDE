@@ -159,6 +159,7 @@ layer pass
   → blend
 
 所有位图来源
+  → AssetSource（image/video）
   → stage_rgba：staging buffer + encoder.copy_buffer_to_texture
   → staging buffer 进 FrameKeep
   → 帧末回收进 staging pool（≤8MB、≤32 个）
@@ -560,6 +561,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | E-06 | AI image/video provider | OPEN | 无 provider 配置、任务、导入、预算/凭证 |
 | E-07 | Recording UI / loopback | PARTIAL | FFmpeg/recorder 后端与面板开始/停止已有；独立进程/系统 loopback/完整 UI 未做 |
 | E-08 | Engine residual | OPEN | GPU denoise、native per-frame Vulkan、audio automation、`.udep` hardening、CI |
+| E-09 | Native data / extension API | PARTIAL | `AssetSource` 覆盖 image/video；`FrameExtension` post-frame 已执行；text/scene3d 仍直读，per-layer/graph insertion 未做。见 [render-extension.md](render-extension.md) |
 | V-01 | 矢量函数化原型 | PARTIAL | `ude-vectorize/src/geometric.rs` 已有自研 contour/arc/cubic fit；技术验证，未接冻结生产路径，论文化/泛化未做 |
 | D-02 | Live studio / 画布时间线 UI | DEFERRED | 后端 timeline/keyframe/audio/jobs 已有；无 canvas/timeline 面板；产品曾定 Settings-only |
 | D-03 | Panel live 切换 rules/free | PARTIAL | EngineService `design_mode` 可运行态切换；面板只有默认配置，无 live 控件 |
@@ -571,9 +573,9 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 统计：
 
 ```text
-15 active
+16 active
   OPEN       7
-  PARTIAL    7
+  PARTIAL    8
   DEFERRED   1
   BLOCKED    0
 + BLD-1 构建不稳定（本次已通过重试构建）

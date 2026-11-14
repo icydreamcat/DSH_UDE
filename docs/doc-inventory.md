@@ -93,3 +93,5 @@ vector-reconstruction.md 与当前实现对齐
 - [archive/master-backlog-2026-11-12.md](archive/master-backlog-2026-11-12.md) — 旧 backlog，仅历史
 
 - [master-backlog.md](master-backlog.md) — active 清单索引；状态以 architecture.md §12 为准
+
+- [render-extension.md](render-extension.md) — AssetSource / FrameExtension 原生接口
