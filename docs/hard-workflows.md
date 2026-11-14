@@ -38,7 +38,7 @@ project_init
 
 Hard rules:
 
-- `planLock=on` (default for both modes) requires a global architecture and
+- `planLock=on` (default for rules/free; tool forces off) requires a global architecture and
   `manifest_accepted` before document mutation. This is the unified communication
   protocol: typed artifacts, batch entry, revision, acceptance, handoff.
 - `planLock=off` is the explicit opt-out: the model calls tools one by one and uses
@@ -71,7 +71,7 @@ Tools/engine enforce the transition table and validation. Agents decide content.
 ## 2.1 Implemented tool slice
 
 ```text
-design_mode                    get/set rules|free + planLock
+design_mode                    get/set rules|free|tool + planLock
 design_manifest status/get     inspect artifacts
 design_manifest set_global     global architecture
 design_manifest set_region     per-region design

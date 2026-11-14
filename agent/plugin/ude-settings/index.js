@@ -20,7 +20,7 @@ export const Config = z.object({
   cache: z.string().default('').description('Cache path override').volatile(),
   ffmpeg: z.string().default('').description('FFmpeg executable path').volatile(),
   vulkanDll: z.string().default('').description('Vulkan backend DLL path').volatile(),
-  designMode: z.string().default('rules').description('Default orchestration mode').volatile(),
+  designMode: z.string().default('rules').description('Default mode: rules, free or tool').volatile(),
   planLock: z.boolean().default(true).description('Require an accepted manifest before live-document writes').volatile(),
   blockStrategy: z.string().default('single').description('single (A) or pool (B) block design strategy').volatile(),
   blockWorkers: z.number().min(2).max(6).default(3).description('Persistent design workers for pool mode').volatile(),

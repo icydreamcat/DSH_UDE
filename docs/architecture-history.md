@@ -51,6 +51,7 @@
 - v0.8.461：staging buffer 池化；帧末回收，≤8MB/≤32 个复用。
 - v0.8.462：MCP 2026-07-28 modern 协议（server/discover、resultType、cache 字段）；DSH rc.3 auto 不再回退 legacy；引擎版本 0.8.462。
 - v0.8.462 收口：0.8 线开发检查点；git push 只是开发同步，不是发布。以后不再逐提交 bump/打 release tag。见 `docs/versioning.md`。
+- 开发线 0.8.462+：R11-4 工具模式最小切片落地；`design_mode` 接受 `tool`，强制 `planLock=false`，面板增加选项，真实 MCP 直调验证通过。
 - 开发线 0.8.462+：scene3d_preview 入口统一到 ScenePort（CpuScenePort），工具响应带 backend=cpu；GPU/Vulkan 入口仍待切。
 - 开发线 0.8.462+：全画布 transient 纹理池（1GB 上限）接入；A4 同进程第二帧 78ms/73 textures，峰值 1.92GB。
 - 开发线 0.8.462+：rect/ellipse/path 无 effect/mask 时使用 layer-local target；A4 峰值 1.93GB，第二帧 855MB/57ms。

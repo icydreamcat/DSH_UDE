@@ -13,6 +13,7 @@
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` / `ude-vectorize` / `ude-matte`，实验 `ude-scene3d`。
 - 边界基座：`ude-matte` 提供 `EdgeField` / `AlphaMatte`；矢量化/抠图尚未迁移。
 - MCP stdio：**112 tools / 12 resources / jobs**；`mcp-ude` active；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
+- 模式：`rules` / `free` / `tool`；`tool` 走直接调用并强制 `planLock=false`，完整 manifest/HTTP 入口仍待 R11-4。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
 - 矢量：schema v4 `VectorSubpath`；三层导出（无 children）；`.udep` 约 1.1MB；PSD 三层。
@@ -45,7 +46,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-112 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [master-backlog.md](master-backlog.md) §2。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
+112 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 

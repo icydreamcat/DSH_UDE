@@ -357,12 +357,19 @@ impl Session {
         };
         self.workspace_settings = Some(value.clone());
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
-            if matches!(mode, "rules" | "free") {
+            if matches!(mode, "rules" | "free" | "tool") {
                 self.design_mode = mode.to_string();
+                if mode == "tool" {
+                    self.plan_lock = false;
+                    self.architecture_required = false;
+                }
             }
         }
         if let Some(lock) = value.get("planLock").and_then(Value::as_bool) {
             self.plan_lock = lock;
+        }
+        if self.design_mode == "tool" {
+            self.plan_lock = false;
         }
         self.architecture_required = self.plan_lock;
         if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {
@@ -1591,7 +1598,7 @@ fn all_tools() -> Value {
                 "design_mode",
                 "Get or set the hard design orchestration mode and write policy.",
                 json!({
-                    "mode": { "type": "string", "enum": ["rules", "free"] },
+                    "mode": { "type": "string", "enum": ["rules", "free", "tool"] },
                     "planLock": { "type": "boolean" }
                 }),
                 vec![]
@@ -3128,6 +3135,7 @@ fn capabilities_result(session: &Session) -> Value {
         "mcpProtocol": session.protocol_version,
         "toolset": active_toolset(),
         "toolsets": toolset_names(),
+        "modes": ["rules", "free", "tool"],
         "canvas": { "max": MAX_CANVAS },
         "layers": { "types": ["rect", "ellipse", "image", "text", "video", "particle", "path", "group", "precomp"], "max": MAX_LAYERS, "masks": ["rect", "ellipse", "path"] },
         "formats": { "image": ["png", "jpeg", "webp"], "video": ["mp4", "webm", "gif"], "psd": true },
@@ -4029,9 +4037,9 @@ fn validate_manifest_node(
 
 fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
-        if !matches!(mode, "rules" | "free") {
+        if !matches!(mode, "rules" | "free" | "tool") {
             return Err(UdeError::InvalidDocument(
-                "mode must be rules or free".to_string(),
+                "mode must be rules, free or tool".to_string(),
             ));
         }
         if session.design_mode != mode || mode != "free" {
@@ -4039,12 +4047,20 @@ fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
             session.manifest_accepted_revision = 0;
         }
         session.design_mode = mode.to_string();
-        session.plan_lock = args
-            .get("planLock")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        session.plan_lock = if mode == "tool" {
+            false
+        } else {
+            args.get("planLock")
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        };
     }
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
+        if session.design_mode == "tool" && lock {
+            return Err(UdeError::InvalidDocument(
+                "tool mode is direct-call; planLock must be false".to_string(),
+            ));
+        }
         if lock {
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
@@ -13213,6 +13229,34 @@ mod tests {
         assert_eq!(wrong["result"]["isError"], true, "{wrong}");
     }
 
+
+    #[test]
+    fn tool_mode_is_direct_call_without_manifest() {
+        let mut session = Session::new();
+        let mode = call_json(&mut session, 1, "design_mode", json!({ "mode": "tool" }));
+        assert_eq!(mode["designMode"], "tool");
+        assert_eq!(mode["planLock"], false);
+        assert_eq!(mode["architectureRequired"], false);
+
+        let created = call_json(
+            &mut session,
+            2,
+            "doc_create",
+            json!({ "width": 32, "height": 32, "background": "#FFFFFF" }),
+        );
+        assert_eq!(created["ok"], true, "{created}");
+        let layer = call_json(
+            &mut session,
+            3,
+            "layer_add",
+            json!({ "x": 0, "y": 0, "w": 8, "h": 8, "fill": "#FF0000" }),
+        );
+        assert_eq!(layer["ok"], true, "{layer}");
+
+        let report = call_json(&mut session, 4, "design_mode", json!({}));
+        assert_eq!(report["designMode"], "tool");
+        assert_eq!(report["planLock"], false);
+    }
 
     #[test]
     fn reference_trace_creates_native_paths() {

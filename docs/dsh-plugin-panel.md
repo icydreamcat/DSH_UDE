@@ -11,7 +11,7 @@
 一个 `UDE` 面板，提供：
 
 ```text
-designMode：规则模式 / 自由模式
+designMode：规则模式 / 自由模式 / 工具模式
 planLock 写入策略
 性能：CPU/GPU/GPU 内存预算/RT intensity/SPP + 1080p/4K canvas 预设
 内置独立录制器（窗口/显示器 + 音频）
@@ -53,7 +53,7 @@ planLock 是沟通/执行协议，不是 designMode
 Settings 只显示/保存：
 
 ```text
-defaultDesignMode: rules | free
+defaultDesignMode: rules | free | tool
 defaultPlanLock: on | off
 ```
 

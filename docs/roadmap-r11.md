@@ -150,6 +150,8 @@ R11-3d  与现有 A4/4K 基线对照，形成选型报告
 
 ## 5. R11-4 工具模式
 
+> 状态：**PARTIAL**。最小模式标记/直调已落地；完整 manifest、HTTP/SDK、外部集成测试仍待做。
+
 ### 定位
 
 第三种运行模式：**工具模式（tool）**。
@@ -191,11 +193,11 @@ capability manifest + schema version
 ### 里程碑
 
 ```text
-R11-4a  模式语义与模式命名决策（designMode 之外还是并列）
-R11-4b  capability manifest + tool-only entry
-R11-4c  无状态/有状态两种调用契约
-R11-4d  外部调用集成测试（不经过 agent）
-R11-4e  文档与示例 SDK
+R11-4a  DONE：designMode 增加 tool；tool 强制 planLock=false；面板选项
+R11-4b  TODO：capability manifest + tool-only entry
+R11-4c  TODO：无状态/有状态两种调用契约
+R11-4d  TODO：外部调用集成测试（不经过 agent）
+R11-4e  TODO：文档与示例 SDK
 ```
 
 ### 开放问题

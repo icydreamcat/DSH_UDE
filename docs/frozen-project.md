@@ -59,6 +59,7 @@
 | WF-2 | `planLock=off` 是显式直调模式；不是“没有流程”，而是不强制 manifest 交接 |
 | WF-3 | 主代理是唯一 writer/accepter；子代理只返回已校验 artifact |
 | WF-4 | `execution_recipe` 只能执行 approved planId；工具白名单/预算属于硬门 |
+| WF-5 | `tool` 模式是外部直调：不产生隐式模型决策，强制 `planLock=off`；完整 manifest/HTTP 入口仍属 R11-4 |
 
 ### PANEL
 

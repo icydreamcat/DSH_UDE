@@ -229,12 +229,22 @@ GPU/Vulkan 工具入口还没切到 RenderService / VulkanBridge
 
 ## 7. Agent 编排
 
-### 7.1 两种模式
+### 7.1 三种模式
 
 | mode | 结构 | planLock 默认 |
 |---|---|---|
 | `rules` | 本地 superagent：PM / Design Lead / Block Designer / Executor | on |
 | `free` | 单模型会话，按 region 装配工具/skill | on |
+| `tool` | 外部软件/AI 直调；不主动唤起模型 | off（强制） |
+
+`tool` 语义：
+
+```text
+调用方显式传 tool + args
+不产生隐式 agent 决策
+EngineService 仍是文档/事务/权限边界
+planLock=false；完整 manifest/HTTP 入口仍属 R11-4 后续
+```
 
 `planLock` 是独立开关，不是 mode 的别名：
 
@@ -571,7 +581,7 @@ BLD-1  release 构建冻结
 R11-1 矢量函数化（论文驱动）
 R11-2 内置机械合成 + 外置语音模型
 R11-3 图形学管线 / 风格化着色论文与 benchmark
-R11-4 工具模式
+R11-4 工具模式（PARTIAL：mode marker 已落地，manifest/HTTP 待做）
 R11-5 外部依赖自检 / 一键修复
 ```
 

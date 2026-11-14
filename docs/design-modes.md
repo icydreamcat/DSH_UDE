@@ -1,6 +1,6 @@
 # Design orchestration modes
 
-> Status: `rules` and `free` are the only modes. Hard gates live in
+> Status: `rules`, `free` and `tool` are supported; `tool` is the first direct-call slice. Hard gates live in
 > [hard-workflows.md](hard-workflows.md); block strategy in
 > [block-design.md](block-design.md). Modes are host/skill orchestration, not
 > renderer features.
@@ -8,7 +8,7 @@
 ## 1. Mode model
 
 ```text
-designMode: rules | free
+designMode: rules | free | tool
 planLock:   on | off        (write policy, independent from designMode)
 ```
 
@@ -17,6 +17,7 @@ Defaults:
 ```text
 rules   planLock=on    unified document + batch + manifest acceptance
 free    planLock=on    same protocol, but one model session composes it
+tool    planLock=off   direct external calls; no implicit model decision
 ```
 
 `planLock` is a **communication/execution protocol**, not a safety afterthought:
@@ -33,9 +34,9 @@ Either mode can opt out of lock. There is no `superagent` mode: **Rules is the
 local superagent** (PM, Design Lead, Block Designer, Executor). Settings stores
 the defaults; the live state is exposed by `ude://session`.
 
-## R11 planned: tool mode (not implemented)
+## Tool mode (first slice)
 
-`tool` is a planned third mode for external software/AI:
+`tool` is the third mode for external software/AI:
 
 ```text
 rules  local multi-role design pipeline
@@ -43,8 +44,22 @@ free   one model session, on-demand tool/skill ports
 tool   no implicit LLM decision; direct structured calls
 ```
 
-Current status remains `rules | free` only. Tool mode must not change the live
-schema until [roadmap-r11.md](roadmap-r11.md) §5 is accepted and implemented.
+Implemented now:
+
+```text
+design_mode accepts tool
+tool forces planLock=false
+doc/layer tools work without manifest
+panel exposes tool option
+```
+
+Still R11-4 follow-up:
+
+```text
+capability manifest / HTTP-JSON-RPC / SDK examples
+session vs stateless contract
+external integration tests
+```
 
 ## 2. Rule mode = local superagent
 
