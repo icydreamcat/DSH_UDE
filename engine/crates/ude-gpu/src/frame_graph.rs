@@ -1,8 +1,8 @@
-//! CPU-planned frame graph skeleton.
+//! CPU-planned frame graph.
 //!
-//! Phase 1: turn the core RenderPlan into typed pass records with resource
-//! identities. The executor migration follows; no pass function may submit its
-//! own command buffer in the final design.
+//! The GPU renderer consumes this pass list directly: Layer/Scene3d content,
+//! LayerEffect, Mask, Blend, CanvasFilter and Readback. There is no separate
+//! `ordered_layers` execution loop.
 
 use std::cell::{Cell, RefCell};
 
@@ -79,6 +79,8 @@ pub enum FramePassKind {
     Layer,
     Scene3d,
     LayerEffect,
+    Mask,
+    Blend,
     CanvasFilter,
     Composite,
     Readback,
@@ -126,6 +128,8 @@ impl FrameGraph {
                 RenderPassKind::Layer => FramePassKind::Layer,
                 RenderPassKind::Scene3d => FramePassKind::Scene3d,
                 RenderPassKind::LayerEffect => FramePassKind::LayerEffect,
+                RenderPassKind::Mask => FramePassKind::Mask,
+                RenderPassKind::Blend => FramePassKind::Blend,
                 RenderPassKind::CanvasFilter => FramePassKind::CanvasFilter,
             };
             let output = next_resource;
@@ -143,6 +147,8 @@ impl FrameGraph {
                     .and_then(|i| doc.filters().get(i))
                     .map(filter_backend)
                     .unwrap_or(PassBackend::Cpu),
+                RenderPassKind::Mask => PassBackend::Cpu,
+                RenderPassKind::Blend => PassBackend::Gpu,
                 RenderPassKind::Layer | RenderPassKind::Scene3d => PassBackend::Gpu,
             };
             passes.push(FramePass {

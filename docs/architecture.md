@@ -119,6 +119,9 @@ RenderService.render_document
 ```text
 GPU-only 帧：一次 queue submit
 含 CPU pass：每次 CPU pass 是一次显式 barrier，如实增加 submit
+2D 执行顺序由 FrameGraph 唯一驱动：
+  Layer/Scene3d → LayerEffect → Mask → Blend → CanvasFilter → Readback
+渲染循环不再有 ordered_layers 旁路
 ```
 
 `FrameExecutor` 拥有 pending 队列和 submit 计数；  
@@ -549,7 +552,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 
 | id | 缺口 | 状态 | 证据/边界 |
 |---|---|---|---|
-| E-01 | layer-local 仅覆盖无 effect/mask 的简单层 | PARTIAL | effect/mask/group/precomp/scene3d 仍整画布 |
+| E-01 | layer-local 仅覆盖无 effect/mask 的简单层 | PARTIAL | effect/mask/group/precomp/scene3d 仍整画布；执行顺序已由 FrameGraph 统一 |
 | E-02 | scene3d GPU/Vulkan 工具入口未统一 | OPEN | 预览入口走 `CpuScenePort`；GPU/Vulkan 入口待切 |
 | E-03 | Material raster/transmission 未接 | PARTIAL | wgpu ray 已采样 MaterialGraph；raster 未接，transmission 未使用 |
 | E-04 | Material 生产层 / 编辑器 | PARTIAL | MaterialGraph CPU + material_preview/compare 已有；无 node editor、正式库、HDRI/prefiltered env、alpha/玻璃吸收、mipmap/anisotropy、GPU codegen |

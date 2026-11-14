@@ -21,7 +21,7 @@
 - 字体：**无内置字体**，只读 OS fontdb；显式 family 缺失会报错。
 - 矢量：fill / holes / even-odd / nonzero / rounded / 4× MSAA。
 - 变换：scale / rotation / skew / 2D projective perspective。
-- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧按 layer 顺序单 encoder；2D group/precomp 递归录制，无 readback；scene3d CPU/GPU raster/ray 也已共用帧 encoder；CPU barrier 显式；staging buffer + 全画布 transient 纹理帧末池化复用；rect/ellipse/path/image/video/text/particle 无 effect/mask 时使用 layer-local target。
+- 滤镜：13 canvas filters；GPU 8 条；GPU filter + readback + blend + effect + 2D content 共用 encoder；每帧由 FrameGraph 唯一驱动（Layer/Effect/Mask/Blend/Filter）；2D group/precomp 递归录制，无 readback；scene3d CPU/GPU raster/ray 也已共用帧 encoder；CPU barrier 显式；staging buffer + 全画布 transient 纹理帧末池化复用；rect/ellipse/path/image/video/text/particle 无 effect/mask 时使用 layer-local target。
 - Effects：10 layer effects；GPU 7 条（GradientOverlay 新增，Normal/≤16 stops）。
 - 3D native：`LayerKind::Scene3d` + camera keyframes；GPU raster/raytrace/pathtrace；Vulkan snapshot 后端；ScenePort 已覆盖 CPU/wgpu/Vulkan；`scene3d_preview` 入口走 `CpuScenePort`。
 - Vulkan：lazy project context；C ABI raw RGBA；MaterialGraph atlas；quality presets；contact shadow；denoise。

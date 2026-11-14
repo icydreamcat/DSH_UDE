@@ -1,8 +1,8 @@
 //! CPU-side render plan shared by the service and GPU renderer.
 //!
-//! The plan is deliberately mechanical: visible layers in document order, then
-//! their effect passes, then canvas filters. The GPU renderer consumes the layer
-//! pass order today; effect/filter passes are recorded for the next pipeline step.
+//! The plan is deliberately mechanical: visible layers in document order, their
+//! effects, mask, blend, then canvas filters. The GPU renderer executes this
+//! pass order directly.
 
 use crate::Document;
 
@@ -11,6 +11,8 @@ pub enum RenderPassKind {
     Layer,
     Scene3d,
     LayerEffect,
+    Mask,
+    Blend,
     CanvasFilter,
 }
 
@@ -109,6 +111,20 @@ impl RenderPlanner {
                     index: Some(index),
                 });
             }
+            if layer.mask.is_some() {
+                passes.push(RenderPass {
+                    kind: RenderPassKind::Mask,
+                    layer_id: Some(layer.id.clone()),
+                    label: "mask".to_string(),
+                    index: None,
+                });
+            }
+            passes.push(RenderPass {
+                kind: RenderPassKind::Blend,
+                layer_id: Some(layer.id.clone()),
+                label: "blend".to_string(),
+                index: None,
+            });
         }
         for (index, _) in document.filters().iter().enumerate() {
             passes.push(RenderPass {
@@ -133,8 +149,9 @@ mod tests {
         spec.fill = Some("#000000".to_string());
         document.add_layer(spec).unwrap();
         let plan = RenderPlanner::plan(&document);
-        assert_eq!(plan.pass_count(), 1);
+        assert_eq!(plan.pass_count(), 2);
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
+        assert_eq!(plan.passes[1].kind, RenderPassKind::Blend);
         assert_eq!(plan.layer_ids(), vec![document.layers()[0].id.as_str()]);
         assert_eq!(plan.scene3d_count(), 0);
     }

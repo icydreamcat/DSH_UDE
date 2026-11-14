@@ -2,6 +2,7 @@
 
 mod effects;
 use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
+use std::collections::HashMap;
 
 enum FrameOutput {
     Image(RenderOutput),
@@ -18,6 +19,14 @@ struct FrameKeep {
     textures: Vec<wgpu::Texture>,
     buffers: Vec<wgpu::Buffer>,
     bind_groups: Vec<wgpu::BindGroup>,
+}
+
+struct LayerTargetState {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    width: u32,
+    height: u32,
+    rect: [f32; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1919,13 +1928,6 @@ impl GpuRenderer {
         // CPU planning completes before any GPU resource is allocated or cleared.
         let render_plan = ude_core::RenderPlanner::plan(doc);
         let frame_graph = FrameGraph::from_plan(doc, &render_plan, width, height);
-        let available = doc.renderable_layers();
-        let mut ordered_layers = Vec::with_capacity(render_plan.layer_ids().len());
-        for layer_id in render_plan.layer_ids() {
-            if let Some(layer) = available.iter().find(|layer| layer.id == layer_id) {
-                ordered_layers.push(*layer);
-            }
-        }
 
         let background = hex_to_linear_rgba(&doc.canvas().background)?;
         let tex_a = self.attachment_texture("ude-accum-a", width, height);
@@ -1974,244 +1976,271 @@ impl GpuRenderer {
             });
         }
 
-        for layer in ordered_layers {
+        let mut layer_targets: HashMap<String, LayerTargetState> = HashMap::new();
+        let mut filter_encoder: Option<wgpu::CommandEncoder> = None;
+        let mut glass_texture: Option<wgpu::Texture> = None;
+        let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
+        for pass in &frame_graph.passes {
             if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
                 return Err(UdeError::Unsupported("cancelled".to_string()));
             }
-            if !layer.visible {
-                continue;
-            }
-            visible_layer_count += 1;
-
-            let encoder = frame_encoder.as_mut().expect("frame encoder");
-            let local = local_layer_bounds(layer);
-            let mut blend_rect = [0.0f32, 0.0, 1.0, 1.0];
-            let (layer_texture, layer_view) = if let Some([bx, by, bw, bh]) = local {
-                let lw = ((bw * scale).round() as u32).max(1);
-                let lh = ((bh * scale).round() as u32).max(1);
-                let mut local_doc = Document::new(lw, lh, "#00000000")
-                    .map_err(|error| UdeError::InvalidDocument(format!("local layer doc: {error}")))?;
-                let mut local_layer = layer.clone();
-                local_layer.x -= bx;
-                local_layer.y -= by;
-                let (local_msaa, local_msaa_view) = self.msaa_texture("ude-local-layer-msaa", lw, lh);
-                content_keep.textures.push(local_msaa);
-                blend_rect = [
-                    bx / doc.canvas().width as f32,
-                    by / doc.canvas().height as f32,
-                    bw / doc.canvas().width as f32,
-                    bh / doc.canvas().height as f32,
-                ];
-                match layer.kind {
-                    LayerKind::Rect | LayerKind::Ellipse => {
-                        self.record_solid_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
+            match pass.kind {
+                FramePassKind::Layer | FramePassKind::Scene3d => {
+                    let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else {
+                        continue;
+                    };
+                    if !layer.visible {
+                        continue;
                     }
-                    LayerKind::Path => {
-                        self.record_path_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
-                    }
-                    LayerKind::Image => {
-                        self.record_image_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
-                    }
-                    LayerKind::Video => {
-                        self.record_video_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
-                    }
-                    LayerKind::Text => {
-                        self.record_text_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
-                    }
-                    LayerKind::Particle => {
-                        self.record_particle_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
-                    }
-                    _ => unreachable!("local layer kind"),
+                    visible_layer_count += 1;
+                    let encoder = frame_encoder.as_mut().expect("frame encoder");
+                    let local = local_layer_bounds(layer);
+                    let mut target_rect = [0.0f32, 0.0, 1.0, 1.0];
+                    let (texture, view, target_width, target_height) = if let Some([bx, by, bw, bh]) = local {
+                        let lw = ((bw * scale).round() as u32).max(1);
+                        let lh = ((bh * scale).round() as u32).max(1);
+                        let local_doc = Document::new(lw, lh, "#00000000")
+                            .map_err(|error| UdeError::InvalidDocument(format!("local layer doc: {error}")))?;
+                        let mut local_layer = layer.clone();
+                        local_layer.x -= bx;
+                        local_layer.y -= by;
+                        let (local_msaa, local_msaa_view) = self.msaa_texture("ude-local-layer-msaa", lw, lh);
+                        content_keep.textures.push(local_msaa);
+                        target_rect = [
+                            bx / doc.canvas().width as f32,
+                            by / doc.canvas().height as f32,
+                            bw / doc.canvas().width as f32,
+                            bh / doc.canvas().height as f32,
+                        ];
+                        let (texture, view) = match layer.kind {
+                            LayerKind::Rect | LayerKind::Ellipse => {
+                                self.record_solid_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Path => {
+                                self.record_path_layer(&local_doc, &local_layer, lw, lh, &local_msaa_view, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Image => {
+                                self.record_image_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Video => {
+                                self.record_video_layer(&local_doc, &local_layer, scale, base_dir, lw, lh, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Text => {
+                                self.record_text_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Particle => {
+                                self.record_particle_layer(&local_doc, &local_layer, scale, lw, lh, encoder, &mut content_keep)?
+                            }
+                            _ => unreachable!("local layer kind"),
+                        };
+                        (texture, view, lw, lh)
+                    } else {
+                        let (texture, view) = match layer.kind {
+                            LayerKind::Rect | LayerKind::Ellipse => {
+                                self.record_solid_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?
+                            }
+                            LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
+                            LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
+                        };
+                        (texture, view, width, height)
+                    };
+                    layer_targets.insert(layer.id.clone(), LayerTargetState { texture, view, width: target_width, height: target_height, rect: target_rect });
                 }
-            } else {
-                match layer.kind {
-                    LayerKind::Rect | LayerKind::Ellipse => {
-                        self.record_solid_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?
+                FramePassKind::LayerEffect => {
+                    let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else { continue; };
+                    let Some(index) = pass.index else { continue; };
+                    let Some(mut target) = layer_targets.remove(&layer.id) else { continue; };
+                    let (texture, view) = self.apply_effects_if_needed(
+                        layer,
+                        target.texture,
+                        target.view,
+                        target.width,
+                        target.height,
+                        std::slice::from_ref(&index),
+                        &mut frame_encoder,
+                    )?;
+                    target.texture = texture;
+                    target.view = view;
+                    layer_targets.insert(layer.id.clone(), target);
+                    if frame_encoder.is_none() {
+                        frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
                     }
-                    LayerKind::Image => self.record_image_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Video => self.record_video_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
-                    LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
-                    LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                 }
-            };
-            let effect_indices: Vec<usize> = frame_graph.passes.iter()
-                .filter(|p| p.kind == FramePassKind::LayerEffect && p.layer_id.as_deref() == Some(layer.id.as_str()))
-                .filter_map(|p| p.index)
-                .collect();
-            let (layer_texture, layer_view) = self.apply_effects_if_needed(
-                layer,
-                layer_texture,
-                layer_view,
-                width,
-                height,
-                &effect_indices,
-                &mut frame_encoder,
-            )?;
-            if frame_encoder.is_none() {
-                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
-            }
-            if layer.mask.is_some() {
-                if let Some(encoder) = frame_encoder.take() {
-                    self.executor.push(encoder.finish());
+                FramePassKind::Mask => {
+                    let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else { continue; };
+                    if layer.mask.is_none() { continue; }
+                    if let Some(encoder) = frame_encoder.take() {
+                        self.executor.push(encoder.finish());
+                    }
+                    self.flush_pending();
+                    frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+                    let Some(mut target) = layer_targets.remove(&layer.id) else { continue; };
+                    let (texture, view) = self.apply_mask_if_needed(
+                        layer, target.texture, target.view, target.width, target.height, &mut frame_encoder,
+                    )?;
+                    target.texture = texture;
+                    target.view = view;
+                    layer_targets.insert(layer.id.clone(), target);
                 }
-                self.flush_pending();
-                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
-            }
-            let (layer_texture, layer_view) =
-                self.apply_mask_if_needed(layer, layer_texture, layer_view, width, height, &mut frame_encoder)?;
-
-            let next = 1 - current;
-            let uniform = BlendUniform {
-                mode: layer.blend.as_u32(),
-                opacity: layer.opacity,
-                pad: [0, 0],
-                rect: blend_rect,
-            };
-            let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("ude-blend-uniform"),
-                size: std::mem::size_of::<BlendUniform>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
-            let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("ude-blend-bind-group"),
-                layout: &self.blend_layout,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&views[current]) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&layer_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()) },
-                ],
-            });
-            {
-                let encoder = frame_encoder.as_mut().expect("frame encoder");
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("ude-blend-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &views[next],
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.blend_pipeline);
-                pass.set_bind_group(0, &bind_group, &[]);
-                pass.draw(0..3, 0..1);
-            }
-            blend_keep.push((uniform_buffer, bind_group));
-            current = next;
-            layer_textures.push(layer_texture);
-
-            if self.chunk_texture_bytes.get() >= texture_budget {
-                if let Some(encoder) = frame_encoder.take() {
-                    self.executor.push(encoder.finish());
+                FramePassKind::Blend => {
+                    let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else { continue; };
+                    let Some(target) = layer_targets.remove(&layer.id) else { continue; };
+                    let next = 1 - current;
+                    let uniform = BlendUniform {
+                        mode: layer.blend.as_u32(),
+                        opacity: layer.opacity,
+                        pad: [0, 0],
+                        rect: target.rect,
+                    };
+                    let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("ude-blend-uniform"),
+                        size: std::mem::size_of::<BlendUniform>() as u64,
+                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    self.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+                    let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("ude-blend-bind-group"),
+                        layout: &self.blend_layout,
+                        entries: &[
+                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&views[current]) },
+                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&target.view) },
+                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Buffer(uniform_buffer.as_entire_buffer_binding()) },
+                        ],
+                    });
+                    {
+                        let encoder = frame_encoder.as_mut().expect("frame encoder");
+                        let mut blend_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("ude-blend-pass"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &views[next],
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        blend_pass.set_pipeline(&self.blend_pipeline);
+                        blend_pass.set_bind_group(0, &bind_group, &[]);
+                        blend_pass.draw(0..3, 0..1);
+                    }
+                    blend_keep.push((uniform_buffer, bind_group));
+                    current = next;
+                    layer_textures.push(target.texture);
+                    if self.chunk_texture_bytes.get() >= texture_budget {
+                        if let Some(encoder) = frame_encoder.take() {
+                            self.executor.push(encoder.finish());
+                        }
+                        self.flush_pending();
+                        frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+                        self.chunk_texture_bytes.set(0);
+                        layer_textures.clear();
+                        content_keep = FrameKeep::default();
+                        blend_keep.clear();
+                        self.effect_textures.borrow_mut().clear();
+                        self.recycle_staging();
+                        *self.upload_keep.borrow_mut() = FrameKeep::default();
+                    }
                 }
-                self.flush_pending();
-                frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
-                self.chunk_texture_bytes.set(0);
-                layer_textures.clear();
-                content_keep = FrameKeep::default();
-                blend_keep.clear();
-                self.effect_textures.borrow_mut().clear();
-                self.recycle_staging();
-                *self.upload_keep.borrow_mut() = FrameKeep::default();
+                FramePassKind::CanvasFilter => {
+                    let Some(index) = pass.index else { continue; };
+                    let Some(entry) = doc.filters().get(index) else { continue; };
+                    if filter_encoder.is_none() {
+                        filter_encoder = Some(frame_encoder.take().unwrap_or_else(|| self.device.create_command_encoder(&Default::default())));
+                    }
+                    if pass.backend == PassBackend::Cpu {
+                        let encoder = filter_encoder.take().expect("filter encoder");
+                        self.executor.push(encoder.finish());
+                        self.flush_pending();
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        let rgba = self.read_texture_rgba(source, width, height)?;
+                        let processed = effects::apply_canvas_filters(rgba, width, height, std::slice::from_ref(entry))?;
+                        let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+                            UdeError::InvalidDocument("CPU filter output does not match the canvas".to_string())
+                        })?;
+                        let mut encoder = self.device.create_command_encoder(&Default::default());
+                        let (output, _view) = self.stage_rgba(&image, &mut encoder, &mut self.upload_keep.borrow_mut());
+                        filter_encoder = Some(encoder);
+                        glass_texture = Some(output);
+                        continue;
+                    }
+                    let encoder = filter_encoder.as_mut().expect("filter encoder");
+                    if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some((output, keep)) = self.record_blur_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            blur_keep.extend(keep);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_curves_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_duotone_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_vignette_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_hue_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_levels_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_posterize_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                    if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
+                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
+                        if let Some(output) = self.apply_glass_filter(source, entry, width, height, encoder)? {
+                            glass_texture = Some(output);
+                            continue;
+                        }
+                    }
+                }
+                FramePassKind::Composite | FramePassKind::Readback => {}
             }
         }
 
-        if frame_encoder.is_none() {
-            frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+        if filter_encoder.is_none() {
+            filter_encoder = Some(frame_encoder.take().unwrap_or_else(|| self.device.create_command_encoder(&Default::default())));
         }
-        let mut filter_encoder = frame_encoder.take().expect("frame encoder");
-        let mut glass_texture: Option<wgpu::Texture> = None;
-        let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
-        for pass in frame_graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter) {
-            let Some(index) = pass.index else { continue; };
-            let Some(entry) = doc.filters().get(index) else {
-                continue;
-            };
-            if pass.backend == PassBackend::Cpu {
-                self.executor.push(filter_encoder.finish());
-                filter_encoder = self.device.create_command_encoder(&Default::default());
-                self.flush_pending();
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                let rgba = self.read_texture_rgba(source, width, height)?;
-                let processed = effects::apply_canvas_filters(rgba, width, height, std::slice::from_ref(entry))?;
-                let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
-                    UdeError::InvalidDocument("CPU filter output does not match the canvas".to_string())
-                })?;
-                let (output, _view) = self.stage_rgba(&image, &mut filter_encoder, &mut self.upload_keep.borrow_mut());
-                glass_texture = Some(output);
-                continue;
-            }
-            if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some((output, keep)) = self.record_blur_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    blur_keep.extend(keep);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_curves_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_duotone_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_vignette_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_hue_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_levels_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) = self.apply_posterize_filter(source, entry, width, height, &mut filter_encoder)? {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-            if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
-                let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                if let Some(output) =
-                    self.apply_glass_filter(source, entry, width, height, &mut filter_encoder)?
-                {
-                    glass_texture = Some(output);
-                    continue;
-                }
-            }
-        }
+        let mut filter_encoder = filter_encoder.take().expect("filter encoder");
         let final_texture = glass_texture.as_ref().unwrap_or(&textures[current]);
         if !readback {
             let view = final_texture.create_view(&Default::default());
