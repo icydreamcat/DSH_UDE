@@ -67,6 +67,8 @@ window.__ModuleLoader__.load({
       'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
       'help.designMode': '规则模式 = 本地三角色流水线；自由模式 = 单个模型会话按需装配工具和 skill；工具模式 = 外部软件/AI 直调，不主动唤起模型。锁写决定是否使用统一文档/批处理协议。',
       'help.planLock': '开启时使用统一设计文档/批处理入口，manifest 接受后才能写入；关闭时模型逐个直接调用工具，按需使用端口，不再强制 manifest 交接。',
+      'toolLockNote': '工具模式由外部软件/AI 直接调用，没有设计会话锁写。',
+      'toolLockDisabled': '工具模式无锁写',
       'help.blockStrategy': 'A 由 2号在单会话里顺序隔离区块，skill 缓存最省；B 用常驻 Block Designer 池逐块设计，适合大任务和严格隔离。默认 A，关键任务可切 B。',
       'help.blockWorkers': 'B 模式下同时保留的常驻设计 worker 数；块多时排队，不并发开太多。',
       'help.blockDepth': '设计树最大嵌套深度；越深越细，但返修和上下文成本越高。',
@@ -171,6 +173,8 @@ window.__ModuleLoader__.load({
       'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
 'help.designMode': 'Rules is the local multi-role pipeline; Free is one model session assembling tools and skills on demand; Tool is direct external calls without an implicit model decision. planLock decides whether the unified document/batch protocol is used.',
 'help.planLock': 'On uses the unified design document and batch entry; writes wait for manifest acceptance. Off bypasses the manifest handoff and calls tools directly, using ports on demand.',
+      'toolLockNote': 'Tool mode is called directly by external software/AI; there is no design-session write lock.',
+      'toolLockDisabled': 'No write lock in tool mode',
       'help.blockStrategy': 'A lets the design lead isolate blocks in one session for the best skill-cache reuse; B uses a persistent block-designer pool for large tasks and strict isolation. Default A; switch to B for critical work.',
       'help.blockWorkers': 'How many persistent design workers B keeps; extra blocks queue instead of opening many agents.',
       'help.blockDepth': 'Maximum design-tree depth; deeper is more detailed but costs more revisions and context.',
@@ -468,11 +472,16 @@ window.__ModuleLoader__.load({
         value: draft[key] ?? options[0]?.id ?? '', style: inputStyle,
         onChange: (event) => set(key, event.target.value),
       }, options.map((option) => h('option', { key: option.id, value: option.id }, sourceLabel(option))))
-      const select = (key, options) => h('select', {
+      const select = (key, options, afterChange) => h('select', {
         value: draft[key] ?? options[0][0], style: inputStyle,
-        onChange: (event) => set(key, event.target.value),
+        onChange: (event) => {
+          const value = event.target.value
+          set(key, value)
+          if (afterChange) afterChange(value)
+        },
       }, options.map(([id, label]) => h('option', { key: id, value: id }, label)))
 
+      const toolMode = (draft.designMode || 'rules') === 'tool'
       return h('div', { style: { padding: '4px 4px 32px', color: 'var(--dsw-alias-label-primary)' } },
         h('div', { style: { fontSize: 20, lineHeight: '28px', marginBottom: 4 } }, t('title')),
         h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 16 } }, t('intro')),
@@ -486,11 +495,19 @@ window.__ModuleLoader__.load({
 
         h(Section, { title: t('design') },
           h(Row, { label: t('designMode'), help: t('help.designMode'), hint: t('designHint') },
-            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')], ['tool', t('mode.tool')]])),
-          h(Row, { label: t('planLock'), help: t('help.planLock'), hint: t('freeNote') },
-            h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
-              h('input', { type: 'checkbox', checked: Boolean(draft.planLock), onChange: (event) => set('planLock', event.target.checked) }),
-              draft.planLock ? t('mode.on') : t('mode.off')))),
+            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')], ['tool', t('mode.tool')]], (value) => {
+              if (value === 'tool') set('planLock', false)
+              else if (toolMode) set('planLock', true)
+            })),
+          h(Row, { label: t('planLock'), help: t('help.planLock'), hint: toolMode ? t('toolLockNote') : t('freeNote') },
+            h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, opacity: toolMode ? 0.45 : 1 } },
+              h('input', {
+                type: 'checkbox',
+                checked: !toolMode && Boolean(draft.planLock),
+                disabled: toolMode,
+                onChange: (event) => set('planLock', event.target.checked),
+              }),
+              toolMode ? t('toolLockDisabled') : (draft.planLock ? t('mode.on') : t('mode.off'))))),
 
         h(Section, { title: t('performance') },
           h(Row, { label: t('cpu'), help: t('help.cpu') }, number('cpuCores', 1, 64, 1)),

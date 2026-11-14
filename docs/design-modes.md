@@ -51,6 +51,7 @@ design_mode accepts tool
 tool forces planLock=false
 doc/layer tools work without manifest
 panel exposes tool option
+panel auto-disables planLock in tool mode
 ```
 
 Still R11-4 follow-up:

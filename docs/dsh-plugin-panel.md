@@ -43,6 +43,7 @@ planLock；运行中的模式/状态由 EngineService 持有。完整定义见
 |---|---|---|
 | `rules` | 本地 superagent：PM + Design Lead + Block Designer + Executor | on |
 | `free` | 单个模型会话，按区域按需装配工具/skill，自己设计与执行 | on |
+| `tool` | 外部软件/AI 直接调用；不主动唤起模型 | off（强制，面板置灰） |
 
 ```text
 planLock 是沟通/执行协议，不是 designMode

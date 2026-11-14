@@ -243,7 +243,8 @@ GPU/Vulkan 工具入口还没切到 RenderService / VulkanBridge
 调用方显式传 tool + args
 不产生隐式 agent 决策
 EngineService 仍是文档/事务/权限边界
-planLock=false；完整 manifest/HTTP 入口仍属 R11-4 后续
+planLock=false；面板中 planLock 自动置灰
+完整 manifest/HTTP 入口仍属 R11-4 后续
 ```
 
 `planLock` 是独立开关，不是 mode 的别名：
