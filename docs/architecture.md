@@ -533,13 +533,13 @@ current-state 只做运行摘要，master-backlog 只做索引/R11
 > 只有本表维护 active 状态；`current-state` 写运行摘要，`master-backlog` 只做索引。  
 > DONE 必须有工具/测试/产物证据；PARTIAL 不写成 DONE。
 
-### 12.1 构建冻结
+### 12.1 构建状态
 
 ```text
-BLD-1  release 构建冻结
-       主机 rustc 随机崩溃；保留上一版 tools/bin/ude.exe
-       最新源码未构建成功；不得声称已交付
-       恢复：主机稳定 → 构建成功 → A4/4K 回归 → 替换二进制
+BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
+       本次 release 构建成功，tools/bin/ude.exe 已替换
+       仍属开发构建，未发布
+       后续每次构建都走同一脚本，不 cargo clean
 ```
 
 ### 12.2 Active 缺口
@@ -570,7 +570,7 @@ BLD-1  release 构建冻结
   PARTIAL    7
   DEFERRED   1
   BLOCKED    0
-+ BLD-1 构建冻结
++ BLD-1 构建不稳定（本次已通过重试构建）
 ```
 
 ### 12.3 R11 规划

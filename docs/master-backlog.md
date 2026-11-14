@@ -8,7 +8,7 @@
 
 ```text
 active 15：OPEN 7 / PARTIAL 7 / DEFERRED 1
-构建冻结 BLD-1
+构建状态 BLD-1（本次已构建）
 R11 规划 5（PLANNED，单独）
 ```
 

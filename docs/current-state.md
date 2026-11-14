@@ -4,7 +4,7 @@
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
-- **构建冻结**：主机 rustc 随机崩溃，release 构建暂停；`tools/bin/ude.exe` 仍是上一版可用二进制，最新源码未构建。见 [build-stability.md](build-stability.md)。
+- **构建状态**：主机 rustc 仍会随机崩溃；本次 release 经单线程重试成功，`tools/bin/ude.exe` 已替换。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
@@ -55,7 +55,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 
 ```text
 active 15：OPEN 7 / PARTIAL 7 / DEFERRED 1
-构建冻结 BLD-1
+构建状态 BLD-1（本次已构建）
 R11 规划 5（PLANNED）
 ```
 

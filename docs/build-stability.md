@@ -38,14 +38,14 @@ CARGO_BUILD_JOBS=1
 ## 当前可用性
 
 ```text
-tools/bin/ude.exe   保留上一版可运行二进制
-最新源码            已提交，但未成功构建 release
+tools/bin/ude.exe   已用重试构建更新（开发构建，未发布）
+最新源码            已提交，本次 release 构建成功
 ```
 
-恢复稳定后：
+流程：
 
 ```text
-1. 重新跑 tools/dev/build-release.ps1
-2. 成功且 A4 回归通过后，再替换 tools/bin/ude.exe
-3. 不把“未构建成功”的代码当成已交付
+1. 构建统一走 tools/dev/build-release.ps1
+2. 不 cargo clean；保留已有产物
+3. 构建成功 ≠ 发布；仍须 A4/4K 回归
 ```
