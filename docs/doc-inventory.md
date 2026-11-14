@@ -91,3 +91,5 @@ vector-reconstruction.md 与当前实现对齐
 - [roadmap-r11.md](roadmap-r11.md) — R11 规划：矢量函数化/音频/图形学/工具模式
 
 - [archive/master-backlog-2026-11-12.md](archive/master-backlog-2026-11-12.md) — 旧 backlog，仅历史
+
+- [master-backlog.md](master-backlog.md) — active 清单索引；状态以 architecture.md §12 为准

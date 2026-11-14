@@ -55,6 +55,7 @@
 - 开发线 0.8.462+：全画布 transient 纹理池（1GB 上限）接入；A4 同进程第二帧 78ms/73 textures，峰值 1.92GB。
 - 开发线 0.8.462+：rect/ellipse/path 无 effect/mask 时使用 layer-local target；A4 峰值 1.93GB，第二帧 855MB/57ms。
 - 开发线 0.8.462+：layer-local 扩到 image/video/text/particle；A4 峰值 1.00GB，第二帧 452MB/49ms。
+- 开发线 0.8.462+：active 清单迁入 architecture.md §12；master-backlog 改为索引；旧 102-ID backlog 归档。
 - 开发线 0.8.462+：release 构建 `ude-mcp` 仅使用 `codegen-units=1` 规避 rustc 1.99 并行 codegen 崩溃；opt-level 仍为 3，运行时无降级（A4 280ms/57ms 不变）。
 
 当前架构见 [architecture.md](architecture.md)。

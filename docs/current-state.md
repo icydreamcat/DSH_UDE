@@ -49,17 +49,26 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 
 ## 还没完成（active）
 
-- **Mask 生产层**：无 mask editor UI、add/subtract/intersect、alpha/luma/track matte、adjustment layer、mask tracking、matte export。后端有基础 mask，不等于用户可见的蒙版做完。
-- **Material 双路径**：wgpu ray 已采样 MaterialGraph albedo/normal/roughness/metalness/specular/ior；raster 未接，transmission 未使用；Vulkan 已有 atlas。见 [material-parity.md](material-parity.md)。
-- **Material 生产层**：`specular/ior/transmission` 已进 extra atlas；alpha/双面玻璃/吸收未完成；无 HDRI/prefiltered env；无 transmission/refraction；无 mipmap/anisotropy；无 GPU material codegen；无 node editor；无正式材质库。
-- **Skill runtime**：无 `skill.search/read/compile/categories`；无 Rust selector/resolver/compiler；Factory staging 192 drafts 未 triage。
-- **DSH plugin panel**：v0.1 已安装（Settings → UDE，仅配置页）；live studio 未实现。见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
-- **Plan/free mode**：panel 保存 defaultDesignMode/defaultPlanLock；运行中 mode 由 EngineService 持有，panel 不做 live 切换。
-- **AI image/video**：无 provider 配置、任务、导入、预算/凭证。
-- **Settings/assets/fonts**：面板 v0.1 已有 Settings 配置；多素材根目录/完整系统字体列表仍未完成。
-- **Recording**：FFmpeg/recorder 后端与面板开始/停止已有；独立进程/系统 loopback/完整录制 UI 仍未完成。
-- **Engine residual**：GPU denoise、mipmap、native per-frame Vulkan layer、adjustment layer、audio automation、`.udep` hardening、schema/CI。
-- **Docs**：历史 gap 文档多份重复；以 master-backlog 为准。
+**唯一 active 清单在 [architecture.md](architecture.md) §12。**  
+这里只保留摘要，不再复制状态表，避免文档漂移。
+
+```text
+active 15：OPEN 7 / PARTIAL 7 / DEFERRED 1
+构建冻结 BLD-1
+R11 规划 5（PLANNED）
+```
+
+主要剩余方向：
+
+```text
+渲染结构：scene3d GPU/Vulkan 入口、effect/mask 局部化
+材质/蒙版：raster/transmission、生产层、mask editor
+AI/录制：image/video provider、独立录制 UI/loopback
+Skill：runtime、192 draft triage、审批 UI
+矢量：自研函数化原型（技术验证）
+面板/工作室：live studio UI DEFERRED、live mode 切换 PARTIAL
+引擎：GPU denoise、Vulkan native layer、audio automation、CI
+```
 
 ## 渲染
 
