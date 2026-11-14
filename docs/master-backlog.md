@@ -43,7 +43,6 @@ BLD-1  release 构建冻结
 | S-01 | Skill runtime | OPEN | 无 `skill.search/read/compile/categories`、Rust selector/resolver/compiler |
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
-| D-02 | 外部依赖管理器 | PLANNED | 归 R11-5；不重复计 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以当前 fact source 为准 |
 
 > E-01/E-02 是渲染结构剩余；E-03/E-04 是材质剩余；E-05 是蒙版产品层。  
