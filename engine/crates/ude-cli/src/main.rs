@@ -22,6 +22,8 @@ enum Command {
     },
     /// Print the concrete workspace/output/build/experiment roots.
     Paths,
+    /// Print the direct-call capability manifest (tool mode).
+    ToolManifest,
     /// Render one frame from a document snapshot (isolated worker).
     RenderFrame {
         #[arg(long)]
@@ -104,6 +106,12 @@ fn main() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&paths).unwrap_or_default()
             );
+            ExitCode::SUCCESS
+        }
+        Command::ToolManifest => {
+            let session = ude_mcp::Session::new();
+            let manifest = ude_mcp::tool_manifest(&session);
+            println!("{}", serde_json::to_string_pretty(&manifest).unwrap_or_default());
             ExitCode::SUCCESS
         }
         Command::Mcp { stdio } => {

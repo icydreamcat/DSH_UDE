@@ -50,6 +50,17 @@ EOF
 `resultType: "complete"`，list/read 还带 `ttlMs` / `cacheScope`。
 DSH MCP client rc.3 的 auto 协商会选 2026-07-28，不再回退 legacy。
 
+## Tool manifest
+
+外部软件直接读取：
+
+```text
+MCP resource: ude://tool-manifest
+CLI:          ude tool-manifest
+```
+
+声明 `mode=tool`、`modelDecisions=false`、`planLock=false`、stdio/entry、session 资源与 toolCount。
+
 ## Toolsets
 
 `UDE_TOOLSET` filters `tools/list`:

@@ -26,7 +26,7 @@ architecture.md §12
 R11-1 矢量函数化（论文驱动）
 R11-2 内置机械合成 + 外置语音模型
 R11-3 图形学管线 / 风格化着色论文与 benchmark
-R11-4 工具模式（PARTIAL：mode marker/直调已落地，manifest/HTTP 待做）
+R11-4 工具模式（PARTIAL：mode + manifest/CLI 已落地，HTTP/SDK 待做）
 R11-5 外部依赖自检 / 一键修复
 ```
 

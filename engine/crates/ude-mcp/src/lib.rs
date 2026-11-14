@@ -10112,6 +10112,46 @@ fn tool_job_resume(session: &mut Session, args: &Value) -> Result<Value> {
     })))
 }
 
+/// Stable capability manifest for external, tool-mode callers.
+pub fn tool_manifest(session: &Session) -> Value {
+    let tool_count = tools_list(session)
+        .get("tools")
+        .and_then(Value::as_array)
+        .map(|tools| tools.len())
+        .unwrap_or(0);
+    json!({
+        "schemaVersion": 1,
+        "name": "ude",
+        "version": env!("CARGO_PKG_VERSION"),
+        "mode": "tool",
+        "modelDecisions": false,
+        "transport": {
+            "kind": "stdio",
+            "protocol": "mcp",
+            "protocolVersion": MODERN_PROTOCOL_VERSION,
+            "entry": ["ude", "mcp", "--stdio"]
+        },
+        "session": {
+            "kind": "process",
+            "stateful": true,
+            "stateResource": "ude://session"
+        },
+        "writePolicy": {
+            "planLock": false,
+            "manifestRequired": false
+        },
+        "toolset": active_toolset(),
+        "toolsets": toolset_names(),
+        "toolCount": tool_count,
+        "resources": ["ude://session", "ude://tool-manifest"],
+        "entrypoints": {
+            "mcp": "ude mcp --stdio",
+            "manifest": "ude tool-manifest"
+        },
+        "description": "Direct external calls; no implicit LLM or design-agent decision."
+    })
+}
+
 fn resources_list() -> Value {
     json!({
         "resources": [
@@ -10138,6 +10178,12 @@ fn resources_list() -> Value {
                 "name": "recording",
                 "mimeType": "application/json",
                 "description": "Live recorder status: active, source, elapsed, bytes, path"
+            },
+            {
+                "uri": "ude://tool-manifest",
+                "name": "tool-manifest",
+                "mimeType": "application/json",
+                "description": "Direct tool-mode capability contract: transport, session, write policy, toolsets"
             },
             {
                 "uri": "ude://selection",
@@ -10460,6 +10506,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
         "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
+        "ude://tool-manifest" => serde_json::to_string_pretty(&tool_manifest(session))?,
         "design://doc" => {
             let document = session.require_doc()?;
             document.to_json()?
@@ -12648,6 +12695,17 @@ mod tests {
         );
         assert!(diff_json["bbox"].is_object(), "{diff_json}");
         assert!(diff["contents"][1]["blob"].as_str().unwrap().len() > 100);
+    }
+
+    #[test]
+    fn tool_manifest_resource_describes_direct_mode() {
+        let mut session = Session::new();
+        let manifest = read_resource_json(&mut session, "ude://tool-manifest");
+        assert_eq!(manifest["mode"], "tool");
+        assert_eq!(manifest["modelDecisions"], false);
+        assert_eq!(manifest["writePolicy"]["planLock"], false);
+        assert_eq!(manifest["writePolicy"]["manifestRequired"], false);
+        assert!(manifest["toolCount"].as_u64().unwrap_or(0) >= 100);
     }
 
     fn read_resource_value(session: &mut Session, uri: &str) -> Value {
