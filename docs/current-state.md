@@ -45,7 +45,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-112 tools（design toolset 74）≠ 完整引擎。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
+112 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [master-backlog.md](master-backlog.md) §2。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 
@@ -56,8 +56,8 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 - **DSH plugin panel**：v0.1 已安装（Settings → UDE，仅配置页）；live studio 未实现。见 [dsh-plugin-panel.md](dsh-plugin-panel.md)。
 - **Plan/free mode**：panel 保存 defaultDesignMode/defaultPlanLock；运行中 mode 由 EngineService 持有，panel 不做 live 切换。
 - **AI image/video**：无 provider 配置、任务、导入、预算/凭证。
-- **Settings/assets/fonts**：无 settings schema/UI、无多素材根目录、无完整系统字体列表。
-- **Recording**：无录制 UI/编码链路。
+- **Settings/assets/fonts**：面板 v0.1 已有 Settings 配置；多素材根目录/完整系统字体列表仍未完成。
+- **Recording**：FFmpeg/recorder 后端与面板开始/停止已有；独立进程/系统 loopback/完整录制 UI 仍未完成。
 - **Engine residual**：GPU denoise、mipmap、native per-frame Vulkan layer、adjustment layer、audio automation、`.udep` hardening、schema/CI。
 - **Docs**：历史 gap 文档多份重复；以 master-backlog 为准。
 

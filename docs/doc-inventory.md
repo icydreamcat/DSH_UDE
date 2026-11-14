@@ -89,3 +89,5 @@ vector-reconstruction.md 与当前实现对齐
 - [build-stability.md](build-stability.md) — 主机随机 rustc 崩溃与构建约定
 
 - [roadmap-r11.md](roadmap-r11.md) — R11 规划：矢量函数化/音频/图形学/工具模式
+
+- [archive/master-backlog-2026-11-12.md](archive/master-backlog-2026-11-12.md) — 旧 backlog，仅历史
