@@ -1,3 +1,9 @@
 [build]
 # Keep build artifacts in the workspace, never in the Git checkout.
 target-dir = "../../output/build/engine"
+
+# GPU tests create Vulkan devices; parallel foreground test execution can stall
+# on this host. Serial is the safe default for cargo test. Override explicitly
+# for non-GPU crates with RUST_TEST_THREADS=N if needed.
+[env]
+RUST_TEST_THREADS = "1"
