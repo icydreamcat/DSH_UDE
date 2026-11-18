@@ -54,6 +54,7 @@
 | [graphics-research-map.md](方向研究/graphics-research-map.md) | 三维/时间维度复杂效果研究地图（仿真/渲染两层、五类底座、成本与资料） | PLANNED，未实现 |
 | [vectorization-research.md](方向研究/vectorization-research.md) | 矢量化研究（连续表示、ABCD 融合、论文与仓库参考） | PLANNED，未实现 |
 | [engine-kernel-boundary.md](方向研究/engine-kernel-boundary.md) | 引擎内核与能力模块边界（Scene IR 五维度、四层架构、管线预估） | PLANNED，未实现 |
+| [interaction-specialty.md](方向研究/interaction-specialty.md) | 交互专项（技术策划型代理、单向流程、沙箱验证、游戏边界） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
