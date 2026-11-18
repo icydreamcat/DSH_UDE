@@ -52,6 +52,7 @@
 | [skill-allocation-direction.md](方向研究/skill-allocation-direction.md) | Skill 分配、校验与风格契约方向稿（角色分层 / block 预算 / PM 补全+排除 / 风格码） | PLANNED，未实现 |
 | [complex-effects.md](方向研究/complex-effects.md) | 复杂效果统一 DesignGraph 方向稿（算子/材质/程序化，论文驱动） | PLANNED，未实现 |
 | [graphics-research-map.md](方向研究/graphics-research-map.md) | 三维/时间维度复杂效果研究地图（仿真/渲染两层、五类底座、成本与资料） | PLANNED，未实现 |
+| [vectorization-research.md](方向研究/vectorization-research.md) | 矢量化研究（连续表示、ABCD 融合、论文与仓库参考） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
