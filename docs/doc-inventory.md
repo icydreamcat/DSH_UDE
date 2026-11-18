@@ -49,6 +49,7 @@
 | [material-system.md](material-system.md) | 材质 | 当前能力参考 |
 | [recording.md](recording.md) | 录制 | 当前能力参考 |
 | [dsh-plugin-panel.md](dsh-plugin-panel.md) | Settings 面板 | 当前产品面参考 |
+| [skill-allocation-direction.md](方向研究/skill-allocation-direction.md) | Skill 分配、校验与风格契约方向稿（角色分层 / block 预算 / PM 补全+排除 / 风格码） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
