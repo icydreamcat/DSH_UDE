@@ -127,15 +127,25 @@ Scene IR
   → 提交（一次或分块）
 ```
 
-### 7.2 一帧的阶段
+### 7.2 一帧的两条管线（计算 / 渲染）
+
+参考终末地对 Unity 核心调度的改造：把单条管线拆成两条，与"CPU 规划、GPU 执行"一致。
 
 ```text
-1. 仿真 step（可选）      Volume/Fluid/Ink → SimState
-2. 场景渲染              2D 图层 / 3D raster / 3D ray
-3. 效果图                 DesignGraph 节点（算子/材质）
-4. 合成/滤镜              blend / canvas filters
-5. 输出                   tonemap / readback / 编码
+计算管线（CPU，多线程）
+  1. 时间求值（关键帧/相机/仿真状态）
+  2. 仿真 step（可选，Volume/Fluid/Ink → SimState）
+  3. 场景求值（可见性/变换/材质解析）
+  4. 生成渲染需求（pass 列表 + 资源需求）
+
+        │ 渲染需求（pass 列表 / 资源 / 状态）
+
+渲染管线（GPU，沿需求执行）
+  5. pass 执行（2D / 3D / 效果图 / 合成 / 滤镜）
+  6. 输出（tonemap / readback / 编码）
 ```
+
+线程划分：CPU 侧按 job 分片（图元/图层/仿真的子步），GPU 单队列顺序提交；CPU 只产出需求，不阻塞 GPU 执行。
 
 ### 7.3 pass 预算（目标，量级）
 

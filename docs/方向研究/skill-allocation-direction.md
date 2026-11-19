@@ -134,7 +134,7 @@ enhances: [gradient]
   1) 从 brief 机械提取标签（关键词 + 排除词）
   2) 命中 → 入口节点
   3) 必需集 = 直接命中(必需) + requires 闭包，排除 excludes
-  4) 若必需集超预算 → 返回「预算不足」，交设计代理裁决（压缩/涨预算/降需求）；PM 只决定是否退回，不参与重分配
+  4) 若必需集超预算 → 返回「预算不足」，PM 打回轻量 LLM 分配器重新分配（PM 不重分配；艺术设计代理是 skill 使用方，不参与分配）
   5) 剩余容量 = 总预算 − |必需集|
   6) 增强候选 = brief 提到但非必需的直接命中 + enhances 指向
   7) 按价值排序（brief 明确指向 > enhances 关系 > 其它），填满剩余容量
@@ -173,7 +173,7 @@ LLM **不负责**：闭包、互斥、预算、最终集合。
      保留优先级 = brief 明确要求 > requires 闭包 > enhances 增强 > 无依据凑数
      同级按 brief 出现顺序
      必需项永远不为增强项让位
-   若必需项放不下 → 置 needs_reassign=true，退回重新分配（PM 不硬删必需）
+   若必需项放不下 → 置 needs_reassign=true，打回轻量 LLM 分配器重新分配（PM 不硬删必需，也不自行改分配）
 
 4) 输出
    corrected_assignment
