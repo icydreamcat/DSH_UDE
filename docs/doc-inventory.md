@@ -57,6 +57,7 @@
 | [interaction-specialty.md](方向研究/interaction-specialty.md) | 交互专项（技术策划型代理、单向流程、沙箱验证、游戏边界） | PLANNED，未实现 |
 | [audio-direction.md](方向研究/audio-direction.md) | 音频方向（分析、Wwise 式工作台、VST3 离线宿主、SV 式语音） | PLANNED，未实现 |
 | [generation-flow.md](方向研究/generation-flow.md) | 生成式 AI 流程（任务节点、生成 skill、局部子图、质量验收） | PLANNED，未实现 |
+| [settings-capability-panel.md](方向研究/settings-capability-panel.md) | 配置面板与运行时能力识别（硬件探测、预算推荐、生成三件套测试） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
