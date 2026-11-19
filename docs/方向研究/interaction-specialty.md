@@ -48,7 +48,7 @@ PM：切换专项、准备 skill（按任务/媒介）
   → 并行唤醒 艺术代理 + 交互代理
 艺术代理：VisualIntent（意图、核心锚、可牺牲项）
 交互代理：FeasibilityReport（修订版方案：保留/改造/降级 + 意图保留度）
-  → 合并为 BlockBrief[]（interaction / visual 字段）
+  → 合并为 BlockBrief[]（由 PM 合并；两个字段各自已有归属，同名字段冲突上浮 PM）
   → 原有流程：Block 设计 → 执行代理 → PM 验收
 ```
 
@@ -124,7 +124,7 @@ read_if_needed: block-hero/v3
 
 | 情形 | 处理 |
 |---|---|
-| 视觉方案不可实现 | 交互代理给 `alternative`，不直接删 |
+| 视觉方案不可实现 | 交互代理给 `alternative` 并写入 `FeasibilityReport.adjust`；PM 合并时采纳，不回艺术代理重做（保持单向） |
 | 交互要求破坏视觉核心 | 艺术代理的 `core_anchor` 受保护，冲突上浮 PM |
 | 两边都坚持 | PM 按 `acceptance` 仲裁（基础需求 + 意图保留 + 可实现性） |
 | 完全不可行 | `blocked_intent` → PM 决策 |

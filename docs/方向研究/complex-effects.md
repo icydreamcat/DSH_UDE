@@ -160,6 +160,8 @@ Surface   表面描述（材质节点输出，须 raster 后才能参与 2D 合�
 
 **关键**：只把图拆成"每节点一个 pass"，性能会比现在的单 shader 预设更差；融合是方案成立的前提。
 
+**前提**：现有 `FrameGraph` 只做"pass 列表 + backend 选择"，不直接支持"同深度合并 / 单 pass 多采样"。落地前需扩展它的 pass 分组能力（或在 DesignGraph 编译层做分组，FrameGraph 只接收已分组的 pass）。这是执行前必须确认的依赖，不是零改动复用。
+
 ### 4.5 与 Document 集成
 
 ```text
@@ -200,6 +202,7 @@ source.gradient(背景)
   → operator.tint(#FFFFFF, fill=0.12)              # 磨砂白化
   → operator.chromatic(offset=0.001)               # 色散（可选）
   → material.rim(radius, sheen)                    # 边缘高光
+  → raster                                         # Surface → Texture（规则见 §4.1）
   → composite.over(base)
 ```
 

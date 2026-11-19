@@ -61,6 +61,8 @@ Scene
 └── capabilities   能力声明：支持哪些媒介特性
 ```
 
+> 4×4 矩阵是统一数学形式：2D 的 perspective 用齐次矩阵子集表达。落地前需验证现有 `perspective_x/y` 与该矩阵的映射（投影 = 矩阵变换，但现有实现是否可直接等价需确认）。
+
 Document 保留为 **Scene IR 的 2D 投影**（兼容现有 schema），不做推翻式迁移。
 
 ## 4. 四层架构
@@ -170,7 +172,7 @@ history 纹理：每类效果 1–2 张
 ### 7.5 与现有 FrameGraph 的关系
 
 - 现有 `FrameGraph` 的 pass/backend 概念保留，扩展为统一图；
-- 仿真 step 作为图的前置节点；
+- 仿真 step 作为统一图的前置 stage（由内核调度）；仿真模块只提供 `step/state`，不拥有执行图；
 - 效果图编译为 pass 分组，不新增执行器；
 - 一次提交/分块提交由资源预算决定（沿用现有纹理预算机制）。
 
