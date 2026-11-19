@@ -60,6 +60,7 @@
 | [settings-capability-panel.md](方向研究/settings-capability-panel.md) | 配置面板与运行时能力识别（硬件探测、预算推荐、生成三件套测试） | PLANNED，未实现 |
 | [token-context-economy.md](方向研究/token-context-economy.md) | 上下文经济学（token 输入、缓存命中、假设清单，未验证） | PLANNED，待实验 |
 | [video-specialty.md](方向研究/video-specialty.md) | 视频专项（文案节奏契约、艺术 beat 内设计、音频 studio、三维度验收） | PLANNED，未实现 |
+| [block-region-method.md](方向研究/block-region-method.md) | Block 区域/元素/手法扩展（功能约束、硬门、不可验证项评审） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
