@@ -63,6 +63,7 @@
 | [block-region-method.md](方向研究/block-region-method.md) | Block 区域/元素/手法扩展（功能约束、硬门、不可验证项评审） | PLANNED，未实现 |
 | [platform-adaptation.md](方向研究/platform-adaptation.md) | 平台适配（三端打包、适配层、功能迁移、测试策略） | PLANNED，未实现 |
 | [mcp-optimization.md](方向研究/mcp-optimization.md) | MCP 优化（索引常驻、schema 按需、工具粒度路由、大返回落盘） | PLANNED，未实现 |
+| [modern-web-interaction.md](方向研究/modern-web-interaction.md) | 现代 Web 与交互演出（新旧写法对比、MWG 对接、组件清单） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 
