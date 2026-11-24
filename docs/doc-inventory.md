@@ -65,6 +65,7 @@
 | [mcp-optimization.md](方向研究/mcp-optimization.md) | MCP 优化（索引常驻、schema 按需、工具粒度路由、大返回落盘） | PLANNED，未实现 |
 | [modern-web-interaction.md](方向研究/modern-web-interaction.md) | 现代 Web 与交互演出（新旧写法对比、MWG 对接、组件清单） | PLANNED，未实现 |
 | [copywriting-logic.md](方向研究/copywriting-logic.md) | 文案逻辑（PM 任务翻译、重心链、修辞功能、收尾纪律） | PLANNED，未实现 |
+| [code-quality-audit.md](方向研究/code-quality-audit.md) | 代码质量审查（分层落地、结构债、顽固习惯、三步改造） | PLANNED，未实现 |
 
 ## D. 旧审计/规划页（不能当现状）
 

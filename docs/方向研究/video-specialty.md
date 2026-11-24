@@ -51,6 +51,8 @@ Block 代理（视觉块）              ← 复用
 
 **关键：文案代理是节奏的唯一源；艺术与音频都在它的框架内工作。**
 
+**TA（技术美术）**：代码动画/shader/动效实现与性能审查——按需唤醒 TA（见 [interaction-specialty.md](interaction-specialty.md) §2.2），只处理需要 TA 的局部。
+
 ## 3. 节奏契约（文案代理产出，单一源）
 
 ```yaml

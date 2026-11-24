@@ -329,6 +329,8 @@ Ray Tracing Gems 系列
 | `job` / frame cache | 增加 SimCheckpoint，支持续渲 |
 | `.udep` | 可选：仿真初始状态序列化 |
 
+**TA（技术美术）**：材质/shader/光追效果的成本与实现审查——按需唤醒 TA（见 [interaction-specialty.md](interaction-specialty.md) §2.2），只处理需要 TA 的局部。
+
 ## 10. 理由汇总
 
 | 设计 | 理由 |
