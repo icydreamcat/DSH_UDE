@@ -7,7 +7,7 @@
 - **构建状态**：主机 rustc 仍会随机崩溃；本次 release 经单线程重试成功，`tools/bin/ude.exe` 已替换。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
 - **方向研究**：18 篇 PLANNED/DRAFT，覆盖引擎内核、复杂效果、MCP 优化、平台适配、交互/视频/音频专项、代码质量；见 [doc-inventory](doc-inventory.md)，不自动进 active。
-- **代码结构**：ude-mcp/gpu/project/scene3d 已拆；ude-core/document 部分拆；Session/service 边界未完成。全 crate 测试通过；见 [code-refactor-plan.md](code-refactor-plan.md) §4.1。见 [code-refactor-plan.md](code-refactor-plan.md)。
+- **代码结构**：引擎 crate 文件结构迁移完成（含 ude-core/document、session）；EngineService/service 命令边界仍待下沉。全 crate 测试通过；见 [code-refactor-plan.md](code-refactor-plan.md) §4.1。见 [code-refactor-plan.md](code-refactor-plan.md)。
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
 ## 已经能跑
