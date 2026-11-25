@@ -1,0 +1,647 @@
+//! MCP tool family (moved from lib.rs).
+
+use crate::*;
+
+pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
+    let document = session.require_doc()?.clone();
+    let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
+    let document = match frame {
+        Some(frame) => document.evaluate(frame)?,
+        None => document,
+    };
+    let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let format_name = args.get("format").and_then(Value::as_str).unwrap_or("png");
+    let format = ImageFormat::parse(format_name).ok_or_else(|| {
+        UdeError::Unsupported(format!(
+            "unsupported image format \"{format_name}\"; use png, jpeg or webp"
+        ))
+    })?;
+    let quality = args
+        .get("quality")
+        .and_then(Value::as_u64)
+        .map(|value| value.clamp(1, 100) as u8);
+    let workspace = session.workspace()?;
+    let default_path = format!("cache/preview.{}", format.extension());
+    let requested = args.get("path").and_then(Value::as_str);
+    let path = session.resolve_workspace_path(requested, &default_path)?;
+    let frame_revision = session.revision;
+    let frame_id = format!(
+        "f{}_{}_{}x{}_s{:.2}_{}",
+        frame_revision,
+        frame.map_or("live".to_string(), |f| f.to_string()),
+        document.canvas().width,
+        document.canvas().height,
+        scale,
+        format_name
+    );
+
+    if let Some(cached) = session.frames.get(&frame_id) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, &cached.bytes)?;
+        session.last_render_revision = frame_revision;
+        let text = serde_json::to_string_pretty(&json!({
+            "ok": true,
+            "path": path.display().to_string(),
+            "format": format_name,
+            "mimeType": cached.mime_type,
+            "bytes": cached.bytes.len(),
+            "frame": frame,
+            "frameId": frame_id,
+            "revision": frame_revision,
+            "cached": true,
+            "report": cached.report
+        }))
+        .unwrap_or_else(|_| "{}".to_string());
+        return Ok(json!({
+            "content": [
+                { "type": "text", "text": text },
+                { "type": "image", "data": STANDARD.encode(&cached.bytes), "mimeType": cached.mime_type }
+            ],
+            "isError": false
+        }));
+    }
+
+    if session.renderer.is_none() {
+        session.renderer = Some(RenderService::new()?);
+    }
+    let renderer = session
+        .renderer
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+    let output = renderer.render_document(
+        &document,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale,
+            stage: ude_service::RenderStage::Review,
+        },
+        &workspace,
+    )?;
+    let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, &bytes)?;
+
+    let report = serde_json::to_value(&output.report)?;
+    session.frames.insert(
+        frame_id.clone(),
+        CachedFrame {
+            bytes: bytes.clone(),
+            mime_type: format.mime().to_string(),
+            report: report.clone(),
+            rgba: output.rgba.clone(),
+            width: output.width,
+            height: output.height,
+        },
+    );
+    session.last_render_revision = frame_revision;
+    if session.frames.len() > 16 {
+        if let Some(oldest) = session.frames.keys().next().cloned() {
+            session.frames.remove(&oldest);
+        }
+    }
+    let text = serde_json::to_string_pretty(&json!({
+        "ok": true,
+        "path": path.display().to_string(),
+        "format": format_name,
+        "mimeType": format.mime(),
+        "bytes": bytes.len(),
+        "frame": frame,
+        "frameId": frame_id,
+        "revision": frame_revision,
+        "cached": false,
+        "report": report
+    }))
+    .unwrap_or_else(|_| "{}".to_string());
+
+    Ok(json!({
+        "content": [
+            { "type": "text", "text": text },
+            { "type": "image", "data": STANDARD.encode(&bytes), "mimeType": format.mime() }
+        ],
+        "isError": false
+    }))
+}
+
+pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
+    let document = session.require_doc()?.clone();
+    let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
+    let document = match frame {
+        Some(frame) => document.evaluate(frame)?,
+        None => document,
+    };
+    let format_name = args.get("format").and_then(Value::as_str).unwrap_or("png");
+    let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let quality = args
+        .get("quality")
+        .and_then(Value::as_u64)
+        .map(|value| value.clamp(1, 100) as u8);
+    let include_hidden = args
+        .get("include_hidden")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let requested_async = args.get("async").and_then(Value::as_bool).unwrap_or(false);
+    if requested_async {
+        let document = session.require_doc()?.clone();
+        let workspace = session.workspace()?;
+        let is_psd = format_name.eq_ignore_ascii_case("psd");
+        let default_path = if is_psd {
+            "cache/export.psd".to_string()
+        } else {
+            let format = ImageFormat::parse(format_name).ok_or_else(|| {
+                UdeError::Unsupported(format!(
+                    "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
+                ))
+            })?;
+            format!("cache/export.{}", format.extension())
+        };
+        let path = session
+            .resolve_workspace_path(args.get("path").and_then(Value::as_str), &default_path)?;
+        let mut worker_args = args.clone();
+        worker_args["async"] = Value::Bool(false);
+        let queue = session.jobs.clone();
+        let (id, cancelled, _children) = queue.create(format_name, &path.display().to_string())?;
+        let job_id = id.clone();
+        let format_owned = format_name.to_string();
+        std::thread::spawn(move || {
+            queue.update(&id, "running", 0.05, 0, None);
+            if cancelled.load(Ordering::SeqCst) {
+                queue.update(&id, "cancelled", 0.0, 0, None);
+                return;
+            }
+            let result = (|| -> Result<Value> {
+                let mut worker = Session::with_workspace(workspace);
+                worker.doc = Some(document);
+                worker.renderer = Some(RenderService::new()?);
+                tool_render_export(&mut worker, &worker_args)
+            })();
+            match result {
+                Ok(value) => {
+                    if cancelled.load(Ordering::SeqCst) {
+                        queue.update(&id, "cancelled", 0.0, 0, None);
+                    } else {
+                        let bytes = tool_result_bytes(&value);
+                        queue.update(&id, "succeeded", 1.0, bytes, None);
+                    }
+                }
+                Err(error) => {
+                    if cancelled.load(Ordering::SeqCst) {
+                        queue.update(&id, "cancelled", 0.0, 0, None);
+                    } else {
+                        queue.update(&id, "failed", 0.0, 0, Some(error.to_string()));
+                    }
+                }
+            }
+        });
+        return Ok(text_result(json!({
+            "ok": true,
+            "async": true,
+            "jobId": job_id,
+            "state": "queued",
+            "format": format_owned,
+            "path": path.display().to_string()
+        })));
+    }
+    let workspace = session.workspace()?;
+    let is_psd = format_name.eq_ignore_ascii_case("psd");
+    let default_path = if is_psd {
+        "cache/export.psd".to_string()
+    } else {
+        let format = ImageFormat::parse(format_name).ok_or_else(|| {
+            UdeError::Unsupported(format!(
+                "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
+            ))
+        })?;
+        format!("cache/export.{}", format.extension())
+    };
+    let requested = args.get("path").and_then(Value::as_str);
+    let path = session.resolve_workspace_path(requested, &default_path)?;
+
+    if session.renderer.is_none() {
+        session.renderer = Some(RenderService::new()?);
+    }
+    let renderer = session
+        .renderer
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
+
+    if is_psd {
+        if (scale - 1.0).abs() > f32::EPSILON {
+            return Err(UdeError::Unsupported(
+                "PSD export uses document scale 1.0; pass scale 1".to_string(),
+            ));
+        }
+        let composite = renderer.render_document(
+            &document,
+            &ServiceRenderRequest {
+                kind: RenderKind::Preview,
+                scale: 1.0,
+                stage: ude_service::RenderStage::Review,
+            },
+            &workspace,
+        )?;
+        let mut layers = Vec::new();
+        let mut skipped_hidden = 0usize;
+        let mut skipped_empty = 0usize;
+        for layer in document.renderable_layers() {
+            if !layer.visible && !include_hidden {
+                skipped_hidden += 1;
+                continue;
+            }
+            let Some(rendered) = renderer.render_layer(&document, layer, &workspace)? else {
+                skipped_empty += 1;
+                continue;
+            };
+            layers.push(PsdLayerInput {
+                name: layer.name.clone(),
+                x: rendered.x as i32,
+                y: rendered.y as i32,
+                width: rendered.width,
+                height: rendered.height,
+                rgba: rendered.rgba,
+                opacity: layer.opacity,
+                visible: layer.visible,
+                blend: layer.blend,
+            });
+        }
+        let canvas_w = document.canvas().width;
+        let canvas_h = document.canvas().height;
+        let expected = canvas_w as usize * canvas_h as usize * 4;
+        let mut rebuilt = false;
+        let composite_rgba = if composite.rgba.len() == expected {
+            composite.rgba.clone()
+        } else {
+            // Some preview paths return a downscaled/single-channel buffer.
+            // Rebuild the merged preview from the baked layer RGBA instead of
+            // failing PSD export.
+            rebuilt = true;
+            let mut merged = vec![0u8; expected];
+            for layer in &layers {
+                for row in 0..layer.height as usize {
+                    let dy = layer.y as usize + row;
+                    if dy >= canvas_h as usize { break; }
+                    for col in 0..layer.width as usize {
+                        let dx = layer.x as usize + col;
+                        if dx >= canvas_w as usize { break; }
+                        let src = (row * layer.width as usize + col) * 4;
+                        let dst = (dy * canvas_w as usize + dx) * 4;
+                        let a = layer.rgba[src + 3] as f32 / 255.0;
+                        for c in 0..3 {
+                            merged[dst + c] = ((layer.rgba[src + c] as f32 * a) + (merged[dst + c] as f32 * (1.0 - a))).round() as u8;
+                        }
+                        merged[dst + 3] = ((a + merged[dst + 3] as f32 / 255.0 * (1.0 - a)) * 255.0).round().min(255.0) as u8;
+                    }
+                }
+            }
+            merged
+        };
+        let bytes = write_psd(canvas_w, canvas_h, &layers, &composite_rgba)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, &bytes)?;
+
+        let mut limitations = vec!["effects_baked", "text_rasterized", "no_adjustment_layers"];
+        if skipped_hidden > 0 {
+            limitations.push("hidden_layers_skipped");
+        }
+        if skipped_empty > 0 {
+            limitations.push("transparent_layers_skipped");
+        }
+        if rebuilt {
+            limitations.push("composite_rebuilt_from_layers");
+        }
+        let report = serde_json::to_value(&composite.report)?;
+        return Ok(text_result(json!({
+            "ok": true,
+            "path": path.display().to_string(),
+            "format": "psd",
+            "bytes": bytes.len(),
+            "report": report,
+            "psd": {
+                "layerCount": layers.len(),
+                "merged": true,
+                "limitations": limitations
+            }
+        })));
+    }
+
+    let format = ImageFormat::parse(format_name).ok_or_else(|| {
+        UdeError::Unsupported(format!(
+            "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
+        ))
+    })?;
+    let output = renderer.render_document(
+        &document,
+        &ServiceRenderRequest {
+            kind: RenderKind::Preview,
+            scale,
+            stage: ude_service::RenderStage::Final,
+        },
+        &workspace,
+    )?;
+    let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, &bytes)?;
+    let report = serde_json::to_value(&output.report)?;
+    let text = serde_json::to_string_pretty(&json!({
+        "ok": true,
+        "path": path.display().to_string(),
+        "format": format_name,
+        "bytes": bytes.len(),
+        "report": report
+    }))
+    .unwrap_or_else(|_| "{}".to_string());
+    Ok(json!({
+        "content": [
+            { "type": "text", "text": text },
+            { "type": "image", "data": STANDARD.encode(&bytes), "mimeType": format.mime() }
+        ],
+        "isError": false
+    }))
+}
+
+pub(crate) fn tool_proxy_export(session: &mut Session, args: &Value) -> Result<Value> {
+    let mut proxy = args.clone();
+    proxy["proxy"] = Value::Bool(true);
+    if proxy.get("format").is_none() {
+        proxy["format"] = Value::String("mp4".to_string());
+    }
+    tool_video_export(session, &proxy)
+}
+
+pub(crate) fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
+    let document = session.require_doc()?.clone();
+    let format = args.get("format").and_then(Value::as_str).unwrap_or("mp4");
+    let extension = match format {
+        "mp4" => "mp4",
+        "webm" => "webm",
+        "gif" => "gif",
+        other => {
+            return Err(UdeError::Unsupported(format!(
+                "unsupported video format \"{other}\"; use mp4, webm or gif"
+            )));
+        }
+    };
+    let format = format.to_string();
+    let proxy = args.get("proxy").and_then(Value::as_bool).unwrap_or(false);
+    let hard_cancel = args
+        .get("hardCancel")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let scale = args
+        .get("scale")
+        .and_then(Value::as_f64)
+        .unwrap_or(if proxy { 0.5 } else { 1.0 }) as f32;
+    let mut workers = args
+        .get("workers")
+        .and_then(Value::as_u64)
+        .unwrap_or(2)
+        .clamp(1, 8) as usize;
+    if hard_cancel {
+        workers = 1;
+    }
+    let cache_enabled = args.get("cache").and_then(Value::as_bool).unwrap_or(true);
+    let workspace = session.workspace()?;
+    let default_path = if proxy {
+        format!("cache/proxy.{extension}")
+    } else {
+        format!("cache/export.{extension}")
+    };
+    let path =
+        session.resolve_workspace_path(args.get("path").and_then(Value::as_str), &default_path)?;
+    let fps = args
+        .get("fps")
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+        .unwrap_or_else(|| document.composition.duration.fps.clone());
+    let fps_value = fps_to_f32(&fps)?;
+    let frames = document.composition.duration.frames;
+    if frames < 1 {
+        return Err(UdeError::InvalidDocument(
+            "composition has no frames".to_string(),
+        ));
+    }
+    let audio = if format == "gif" {
+        Vec::new()
+    } else {
+        audio_inputs(&document, &workspace, fps_value)?
+    };
+    let cache_key = if cache_enabled {
+        Some(frame_cache_key(&document, scale)?)
+    } else {
+        None
+    };
+    let queue = session.jobs.clone();
+    let (id, cancelled, children) = queue.create(&format, &path.display().to_string())?;
+    let job_id = id.clone();
+    let format_label = format.clone();
+    let path_label = path.display().to_string();
+    let frames_dir = match &cache_key {
+        Some(key) => workspace.join("cache").join("frames").join(key),
+        None => workspace.join("cache").join("jobs").join(&id),
+    };
+    std::fs::create_dir_all(&frames_dir)?;
+    let cache_label = cache_key.clone();
+    let proxy_key = cache_label.clone();
+    let frames_label = frames_dir.display().to_string();
+    let audio_label = !audio.is_empty();
+    let manifest_dir = workspace.join("cache").join("jobs").join(&job_id);
+    std::fs::create_dir_all(&manifest_dir)?;
+    let manifest = json!({
+        "id": job_id.clone(),
+        "kind": "video",
+        "format": format_label.clone(),
+        "path": path_label.clone(),
+        "frames": frames,
+        "fps": fps.clone(),
+        "scale": scale,
+        "workers": workers,
+        "proxy": proxy,
+        "hardCancel": hard_cancel,
+        "args": args,
+        "document": serde_json::to_value(&document)?
+    });
+    std::fs::write(
+        manifest_dir.join("job.json"),
+        serde_json::to_string_pretty(&manifest)?,
+    )?;
+    let doc_path = manifest_dir.join("doc.json");
+    std::fs::write(&doc_path, serde_json::to_string(&document)?)?;
+    std::thread::spawn(move || {
+        queue.update(&id, "running", 0.02, 0, None);
+        let result = (|| -> Result<usize> {
+            if hard_cancel {
+                render_hard_frames(
+                    &doc_path,
+                    &frames_dir,
+                    frames,
+                    scale,
+                    &workspace,
+                    &cancelled,
+                    &children,
+                    cache_enabled,
+                    &queue,
+                    &id,
+                )?;
+            } else {
+                let next_frame = AtomicUsize::new(0);
+                let rendered = AtomicUsize::new(0);
+                let failure: Mutex<Option<String>> = Mutex::new(None);
+                std::thread::scope(|scope| {
+                    for _ in 0..workers {
+                        scope.spawn(|| {
+                            let renderer = match RenderService::new() {
+                                Ok(renderer) => renderer,
+                                Err(error) => {
+                                    *failure.lock().expect("failure lock") =
+                                        Some(error.to_string());
+                                    return;
+                                }
+                            };
+                            loop {
+                                if cancelled.load(Ordering::SeqCst)
+                                    || failure.lock().expect("failure lock").is_some()
+                                {
+                                    return;
+                                }
+                                let frame = next_frame.fetch_add(1, Ordering::SeqCst);
+                                if frame >= frames as usize {
+                                    return;
+                                }
+                                let frame = frame as u32;
+                                let frame_path = frames_dir.join(format!("frame-{frame:06}.png"));
+                                if !frame_path.exists() {
+                                    let doc = match document.evaluate(frame) {
+                                        Ok(doc) => doc,
+                                        Err(error) => {
+                                            *failure.lock().expect("failure lock") =
+                                                Some(error.to_string());
+                                            return;
+                                        }
+                                    };
+                                    let output = match renderer.render_with_cancel(
+                                        &doc,
+                                        &ServiceRenderRequest {
+                                            kind: RenderKind::Preview,
+                                            scale,
+                                            stage: ude_service::RenderStage::Review,
+                                        },
+                                        &workspace,
+                                        &cancelled,
+                                    ) {
+                                        Ok(output) => output,
+                                        Err(error) => {
+                                            *failure.lock().expect("failure lock") =
+                                                Some(error.to_string());
+                                            return;
+                                        }
+                                    };
+                                    let bytes = match encode_image(
+                                        ImageFormat::Png,
+                                        output.width,
+                                        output.height,
+                                        &output.rgba,
+                                        None,
+                                    ) {
+                                        Ok(bytes) => bytes,
+                                        Err(error) => {
+                                            *failure.lock().expect("failure lock") =
+                                                Some(error.to_string());
+                                            return;
+                                        }
+                                    };
+                                    if let Err(error) = std::fs::write(&frame_path, bytes) {
+                                        *failure.lock().expect("failure lock") =
+                                            Some(error.to_string());
+                                        return;
+                                    }
+                                }
+                                let count = rendered.fetch_add(1, Ordering::SeqCst) + 1;
+                                let progress = 0.02 + 0.78 * (count as f32 / frames as f32);
+                                queue.update(&id, "running", progress, 0, None);
+                            }
+                        });
+                    }
+                });
+                if let Some(error) = failure.into_inner().expect("failure lock") {
+                    return Err(UdeError::Encode(error));
+                }
+            }
+            if cancelled.load(Ordering::SeqCst) {
+                return Err(UdeError::Unsupported("cancelled".to_string()));
+            }
+            queue.update(&id, "running", 0.85, 0, None);
+            run_ffmpeg(
+                &workspace,
+                &format,
+                fps_value,
+                &frames_dir,
+                &path,
+                &audio,
+                &cancelled,
+            )?;
+            let bytes = std::fs::metadata(&path)
+                .map(|meta| meta.len() as usize)
+                .unwrap_or(0);
+            if proxy {
+                let manifest = json!({
+                    "kind": "video-proxy",
+                    "format": format,
+                    "path": path.display().to_string(),
+                    "sourceFrames": frames,
+                    "fps": fps_value,
+                    "scale": scale,
+                    "cacheKey": proxy_key,
+                    "bytes": bytes
+                });
+                if let Ok(text) = serde_json::to_string_pretty(&manifest) {
+                    let _ = std::fs::write(path.with_extension("proxy.json"), text);
+                }
+            }
+            if !cache_enabled {
+                let _ = std::fs::remove_dir_all(&frames_dir);
+            }
+            Ok(bytes)
+        })();
+        match result {
+            Ok(bytes) => {
+                if cancelled.load(Ordering::SeqCst) {
+                    queue.update(&id, "cancelled", 0.0, 0, None);
+                } else {
+                    queue.update(&id, "succeeded", 1.0, bytes, None);
+                }
+            }
+            Err(error) => {
+                if cancelled.load(Ordering::SeqCst) {
+                    queue.update(&id, "cancelled", 0.0, 0, None);
+                } else {
+                    queue.update(&id, "failed", 0.0, 0, Some(error.to_string()));
+                }
+            }
+        }
+    });
+    Ok(text_result(json!({
+        "ok": true,
+        "async": true,
+        "jobId": job_id,
+        "state": "queued",
+        "format": format_label,
+        "frames": frames,
+        "fps": fps,
+        "workers": workers,
+        "proxy": proxy,
+        "hardCancel": hard_cancel,
+        "cache": cache_enabled,
+        "cacheKey": cache_label,
+        "framesDir": frames_label,
+        "audio": audio_label,
+        "path": path_label
+    })))
+}

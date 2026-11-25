@@ -2,7 +2,8 @@
 
 use serde_json::{Value, json};
 
-use crate::{Result, Session, string_arg, text_result, tool_video_export};
+use crate::{Result, Session, string_arg, text_result, };
+use crate::tools::render::tool_video_export;
 use ude_core::{Document, UdeError};
 
 pub(crate) fn tool_job_status(session: &Session, args: &Value) -> Result<Value> {

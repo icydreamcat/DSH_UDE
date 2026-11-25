@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::{Result, Session, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result, tool_render_preview};
+use crate::{Result, Session, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result};
+use crate::tools::render::tool_render_preview;
 use ude_project::{
     PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
     missing_assets, relink_asset, replace_shot_src, scan_assets, upgrade_asset_hashes,

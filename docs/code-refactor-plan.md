@@ -14,18 +14,32 @@
 
 不让新方向稿继续往 `lib.rs` / `lib.rs` 里堆。
 
-## 2. 已完成（第一刀）
+## 2. 已完成（ude-mcp 工具域拆分）
 
 ```text
 crates/ude-mcp/src/tools/audio.rs       6 个 audio 工具
 crates/ude-mcp/src/tools/job.rs         4 个 job 工具 + resume
 crates/ude-mcp/src/tools/recording.rs   4 个 recording 工具 + policy
 crates/ude-mcp/src/tools/project.rs     19 个 project 工具 + .udep 读写/shot/assets
+crates/ude-mcp/src/tools/design.rs      9 个 design 工具
+crates/ude-mcp/src/tools/trace.rs       10 个 trace 工具
+crates/ude-mcp/src/tools/scene3d.rs     8 个 scene3d/material 工具
+crates/ude-mcp/src/tools/render.rs      4 个 render/video 工具
+crates/ude-mcp/src/tools/layer.rs       17 个 layer/group/precomp/mask 工具
+crates/ude-mcp/src/tools/text.rs        4 个 text 工具
+crates/ude-mcp/src/tools/effect.rs      8 个 effect/filter 工具
+crates/ude-mcp/src/tools/timeline.rs    5 个 timeline/keyframe 工具
+crates/ude-mcp/src/tools/engine.rs      3 个 batch/template/copy 工具
+crates/ude-mcp/src/tools/misc.rs        2 个 skill/selection 工具
+crates/ude-mcp/src/schemas.rs           工具 schema
+crates/ude-mcp/src/server.rs            stdio / modern handshake
+crates/ude-mcp/src/engine_service.rs    EngineService facade
 tools/mod.rs                            域声明
 ```
 
 行为未变；dispatch 仅改为 `tools::<domain>::...`。  
-验证：`ude-mcp` 50 passed / 6 ignored；`lib.rs` 13,402 → 12,666 行。
+验证：`ude-mcp` 50 passed / 6 ignored；`lib.rs` 13,402 → 6,090 行（含测试）。  
+剩余 lib 内容：Session/JobQueue、路由、共享 helper、测试；工具实现已全部出文件。
 
 ## 2.1 分类原则（不按相似度）
 
@@ -68,8 +82,7 @@ add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 3. design         9 个工具，manifest/block/recipe
 4. scene3d/material 8 个工具，依赖 Scene3d/MaterialGraph
 5. render/video   6 个工具，依赖 RenderService/encode
-6. doc/undo/redo  7 个工具，状态基础
-（project 已完成；trace 下一批）
+6. doc/undo/redo  7 个工具，状态基础（已完成）
 7. layer/effect/filter/group/precomp  20+ 工具
 8. protocol/server/session/EngineService
 ```
