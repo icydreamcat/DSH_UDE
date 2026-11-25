@@ -7,6 +7,7 @@ use std::path::Path;
 
 pub mod benchmark;
 pub mod recorder;
+pub mod session;
 pub mod vector;
 pub mod vulkan_bridge;
 
@@ -188,6 +189,7 @@ impl ude_scene3d::ScenePort for RenderService {
     }
 }
 
+pub use session::{JobQueue, JobView, Session};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
 #[cfg(test)]

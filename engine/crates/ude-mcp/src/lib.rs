@@ -8,7 +8,6 @@
 
 mod engine_service;
 mod server;
-mod session;
 mod schemas;
 mod tools;
 mod trace;
@@ -47,8 +46,8 @@ use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
 use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 pub use engine_service::{EngineService, RenderToolRequest};
 pub use server::serve_stdio;
-pub use session::Session;
-pub(crate) use session::*;
+pub use ude_service::Session;
+pub(crate) use ude_service::session::*;
 pub(crate) use server::{MODERN_PROTOCOL_VERSION, handle_message};
 
 pub fn render_frame_file(

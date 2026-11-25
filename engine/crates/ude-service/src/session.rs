@@ -1,26 +1,36 @@
 //! Session state, undo history, frame cache, and jobs.
 
-use super::*;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Component, Path, PathBuf};
+use std::process::Child;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-pub(crate) struct CommandRecord {
-    pub(crate) label: String,
-    pub(crate) doc: Document,
-    pub(crate) revision: u64,
+use serde_json::{Value, json};
+use ude_core::{Document, Result, UdeError};
+use crate::recorder::RecorderService;
+use crate::vulkan_bridge::VulkanBridge;
+use crate::RenderService;
+
+pub struct CommandRecord {
+    pub label: String,
+    pub doc: Document,
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct JobView {
-    pub(crate) id: String,
-    pub(crate) state: String,
-    pub(crate) format: String,
-    pub(crate) path: String,
-    pub(crate) progress: f32,
-    pub(crate) bytes: usize,
-    pub(crate) error: Option<String>,
+pub struct JobView {
+    pub id: String,
+    pub state: String,
+    pub format: String,
+    pub path: String,
+    pub progress: f32,
+    pub bytes: usize,
+    pub error: Option<String>,
 }
 
 impl JobView {
-    pub(crate) fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         json!({
             "id": self.id,
             "state": self.state,
@@ -33,22 +43,22 @@ impl JobView {
     }
 }
 
-pub(crate) struct JobState {
-    pub(crate) view: JobView,
-    pub(crate) cancelled: Arc<AtomicBool>,
-    pub(crate) children: Arc<Mutex<Vec<Child>>>,
+pub struct JobState {
+    pub view: JobView,
+    pub cancelled: Arc<AtomicBool>,
+    pub children: Arc<Mutex<Vec<Child>>>,
 }
 
 #[derive(Clone)]
-pub(crate) struct JobQueue {
-    pub(crate) inner: Arc<Mutex<JobInner>>,
-    pub(crate) budget: usize,
+pub struct JobQueue {
+    pub inner: Arc<Mutex<JobInner>>,
+    pub budget: usize,
 }
 
 #[derive(Default)]
-pub(crate) struct JobInner {
-    pub(crate) next: u64,
-    pub(crate) jobs: HashMap<String, JobState>,
+pub struct JobInner {
+    pub next: u64,
+    pub jobs: HashMap<String, JobState>,
 }
 
 impl Default for JobQueue {
@@ -56,7 +66,7 @@ impl Default for JobQueue {
 }
 
 impl JobQueue {
-    pub(crate) fn create(
+    pub fn create(
         &self,
         format: &str,
         path: &str,
@@ -90,7 +100,7 @@ impl JobQueue {
         Ok((id, cancelled, children))
     }
 
-    pub(crate) fn update(&self, id: &str, state: &str, progress: f32, bytes: usize, error: Option<String>) {
+    pub fn update(&self, id: &str, state: &str, progress: f32, bytes: usize, error: Option<String>) {
         if let Ok(mut inner) = self.inner.lock()
             && let Some(job) = inner.jobs.get_mut(id)
         {
@@ -101,11 +111,11 @@ impl JobQueue {
         }
     }
 
-    pub(crate) fn snapshot(&self) -> Vec<Value> {
+    pub fn snapshot(&self) -> Vec<Value> {
         self.list()
     }
 
-    pub(crate) fn restore(&self, values: &[Value]) {
+    pub fn restore(&self, values: &[Value]) {
         let mut inner = self.inner.lock().expect("job queue lock");
         for value in values {
             let Some(id) = value.get("id").and_then(Value::as_str) else { continue; };
@@ -130,14 +140,14 @@ impl JobQueue {
         }
     }
 
-    pub(crate) fn get(&self, id: &str) -> Option<Value> {
+    pub fn get(&self, id: &str) -> Option<Value> {
         self.inner
             .lock()
             .ok()
             .and_then(|inner| inner.jobs.get(id).map(|job| job.view.to_json()))
     }
 
-    pub(crate) fn list(&self) -> Vec<Value> {
+    pub fn list(&self) -> Vec<Value> {
         self.inner
             .lock()
             .map(|inner| {
@@ -149,7 +159,7 @@ impl JobQueue {
             .unwrap_or_default()
     }
 
-    pub(crate) fn cancel(&self, id: &str) -> Option<Value> {
+    pub fn cancel(&self, id: &str) -> Option<Value> {
         let mut inner = self.inner.lock().ok()?;
         let job = inner.jobs.get_mut(id)?;
         job.cancelled.store(true, Ordering::SeqCst);
@@ -167,49 +177,49 @@ impl JobQueue {
 
 /// One engine session: one document, a lazy GPU renderer, and a workspace root.
 #[derive(Clone)]
-pub(crate) struct CachedFrame {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) mime_type: String,
-    pub(crate) report: Value,
-    pub(crate) rgba: Vec<u8>,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
+pub struct CachedFrame {
+    pub bytes: Vec<u8>,
+    pub mime_type: String,
+    pub report: Value,
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
 }
 
 pub struct Session {
-    pub(crate) doc: Option<Document>,
-    pub(crate) renderer: Option<RenderService>,
-    pub(crate) workspace: Option<PathBuf>,
-    pub(crate) revision: u64,
-    pub(crate) undo: Vec<CommandRecord>,
-    pub(crate) redo: Vec<CommandRecord>,
-    pub(crate) jobs: JobQueue,
+    pub doc: Option<Document>,
+    pub renderer: Option<RenderService>,
+    pub workspace: Option<PathBuf>,
+    pub revision: u64,
+    pub undo: Vec<CommandRecord>,
+    pub redo: Vec<CommandRecord>,
+    pub jobs: JobQueue,
     /// Last successfully applied design plan; used by shot_compose for
     /// plan-level incremental edits without transferring the full document.
-    pub(crate) design_plan: Option<Value>,
-    pub(crate) design_concept: Option<Value>,
-    pub(crate) vulkan: Option<ude_service::vulkan_bridge::VulkanBridge>,
-    pub(crate) selection: Value,
-    pub(crate) frames: HashMap<String, CachedFrame>,
-    pub(crate) last_render_revision: u64,
-    pub(crate) recorder: Option<ude_service::recorder::RecorderService>,
-    pub(crate) design_mode: String,
-    pub(crate) plan_lock: bool,
-    pub(crate) architecture_required: bool,
-    pub(crate) manifest_global: Option<Value>,
-    pub(crate) manifest_regions: HashMap<String, Value>,
-    pub(crate) manifest: Option<Value>,
-    pub(crate) manifest_hash: String,
-    pub(crate) manifest_accepted: bool,
-    pub(crate) manifest_accepted_revision: u64,
-    pub(crate) actor_role: String,
-    pub(crate) canvas_preset: String,
-    pub(crate) settings_source: Option<String>,
-    pub(crate) workspace_settings: Option<Value>,
-    pub(crate) execution_recipe: Option<Value>,
-    pub(crate) recipe_active: bool,
-    pub(crate) block_scope: Option<String>,
-    pub(crate) protocol_version: String,
+    pub design_plan: Option<Value>,
+    pub design_concept: Option<Value>,
+    pub vulkan: Option<crate::vulkan_bridge::VulkanBridge>,
+    pub selection: Value,
+    pub frames: HashMap<String, CachedFrame>,
+    pub last_render_revision: u64,
+    pub recorder: Option<crate::recorder::RecorderService>,
+    pub design_mode: String,
+    pub plan_lock: bool,
+    pub architecture_required: bool,
+    pub manifest_global: Option<Value>,
+    pub manifest_regions: HashMap<String, Value>,
+    pub manifest: Option<Value>,
+    pub manifest_hash: String,
+    pub manifest_accepted: bool,
+    pub manifest_accepted_revision: u64,
+    pub actor_role: String,
+    pub canvas_preset: String,
+    pub settings_source: Option<String>,
+    pub workspace_settings: Option<Value>,
+    pub execution_recipe: Option<Value>,
+    pub recipe_active: bool,
+    pub block_scope: Option<String>,
+    pub protocol_version: String,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -298,7 +308,7 @@ impl Session {
         session
     }
 
-    pub(crate) fn load_workspace_settings(&mut self) {
+    pub fn load_workspace_settings(&mut self) {
         let Ok(workspace) = self.workspace() else {
             return;
         };
@@ -358,18 +368,18 @@ impl Session {
         self.settings_source = Some(path.display().to_string());
     }
 
-    pub(crate) fn canvas_dimensions(&self) -> (u32, u32) {
+    pub fn canvas_dimensions(&self) -> (u32, u32) {
         match self.canvas_preset.as_str() {
             "4k" | "4K" => (3840, 2160),
             _ => (1920, 1080),
         }
     }
 
-    pub(crate) fn snapshot(&self) -> Option<Document> {
+    pub fn snapshot(&self) -> Option<Document> {
         self.doc.clone()
     }
 
-    pub(crate) fn commit(&mut self, label: &str, before: Option<Document>) {
+    pub fn commit(&mut self, label: &str, before: Option<Document>) {
         let Some(before) = before else {
             return;
         };
@@ -386,14 +396,14 @@ impl Session {
         self.autosave();
     }
 
-    pub(crate) fn reset_history(&mut self) {
+    pub fn reset_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
         self.revision = 0;
         self.design_plan = None;
     }
 
-    pub(crate) fn undo(&mut self) -> Result<()> {
+    pub fn undo(&mut self) -> Result<()> {
         let entry = self
             .undo
             .pop()
@@ -414,7 +424,7 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn redo(&mut self) -> Result<()> {
+    pub fn redo(&mut self) -> Result<()> {
         let entry = self
             .redo
             .pop()
@@ -435,7 +445,7 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn autosave(&self) {
+    pub fn autosave(&self) {
         let (Some(doc), Ok(root)) = (self.doc.as_ref(), self.workspace()) else {
             return;
         };
@@ -456,7 +466,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn workspace(&self) -> Result<PathBuf> {
+    pub fn workspace(&self) -> Result<PathBuf> {
         if let Some(path) = &self.workspace {
             return Ok(path.clone());
         }
@@ -480,19 +490,19 @@ impl Session {
         }
     }
 
-    pub(crate) fn require_doc(&self) -> Result<&Document> {
+    pub fn require_doc(&self) -> Result<&Document> {
         self.doc.as_ref().ok_or_else(|| {
             UdeError::InvalidDocument("no document; call doc_create first".to_string())
         })
     }
 
-    pub(crate) fn require_doc_mut(&mut self) -> Result<&mut Document> {
+    pub fn require_doc_mut(&mut self) -> Result<&mut Document> {
         self.doc.as_mut().ok_or_else(|| {
             UdeError::InvalidDocument("no document; call doc_create first".to_string())
         })
     }
 
-    pub(crate) fn resolve_workspace_path(&self, requested: Option<&str>, default: &str) -> Result<PathBuf> {
+    pub fn resolve_workspace_path(&self, requested: Option<&str>, default: &str) -> Result<PathBuf> {
         let root = self.workspace()?;
         let relative = requested.unwrap_or(default);
         let path = Path::new(relative);
