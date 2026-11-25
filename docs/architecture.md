@@ -68,8 +68,8 @@ CPU 参考路径只作为显式回退/对账
 |---|---|---|
 | `ude-core` | Document / layer / filter / effect schema；`RenderPlanner` | 不构造 GPU，不读 workspace |
 | `ude-gpu` | wgpu renderer、FrameGraph、FrameExecutor、GPU passes | 不读项目文件，不做 agent 编排 |
-| `ude-service` | adapter 与 renderer 的唯一边界；Session 状态、vector/benchmark/recorder/Vulkan | 不暴露 renderer 给 adapter |
-| `ude-mcp` | MCP tools、jobs、manifest、JSON 翻译 | 不再定义 Session；不绕过 EngineService 直接渲染 |
+| `ude-service` | adapter 与 renderer 唯一边界；Session 状态、EngineService/CommandHandler、vector/benchmark/recorder/Vulkan | 不依赖 mcp；不暴露 renderer 给 adapter |
+| `ude-mcp` | MCP tools、jobs、manifest、JSON 翻译、McpCommandHandler | 不再定义 Session/EngineService；不绕过 service 直接渲染 |
 | `ude-cli` | 命令行入口 | 不复制 service 逻辑 |
 | `ude-project` | `.udep` 项目读写 | 不拥有渲染器 |
 | `ude-encode` | 图片/视频编码 | 不规划场景 |
@@ -569,7 +569,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | 执行层 crate 已拆文件；Session/JobQueue 已下沉 `ude-service`；EngineService 命令分发仍在 mcp。全 crate 测试通过，见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | 执行层 crate 已拆文件；Session + EngineService/CommandHandler 已下沉；mcp 只注册 handler。工具内部仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
 
 统计：
 

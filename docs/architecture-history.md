@@ -68,6 +68,7 @@
 - 开发线 0.8.462+：ude-scene3d 拆 cpu/graph，lib 1,993 → 583；全 crate 测试再次全绿。
 - 开发线 0.8.462+：ude-core/document 拆 types/ops/eval/tests（lib 26 行）；ude-mcp 拆 session；全 crate 测试再次全绿。
 - 开发线 0.8.462+：Session/JobQueue 下沉 ude-service；ude-mcp 只保留工具/协议/EngineService 分发。
+- 开发线 0.8.462+：EngineService/CommandHandler 下沉 ude-service；mcp 注册 McpCommandHandler；51+2 测试通过。
 
 当前架构见 [architecture.md](architecture.md)。
 

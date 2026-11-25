@@ -4,7 +4,7 @@ use crate::*;
 
 pub fn serve_stdio() -> Result<()> {
     let stdin = io::stdin();
-    let mut service = EngineService::new();
+    let mut service = EngineService::with_handler(Box::new(McpCommandHandler));
     let mut stdout = io::stdout().lock();
 
     for line in stdin.lock().lines() {

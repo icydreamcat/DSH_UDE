@@ -1,5 +1,9 @@
 use super::*;
 
+fn engine_service() -> EngineService {
+    EngineService::with_handler(Box::new(McpCommandHandler))
+}
+
     fn request(id: u64, method: &str, params: Value) -> Value {
         json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
     }
@@ -2798,7 +2802,7 @@ mod engine_service_session_tests {
 
     #[test]
     fn adapter_entry_uses_engine_service_facade() {
-        let mut service = EngineService::new();
+        let mut service = engine_service();
         let response = service.handle_message(json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": "doc_create", "arguments": {} }
@@ -2809,12 +2813,12 @@ mod engine_service_session_tests {
 
     #[test]
     fn session_restores_jobs_as_interrupted() {
-        let mut service = EngineService::new();
+        let mut service = engine_service();
         let queue = service.session().jobs.clone();
         let (_id, _cancelled, _children) = queue.create("png", "cache/job.png").expect("job");
         let path = std::env::temp_dir().join(format!("ude-jobs-{}.json", std::process::id()));
         service.save_session(&path).expect("save");
-        let mut restored = EngineService::new();
+        let mut restored = engine_service();
         restored.load_session(&path).expect("load");
         let jobs = restored.session().jobs.list();
         assert_eq!(jobs.len(), 1);
@@ -2824,7 +2828,7 @@ mod engine_service_session_tests {
 
     #[test]
     fn session_roundtrips_document_and_revision() {
-        let mut service = EngineService::new();
+        let mut service = engine_service();
         service.execute("doc_create", &json!({})).expect("doc_create");
         service.execute("layer_add", &json!({
             "x": 10, "y": 20, "w": 100, "h": 40, "fill": "#ff0000"
@@ -2832,7 +2836,7 @@ mod engine_service_session_tests {
         let revision = service.session().revision;
         let path = std::env::temp_dir().join(format!("ude-session-{}.json", std::process::id()));
         service.save_session(&path).expect("save");
-        let mut restored = EngineService::new();
+        let mut restored = engine_service();
         restored.load_session(&path).expect("load");
         assert!(restored.session().doc.is_some());
         assert_eq!(restored.session().revision, revision);
