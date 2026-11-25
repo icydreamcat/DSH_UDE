@@ -1,6 +1,8 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use serde_json::{Value, json};
+use ude_core::{Document, Result, UdeError};
+use crate::{CommandApplied, EngineCommand, Session, string_arg, text_result};
 
 pub(crate) fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Value> {
     let requested_width = args.get("width").and_then(Value::as_u64);

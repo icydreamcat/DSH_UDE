@@ -1,6 +1,8 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use serde_json::{Value, json};
+use ude_core::{Easing, Keyframe, LayerTiming, Result, UdeError};
+use crate::{CommandApplied, EngineCommand, Session, optional_string, string_arg, text_result};
 
 pub(crate) fn tool_timeline_set_duration(session: &mut Session, args: &Value) -> Result<Value> {
     let frames = args.get("frames").and_then(Value::as_u64).ok_or_else(|| {

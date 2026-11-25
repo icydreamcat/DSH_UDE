@@ -1,6 +1,8 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use serde_json::{Value, json};
+use ude_core::{Result, UdeError};
+use crate::{Session, load_skill_approvals, save_skill_approvals, skill_is_approved, text_result};
 
 pub(crate) fn tool_skill_approval(session: &mut Session, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("list");
