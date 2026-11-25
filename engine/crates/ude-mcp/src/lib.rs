@@ -6164,10 +6164,7 @@ fn tool_ellipse_add(session: &mut Session, args: &Value) -> Result<Value> {
 }
 
 fn tool_particle_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let x = numeric_arg(args, "x", "particle_add")?;
-    let y = numeric_arg(args, "y", "particle_add")?;
-    let w = numeric_arg(args, "w", "particle_add")?;
-    let h = numeric_arg(args, "h", "particle_add")?;
+    let (x, y, w, h) = bounds_arg(args, "particle_add")?;
     let count = args.get("count").and_then(Value::as_u64).unwrap_or(1000) as u32;
     let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(7);
     let colors = args
@@ -6206,20 +6203,11 @@ fn tool_particle_add(session: &mut Session, args: &Value) -> Result<Value> {
     spec.particle = Some(particle);
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn tool_path_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let x = numeric_arg(args, "x", "path_add")?;
-    let y = numeric_arg(args, "y", "path_add")?;
-    let w = numeric_arg(args, "w", "path_add")?;
-    let h = numeric_arg(args, "h", "path_add")?;
+    let (x, y, w, h) = bounds_arg(args, "path_add")?;
     let stroke = args
         .get("stroke")
         .and_then(Value::as_str)
@@ -6329,13 +6317,7 @@ fn tool_path_add(session: &mut Session, args: &Value) -> Result<Value> {
     spec.path = Some(path);
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn add_shape_layer(
@@ -6344,10 +6326,7 @@ fn add_shape_layer(
     kind: LayerKind,
     tool_name: &str,
 ) -> Result<Value> {
-    let x = numeric_arg(args, "x", tool_name)?;
-    let y = numeric_arg(args, "y", tool_name)?;
-    let w = numeric_arg(args, "w", tool_name)?;
-    let h = numeric_arg(args, "h", tool_name)?;
+    let (x, y, w, h) = bounds_arg(args, tool_name)?;
     let fill = string_arg(args, "fill", tool_name)?;
     let material = args
         .get("material")
@@ -6369,20 +6348,11 @@ fn add_shape_layer(
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
 
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn tool_image_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let x = numeric_arg(args, "x", "image_add")?;
-    let y = numeric_arg(args, "y", "image_add")?;
-    let w = numeric_arg(args, "w", "image_add")?;
-    let h = numeric_arg(args, "h", "image_add")?;
+    let (x, y, w, h) = bounds_arg(args, "image_add")?;
     let src = string_arg(args, "src", "image_add")?;
     let fit = match args.get("fit") {
         None => ImageFit::Cover,
@@ -6396,20 +6366,11 @@ fn tool_image_add(session: &mut Session, args: &Value) -> Result<Value> {
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
 
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn tool_video_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let x = numeric_arg(args, "x", "video_add")?;
-    let y = numeric_arg(args, "y", "video_add")?;
-    let w = numeric_arg(args, "w", "video_add")?;
-    let h = numeric_arg(args, "h", "video_add")?;
+    let (x, y, w, h) = bounds_arg(args, "video_add")?;
     let src = string_arg(args, "src", "video_add")?;
     let fit = match args.get("fit") {
         None => ImageFit::Cover,
@@ -6429,20 +6390,11 @@ fn tool_video_add(session: &mut Session, args: &Value) -> Result<Value> {
     });
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let x = numeric_arg(args, "x", "text_add")?;
-    let y = numeric_arg(args, "y", "text_add")?;
-    let w = numeric_arg(args, "w", "text_add")?;
-    let h = numeric_arg(args, "h", "text_add")?;
+    let (x, y, w, h) = bounds_arg(args, "text_add")?;
     let text = string_arg(args, "text", "text_add")?;
     let size = numeric_arg(args, "size", "text_add")?;
     let color = string_arg(args, "color", "text_add")?;
@@ -6516,13 +6468,7 @@ fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value> {
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
 
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    add_layer_result(session, spec)
 }
 
 fn styled_text_spec(
@@ -8265,6 +8211,25 @@ fn numeric_arg(args: &Value, key: &str, tool: &str) -> Result<f32> {
         .and_then(Value::as_f64)
         .map(|value| value as f32)
         .ok_or_else(|| UdeError::InvalidDocument(format!("{tool} needs numeric {key}")))
+}
+
+fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
+    Ok((
+        numeric_arg(args, "x", tool)?,
+        numeric_arg(args, "y", tool)?,
+        numeric_arg(args, "w", tool)?,
+        numeric_arg(args, "h", tool)?,
+    ))
+}
+
+fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
+    let document = session.require_doc_mut()?;
+    let layer = document.add_layer(spec)?.clone();
+    Ok(text_result(json!({
+        "ok": true,
+        "layer": layer,
+        "layerCount": document.layers().len()
+    })))
 }
 
 fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {

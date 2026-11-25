@@ -40,6 +40,15 @@ tools/mod.rs                            域声明
 共享基础         args / result / workspace-path / validation
 ```
 
+共享前置（本轮已抽）：
+
+```text
+bounds_arg(args, tool)           x/y/w/h 四个数值参数
+add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
+```
+
+替换前必须按函数边界确认，不能全局替换：本轮曾把 helper 自己的函数体替换成递归调用，被测试栈溢出抓到。
+
 判定顺序：
 
 ```text
