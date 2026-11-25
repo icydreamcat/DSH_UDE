@@ -63,6 +63,7 @@
 - 开发线 0.8.462+：GPU 测试并行前台会卡死；`.cargo/config.toml` 默认 `RUST_TEST_THREADS=1`，前台 42 passed/13s。
 - 开发线 0.8.462+：ude-mcp 工具域全部迁出 lib.rs（schema/server/engine_service + 15 个 tools 域）；ude-gpu 拆 device/frame/content/effects/filters；测试 50 + 42 通过。
 - 开发线 0.8.462+：`scene3d_preview` 统一支持 `cpu/wgpu/vulkan` 三后端；E-02 关闭；active 16（OPEN 6 / PARTIAL 9 / DEFERRED 1）。
+- 开发线 0.8.462+：全 crate 测试逐项校验；修复 ude-service planner 旧断言；确认只有 ude-mcp/ude-gpu 完成迁移，ude-project/core/scene3d 待拆。
 
 当前架构见 [architecture.md](architecture.md)。
 

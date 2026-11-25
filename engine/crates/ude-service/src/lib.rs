@@ -209,8 +209,9 @@ mod tests {
         spec.fill = Some("#000000".to_string());
         document.add_layer(spec).unwrap();
         let plan = RenderPlanner::plan(&document);
-        assert_eq!(plan.pass_count(), 1);
+        assert_eq!(plan.pass_count(), 2);
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
+        assert_eq!(plan.passes[1].kind, RenderPassKind::Blend);
     }
 }
 

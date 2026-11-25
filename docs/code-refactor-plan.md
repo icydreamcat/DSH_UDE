@@ -112,6 +112,35 @@ add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 
 这些是行为/依赖边界改造，不混入本轮 move-only。
 
+## 4.1 全架构迁移/验证状态（2026-11-25）
+
+逐 crate 实际验证，不只看 mcp/gpu：
+
+| crate | 文件/行数 | 结构状态 | 测试 | 结论 |
+|---|---:|---|---:|---|
+| ude-mcp | 27 / 15,376 | schema/server/service/tools 已拆 | 51 + 6 ignored | 工具层已迁 |
+| ude-gpu | 12 / 8,653 | device/frame/content/effects/filters 已拆 | 42 | 渲染层已迁 |
+| ude-service | 5 / 966 | lib + recorder/vector/vulkan/benchmark | 2 | 已分层，测试已修 |
+| ude-core | 9 / 4,768 | document.rs 3,064 仍 monolith | 31 | 待拆 |
+| ude-project | 1 / 1,814 | lib.rs 单文件 | 18 + 9 | 下一优先 |
+| ude-scene3d | 3 / 2,940 | lib.rs 1,993 + material_graph 875 | 10 | 实验层，待拆 |
+| ude-vectorize | 15 / 5,300 | 已按算法分文件，lib 2,147 | 48 | 技术验证，暂不动 |
+| ude-matte | 13 / 3,610 | 已按 edge/region/curve 分文件 | 41 | 基座，暂不动 |
+| ude-encode | 2 / 645 | lib + psd | 9 | 小，暂不动 |
+| ude-cli | 3 / 336 | 入口/recorder | 0 | 小，暂不动 |
+| ude-pipeline | 8 / 266 | 技术验证 | 1 | 不接生产 |
+
+验证说明：
+
+```text
+每个 crate 单独 cargo test 通过
+ude-cli 第一次测试遇到主机 STATUS_ILLEGAL_INSTRUCTION，重试通过
+cargo test --workspace 仍可能随机触发 BLD-1，不是测试失败
+```
+
+未迁移 ≠ 未验证：其余 crate 已跑通测试，但没有按架构继续拆文件。  
+“全架构迁移完成”目前不成立，下一步是 `ude-project`、`ude-core/document.rs`、`ude-scene3d`。
+
 ## 5. 重复代码基线（仅体检，不作为分类依据）
 
 方法：连续 6 行、去空行/纯注释、trim；同一序列出现 ≥2 次算重复块。  
