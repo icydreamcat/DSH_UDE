@@ -198,11 +198,25 @@ ude-gpu/lib.rs:
 ## 6. 门禁
 
 ```text
-- 单文件 >3k 行 → 评审/拆分
-- ude-mcp 不允许 use ude_gpu
-- ude-mcp 工具层不允许直接 require_doc_mut
-- 新域必须落在 tools/<domain>.rs
-- 每批 move-only 后跑 ude-mcp + ude-gpu 测试
+tools/dev/check-architecture.ps1
+  - tools/*.rs 不得 require_doc_mut / session.doc =
+  - 单文件 >3000 行失败
+  - ude-service 不得依赖 ude-mcp
+  - EngineService 不得在 mcp 重新定义
+```
+
+当前结果：
+
+```text
+architecture guard OK: 16 tool files, 133 sources
+```
+
+仍需补的门禁：
+
+```text
+- use crate::* 收敛为显式 import
+- ude-mcp 不得直接依赖 ude-gpu
+- 重复块阈值
 ```
 
 前两条对应 [code-quality-audit.md](方向研究/code-quality-audit.md) 的结构债，但先做移动，不先做行为改造。

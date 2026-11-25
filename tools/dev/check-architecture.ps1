@@ -1,0 +1,38 @@
+# Architecture guard for UDE. Read-only; exits non-zero on a structural violation.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$engine = Join-Path $root 'engine'
+$fail = @()
+
+# 1. Tool layer must not write Document/Session directly.
+$toolFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src/tools') -Filter *.rs
+foreach ($file in $toolFiles) {
+    $text = Get-Content -Raw $file.FullName
+    if ($text -match 'require_doc_mut') { $fail += "direct document write: $($file.Name)" }
+    if ($text -match 'session\.doc\s*=') { $fail += "direct session.doc assignment: $($file.Name)" }
+}
+
+# 2. Production source files stay below the agreed size budget.
+$sources = Get-ChildItem (Join-Path $engine 'crates') -Recurse -Filter *.rs |
+    Where-Object { $_.FullName -notmatch '[/\\]target[/\\]' -and $_.FullName -notmatch '[/\\]tests\.rs$' }
+foreach ($file in $sources) {
+    $lines = (Get-Content $file.FullName).Count
+    if ($lines -gt 3000) { $fail += "file over 3000 lines: $($file.FullName.Substring($engine.Length + 1)) ($lines)" }
+}
+
+# 3. Dependency direction: ude-service must not depend on ude-mcp.
+$serviceToml = Get-Content -Raw (Join-Path $engine 'crates/ude-service/Cargo.toml')
+if ($serviceToml -match 'ude-mcp') { $fail += 'ude-service depends on ude-mcp' }
+
+# 4. The migrated command facade must not be redefined in mcp.
+$mcpFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src') -Filter *.rs -Recurse
+foreach ($file in $mcpFiles) {
+    $text = Get-Content -Raw $file.FullName
+    if ($text -match 'pub struct EngineService') { $fail += "EngineService redefined in mcp: $($file.Name)" }
+}
+
+if ($fail.Count -gt 0) {
+    $fail | ForEach-Object { Write-Error $_ }
+    exit 1
+}
+Write-Output "architecture guard OK: $($toolFiles.Count) tool files, $($sources.Count) sources"
