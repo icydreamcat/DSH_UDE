@@ -20,11 +20,36 @@
 crates/ude-mcp/src/tools/audio.rs       6 个 audio 工具
 crates/ude-mcp/src/tools/job.rs         4 个 job 工具 + resume
 crates/ude-mcp/src/tools/recording.rs   4 个 recording 工具 + policy
+crates/ude-mcp/src/tools/project.rs     19 个 project 工具 + .udep 读写/shot/assets
 tools/mod.rs                            域声明
 ```
 
 行为未变；dispatch 仅改为 `tools::<domain>::...`。  
-验证：`ude-mcp` 50 passed / 6 ignored。
+验证：`ude-mcp` 50 passed / 6 ignored；`lib.rs` 13,402 → 12,666 行。
+
+## 2.1 分类原则（不按相似度）
+
+每个函数按**职责与调用边界**归一个域，而不是按代码长得像：
+
+```text
+协议/传输        protocol / server / resources
+会话状态         Session / undo / jobs / manifest
+门面             EngineService / RenderService
+领域工具         doc layer effect filter render project design trace
+                 scene3d material audio recording job skill
+共享基础         args / result / workspace-path / validation
+```
+
+判定顺序：
+
+```text
+1. 它写哪类状态？
+2. 它经哪个门面？
+3. 它属于哪个工具域？
+4. 只有跨域稳定复用的，才进共享基础
+```
+
+重复度不参与分类，只在迁移后做体检。
 
 ## 3. 下一批（按依赖/风险）
 
@@ -35,6 +60,7 @@ tools/mod.rs                            域声明
 4. scene3d/material 8 个工具，依赖 Scene3d/MaterialGraph
 5. render/video   6 个工具，依赖 RenderService/encode
 6. doc/undo/redo  7 个工具，状态基础
+（project 已完成；trace 下一批）
 7. layer/effect/filter/group/precomp  20+ 工具
 8. protocol/server/session/EngineService
 ```
@@ -71,7 +97,7 @@ ude-service/src/
   engine/session.rs command.rs service.rs jobs.rs
 ```
 
-## 5. 重复代码基线（2026-11-25 复核）
+## 5. 重复代码基线（仅体检，不作为分类依据）
 
 方法：连续 6 行、去空行/纯注释、trim；同一序列出现 ≥2 次算重复块。  
 可复现：`python tools/dev/check-duplication.py --scope prod`。
