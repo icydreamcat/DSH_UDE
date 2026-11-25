@@ -2839,4 +2839,35 @@ mod engine_service_session_tests {
         let _ = std::fs::remove_file(path);
     }
 
+    #[test]
+    fn schema_and_dispatch_are_bijective() {
+        let schema = schemas::all_tools();
+        let schema_names: std::collections::BTreeSet<String> = schema["tools"]
+            .as_array()
+            .expect("tools array")
+            .iter()
+            .map(|tool| tool["name"].as_str().expect("tool name").to_string())
+            .collect();
+
+        let source = include_str!("lib.rs");
+        let start = source
+            .find("let result: Result<Value> = match name {")
+            .expect("dispatch start");
+        let end = source[start..].find("\n    };").expect("dispatch end") + start;
+        let mut dispatch = std::collections::BTreeSet::new();
+        for line in source[start..end].lines() {
+            let Some((lhs, _)) = line.split_once("=>") else { continue; };
+            let mut rest = lhs;
+            while let Some(open) = rest.find('"') {
+                let after = &rest[open + 1..];
+                let Some(close) = after.find('"') else { break; };
+                dispatch.insert(after[..close].to_string());
+                rest = &after[close + 1..];
+            }
+        }
+        assert_eq!(schema_names.len(), 112, "schema count");
+        assert_eq!(dispatch.len(), 112, "dispatch count");
+        assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
+    }
+
 }

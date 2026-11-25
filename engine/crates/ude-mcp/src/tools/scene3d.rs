@@ -362,6 +362,18 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
         .ok_or_else(|| UdeError::InvalidDocument("scene3d_preview needs scene".to_string()))?;
     let scene: Scene3d = serde_json::from_value(scene_value.clone())
         .map_err(|error| UdeError::InvalidDocument(format!("invalid scene3d: {error}")))?;
+    let backend = args
+        .get("backend")
+        .and_then(Value::as_str)
+        .unwrap_or("cpu")
+        .to_string();
+    if !matches!(backend.as_str(), "cpu" | "wgpu" | "vulkan") {
+        return Err(UdeError::InvalidDocument(
+            "scene3d_preview backend must be cpu, wgpu or vulkan".to_string(),
+        ));
+    }
+    let frame = args.get("frame").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let scene = scene.at_frame(frame);
     if scene.render.scope == "selected" {
         if scene.render.selected_objects.is_empty() {
             return Err(UdeError::InvalidDocument(
@@ -396,7 +408,32 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
                 .to_string(),
         ));
     }
-    let (rgba, stats) = ude_service::SceneService::preview(&scene, width, height);
+    let (rgba, stats) = match backend.as_str() {
+        "cpu" => {
+            let (rgba, stats) = ude_service::SceneService::preview(&scene, width, height);
+            (rgba, Some(stats))
+        }
+        "wgpu" => {
+            let mut renderer = session.renderer.take();
+            if renderer.is_none() {
+                renderer = Some(RenderService::new()?);
+            }
+            let workspace = session.workspace()?;
+            let document = scene3d_document(&scene, width, height)?;
+            let output = renderer
+                .as_ref()
+                .expect("renderer")
+                .render_document(
+                    &document,
+                    &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Final },
+                    &workspace,
+                )?;
+            session.renderer = renderer;
+            (output.rgba, None)
+        }
+        "vulkan" => (render_scene3d_vulkan(session, &scene, width, height)?, None),
+        _ => unreachable!(),
+    };
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let path = session.resolve_workspace_path(
         args.get("path").and_then(Value::as_str),
@@ -415,15 +452,16 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
         "width": width,
         "height": height,
         "objects": scene.objects.len(),
+        "frame": frame,
         "mode": scene.render.mode.clone(),
-        "backend": "cpu",
+        "backend": backend,
         "samples": scene.render.effective_samples(),
         "bounces": scene.render.effective_bounces(),
         "context": scene.render.context.clone(),
         "quality": scene.render.quality.clone(),
         "scope": scene.render.scope.clone(),
         "selectedObjects": scene.render.selected_objects,
-        "estimatedPrimaryRays": stats.primary_rays,
+        "estimatedPrimaryRays": stats.as_ref().map(|value| value.primary_rays),
         "stats": stats,
         "toolset": "scene3d"
     }))
@@ -435,6 +473,41 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
         ],
         "isError": false
     }))
+}
+
+fn scene3d_document(scene: &Scene3d, width: u32, height: u32) -> Result<Document> {
+    let mut document = Document::new(width, height, "#00000000")?;
+    let mut spec = LayerSpec::new(LayerKind::Scene3d, 0.0, 0.0, width as f32, height as f32);
+    spec.id = Some("scene3d-preview".to_string());
+    spec.name = Some("scene3d preview".to_string());
+    spec.scene3d = Some(scene.clone());
+    document.add_layer(spec)?;
+    Ok(document)
+}
+
+fn render_scene3d_vulkan(
+    session: &mut Session,
+    scene: &Scene3d,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>> {
+    let workspace = session.workspace()?;
+    let resize = session
+        .vulkan
+        .as_ref()
+        .map(|backend| backend.width != width || backend.height != height)
+        .unwrap_or(true);
+    if resize {
+        session.vulkan = None;
+        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
+            width, height, &workspace,
+        )?);
+    }
+    session
+        .vulkan
+        .as_ref()
+        .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?
+        .render(scene)
 }
 
 pub(crate) fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Result<Value> {

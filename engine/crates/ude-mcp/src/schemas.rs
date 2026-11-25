@@ -601,11 +601,12 @@ pub(crate) fn all_tools() -> Value {
             ),
             tool(
                 "scene3d_preview",
-                "Render an isolated minimal 3D scene (plane/box, perspective camera, directional light). Experimental scene3d toolset; not yet a Document layer.",
+                "Render an isolated minimal 3D scene through cpu, wgpu or vulkan and return a PNG preview.",
                 json!({
                     "width": { "type": "integer", "minimum": 1, "maximum": 4096, "default": 960 },
                     "height": { "type": "integer", "minimum": 1, "maximum": 4096, "default": 540 },
                     "path": { "type": "string", "description": "Relative output PNG path" },
+                    "backend": { "enum": ["cpu", "wgpu", "vulkan"], "default": "cpu", "description": "CPU oracle, native wgpu, or Vulkan snapshot backend" },
                     "frame": { "type": "integer", "minimum": 0, "default": 0, "description": "Evaluate camera keyframes at this frame" },
                     "scene": {
                         "type": "object",

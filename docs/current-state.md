@@ -56,7 +56,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 这里只保留摘要，不再复制状态表，避免文档漂移。
 
 ```text
-active 17：OPEN 6 / PARTIAL 10 / DEFERRED 1
+active 16：OPEN 6 / PARTIAL 9 / DEFERRED 1
 构建状态 BLD-1（本次已构建）
 R11 规划 5（PLANNED）
 ```

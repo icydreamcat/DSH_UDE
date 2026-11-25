@@ -554,7 +554,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | id | 缺口 | 状态 | 证据/边界 |
 |---|---|---|---|
 | E-01 | layer-local 仅覆盖无 effect/mask 的简单层 | PARTIAL | effect/mask/group/precomp/scene3d 仍整画布；执行顺序已由 FrameGraph 统一 |
-| E-02 | scene3d GPU/Vulkan 工具入口未统一 | PARTIAL | `scene3d_preview` 走 CPU ScenePort；`scene3d_vulkan_preview/add` 已有；wgpu 直出预览入口待统一 |
+| E-02 | scene3d GPU/Vulkan 工具入口未统一 | DONE | `scene3d_preview` 支持 `backend=cpu/wgpu/vulkan`；三者真实 MCP 调用通过；旧 `scene3d_vulkan_*` 保留兼容 |
 | E-03 | Material raster/transmission 未接 | PARTIAL | wgpu ray 已采样 MaterialGraph；raster 未接，transmission 未使用 |
 | E-04 | Material 生产层 / 编辑器 | PARTIAL | MaterialGraph CPU + material_preview/compare 已有；无 node editor、正式库、HDRI/prefiltered env、alpha/玻璃吸收、mipmap/anisotropy、GPU codegen |
 | E-05 | Mask 生产层 | OPEN | 无 mask editor、add/subtract/intersect、track matte、adjustment layer、mask tracking、matte export |
@@ -574,9 +574,9 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 统计：
 
 ```text
-17 active
+16 active
   OPEN       6
-  PARTIAL   10
+  PARTIAL    9
   DEFERRED   1
   BLOCKED    0
 + BLD-1 构建不稳定（本次已通过重试构建）
