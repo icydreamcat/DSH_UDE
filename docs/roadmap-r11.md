@@ -2,18 +2,17 @@
 
 > 状态：**PLANNED**，2026-11-14。  
 > 本文件只写规划，不代表已实现；当前架构以 [architecture.md](architecture.md) 为准。  
-> 当前构建/发布已因主机不稳定冻结，见 [build-stability.md](build-stability.md)。
+> 构建状态：曾因主机不稳定冻结；2026-11-14 已恢复 release 构建，见 [build-stability.md](build-stability.md)。
 
-## 0. 当前冻结
+## 0. 构建状态（历史冻结已解除）
 
 ```text
-BUILD-1  主机 rustc 随机崩溃，release 构建冻结
-         保留 tools/bin/ude.exe 上一版可用二进制
-         最新源码已提交，但未构建成功
-         主机稳定后再恢复 opt3 构建与 A4 回归
+BUILD-1  主机曾随机崩溃；release 构建一度冻结
+         后经单线程重试构建成功，tools/bin/ude.exe 已替换
+         当前仍属开发构建，未发布
 ```
 
-冻结不等于放弃：代码、测试设计、论文调研可以继续；不得声称未构建的版本已交付。
+冻结期间代码、测试设计、论文调研继续；现在构建已恢复，但仍不得把未做回归的版本说成已交付。
 
 ## 1. 总原则
 

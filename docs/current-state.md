@@ -1,11 +1,12 @@
 # 当前状态（上下文恢复入口）
 
-> 快照：2026-11-14，开发构建 `0.8.462`（dev checkpoint；**未发布**）。Git push 只是开发同步。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
+> 快照：2026-11-25，开发构建 `0.8.462`（dev checkpoint；**未发布**）。Git push 只是开发同步。**AI 恢复上下文**：本页 → [architecture.md](architecture.md) → [master-backlog.md](master-backlog.md) → [dsh-plugin-panel.md](dsh-plugin-panel.md)。  
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
 - **构建状态**：主机 rustc 仍会随机崩溃；本次 release 经单线程重试成功，`tools/bin/ude.exe` 已替换。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
+- **方向研究**：18 篇 PLANNED/DRAFT，覆盖引擎内核、复杂效果、MCP 优化、平台适配、交互/视频/音频专项、代码质量；见 [doc-inventory](doc-inventory.md)，不自动进 active。
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
 ## 已经能跑

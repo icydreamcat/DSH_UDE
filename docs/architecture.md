@@ -589,11 +589,13 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 R11-1 矢量函数化（论文驱动）
 R11-2 内置机械合成 + 外置语音模型
 R11-3 图形学管线 / 风格化着色论文与 benchmark
-R11-4 工具模式（PARTIAL：mode marker 已落地，manifest/HTTP 待做）
+R11-4 工具模式（PARTIAL：mode + manifest/CLI + stdio smoke 已落地；HTTP/SDK 待做）
 R11-5 外部依赖自检 / 一键修复
 ```
 
-### 12.4 边界口径
+其余方向稿在 [docs/方向研究/](方向研究/)，共 18 篇，均为 `PLANNED / DRAFT`；不自动进入本 active 表，立项需单独需求单。方向稿之间的边界和冲突见 [code-quality-audit.md](方向研究/code-quality-audit.md) 与 [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md)。
+
+## 12.4 边界口径
 
 ```text
 voice 模型权重内置              OUT_OF_SCOPE（R11-2 外部 provider）

@@ -164,8 +164,9 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [formats.md](docs/formats.md) | PNG/JPEG/WebP/PSD/视频/音频 |
 | [skill-schema.md](docs/skill-schema.md) | Skill 合同与 Factory |
 | [project-layout.md](docs/project-layout.md) | 仓库/工作区布局 |
-| [roadmap.md](docs/roadmap.md) | 里程碑与当前阶段 |
-| [gap-audit.md](docs/gap-audit.md) | 实现差距与下一步 |
+| [roadmap-r11.md](docs/roadmap-r11.md) | 当前 R11 规划 |
+| [master-backlog.md](docs/master-backlog.md) | 当前 active 索引 |
+| [方向研究/](docs/方向研究/) | PLANNED 方向稿（不自动进 active） |
 | [decisions/](docs/decisions/) | ADR |
 
 ## License

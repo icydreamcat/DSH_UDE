@@ -1,4 +1,4 @@
-# 文档清点（2026-11-14）
+# 文档清点（2026-11-25）
 
 > 目的：分清“当前状态源”“架构/格式规范”“历史证据”“待复核旧页”。
 > 规则：当前状态以 `current-state.md` 为准；当前架构以 `architecture.md` 为准；历史/旧审计不得当现状。
@@ -66,6 +66,7 @@
 | [modern-web-interaction.md](方向研究/modern-web-interaction.md) | 现代 Web 与交互演出（新旧写法对比、MWG 对接、组件清单） | PLANNED，未实现 |
 | [copywriting-logic.md](方向研究/copywriting-logic.md) | 文案逻辑（PM 任务翻译、重心链、修辞功能、收尾纪律） | PLANNED，未实现 |
 | [code-quality-audit.md](方向研究/code-quality-audit.md) | 代码质量审查（分层落地、结构债、顽固习惯、三步改造） | PLANNED，未实现 |
+| [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md) | 仓库整理清点（矛盾/多余/未登记/重叠，分步执行） | PLANNED，清点稿 |
 
 ## D. 旧审计/规划页（不能当现状）
 
