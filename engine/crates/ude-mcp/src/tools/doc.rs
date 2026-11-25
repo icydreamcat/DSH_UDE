@@ -123,27 +123,29 @@ pub(crate) fn tool_doc_recover(session: &mut Session) -> Result<Value> {
 }
 
 pub(crate) fn tool_undo(session: &mut Session) -> Result<Value> {
-    session.undo()?;
-    let doc = session.require_doc()?;
-    Ok(text_result(json!({
-        "ok": true,
-        "revision": session.revision,
-        "layerCount": doc.layers().len(),
-        "canUndo": !session.undo.is_empty(),
-        "canRedo": !session.redo.is_empty()
-    })))
+    match session.apply_command(EngineCommand::Undo)? {
+        CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
+            "ok": true,
+            "revision": revision,
+            "layerCount": layer_count,
+            "canUndo": can_undo,
+            "canRedo": can_redo
+        }))),
+        _ => unreachable!("undo command result"),
+    }
 }
 
 pub(crate) fn tool_redo(session: &mut Session) -> Result<Value> {
-    session.redo()?;
-    let doc = session.require_doc()?;
-    Ok(text_result(json!({
-        "ok": true,
-        "revision": session.revision,
-        "layerCount": doc.layers().len(),
-        "canUndo": !session.undo.is_empty(),
-        "canRedo": !session.redo.is_empty()
-    })))
+    match session.apply_command(EngineCommand::Redo)? {
+        CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
+            "ok": true,
+            "revision": revision,
+            "layerCount": layer_count,
+            "canUndo": can_undo,
+            "canRedo": can_redo
+        }))),
+        _ => unreachable!("redo command result"),
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
-use ude_core::{Layer, LayerSpec, MaskSpec, Transform};
+use ude_core::{CanvasFilter, EffectEntry, FilterEntry, Layer, LayerSpec, MaskSpec, Transform};
 
 
 /// Typed engine command. Adapters translate their protocol into this; they do
@@ -26,6 +26,14 @@ pub enum EngineCommand {
     Ungroup { group_id: String },
     PrecompFromGroup { group_id: String },
     GroupFromPrecomp { layer_id: String },
+    AddEffect { layer_id: String, entry: EffectEntry },
+    RemoveEffect { layer_id: String, effect_id: String },
+    ReorderEffect { layer_id: String, effect_id: String, index: usize },
+    AddFilter { entry: FilterEntry },
+    RemoveFilter { filter_id: String },
+    ReorderFilter { filter_id: String, index: usize },
+    Undo,
+    Redo,
 }
 
 pub enum CommandApplied {
@@ -39,6 +47,13 @@ pub enum CommandApplied {
     Ungrouped { moved: usize, layer_ids: Vec<String> },
     Precomp { layer: Layer, precomp_count: usize },
     PrecompUngrouped { moved: usize },
+    EffectAdded { layer: Layer, effect_count: usize },
+    EffectRemoved { layer_id: String, effect_count: usize },
+    EffectReordered { effect_ids: Vec<String> },
+    FilterAdded { filters: Vec<FilterEntry> },
+    FilterRemoved { filter_count: usize },
+    FilterReordered { filter_ids: Vec<String> },
+    History { revision: u64, layer_count: usize, can_undo: bool, can_redo: bool },
 }
 
 impl Session {
@@ -109,6 +124,95 @@ impl Session {
                 let document = self.require_doc_mut()?;
                 let moved = document.group_from_precomp(&layer_id)?;
                 Ok(CommandApplied::PrecompUngrouped { moved })
+            }
+            EngineCommand::AddEffect { layer_id, entry } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.add_effect(&layer_id, entry)?.clone();
+                let effect_count = layer.effects.len();
+                Ok(CommandApplied::EffectAdded { layer, effect_count })
+            }
+            EngineCommand::RemoveEffect { layer_id, effect_id } => {
+                let document = self.require_doc_mut()?;
+                let layer = document
+                    .layers_mut()
+                    .iter_mut()
+                    .find(|layer| layer.id == layer_id)
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown layer id \"{layer_id}\"")))?;
+                let index = layer
+                    .effects
+                    .iter()
+                    .position(|entry| entry.id() == Some(effect_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown effect id \"{effect_id}\"")))?;
+                layer.effects.remove(index);
+                Ok(CommandApplied::EffectRemoved { layer_id, effect_count: layer.effects.len() })
+            }
+            EngineCommand::ReorderEffect { layer_id, effect_id, index } => {
+                let document = self.require_doc_mut()?;
+                let layer = document
+                    .layers_mut()
+                    .iter_mut()
+                    .find(|layer| layer.id == layer_id)
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown layer id \"{layer_id}\"")))?;
+                let current = layer
+                    .effects
+                    .iter()
+                    .position(|entry| entry.id() == Some(effect_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown effect id \"{effect_id}\"")))?;
+                let target = index.min(layer.effects.len().saturating_sub(1));
+                let entry = layer.effects.remove(current);
+                layer.effects.insert(target, entry);
+                Ok(CommandApplied::EffectReordered {
+                    effect_ids: layer.effects.iter().filter_map(|entry| entry.id()).map(str::to_string).collect(),
+                })
+            }
+            EngineCommand::AddFilter { entry } => {
+                let document = self.require_doc_mut()?;
+                document.add_filter(entry)?;
+                Ok(CommandApplied::FilterAdded { filters: document.filters().to_vec() })
+            }
+            EngineCommand::RemoveFilter { filter_id } => {
+                let document = self.require_doc_mut()?;
+                let index = document
+                    .filters()
+                    .iter()
+                    .position(|entry| entry.id() == Some(filter_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown filter id \"{filter_id}\"")))?;
+                document.filters_mut().remove(index);
+                Ok(CommandApplied::FilterRemoved { filter_count: document.filters().len() })
+            }
+            EngineCommand::Undo => {
+                self.undo()?;
+                let layer_count = self.require_doc()?.layers().len();
+                Ok(CommandApplied::History {
+                    revision: self.revision,
+                    layer_count,
+                    can_undo: !self.undo.is_empty(),
+                    can_redo: !self.redo.is_empty(),
+                })
+            }
+            EngineCommand::Redo => {
+                self.redo()?;
+                let layer_count = self.require_doc()?.layers().len();
+                Ok(CommandApplied::History {
+                    revision: self.revision,
+                    layer_count,
+                    can_undo: !self.undo.is_empty(),
+                    can_redo: !self.redo.is_empty(),
+                })
+            }
+            EngineCommand::ReorderFilter { filter_id, index } => {
+                let document = self.require_doc_mut()?;
+                let current = document
+                    .filters()
+                    .iter()
+                    .position(|entry| entry.id() == Some(filter_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown filter id \"{filter_id}\"")))?;
+                let target = index.min(document.filters().len().saturating_sub(1));
+                let entry = document.filters_mut().remove(current);
+                document.filters_mut().insert(target, entry);
+                Ok(CommandApplied::FilterReordered {
+                    filter_ids: document.filters().iter().filter_map(|entry| entry.id()).map(str::to_string).collect(),
+                })
             }
         }
     }
