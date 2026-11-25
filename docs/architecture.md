@@ -569,7 +569,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | 仅 ude-mcp/ude-gpu 完成迁移；ude-project、ude-core/document、ude-scene3d 仍是单文件；Session/service 边界未下沉。全 crate 测试已逐个通过，见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | ude-mcp/ude-gpu 完成；ude-project 拆 file/assets；ude-core/document 拆 eval/测试；ude-scene3d、Session/service 边界未完成。全 crate 测试通过，见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
 
 统计：
 
