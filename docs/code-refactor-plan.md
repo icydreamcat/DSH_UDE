@@ -22,6 +22,7 @@
 src/schemas.rs          工具 schema
 src/server.rs           stdio / modern handshake / resources
 src/engine_service.rs   EngineService facade
+src/tests.rs            测试（从 lib.rs 移出）
 src/tools/
   audio.rs  job.rs  recording.rs  project.rs  doc.rs
   design.rs trace.rs scene3d.rs render.rs layer.rs
@@ -49,8 +50,9 @@ src/text.rs fonts.rs
 ### 2.3 数字
 
 ```text
-ude-mcp/lib.rs     13,402 → 6,090（含测试；生产部分 3,246）
-ude-gpu/lib.rs      6,124 → 2,452（含测试；生产部分 1,915）
+ude-mcp/lib.rs     13,402 → 3,249
+ude-mcp/tests.rs   （测试独立）2,842
+ude-gpu/lib.rs      6,124 → 2,452
 ```
 
 验证：
@@ -59,7 +61,11 @@ ude-gpu/lib.rs      6,124 → 2,452（含测试；生产部分 1,915）
 ude-mcp tests        50 passed / 6 ignored
 ude-gpu tests        42 passed
 cargo check --workspace  通过
+release build         通过
+tool-mode smoke       112 tools / 2026-07-28
 ```
+
+`cargo test --workspace` 仍会随机触发主机 rustc `STATUS_HEAP_CORRUPTION`（BLD-1），不是代码错误。
 
 ## 3. 分类原则（不按相似度）
 

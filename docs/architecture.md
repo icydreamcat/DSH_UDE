@@ -569,7 +569,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | `ude-mcp` 工具实现全部按域拆出（lib.rs 13,402 → 6,090）；`ude-gpu` 已拆 device/frame/content/effects/filters（6,124 → 2,452）；Session/service 边界未下沉。见 [code-refactor-plan.md](code-refactor-plan.md) |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | `ude-mcp` 工具实现全部按域拆出，测试独立（lib.rs 13,402 → 3,249）；`ude-gpu` 已拆 device/frame/content/effects/filters（6,124 → 2,452）；Session/service 边界未下沉。见 [code-refactor-plan.md](code-refactor-plan.md) |
 
 统计：
 
