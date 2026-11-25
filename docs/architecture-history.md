@@ -77,6 +77,7 @@
 - 开发线 0.8.462+：Doc create/save/load/recover 与 effect/filter update 命令化；service 4、mcp 51 测试通过。
 - 开发线 0.8.462+：layer_update 整体下沉 ude-service 命令；service 4、mcp 51 测试通过。
 - 开发线 0.8.462+：Timeline/Keyframe/Timing 命令化；工具层直接写降到 19 处。
+- 开发线 0.8.462+：scene3d add 命令化；工具层直接写降到 15 处。
 
 当前架构见 [architecture.md](architecture.md)。
 

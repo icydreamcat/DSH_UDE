@@ -37,12 +37,11 @@ pub(crate) fn tool_scene3d_layer_add(session: &mut Session, args: &Value) -> Res
     spec.scene3d = Some(scene.clone());
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
+    let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
         "layer": layer,
-        "layerCount": document.layers().len(),
+        "layerCount": layer_count,
         "native": true,
         "cameraKeyframes": scene.camera.keyframes.len(),
         "toolset": "design"
@@ -150,13 +149,12 @@ pub(crate) fn tool_material_layer_add(session: &mut Session, args: &Value) -> Re
     spec.material_graph = Some(graph);
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
+    let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
         "path": path.display().to_string(),
         "layer": layer,
-        "layerCount": document.layers().len(),
+        "layerCount": layer_count,
         "bytes": bytes.len(),
         "baked": true
     })))
@@ -335,13 +333,12 @@ pub(crate) fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Va
     });
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
+    let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
         "path": path.display().to_string(),
         "layer": layer,
-        "layerCount": document.layers().len(),
+        "layerCount": layer_count,
         "snapshot": true,
         "mode": scene.render.mode,
         "stats": stats,
@@ -574,14 +571,13 @@ pub(crate) fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Re
     });
     spec.opacity = opacity_arg(args)?;
     spec.blend = blend_arg(args)?;
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
+    let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
         "backend": backend,
         "path": path.display().to_string(),
         "layer": layer,
-        "layerCount": document.layers().len(),
+        "layerCount": layer_count,
         "snapshot": true,
         "frame": frame,
         "elapsedMs": started.elapsed().as_secs_f64() * 1000.0,

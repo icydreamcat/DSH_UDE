@@ -1917,15 +1917,20 @@ fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
     ))
 }
 
-fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
+fn add_layer_command(session: &mut Session, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
     match session.apply_command(EngineCommand::AddLayer { spec })? {
-        CommandApplied::Layer { layer, layer_count } => Ok(text_result(json!({
-            "ok": true,
-            "layer": layer,
-            "layerCount": layer_count
-        }))),
+        CommandApplied::Layer { layer, layer_count } => Ok((layer, layer_count)),
         _ => unreachable!("add layer command result"),
     }
+}
+
+fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
+    let (layer, layer_count) = add_layer_command(session, spec)?;
+    Ok(text_result(json!({
+        "ok": true,
+        "layer": layer,
+        "layerCount": layer_count
+    })))
 }
 
 fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {
