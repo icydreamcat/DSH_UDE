@@ -43,7 +43,7 @@ use ude_project::{
     verify_assets,
 };
 use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
-use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
+use ude_service::{CommandApplied, EngineCommand, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 pub use ude_service::{EngineService, RenderToolRequest};
 pub(crate) use command_handler::McpCommandHandler;
 pub use server::serve_stdio;
@@ -1918,13 +1918,13 @@ fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
 }
 
 fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
-    let document = session.require_doc_mut()?;
-    let layer = document.add_layer(spec)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "layerCount": document.layers().len()
-    })))
+    match session.apply_command(EngineCommand::AddLayer { spec })? {
+        CommandApplied::Layer { layer, layer_count } => Ok(text_result(json!({
+            "ok": true,
+            "layer": layer,
+            "layerCount": layer_count
+        }))),
+    }
 }
 
 fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {

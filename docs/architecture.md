@@ -84,7 +84,9 @@ CPU 参考路径只作为显式回退/对账
 
 ```text
 MCP tool
-  → EngineService::handle_message
+  → EngineService::execute
+  → CommandHandler
+  → EngineCommand（已覆盖 AddLayer）
   → Session / Document transaction
   → revision + dirty state
 ```
@@ -569,7 +571,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | 执行层 crate 已拆文件；Session + EngineService/CommandHandler 已下沉；mcp 只注册 handler。工具内部仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | 文件结构 + Session/EngineService 已下沉；`EngineCommand::AddLayer` 已走 service；其余工具仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
 
 统计：
 

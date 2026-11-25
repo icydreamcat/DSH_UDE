@@ -10,6 +10,32 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
+use ude_core::{Layer, LayerSpec};
+
+
+/// Typed engine command. Adapters translate their protocol into this; they do
+/// not mutate `Document` directly.
+pub enum EngineCommand {
+    AddLayer { spec: LayerSpec },
+}
+
+pub enum CommandApplied {
+    Layer { layer: Layer, layer_count: usize },
+}
+
+impl Session {
+    /// Apply one typed engine command through the service boundary.
+    pub fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> {
+        match command {
+            EngineCommand::AddLayer { spec } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.add_layer(spec)?.clone();
+                let layer_count = document.layers().len();
+                Ok(CommandApplied::Layer { layer, layer_count })
+            }
+        }
+    }
+}
 
 pub struct CommandRequest {
     pub name: String,
@@ -171,5 +197,25 @@ impl RenderToolRequest {
             scale: value.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32,
             path: value.get("path").and_then(Value::as_str).map(str::to_string),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ude_core::{Document, LayerKind};
+
+    #[test]
+    fn add_layer_command_goes_through_session() {
+        let mut session = Session::new();
+        session.doc = Some(Document::new(32, 32, "#000000").expect("doc"));
+        let mut spec = LayerSpec::new(LayerKind::Rect, 1.0, 2.0, 8.0, 9.0);
+        spec.fill = Some("#FF0000".to_string());
+        match session.apply_command(EngineCommand::AddLayer { spec }).expect("command") {
+            CommandApplied::Layer { layer, layer_count } => {
+                assert_eq!(layer_count, 1);
+                assert_eq!(layer.id, "layer-1");
+            }
+        }
     }
 }
