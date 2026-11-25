@@ -75,6 +75,7 @@
 - 开发线 0.8.462+：Effect/Filter add/remove/reorder 与 Undo/Redo 命令化；service 4、mcp 51 测试通过。
 - 开发线 0.8.462+：Audio 增删改与 set/clear 命令化；service 4、mcp 51 测试通过。
 - 开发线 0.8.462+：Doc create/save/load/recover 与 effect/filter update 命令化；service 4、mcp 51 测试通过。
+- 开发线 0.8.462+：layer_update 整体下沉 ude-service 命令；service 4、mcp 51 测试通过。
 
 当前架构见 [architecture.md](architecture.md)。
 

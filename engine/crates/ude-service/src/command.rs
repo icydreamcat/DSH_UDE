@@ -42,6 +42,7 @@ pub enum EngineCommand {
     AddAudio { track: AudioTrack },
     UpdateAudio { id: String, src: Option<String>, offset_frames: Option<i64>, volume: Option<f32> },
     RemoveAudio { id: String },
+    UpdateLayer { args: Value },
     CreateDocument { width: u32, height: u32, background: String },
     SaveDocument { path: PathBuf },
     LoadDocument { path: PathBuf },
@@ -69,6 +70,7 @@ pub enum CommandApplied {
     FilterReordered { filter_ids: Vec<String> },
     History { revision: u64, layer_count: usize, can_undo: bool, can_redo: bool },
     AudioTracks { tracks: Vec<AudioTrack> },
+    LayerUpdated { layer: Layer },
     DocumentCreated { width: u32, height: u32, background: String, revision: u64 },
     DocumentSaved { path: String, bytes: usize },
     DocumentLoaded { path: String, schema_version: u32, layer_count: usize, revision: u64 },
@@ -274,6 +276,10 @@ impl Session {
                     can_undo: !self.undo.is_empty(),
                     can_redo: !self.redo.is_empty(),
                 })
+            }
+            EngineCommand::UpdateLayer { args } => {
+                let layer = self.update_layer_from_args(&args)?;
+                Ok(CommandApplied::LayerUpdated { layer })
             }
             EngineCommand::SetAudio { track } => {
                 let document = self.require_doc_mut()?;
@@ -604,4 +610,181 @@ fn merge_object(base: &mut Value, patch: &Value) -> Result<()> {
         base.insert(key.clone(), value.clone());
     }
     Ok(())
+}
+
+impl Session {
+    pub fn update_layer_from_args(&mut self, args: &Value) -> Result<Layer> {
+    let layer_id = string_arg(args, "layer_id", "layer_update")?;
+    let document = self.require_doc_mut()?;
+    let index = document
+        .layers()
+        .iter()
+        .position(|layer| layer.id == layer_id)
+        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown layer id \"{layer_id}\"")))?;
+    let old = document.layers()[index].clone();
+    let mut next = old.clone();
+
+    if let Some(font) = args.get("font").and_then(Value::as_str) {
+        if !ude_gpu::has_font_family(font) {
+            return Err(UdeError::InvalidDocument(format!(
+                "font \"{font}\" is not installed on this machine; query design://fonts"
+            )));
+        }
+    }
+    if let Some(name) = args.get("name").and_then(Value::as_str) {
+        if name.trim().is_empty() {
+            return Err(UdeError::InvalidDocument("layer name is empty".to_string()));
+        }
+        next.name = name.to_string();
+    }
+    if let Some(visible) = args.get("visible").and_then(Value::as_bool) {
+        next.visible = visible;
+    }
+    if let Some(opacity) = args.get("opacity").and_then(Value::as_f64) {
+        next.opacity = opacity as f32;
+    }
+    if let Some(blend) = args.get("blend") {
+        next.blend = serde_json::from_value(blend.clone())
+            .map_err(|_| UdeError::InvalidDocument("unknown blend mode".to_string()))?;
+    }
+    for key in ["x", "y", "w", "h"] {
+        if let Some(value) = args.get(key).and_then(Value::as_f64) {
+            match key {
+                "x" => next.x = value as f32,
+                "y" => next.y = value as f32,
+                "w" => next.w = value as f32,
+                "h" => next.h = value as f32,
+                _ => unreachable!(),
+            }
+        }
+    }
+    if let Some(radius) = args.get("corner_radius").and_then(Value::as_f64) {
+        next.corner_radius = radius as f32;
+    }
+    if let Some(fill) = args.get("fill").and_then(Value::as_str) {
+        next.fill = Some(fill.to_string());
+    }
+    if let Some(transform) = args.get("transform") {
+        next.transform = serde_json::from_value(transform.clone())
+            .map_err(|error| UdeError::InvalidDocument(format!("invalid transform: {error}")))?;
+    }
+    if let Some(mask) = args.get("mask") {
+        next.mask = if mask.is_null() {
+            None
+        } else {
+            Some(
+                serde_json::from_value(mask.clone())
+                    .map_err(|error| UdeError::InvalidDocument(format!("invalid mask: {error}")))?,
+            )
+        };
+    }
+
+    if let Some(particle) = args.get("particle") {
+        let spec = next.particle.as_mut().ok_or_else(|| {
+            UdeError::InvalidDocument("particle fields require a particle layer".to_string())
+        })?;
+        let mut value = serde_json::to_value(&*spec)?;
+        merge_object(&mut value, particle)?;
+        *spec = serde_json::from_value(value)
+            .map_err(|error| UdeError::InvalidDocument(format!("invalid particle: {error}")))?;
+    }
+    if let Some(path) = args.get("path") {
+        let spec = next.path.as_mut().ok_or_else(|| {
+            UdeError::InvalidDocument("path fields require a path layer".to_string())
+        })?;
+        let mut value = serde_json::to_value(&*spec)?;
+        merge_object(&mut value, path)?;
+        *spec = serde_json::from_value(value)
+            .map_err(|error| UdeError::InvalidDocument(format!("invalid path: {error}")))?;
+    }
+    if let Some(progress) = args.get("path_progress").and_then(Value::as_f64) {
+        let spec = next.path.as_mut().ok_or_else(|| {
+            UdeError::InvalidDocument("path_progress requires a path layer".to_string())
+        })?;
+        spec.progress = progress as f32;
+    }
+
+    let text_keys = [
+        "text",
+        "size",
+        "font",
+        "weight",
+        "color",
+        "italic",
+        "vertical",
+        "align",
+        "line_height",
+        "runs",
+    ];
+    if text_keys.iter().any(|key| args.get(*key).is_some()) {
+        let spec = next.text.as_mut().ok_or_else(|| {
+            UdeError::InvalidDocument("text fields require a text layer".to_string())
+        })?;
+        let mut value = serde_json::to_value(&*spec)?;
+        let mut patch = serde_json::Map::new();
+        for key in text_keys {
+            if let Some(item) = args.get(key) {
+                patch.insert(key.to_string(), item.clone());
+            }
+        }
+        merge_object(&mut value, &Value::Object(patch))?;
+        *spec = serde_json::from_value(value)
+            .map_err(|error| UdeError::InvalidDocument(format!("invalid text: {error}")))?;
+    }
+
+    if args.get("src").is_some()
+        || args.get("fit").is_some()
+        || args.get("video_start_frame").is_some()
+        || args.get("video_fps").is_some()
+    {
+        if let Some(spec) = next.image.as_mut() {
+            let mut value = serde_json::to_value(&*spec)?;
+            let mut patch = serde_json::Map::new();
+            for key in ["src", "fit"] {
+                if let Some(item) = args.get(key) {
+                    patch.insert(key.to_string(), item.clone());
+                }
+            }
+            merge_object(&mut value, &Value::Object(patch))?;
+            *spec = serde_json::from_value(value)
+                .map_err(|error| UdeError::InvalidDocument(format!("invalid image: {error}")))?;
+        } else if let Some(spec) = next.video.as_mut() {
+            let mut value = serde_json::to_value(&*spec)?;
+            let mut patch = serde_json::Map::new();
+            for key in ["src", "fit"] {
+                if let Some(item) = args.get(key) {
+                    patch.insert(key.to_string(), item.clone());
+                }
+            }
+            if let Some(item) = args.get("video_start_frame") {
+                patch.insert("start_frame".to_string(), item.clone());
+            }
+            if let Some(item) = args.get("video_fps") {
+                patch.insert("fps".to_string(), item.clone());
+            }
+            merge_object(&mut value, &Value::Object(patch))?;
+            *spec = serde_json::from_value(value)
+                .map_err(|error| UdeError::InvalidDocument(format!("invalid video: {error}")))?;
+        } else {
+            return Err(UdeError::InvalidDocument(
+                "src/fit require an image or video layer".to_string(),
+            ));
+        }
+    }
+
+    document.layers_mut()[index] = next;
+    if let Err(error) = document.validate() {
+        document.layers_mut()[index] = old;
+        return Err(error);
+    }
+    let layer = document.layers()[index].clone();
+        Ok(layer)
+    }
+}
+
+fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+        .ok_or_else(|| UdeError::InvalidDocument(format!("{tool} needs string {key}")))
 }
