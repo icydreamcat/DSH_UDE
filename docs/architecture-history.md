@@ -73,6 +73,7 @@
 - 开发线 0.8.462+：Layer 结构命令扩到 delete/reorder/duplicate；ude-service 4 测试、ude-mcp 51 测试通过。
 - 开发线 0.8.462+：Layer 生命周期命令扩到 transform/mask/group/precomp；service 与 mcp 测试通过。
 - 开发线 0.8.462+：Effect/Filter add/remove/reorder 与 Undo/Redo 命令化；service 4、mcp 51 测试通过。
+- 开发线 0.8.462+：Audio 增删改与 set/clear 命令化；service 4、mcp 51 测试通过。
 
 当前架构见 [architecture.md](architecture.md)。
 

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
-use ude_core::{CanvasFilter, EffectEntry, FilterEntry, Layer, LayerSpec, MaskSpec, Transform};
+use ude_core::{AudioTrack, CanvasFilter, EffectEntry, FilterEntry, Layer, LayerSpec, MaskSpec, Transform};
 
 
 /// Typed engine command. Adapters translate their protocol into this; they do
@@ -34,6 +34,10 @@ pub enum EngineCommand {
     ReorderFilter { filter_id: String, index: usize },
     Undo,
     Redo,
+    SetAudio { track: Option<AudioTrack> },
+    AddAudio { track: AudioTrack },
+    UpdateAudio { id: String, src: Option<String>, offset_frames: Option<i64>, volume: Option<f32> },
+    RemoveAudio { id: String },
 }
 
 pub enum CommandApplied {
@@ -54,6 +58,7 @@ pub enum CommandApplied {
     FilterRemoved { filter_count: usize },
     FilterReordered { filter_ids: Vec<String> },
     History { revision: u64, layer_count: usize, can_undo: bool, can_redo: bool },
+    AudioTracks { tracks: Vec<AudioTrack> },
 }
 
 impl Session {
@@ -199,6 +204,26 @@ impl Session {
                     can_undo: !self.undo.is_empty(),
                     can_redo: !self.redo.is_empty(),
                 })
+            }
+            EngineCommand::SetAudio { track } => {
+                let document = self.require_doc_mut()?;
+                document.set_audio(track)?;
+                Ok(CommandApplied::AudioTracks { tracks: document.composition.audio_tracks.clone() })
+            }
+            EngineCommand::AddAudio { track } => {
+                let document = self.require_doc_mut()?;
+                document.add_audio_track(track)?;
+                Ok(CommandApplied::AudioTracks { tracks: document.composition.audio_tracks.clone() })
+            }
+            EngineCommand::UpdateAudio { id, src, offset_frames, volume } => {
+                let document = self.require_doc_mut()?;
+                document.update_audio_track(&id, src, offset_frames, volume)?;
+                Ok(CommandApplied::AudioTracks { tracks: document.composition.audio_tracks.clone() })
+            }
+            EngineCommand::RemoveAudio { id } => {
+                let document = self.require_doc_mut()?;
+                document.remove_audio_track(&id)?;
+                Ok(CommandApplied::AudioTracks { tracks: document.composition.audio_tracks.clone() })
             }
             EngineCommand::ReorderFilter { filter_id, index } => {
                 let document = self.require_doc_mut()?;
