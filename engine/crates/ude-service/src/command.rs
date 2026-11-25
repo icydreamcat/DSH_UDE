@@ -51,6 +51,7 @@ pub enum EngineCommand {
     SetKeyframe { layer_id: Option<String>, property: String, keyframe: Keyframe },
     RemoveKeyframe { layer_id: Option<String>, property: String, frame: u32 },
     SetLayerTiming { layer_id: String, timing: LayerTiming },
+    ReflowText { group_id: String, advance: f32 },
 }
 
 pub enum CommandApplied {
@@ -81,6 +82,7 @@ pub enum CommandApplied {
     Duration { frames: u32, fps: String },
     KeyframeChanged { layer_id: Option<String>, property: String, frame: u32 },
     LayerTimingSet { layer: Layer },
+    TextReflowed { count: usize, layer_count: usize },
 }
 
 impl Session {
@@ -382,6 +384,11 @@ impl Session {
                     ));
                 }
                 Ok(CommandApplied::KeyframeChanged { layer_id, property, frame })
+            }
+            EngineCommand::ReflowText { group_id, advance } => {
+                let document = self.require_doc_mut()?;
+                let count = document.reflow_text_group(&group_id, advance)?;
+                Ok(CommandApplied::TextReflowed { count, layer_count: document.layers().len() })
             }
             EngineCommand::SetLayerTiming { layer_id, timing } => {
                 let document = self.require_doc_mut()?;

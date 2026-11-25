@@ -182,32 +182,31 @@ pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Val
         ));
     }
     let child_count = children.len();
-    let document = session.require_doc_mut()?;
     for child in children {
-        document.add_layer(child)?;
+        add_layer_command(session, child)?;
     }
     let output_group = if group {
         let group_id = format!("{id_prefix}-group");
-        let group = document
-            .group_layers(
-                &child_ids,
-                Some(group_id),
-                Some(format!("{} group", original.name)),
-            )?
-            .clone();
-        if let Some(index) = document
+        let group = match session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: child_ids.clone(),
+            id: Some(group_id),
+            name: Some(format!("{} group", original.name)),
+        })? {
+            CommandApplied::Grouped { group } => group,
+            _ => unreachable!("text group command result"),
+        };
+        let index = session
+            .require_doc()?
             .layers()
             .iter()
-            .position(|layer| layer.id == layer_id)
-        {
-            document.delete_layer(&layer_id)?;
-            document.reorder_layer(&group.id, index)?;
-        } else {
-            document.delete_layer(&layer_id)?;
+            .position(|layer| layer.id == layer_id);
+        session.apply_command(EngineCommand::DeleteLayer { layer_id })?;
+        if let Some(index) = index {
+            session.apply_command(EngineCommand::ReorderLayer { layer_id: group.id.clone(), index })?;
         }
         Some(group)
     } else {
-        document.delete_layer(&layer_id)?;
+        session.apply_command(EngineCommand::DeleteLayer { layer_id })?;
         None
     };
     Ok(text_result(json!({
@@ -215,7 +214,7 @@ pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Val
         "group": output_group,
         "children": child_ids,
         "count": child_count,
-        "layerCount": document.layers().len()
+        "layerCount": session.require_doc()?.layers().len()
     })))
 }
 
@@ -358,12 +357,13 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
 pub(crate) fn tool_text_reflow(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "text_reflow")?;
     let advance = numeric_arg(args, "advance", "text_reflow")?;
-    let document = session.require_doc_mut()?;
-    let count = document.reflow_text_group(&group_id, advance)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "group": group_id,
-        "count": count,
-        "layerCount": document.layers().len()
-    })))
+    match session.apply_command(EngineCommand::ReflowText { group_id: group_id.clone(), advance })? {
+        CommandApplied::TextReflowed { count, layer_count } => Ok(text_result(json!({
+            "ok": true,
+            "group": group_id,
+            "count": count,
+            "layerCount": layer_count
+        }))),
+        _ => unreachable!("reflow command result"),
+    }
 }
