@@ -1924,6 +1924,7 @@ fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
             "layer": layer,
             "layerCount": layer_count
         }))),
+        _ => unreachable!("add layer command result"),
     }
 }
 

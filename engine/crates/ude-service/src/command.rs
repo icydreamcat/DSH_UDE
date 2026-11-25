@@ -17,10 +17,16 @@ use ude_core::{Layer, LayerSpec};
 /// not mutate `Document` directly.
 pub enum EngineCommand {
     AddLayer { spec: LayerSpec },
+    DeleteLayer { layer_id: String },
+    ReorderLayer { layer_id: String, index: usize },
+    DuplicateLayer { layer_id: String, new_id: Option<String> },
 }
 
 pub enum CommandApplied {
     Layer { layer: Layer, layer_count: usize },
+    Deleted { layer_id: String, layer_count: usize },
+    Reordered { layer_ids: Vec<String> },
+    Duplicated { layer: Layer },
 }
 
 impl Session {
@@ -32,6 +38,26 @@ impl Session {
                 let layer = document.add_layer(spec)?.clone();
                 let layer_count = document.layers().len();
                 Ok(CommandApplied::Layer { layer, layer_count })
+            }
+            EngineCommand::DeleteLayer { layer_id } => {
+                let document = self.require_doc_mut()?;
+                let removed = document.delete_layer(&layer_id)?;
+                Ok(CommandApplied::Deleted {
+                    layer_id: removed.id,
+                    layer_count: document.layers().len(),
+                })
+            }
+            EngineCommand::ReorderLayer { layer_id, index } => {
+                let document = self.require_doc_mut()?;
+                document.reorder_layer(&layer_id, index)?;
+                Ok(CommandApplied::Reordered {
+                    layer_ids: document.layers().iter().map(|layer| layer.id.clone()).collect(),
+                })
+            }
+            EngineCommand::DuplicateLayer { layer_id, new_id } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.duplicate_layer(&layer_id, new_id)?.clone();
+                Ok(CommandApplied::Duplicated { layer })
             }
         }
     }
@@ -216,6 +242,37 @@ mod tests {
                 assert_eq!(layer_count, 1);
                 assert_eq!(layer.id, "layer-1");
             }
+            _ => unreachable!("add layer command result"),
         }
     }
+    #[test]
+    fn layer_structural_commands_roundtrip() {
+        let mut session = Session::new();
+        session.doc = Some(Document::new(32, 32, "#000000").expect("doc"));
+        let mut first = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 8.0, 8.0);
+        first.id = Some("a".to_string());
+        first.fill = Some("#FF0000".to_string());
+        let mut second = LayerSpec::new(LayerKind::Rect, 4.0, 4.0, 8.0, 8.0);
+        second.id = Some("b".to_string());
+        second.fill = Some("#00FF00".to_string());
+        session.apply_command(EngineCommand::AddLayer { spec: first }).expect("first");
+        session.apply_command(EngineCommand::AddLayer { spec: second }).expect("second");
+
+        match session.apply_command(EngineCommand::ReorderLayer { layer_id: "b".to_string(), index: 0 }).expect("reorder") {
+            CommandApplied::Reordered { layer_ids } => assert_eq!(layer_ids, vec!["b".to_string(), "a".to_string()]),
+            _ => unreachable!("reorder result"),
+        }
+        match session.apply_command(EngineCommand::DuplicateLayer { layer_id: "a".to_string(), new_id: Some("a-copy".to_string()) }).expect("duplicate") {
+            CommandApplied::Duplicated { layer } => assert_eq!(layer.id, "a-copy"),
+            _ => unreachable!("duplicate result"),
+        }
+        match session.apply_command(EngineCommand::DeleteLayer { layer_id: "b".to_string() }).expect("delete") {
+            CommandApplied::Deleted { layer_id, layer_count } => {
+                assert_eq!(layer_id, "b");
+                assert_eq!(layer_count, 2);
+            }
+            _ => unreachable!("delete result"),
+        }
+    }
+
 }

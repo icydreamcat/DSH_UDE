@@ -49,6 +49,14 @@ RUST_TEST_THREADS=1 前台         42 passed / 13s
 默认前台 cargo test               42 passed / 13s
 ```
 
+调试测试若遇到 rustc dep-graph ICE（`Option::unwrap()` on `None`）：
+
+```text
+CARGO_INCREMENTAL=0 cargo test ...
+```
+
+这是 BLD-1 的增量编译路径，不是代码错误。
+
 ## 当前可用性
 
 ```text

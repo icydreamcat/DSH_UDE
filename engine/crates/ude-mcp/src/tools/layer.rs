@@ -434,13 +434,14 @@ pub(crate) fn tool_layer_update(session: &mut Session, args: &Value) -> Result<V
 
 pub(crate) fn tool_layer_delete(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_delete")?;
-    let document = session.require_doc_mut()?;
-    let removed = document.delete_layer(&layer_id)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "deleted": removed.id,
-        "layerCount": document.layers().len()
-    })))
+    match session.apply_command(EngineCommand::DeleteLayer { layer_id })? {
+        CommandApplied::Deleted { layer_id, layer_count } => Ok(text_result(json!({
+            "ok": true,
+            "deleted": layer_id,
+            "layerCount": layer_count
+        }))),
+        _ => unreachable!("delete command result"),
+    }
 }
 
 pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<Value> {
@@ -449,20 +450,22 @@ pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<
         args.get("index").and_then(Value::as_u64).ok_or_else(|| {
             UdeError::InvalidDocument("layer_reorder needs integer index".to_string())
         })? as usize;
-    let document = session.require_doc_mut()?;
-    document.reorder_layer(&layer_id, index)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "layerIds": document.layers().iter().map(|layer| &layer.id).collect::<Vec<_>>()
-    })))
+    match session.apply_command(EngineCommand::ReorderLayer { layer_id, index })? {
+        CommandApplied::Reordered { layer_ids } => Ok(text_result(json!({
+            "ok": true,
+            "layerIds": layer_ids
+        }))),
+        _ => unreachable!("reorder command result"),
+    }
 }
 
 pub(crate) fn tool_layer_duplicate(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_duplicate")?;
     let new_id = optional_string(args, "new_id");
-    let document = session.require_doc_mut()?;
-    let layer = document.duplicate_layer(&layer_id, new_id)?.clone();
-    Ok(text_result(json!({ "ok": true, "layer": layer })))
+    match session.apply_command(EngineCommand::DuplicateLayer { layer_id, new_id })? {
+        CommandApplied::Duplicated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
+        _ => unreachable!("duplicate command result"),
+    }
 }
 
 pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Value> {
