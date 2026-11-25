@@ -65,6 +65,7 @@
 - 开发线 0.8.462+：`scene3d_preview` 统一支持 `cpu/wgpu/vulkan` 三后端；E-02 关闭；active 16（OPEN 6 / PARTIAL 9 / DEFERRED 1）。
 - 开发线 0.8.462+：全 crate 测试逐项校验；修复 ude-service planner 旧断言；确认只有 ude-mcp/ude-gpu 完成迁移，ude-project/core/scene3d 待拆。
 - 开发线 0.8.462+：ude-project 拆 file/assets；ude-core/document 拆 eval/校验与测试；测试 27/31 通过；全架构迁移仍有 scene3d 与 Session/service。
+- 开发线 0.8.462+：ude-scene3d 拆 cpu/graph，lib 1,993 → 583；全 crate 测试再次全绿。
 
 当前架构见 [architecture.md](architecture.md)。
 

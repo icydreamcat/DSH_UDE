@@ -123,7 +123,7 @@ add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 | ude-service | 5 / 966 | lib + recorder/vector/vulkan/benchmark | 2 | 已分层，测试已修 |
 | ude-core | 11 / 4,768 | document.rs 3,064 → 2,098；eval/校验/测试已拆 | 31 | 部分完成 |
 | ude-project | 3 / 1,826 | file.rs / assets.rs 已拆，impl Project 留门面 | 18 + 9 | 已拆 |
-| ude-scene3d | 3 / 2,940 | lib.rs 1,993 + material_graph 875 | 10 | 实验层，待拆 |
+| ude-scene3d | 5 / 2,953 | lib 583 + cpu 1,105 + graph 318 + material 875 + port 72 | 10 | 已拆 |
 | ude-vectorize | 15 / 5,300 | 已按算法分文件，lib 2,147 | 48 | 技术验证，暂不动 |
 | ude-matte | 13 / 3,610 | 已按 edge/region/curve 分文件 | 41 | 基座，暂不动 |
 | ude-encode | 2 / 645 | lib + psd | 9 | 小，暂不动 |
@@ -139,7 +139,7 @@ cargo test --workspace 仍可能随机触发 BLD-1，不是测试失败
 ```
 
 未迁移 ≠ 未验证：其余 crate 已跑通测试，但没有按架构继续拆文件。  
-当前 ude-project 已拆；ude-core/document 部分拆；scene3d 仍未拆。全架构迁移仍未完成。
+引擎 crate 的结构拆分已完成：ude-mcp/gpu/project/scene3d 已拆，ude-core/document 部分拆；剩余是 Session/service 边界与 core document 主体。
 
 ## 5. 重复代码基线（仅体检，不作为分类依据）
 
