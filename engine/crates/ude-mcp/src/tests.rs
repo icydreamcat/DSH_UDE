@@ -2874,4 +2874,29 @@ mod engine_service_session_tests {
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
+    #[test]
+    fn tool_modules_do_not_write_document_directly() {
+        let sources = [
+            ("audio", include_str!("tools/audio.rs")),
+            ("job", include_str!("tools/job.rs")),
+            ("recording", include_str!("tools/recording.rs")),
+            ("project", include_str!("tools/project.rs")),
+            ("doc", include_str!("tools/doc.rs")),
+            ("design", include_str!("tools/design.rs")),
+            ("trace", include_str!("tools/trace.rs")),
+            ("scene3d", include_str!("tools/scene3d.rs")),
+            ("render", include_str!("tools/render.rs")),
+            ("layer", include_str!("tools/layer.rs")),
+            ("text", include_str!("tools/text.rs")),
+            ("effect", include_str!("tools/effect.rs")),
+            ("timeline", include_str!("tools/timeline.rs")),
+            ("engine", include_str!("tools/engine.rs")),
+            ("misc", include_str!("tools/misc.rs")),
+        ];
+        for (name, source) in sources {
+            assert!(!source.contains("require_doc_mut"), "{name} still calls require_doc_mut");
+            assert!(!source.contains("session.doc ="), "{name} still assigns session.doc");
+        }
+    }
+
 }
