@@ -26,16 +26,19 @@ pub(crate) fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Val
         .map_err(|_| UdeError::InvalidDocument("width is too large".to_string()))?;
     let height = u32::try_from(height)
         .map_err(|_| UdeError::InvalidDocument("height is too large".to_string()))?;
-    let document = Document::new(width, height, background)?;
-    session.doc = Some(document);
-    session.reset_history();
-    session.autosave();
-    Ok(text_result(json!({
-        "ok": true,
-        "canvas": { "width": width, "height": height, "background": background },
-        "layerCount": 0,
-        "revision": session.revision
-    })))
+    match session.apply_command(EngineCommand::CreateDocument {
+        width,
+        height,
+        background: background.to_string(),
+    })? {
+        CommandApplied::DocumentCreated { width, height, background, revision } => Ok(text_result(json!({
+            "ok": true,
+            "canvas": { "width": width, "height": height, "background": background },
+            "layerCount": 0,
+            "revision": revision
+        }))),
+        _ => unreachable!("create document command result"),
+    }
 }
 
 pub(crate) fn tool_doc_get(session: &Session) -> Result<Value> {
@@ -50,76 +53,45 @@ pub(crate) fn tool_doc_get(session: &Session) -> Result<Value> {
     })))
 }
 
-pub(crate) fn tool_doc_save(session: &Session, args: &Value) -> Result<Value> {
-    let document = session.require_doc()?;
+pub(crate) fn tool_doc_save(session: &mut Session, args: &Value) -> Result<Value> {
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, "projects/default/design.json")?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    match session.apply_command(EngineCommand::SaveDocument { path })? {
+        CommandApplied::DocumentSaved { path, bytes } => Ok(text_result(json!({
+            "ok": true,
+            "path": path,
+            "bytes": bytes
+        }))),
+        _ => unreachable!("save document command result"),
     }
-    let text = document.to_json()?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text.as_bytes())?;
-    if path.exists() {
-        std::fs::remove_file(&path)?;
-    }
-    std::fs::rename(&tmp, &path)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "path": path.display().to_string(),
-        "bytes": text.len()
-    })))
 }
 
 pub(crate) fn tool_doc_load(session: &mut Session, args: &Value) -> Result<Value> {
     let requested = string_arg(args, "path", "doc_load")?;
     let path = session.resolve_workspace_path(Some(&requested), "projects/default/design.json")?;
-    let text = std::fs::read_to_string(&path)?;
-    let mut document: Document = serde_json::from_str(&text)?;
-    document.ensure_ids();
-    document.validate()?;
-    session.doc = Some(document);
-    session.reset_history();
-    session.autosave();
-    let doc = session.require_doc()?;
-    Ok(text_result(json!({
-        "ok": true,
-        "path": path.display().to_string(),
-        "schemaVersion": doc.schema_version,
-        "layerCount": doc.layers().len(),
-        "revision": session.revision
-    })))
+    match session.apply_command(EngineCommand::LoadDocument { path })? {
+        CommandApplied::DocumentLoaded { path, schema_version, layer_count, revision } => Ok(text_result(json!({
+            "ok": true,
+            "path": path,
+            "schemaVersion": schema_version,
+            "layerCount": layer_count,
+            "revision": revision
+        }))),
+        _ => unreachable!("load document command result"),
+    }
 }
 
 pub(crate) fn tool_doc_recover(session: &mut Session) -> Result<Value> {
-    let root = session.workspace()?;
-    let mut path = root.join("cache").join("autosave.json");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(primary_error) => {
-            let backup = path.with_extension("json.bak");
-            match std::fs::read_to_string(&backup) {
-                Ok(text) => {
-                    path = backup;
-                    text
-                }
-                Err(_) => return Err(primary_error.into()),
-            }
-        }
-    };
-    let mut document: Document = serde_json::from_str(&text)?;
-    document.ensure_ids();
-    document.validate()?;
-    session.doc = Some(document);
-    session.reset_history();
-    let doc = session.require_doc()?;
-    Ok(text_result(json!({
-        "ok": true,
-        "path": path.display().to_string(),
-        "schemaVersion": doc.schema_version,
-        "layerCount": doc.layers().len(),
-        "revision": session.revision
-    })))
+    match session.apply_command(EngineCommand::RecoverDocument)? {
+        CommandApplied::DocumentLoaded { path, schema_version, layer_count, revision } => Ok(text_result(json!({
+            "ok": true,
+            "path": path,
+            "schemaVersion": schema_version,
+            "layerCount": layer_count,
+            "revision": revision
+        }))),
+        _ => unreachable!("recover document command result"),
+    }
 }
 
 pub(crate) fn tool_undo(session: &mut Session) -> Result<Value> {

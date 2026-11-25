@@ -42,37 +42,19 @@ pub(crate) fn tool_effect_update(session: &mut Session, args: &Value) -> Result<
     } else {
         None
     };
-    let document = session.require_doc_mut()?;
-    let layer = document
-        .layers_mut()
-        .iter_mut()
-        .find(|layer| layer.id == layer_id)
-        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown layer id \"{layer_id}\"")))?;
-    let entry = layer
-        .effects
-        .iter_mut()
-        .find(|entry| entry.id() == Some(effect_id.as_str()))
-        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown effect id \"{effect_id}\"")))?;
-    let mut value = serde_json::to_value(entry.effect())?;
-    if let Some(next_type) = patch.get("type")
-        && value.get("type") != Some(next_type)
-    {
-        return Err(UdeError::Unsupported(
-            "effect_update cannot change effect type; add a new effect instead".to_string(),
-        ));
-    }
-    merge_object(&mut value, &patch)?;
-    let next: LayerEffect = serde_json::from_value(value)
-        .map_err(|error| UdeError::InvalidDocument(format!("invalid effect: {error}")))?;
-    next.validate()?;
-    entry.set_effect(next);
-    if let Some(scope) = scope_update {
-        entry.set_scope(scope);
-    }
+    let entry = match session.apply_command(EngineCommand::UpdateEffect {
+        layer_id,
+        effect_id,
+        patch,
+        scope: scope_update,
+    })? {
+        CommandApplied::EffectUpdated { entry, effect_count } => (entry, effect_count),
+        _ => unreachable!("update effect command result"),
+    };
     Ok(text_result(json!({
         "ok": true,
-        "effect": entry,
-        "effectCount": layer.effects.len()
+        "effect": entry.0,
+        "effectCount": entry.1
     })))
 }
 
@@ -112,28 +94,14 @@ pub(crate) fn tool_filter_update(session: &mut Session, args: &Value) -> Result<
     } else {
         None
     };
-    let document = session.require_doc_mut()?;
-    let entry = document
-        .filters_mut()
-        .iter_mut()
-        .find(|entry| entry.id() == Some(filter_id.as_str()))
-        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown filter id \"{filter_id}\"")))?;
-    let mut value = serde_json::to_value(entry.filter())?;
-    if let Some(next_type) = patch.get("type")
-        && value.get("type") != Some(next_type)
-    {
-        return Err(UdeError::Unsupported(
-            "filter_update cannot change filter type; add a new filter instead".to_string(),
-        ));
-    }
-    merge_object(&mut value, &patch)?;
-    let next: CanvasFilter = serde_json::from_value(value)
-        .map_err(|error| UdeError::InvalidDocument(format!("invalid filter: {error}")))?;
-    next.validate()?;
-    entry.set_filter(next);
-    if let Some(scope) = scope_update {
-        entry.set_scope(scope);
-    }
+    let entry = match session.apply_command(EngineCommand::UpdateFilter {
+        filter_id,
+        patch,
+        scope: scope_update,
+    })? {
+        CommandApplied::FilterUpdated { entry } => entry,
+        _ => unreachable!("update filter command result"),
+    };
     Ok(text_result(json!({ "ok": true, "filter": entry })))
 }
 

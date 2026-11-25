@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ude_core::Document;
+
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
@@ -27,9 +29,11 @@ pub enum EngineCommand {
     PrecompFromGroup { group_id: String },
     GroupFromPrecomp { layer_id: String },
     AddEffect { layer_id: String, entry: EffectEntry },
+    UpdateEffect { layer_id: String, effect_id: String, patch: Value, scope: Option<Option<MaskSpec>> },
     RemoveEffect { layer_id: String, effect_id: String },
     ReorderEffect { layer_id: String, effect_id: String, index: usize },
     AddFilter { entry: FilterEntry },
+    UpdateFilter { filter_id: String, patch: Value, scope: Option<Option<MaskSpec>> },
     RemoveFilter { filter_id: String },
     ReorderFilter { filter_id: String, index: usize },
     Undo,
@@ -38,6 +42,10 @@ pub enum EngineCommand {
     AddAudio { track: AudioTrack },
     UpdateAudio { id: String, src: Option<String>, offset_frames: Option<i64>, volume: Option<f32> },
     RemoveAudio { id: String },
+    CreateDocument { width: u32, height: u32, background: String },
+    SaveDocument { path: PathBuf },
+    LoadDocument { path: PathBuf },
+    RecoverDocument,
 }
 
 pub enum CommandApplied {
@@ -52,13 +60,18 @@ pub enum CommandApplied {
     Precomp { layer: Layer, precomp_count: usize },
     PrecompUngrouped { moved: usize },
     EffectAdded { layer: Layer, effect_count: usize },
+    EffectUpdated { entry: EffectEntry, effect_count: usize },
     EffectRemoved { layer_id: String, effect_count: usize },
     EffectReordered { effect_ids: Vec<String> },
     FilterAdded { filters: Vec<FilterEntry> },
+    FilterUpdated { entry: FilterEntry },
     FilterRemoved { filter_count: usize },
     FilterReordered { filter_ids: Vec<String> },
     History { revision: u64, layer_count: usize, can_undo: bool, can_redo: bool },
     AudioTracks { tracks: Vec<AudioTrack> },
+    DocumentCreated { width: u32, height: u32, background: String, revision: u64 },
+    DocumentSaved { path: String, bytes: usize },
+    DocumentLoaded { path: String, schema_version: u32, layer_count: usize, revision: u64 },
 }
 
 impl Session {
@@ -136,6 +149,38 @@ impl Session {
                 let effect_count = layer.effects.len();
                 Ok(CommandApplied::EffectAdded { layer, effect_count })
             }
+            EngineCommand::UpdateEffect { layer_id, effect_id, patch, scope } => {
+                let document = self.require_doc_mut()?;
+                let layer = document
+                    .layers_mut()
+                    .iter_mut()
+                    .find(|layer| layer.id == layer_id)
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown layer id \"{layer_id}\"")))?;
+                let entry = layer
+                    .effects
+                    .iter_mut()
+                    .find(|entry| entry.id() == Some(effect_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown effect id \"{effect_id}\"")))?;
+                let mut value = serde_json::to_value(entry.effect())?;
+                if let Some(next_type) = patch.get("type")
+                    && value.get("type") != Some(next_type)
+                {
+                    return Err(UdeError::Unsupported(
+                        "effect_update cannot change effect type; add a new effect instead".to_string(),
+                    ));
+                }
+                merge_object(&mut value, &patch)?;
+                let next: ude_core::LayerEffect = serde_json::from_value(value)
+                    .map_err(|error| UdeError::InvalidDocument(format!("invalid effect: {error}")))?;
+                next.validate()?;
+                entry.set_effect(next);
+                if let Some(scope) = scope {
+                    entry.set_scope(scope);
+                }
+                let entry = entry.clone();
+                let effect_count = layer.effects.len();
+                Ok(CommandApplied::EffectUpdated { entry, effect_count })
+            }
             EngineCommand::RemoveEffect { layer_id, effect_id } => {
                 let document = self.require_doc_mut()?;
                 let layer = document
@@ -174,6 +219,31 @@ impl Session {
                 let document = self.require_doc_mut()?;
                 document.add_filter(entry)?;
                 Ok(CommandApplied::FilterAdded { filters: document.filters().to_vec() })
+            }
+            EngineCommand::UpdateFilter { filter_id, patch, scope } => {
+                let document = self.require_doc_mut()?;
+                let entry = document
+                    .filters_mut()
+                    .iter_mut()
+                    .find(|entry| entry.id() == Some(filter_id.as_str()))
+                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown filter id \"{filter_id}\"")))?;
+                let mut value = serde_json::to_value(entry.filter())?;
+                if let Some(next_type) = patch.get("type")
+                    && value.get("type") != Some(next_type)
+                {
+                    return Err(UdeError::Unsupported(
+                        "filter_update cannot change filter type; add a new filter instead".to_string(),
+                    ));
+                }
+                merge_object(&mut value, &patch)?;
+                let next: ude_core::CanvasFilter = serde_json::from_value(value)
+                    .map_err(|error| UdeError::InvalidDocument(format!("invalid filter: {error}")))?;
+                next.validate()?;
+                entry.set_filter(next);
+                if let Some(scope) = scope {
+                    entry.set_scope(scope);
+                }
+                Ok(CommandApplied::FilterUpdated { entry: entry.clone() })
             }
             EngineCommand::RemoveFilter { filter_id } => {
                 let document = self.require_doc_mut()?;
@@ -224,6 +294,75 @@ impl Session {
                 let document = self.require_doc_mut()?;
                 document.remove_audio_track(&id)?;
                 Ok(CommandApplied::AudioTracks { tracks: document.composition.audio_tracks.clone() })
+            }
+            EngineCommand::CreateDocument { width, height, background } => {
+                let document = Document::new(width, height, &background)?;
+                self.doc = Some(document);
+                self.reset_history();
+                self.autosave();
+                Ok(CommandApplied::DocumentCreated { width, height, background, revision: self.revision })
+            }
+            EngineCommand::SaveDocument { path } => {
+                let document = self.require_doc()?;
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let text = document.to_json()?;
+                let tmp = path.with_extension("json.tmp");
+                std::fs::write(&tmp, text.as_bytes())?;
+                if path.exists() {
+                    std::fs::remove_file(&path)?;
+                }
+                std::fs::rename(&tmp, &path)?;
+                Ok(CommandApplied::DocumentSaved {
+                    path: path.display().to_string(),
+                    bytes: text.len(),
+                })
+            }
+            EngineCommand::LoadDocument { path } => {
+                let text = std::fs::read_to_string(&path)?;
+                let mut document: Document = serde_json::from_str(&text)?;
+                document.ensure_ids();
+                document.validate()?;
+                self.doc = Some(document);
+                self.reset_history();
+                self.autosave();
+                let doc = self.require_doc()?;
+                Ok(CommandApplied::DocumentLoaded {
+                    path: path.display().to_string(),
+                    schema_version: doc.schema_version,
+                    layer_count: doc.layers().len(),
+                    revision: self.revision,
+                })
+            }
+            EngineCommand::RecoverDocument => {
+                let root = self.workspace()?;
+                let mut path = root.join("cache").join("autosave.json");
+                let text = match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(primary_error) => {
+                        let backup = path.with_extension("json.bak");
+                        match std::fs::read_to_string(&backup) {
+                            Ok(text) => {
+                                path = backup;
+                                text
+                            }
+                            Err(_) => return Err(primary_error.into()),
+                        }
+                    }
+                };
+                let mut document: Document = serde_json::from_str(&text)?;
+                document.ensure_ids();
+                document.validate()?;
+                self.doc = Some(document);
+                self.reset_history();
+                let doc = self.require_doc()?;
+                Ok(CommandApplied::DocumentLoaded {
+                    path: path.display().to_string(),
+                    schema_version: doc.schema_version,
+                    layer_count: doc.layers().len(),
+                    revision: self.revision,
+                })
             }
             EngineCommand::ReorderFilter { filter_id, index } => {
                 let document = self.require_doc_mut()?;
@@ -455,4 +594,14 @@ mod tests {
         }
     }
 
+}
+
+fn merge_object(base: &mut Value, patch: &Value) -> Result<()> {
+    let (Some(base), Some(patch)) = (base.as_object_mut(), patch.as_object()) else {
+        return Err(UdeError::InvalidDocument("patch must be a JSON object".to_string()));
+    };
+    for (key, value) in patch {
+        base.insert(key.clone(), value.clone());
+    }
+    Ok(())
 }
