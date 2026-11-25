@@ -71,6 +71,7 @@
 - 开发线 0.8.462+：EngineService/CommandHandler 下沉 ude-service；mcp 注册 McpCommandHandler；51+2 测试通过。
 - 开发线 0.8.462+：引入 `EngineCommand::AddLayer` / `Session::apply_command`；7 个 layer_add 工具改用 service 命令；ude-service 3 测试通过。
 - 开发线 0.8.462+：Layer 结构命令扩到 delete/reorder/duplicate；ude-service 4 测试、ude-mcp 51 测试通过。
+- 开发线 0.8.462+：Layer 生命周期命令扩到 transform/mask/group/precomp；service 与 mcp 测试通过。
 
 当前架构见 [architecture.md](architecture.md)。
 

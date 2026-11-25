@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
-use ude_core::{Layer, LayerSpec};
+use ude_core::{Layer, LayerSpec, MaskSpec, Transform};
 
 
 /// Typed engine command. Adapters translate their protocol into this; they do
@@ -20,6 +20,12 @@ pub enum EngineCommand {
     DeleteLayer { layer_id: String },
     ReorderLayer { layer_id: String, index: usize },
     DuplicateLayer { layer_id: String, new_id: Option<String> },
+    SetTransform { layer_id: String, transform: Transform },
+    SetMask { layer_id: String, mask: Option<MaskSpec>, frame: Option<u32> },
+    GroupLayers { layer_ids: Vec<String>, id: Option<String>, name: Option<String> },
+    Ungroup { group_id: String },
+    PrecompFromGroup { group_id: String },
+    GroupFromPrecomp { layer_id: String },
 }
 
 pub enum CommandApplied {
@@ -27,6 +33,12 @@ pub enum CommandApplied {
     Deleted { layer_id: String, layer_count: usize },
     Reordered { layer_ids: Vec<String> },
     Duplicated { layer: Layer },
+    Transformed { layer: Layer },
+    MaskUpdated { layer: Layer },
+    Grouped { group: Layer },
+    Ungrouped { moved: usize, layer_ids: Vec<String> },
+    Precomp { layer: Layer, precomp_count: usize },
+    PrecompUngrouped { moved: usize },
 }
 
 impl Session {
@@ -58,6 +70,45 @@ impl Session {
                 let document = self.require_doc_mut()?;
                 let layer = document.duplicate_layer(&layer_id, new_id)?.clone();
                 Ok(CommandApplied::Duplicated { layer })
+            }
+            EngineCommand::SetTransform { layer_id, transform } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.set_transform(&layer_id, transform)?.clone();
+                Ok(CommandApplied::Transformed { layer })
+            }
+            EngineCommand::SetMask { layer_id, mask, frame } => {
+                let document = self.require_doc_mut()?;
+                let layer = if let Some(frame) = frame {
+                    let mask = mask.ok_or_else(|| {
+                        UdeError::InvalidDocument("mask_set with frame needs a mask".to_string())
+                    })?;
+                    document.set_mask_keyframe(&layer_id, frame, mask)?.clone()
+                } else {
+                    document.set_mask(&layer_id, mask)?.clone()
+                };
+                Ok(CommandApplied::MaskUpdated { layer })
+            }
+            EngineCommand::GroupLayers { layer_ids, id, name } => {
+                let document = self.require_doc_mut()?;
+                let group = document.group_layers(&layer_ids, id, name)?.clone();
+                Ok(CommandApplied::Grouped { group })
+            }
+            EngineCommand::Ungroup { group_id } => {
+                let document = self.require_doc_mut()?;
+                let moved = document.ungroup(&group_id)?;
+                let layer_ids = document.layers().iter().map(|layer| layer.id.clone()).collect();
+                Ok(CommandApplied::Ungrouped { moved, layer_ids })
+            }
+            EngineCommand::PrecompFromGroup { group_id } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.precomp_from_group(&group_id)?.clone();
+                let precomp_count = document.precomps.len();
+                Ok(CommandApplied::Precomp { layer, precomp_count })
+            }
+            EngineCommand::GroupFromPrecomp { layer_id } => {
+                let document = self.require_doc_mut()?;
+                let moved = document.group_from_precomp(&layer_id)?;
+                Ok(CommandApplied::PrecompUngrouped { moved })
             }
         }
     }

@@ -222,19 +222,10 @@ pub(crate) fn tool_mask_set(session: &mut Session, args: &Value) -> Result<Value
         .get("frame")
         .and_then(Value::as_u64)
         .map(|value| value as u32);
-    let document = session.require_doc_mut()?;
-    let layer = if let Some(frame) = frame {
-        let mask = mask.ok_or_else(|| {
-            UdeError::InvalidDocument("mask_set with frame needs a mask".to_string())
-        })?;
-        document.set_mask_keyframe(&layer_id, frame, mask)?.clone()
-    } else {
-        document.set_mask(&layer_id, mask)?.clone()
-    };
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer
-    })))
+    match session.apply_command(EngineCommand::SetMask { layer_id, mask, frame })? {
+        CommandApplied::MaskUpdated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
+        _ => unreachable!("mask command result"),
+    }
 }
 
 pub(crate) fn tool_transform_set(session: &mut Session, args: &Value) -> Result<Value> {
@@ -256,12 +247,10 @@ pub(crate) fn tool_transform_set(session: &mut Session, args: &Value) -> Result<
         anchor_x: args.get("anchor_x").and_then(Value::as_f64).unwrap_or(0.5) as f32,
         anchor_y: args.get("anchor_y").and_then(Value::as_f64).unwrap_or(0.5) as f32,
     };
-    let document = session.require_doc_mut()?;
-    let layer = document.set_transform(&layer_id, transform)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer
-    })))
+    match session.apply_command(EngineCommand::SetTransform { layer_id, transform })? {
+        CommandApplied::Transformed { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
+        _ => unreachable!("transform command result"),
+    }
 }
 
 pub(crate) fn tool_layer_update(session: &mut Session, args: &Value) -> Result<Value> {
@@ -479,32 +468,35 @@ pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Valu
         .collect();
     let id = optional_string(args, "id");
     let name = optional_string(args, "name");
-    let document = session.require_doc_mut()?;
-    let group = document.group_layers(&ids, id, name)?.clone();
-    Ok(text_result(json!({ "ok": true, "group": group })))
+    match session.apply_command(EngineCommand::GroupLayers { layer_ids: ids, id, name })? {
+        CommandApplied::Grouped { group } => Ok(text_result(json!({ "ok": true, "group": group }))),
+        _ => unreachable!("group command result"),
+    }
 }
 
 pub(crate) fn tool_group_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "group_ungroup")?;
-    let document = session.require_doc_mut()?;
-    let moved = document.ungroup(&group_id)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "moved": moved,
-        "layerIds": document.layers().iter().map(|layer| &layer.id).collect::<Vec<_>>()
-    })))
+    match session.apply_command(EngineCommand::Ungroup { group_id })? {
+        CommandApplied::Ungrouped { moved, layer_ids } => Ok(text_result(json!({
+            "ok": true,
+            "moved": moved,
+            "layerIds": layer_ids
+        }))),
+        _ => unreachable!("ungroup command result"),
+    }
 }
 
 pub(crate) fn tool_precomp_add(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "precomp_add")?;
-    let document = session.require_doc_mut()?;
-    let layer = document.precomp_from_group(&group_id)?.clone();
-    Ok(text_result(json!({
-        "ok": true,
-        "layer": layer,
-        "precompId": layer.precomp_id,
-        "precompCount": document.precomps.len()
-    })))
+    match session.apply_command(EngineCommand::PrecompFromGroup { group_id })? {
+        CommandApplied::Precomp { layer, precomp_count } => Ok(text_result(json!({
+            "ok": true,
+            "layer": layer,
+            "precompId": layer.precomp_id,
+            "precompCount": precomp_count
+        }))),
+        _ => unreachable!("precomp command result"),
+    }
 }
 
 pub(crate) fn tool_precomp_list(session: &Session) -> Result<Value> {
@@ -527,11 +519,12 @@ pub(crate) fn tool_precomp_list(session: &Session) -> Result<Value> {
 
 pub(crate) fn tool_precomp_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "precomp_ungroup")?;
-    let document = session.require_doc_mut()?;
-    let moved = document.group_from_precomp(&layer_id)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "groupLayerId": layer_id,
-        "moved": moved
-    })))
+    match session.apply_command(EngineCommand::GroupFromPrecomp { layer_id: layer_id.clone() })? {
+        CommandApplied::PrecompUngrouped { moved } => Ok(text_result(json!({
+            "ok": true,
+            "groupLayerId": layer_id,
+            "moved": moved
+        }))),
+        _ => unreachable!("precomp ungroup command result"),
+    }
 }
