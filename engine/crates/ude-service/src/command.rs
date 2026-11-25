@@ -17,6 +17,18 @@ use ude_core::{AudioTrack, CanvasFilter, EffectEntry, FilterEntry, Keyframe, Lay
 
 /// Typed engine command. Adapters translate their protocol into this; they do
 /// not mutate `Document` directly.
+#[derive(Debug, Clone)]
+pub struct LayerPlacement {
+    pub layer_id: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub rotation: f32,
+    pub anchor_x: f32,
+    pub anchor_y: f32,
+}
+
 pub enum EngineCommand {
     AddLayer { spec: LayerSpec },
     DeleteLayer { layer_id: String },
@@ -52,6 +64,7 @@ pub enum EngineCommand {
     RemoveKeyframe { layer_id: Option<String>, property: String, frame: u32 },
     SetLayerTiming { layer_id: String, timing: LayerTiming },
     ReflowText { group_id: String, advance: f32 },
+    PlaceLayers { placements: Vec<LayerPlacement> },
 }
 
 pub enum CommandApplied {
@@ -83,6 +96,7 @@ pub enum CommandApplied {
     KeyframeChanged { layer_id: Option<String>, property: String, frame: u32 },
     LayerTimingSet { layer: Layer },
     TextReflowed { count: usize, layer_count: usize },
+    LayersPlaced { count: usize },
 }
 
 impl Session {
@@ -384,6 +398,27 @@ impl Session {
                     ));
                 }
                 Ok(CommandApplied::KeyframeChanged { layer_id, property, frame })
+            }
+            EngineCommand::PlaceLayers { placements } => {
+                let document = self.require_doc_mut()?;
+                let mut count = 0usize;
+                for placement in placements {
+                    if let Some(layer) = document
+                        .layers_mut()
+                        .iter_mut()
+                        .find(|layer| layer.id == placement.layer_id)
+                    {
+                        layer.x = placement.x;
+                        layer.y = placement.y;
+                        layer.w = placement.w;
+                        layer.h = placement.h;
+                        layer.transform.rotation = placement.rotation;
+                        layer.transform.anchor_x = placement.anchor_x;
+                        layer.transform.anchor_y = placement.anchor_y;
+                        count += 1;
+                    }
+                }
+                Ok(CommandApplied::LayersPlaced { count })
             }
             EngineCommand::ReflowText { group_id, advance } => {
                 let document = self.require_doc_mut()?;

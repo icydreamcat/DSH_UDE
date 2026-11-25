@@ -321,24 +321,30 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
     };
     start += offset * path_length;
     let line_height = text.size * text.line_height;
-    let document = session.require_doc_mut()?;
+    let mut placements = Vec::new();
     for (index, child_id) in children.iter().enumerate() {
         let char_index = visible_indices.get(index).copied().unwrap_or(index);
         let width = advances.get(char_index).copied().unwrap_or(unit_advance);
         let before: f32 = advances.iter().take(char_index).copied().sum();
         let distance = start + before + width * 0.5;
         if let Some(((px, py), angle)) = sample_polyline(&path_points, distance) {
-            if let Some(layer) = layer_mut_by_id(document.layers_mut(), child_id) {
-                layer.x = px - width * 0.5;
-                layer.y = py - line_height * 0.5;
-                layer.w = width;
-                layer.h = line_height;
-                layer.transform.rotation = angle;
-                layer.transform.anchor_x = 0.5;
-                layer.transform.anchor_y = 0.5;
-            }
+            placements.push(LayerPlacement {
+                layer_id: child_id.clone(),
+                x: px - width * 0.5,
+                y: py - line_height * 0.5,
+                w: width,
+                h: line_height,
+                rotation: angle,
+                anchor_x: 0.5,
+                anchor_y: 0.5,
+            });
         }
     }
+    match session.apply_command(EngineCommand::PlaceLayers { placements })? {
+        CommandApplied::LayersPlaced { .. } => {}
+        _ => unreachable!("place layers command result"),
+    }
+    let document = session.require_doc()?;
     let group = document
         .layers()
         .iter()

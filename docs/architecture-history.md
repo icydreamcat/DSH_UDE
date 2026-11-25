@@ -79,6 +79,7 @@
 - 开发线 0.8.462+：Timeline/Keyframe/Timing 命令化；工具层直接写降到 19 处。
 - 开发线 0.8.462+：scene3d add 命令化；工具层直接写降到 15 处。
 - 开发线 0.8.462+：text split/reflow 命令化；工具层直接写降到 13 处。
+- 开发线 0.8.462+：text_on_path 批量放置命令化；工具层直接写降到 12 处。
 
 当前架构见 [architecture.md](architecture.md)。
 

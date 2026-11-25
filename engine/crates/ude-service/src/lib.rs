@@ -191,7 +191,7 @@ impl ude_scene3d::ScenePort for RenderService {
 }
 
 pub use session::{JobQueue, JobView, Session};
-pub use command::{CommandApplied, CommandHandler, CommandRequest, EngineCommand, EngineService, RenderToolRequest};
+pub use command::{CommandApplied, CommandHandler, CommandRequest, EngineCommand, EngineService, LayerPlacement, RenderToolRequest};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
 #[cfg(test)]

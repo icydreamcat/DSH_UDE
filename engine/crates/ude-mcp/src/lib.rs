@@ -43,7 +43,7 @@ use ude_project::{
     verify_assets,
 };
 use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
-use ude_service::{CommandApplied, EngineCommand, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
+use ude_service::{CommandApplied, EngineCommand, LayerPlacement, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 pub use ude_service::{EngineService, RenderToolRequest};
 pub(crate) use command_handler::McpCommandHandler;
 pub use server::serve_stdio;
