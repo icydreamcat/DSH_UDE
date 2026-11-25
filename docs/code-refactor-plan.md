@@ -71,7 +71,61 @@ ude-service/src/
   engine/session.rs command.rs service.rs jobs.rs
 ```
 
-## 5. 门禁
+## 5. 重复代码基线（2026-11-25 复核）
+
+方法：连续 6 行、去空行/纯注释、trim；同一序列出现 ≥2 次算重复块。  
+可复现：`python tools/dev/check-duplication.py --scope prod`。
+
+```text
+生产 8 crate：
+  重复窗口 2,141
+  唯一重复块 846
+  冗余出现 1,295
+
+全仓：
+  重复窗口 3,317
+  唯一重复块 1,392
+  冗余出现 1,925
+
+实验 crate：
+  重复窗口 300
+  唯一重复块 131
+  冗余出现 169
+
+ude-gpu/lib.rs 同文件：
+  重复窗口 839
+  唯一重复块 272
+ude-mcp/lib.rs 同文件：
+  重复窗口 738
+  唯一重复块 316
+```
+
+与 `code-quality-audit.md` 的差异：
+
+```text
+生产“905 个”   ≈ 本次 846 个唯一块（同量级，方法/时点不同）
+全仓“1451 个”  ≈ 本次 1,392 个
+实验“546 个”   ≠ 本次 131 个唯一块 / 300 个窗口
+gpu“1570 次”   ≠ 本次 839 个窗口 / 272 个唯一块
+```
+
+结论：**“上千处”作为重复窗口出现量成立；但审计的具体数字不是统一口径，不能当验收 KPI。**  
+真正可治理的是 wgpu 样板与工具参数/结果样板：
+
+```text
+ude-gpu/lib.rs:
+  RenderPassDescriptor 35
+  BindGroupDescriptor 22
+  create_bind_group 29
+  RenderPipelineDescriptor 26
+
+生产 crate:
+  map_err 114
+  unwrap 352 / expect 229
+  静默吞错 70 处
+```
+
+## 6. 门禁
 
 ```text
 - 单文件 >3k 行 → 评审/拆分
