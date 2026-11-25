@@ -67,6 +67,7 @@
 | [copywriting-logic.md](方向研究/copywriting-logic.md) | 文案逻辑（PM 任务翻译、重心链、修辞功能、收尾纪律） | PLANNED，未实现 |
 | [code-quality-audit.md](方向研究/code-quality-audit.md) | 代码质量审查（分层落地、结构债、顽固习惯、三步改造） | PLANNED，未实现 |
 | [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md) | 仓库整理清点（矛盾/多余/未登记/重叠，分步执行） | PLANNED，清点稿 |
+| [code-refactor-plan.md](code-refactor-plan.md) | 代码结构 move-only 重构计划与迁移队列 | 进行中 |
 
 ## D. 旧审计/规划页（不能当现状）
 

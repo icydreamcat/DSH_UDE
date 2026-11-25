@@ -6,6 +6,7 @@
 
 #![recursion_limit = "512"]
 
+mod tools;
 mod trace;
 mod lineart;
 mod pool;
@@ -3083,29 +3084,29 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "mask_set" => tool_mask_set(session, &args),
         "transform_set" => tool_transform_set(session, &args),
         "layer_timing_set" => tool_layer_timing_set(session, &args),
-        "audio_set" => tool_audio_set(session, &args),
-        "audio_clear" => tool_audio_clear(session),
-        "audio_add" => tool_audio_add(session, &args),
-        "audio_update" => tool_audio_update(session, &args),
-        "audio_remove" => tool_audio_remove(session, &args),
-        "audio_list" => tool_audio_list(session),
+        "audio_set" => tools::audio::tool_audio_set(session, &args),
+        "audio_clear" => tools::audio::tool_audio_clear(session),
+        "audio_add" => tools::audio::tool_audio_add(session, &args),
+        "audio_update" => tools::audio::tool_audio_update(session, &args),
+        "audio_remove" => tools::audio::tool_audio_remove(session, &args),
+        "audio_list" => tools::audio::tool_audio_list(session),
         "timeline_set_duration" => tool_timeline_set_duration(session, &args),
         "keyframe_set" => tool_keyframe_set(session, &args),
         "keyframe_remove" => tool_keyframe_remove(session, &args),
         "keyframe_list" => tool_keyframe_list(session, &args),
         "selection_set" => tool_selection_set(session, &args),
-        "recording_sources" => tool_recording_sources(session, &args),
-        "recording_start" => tool_recording_start(session, &args),
-        "recording_status" => tool_recording_status(session, &args),
-        "recording_stop" => tool_recording_stop(session, &args),
+        "recording_sources" => tools::recording::tool_recording_sources(session, &args),
+        "recording_start" => tools::recording::tool_recording_start(session, &args),
+        "recording_status" => tools::recording::tool_recording_status(session, &args),
+        "recording_stop" => tools::recording::tool_recording_stop(session, &args),
         "render_preview" => tool_render_preview(session, &args),
         "render_export" => tool_render_export(session, &args),
         "video_export" => tool_video_export(session, &args),
         "proxy_export" => tool_proxy_export(session, &args),
-        "job_status" => tool_job_status(session, &args),
-        "job_cancel" => tool_job_cancel(session, &args),
-        "job_list" => tool_job_list(session),
-        "job_resume" => tool_job_resume(session, &args),
+        "job_status" => tools::job::tool_job_status(session, &args),
+        "job_cancel" => tools::job::tool_job_cancel(session, &args),
+        "job_list" => tools::job::tool_job_list(session),
+        "job_resume" => tools::job::tool_job_resume(session, &args),
         other => Err(UdeError::Unsupported(format!("unknown tool \"{other}\""))),
     };
     result
@@ -8750,81 +8751,6 @@ fn tool_layer_timing_set(session: &mut Session, args: &Value) -> Result<Value> {
     Ok(text_result(json!({ "ok": true, "layer": layer })))
 }
 
-fn tool_audio_set(session: &mut Session, args: &Value) -> Result<Value> {
-    let src = string_arg(args, "src", "audio_set")?;
-    let offset_frames = args
-        .get("offset_frames")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let volume = args.get("volume").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-    let document = session.require_doc_mut()?;
-    document.set_audio(Some(AudioTrack {
-        id: String::new(),
-        src,
-        offset_frames,
-        volume,
-        envelope: Vec::new(),
-    }))?;
-    Ok(text_result(
-        json!({ "ok": true, "audioTracks": document.composition.audio_tracks }),
-    ))
-}
-
-fn tool_audio_clear(session: &mut Session) -> Result<Value> {
-    session.require_doc_mut()?.set_audio(None)?;
-    Ok(text_result(json!({ "ok": true, "audioTracks": [] })))
-}
-
-fn tool_audio_add(session: &mut Session, args: &Value) -> Result<Value> {
-    let src = string_arg(args, "src", "audio_add")?;
-    let offset_frames = args
-        .get("offset_frames")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let volume = args.get("volume").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-    let id = optional_string(args, "id").unwrap_or_default();
-    let document = session.require_doc_mut()?;
-    document.add_audio_track(AudioTrack {
-        id,
-        src,
-        offset_frames,
-        volume,
-        envelope: Vec::new(),
-    })?;
-    Ok(text_result(
-        json!({ "ok": true, "audioTracks": document.composition.audio_tracks }),
-    ))
-}
-
-fn tool_audio_update(session: &mut Session, args: &Value) -> Result<Value> {
-    let id = string_arg(args, "id", "audio_update")?;
-    let src = optional_string(args, "src");
-    let offset_frames = args.get("offset_frames").and_then(Value::as_i64);
-    let volume = args.get("volume").and_then(Value::as_f64).map(|v| v as f32);
-    let document = session.require_doc_mut()?;
-    document.update_audio_track(&id, src, offset_frames, volume)?;
-    Ok(text_result(
-        json!({ "ok": true, "audioTracks": document.composition.audio_tracks }),
-    ))
-}
-
-fn tool_audio_remove(session: &mut Session, args: &Value) -> Result<Value> {
-    let id = string_arg(args, "id", "audio_remove")?;
-    let document = session.require_doc_mut()?;
-    document.remove_audio_track(&id)?;
-    Ok(text_result(
-        json!({ "ok": true, "audioTracks": document.composition.audio_tracks }),
-    ))
-}
-
-fn tool_audio_list(session: &Session) -> Result<Value> {
-    let document = session.require_doc()?;
-    Ok(text_result(json!({
-        "ok": true,
-        "audioTracks": document.composition.audio_tracks
-    })))
-}
-
 fn numeric_arg(args: &Value, key: &str, tool: &str) -> Result<f32> {
     args.get(key)
         .and_then(Value::as_f64)
@@ -8956,123 +8882,6 @@ fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
         "revision": session.revision,
         "selection": session.selection
     })))
-}
-
-fn recording_ai_allowed(workspace: &Path) -> (bool, String) {
-    if let Ok(value) = std::env::var("UDE_RECORDING_AI_ALLOWED") {
-        return (
-            value == "1" || value.eq_ignore_ascii_case("true"),
-            "env".to_string(),
-        );
-    }
-    let mut candidates = vec![workspace.join("cache").join("recording-policy.json")];
-    if let Some(parent) = workspace.parent() {
-        candidates.push(parent.join("cache").join("recording-policy.json"));
-    }
-    for path in candidates {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                return (
-                    value
-                        .get("aiAllowed")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    path.display().to_string(),
-                );
-            }
-        }
-    }
-    (false, "default".to_string())
-}
-
-fn ensure_recorder(session: &mut Session) -> &mut ude_service::recorder::RecorderService {
-    if session.recorder.is_none() {
-        session.recorder = Some(ude_service::recorder::RecorderService::new());
-    }
-    session.recorder.as_mut().expect("recorder")
-}
-
-fn tool_recording_sources(session: &mut Session, _args: &Value) -> Result<Value> {
-    let workspace = session.workspace()?;
-    let recorder = ensure_recorder(session);
-    Ok(text_result(recorder.sources(&workspace)))
-}
-
-fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
-    let settings = session.workspace_settings.clone().unwrap_or(Value::Null);
-    let recording = settings.get("recording").cloned().unwrap_or(Value::Null);
-    let source = args
-        .get("source")
-        .and_then(Value::as_str)
-        .or_else(|| recording.get("source").and_then(Value::as_str))
-        .unwrap_or("desktop")
-        .to_string();
-    let audio = args
-        .get("audio")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .or_else(|| {
-            recording
-                .get("audio")
-                .and_then(Value::as_str)
-                .filter(|value| *value != "none")
-                .map(str::to_string)
-        });
-    let fps = args.get("fps").and_then(Value::as_u64).unwrap_or(30) as u32;
-    let codec = args
-        .get("codec")
-        .and_then(Value::as_str)
-        .or_else(|| recording.get("codec").and_then(Value::as_str))
-        .unwrap_or("h264")
-        .to_string();
-    let bitrate_kbps = args
-        .get("bitrateKbps")
-        .and_then(Value::as_u64)
-        .or_else(|| recording.get("bitrateKbps").and_then(Value::as_u64))
-        .unwrap_or(12000) as u32;
-    let workspace = session.workspace()?;
-    let (allowed, policy_source) = recording_ai_allowed(&workspace);
-    if !allowed {
-        return Err(UdeError::Unsupported(format!(
-            "recording_permission_required: AI recording is disabled (source: {policy_source}); set cache/recording-policy.json aiAllowed=true or UDE_RECORDING_AI_ALLOWED=1"
-        )));
-    }
-    let requested_dir = args
-        .get("outputDir")
-        .and_then(Value::as_str)
-        .or_else(|| recording.get("output").and_then(Value::as_str))
-        .unwrap_or("output/recordings")
-        .trim_end_matches(['/', '\\']);
-    let probe = format!("{requested_dir}/recording.mp4");
-    let output_dir = session
-        .resolve_workspace_path(Some(&probe), "output/recordings/recording.mp4")?
-        .parent()
-        .unwrap_or(&workspace)
-        .to_path_buf();
-    let recorder = ensure_recorder(session);
-    let result = recorder.start(
-        &workspace,
-        ude_service::recorder::RecordingConfig {
-            source,
-            audio,
-            fps,
-            codec,
-            bitrate_kbps,
-            output_dir,
-        },
-    )?;
-    Ok(text_result(result))
-}
-
-fn tool_recording_status(session: &mut Session, _args: &Value) -> Result<Value> {
-    let recorder = ensure_recorder(session);
-    Ok(text_result(recorder.status()))
-}
-
-fn tool_recording_stop(session: &mut Session, _args: &Value) -> Result<Value> {
-    let recorder = ensure_recorder(session);
-    let result = recorder.stop()?;
-    Ok(text_result(result))
 }
 
 fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
@@ -10058,60 +9867,6 @@ fn run_ffmpeg(
     }
 }
 
-fn tool_job_status(session: &Session, args: &Value) -> Result<Value> {
-    let id = string_arg(args, "id", "job_status")?;
-    let job = session
-        .jobs
-        .get(&id)
-        .ok_or_else(|| UdeError::Unsupported(format!("unknown job \"{id}\"")))?;
-    Ok(text_result(json!({ "ok": true, "job": job })))
-}
-
-fn tool_job_cancel(session: &Session, args: &Value) -> Result<Value> {
-    let id = string_arg(args, "id", "job_cancel")?;
-    let job = session
-        .jobs
-        .cancel(&id)
-        .ok_or_else(|| UdeError::Unsupported(format!("unknown job \"{id}\"")))?;
-    Ok(text_result(json!({ "ok": true, "job": job })))
-}
-
-fn tool_job_list(session: &Session) -> Result<Value> {
-    Ok(text_result(json!({
-        "ok": true,
-        "jobs": session.jobs.list()
-    })))
-}
-
-fn tool_job_resume(session: &mut Session, args: &Value) -> Result<Value> {
-    let id = string_arg(args, "id", "job_resume")?;
-    let workspace = session.workspace()?;
-    let manifest_path = workspace
-        .join("cache")
-        .join("jobs")
-        .join(&id)
-        .join("job.json");
-    let text = std::fs::read_to_string(&manifest_path)?;
-    let manifest: Value = serde_json::from_str(&text)?;
-    let document_value = manifest
-        .get("document")
-        .cloned()
-        .ok_or_else(|| UdeError::InvalidDocument("job manifest has no document".to_string()))?;
-    let mut document: Document = serde_json::from_value(document_value)?;
-    document.ensure_ids();
-    let mut job_args = manifest.get("args").cloned().unwrap_or_else(|| json!({}));
-    job_args["cache"] = Value::Bool(true);
-    let mut worker = Session::with_workspace(&workspace);
-    worker.doc = Some(document);
-    worker.jobs = session.jobs.clone();
-    let result = tool_video_export(&mut worker, &job_args)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "resumedFrom": id,
-        "result": result
-    })))
-}
-
 /// Stable capability manifest for external, tool-mode callers.
 pub fn tool_manifest(session: &Session) -> Value {
     let tool_count = tools_list(session)
@@ -10469,7 +10224,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
     let recording_permission = session
         .workspace()
         .ok()
-        .map(|workspace| recording_ai_allowed(&workspace));
+        .map(|workspace| tools::recording::recording_ai_allowed(&workspace));
     let text = match uri {
         "ude://skill-approvals" => serde_json::to_string_pretty(&json!({
             "ok": true,

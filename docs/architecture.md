@@ -569,13 +569,14 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | move-only 已迁 audio/job/recording；`ude-mcp/lib.rs` 仍 13,157 行；service 门面未下沉。见 [code-refactor-plan.md](code-refactor-plan.md) |
 
 统计：
 
 ```text
-16 active
+17 active
   OPEN       6
-  PARTIAL    9
+  PARTIAL   10
   DEFERRED   1
   BLOCKED    0
 + BLD-1 构建不稳定（本次已通过重试构建）

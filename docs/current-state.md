@@ -7,6 +7,7 @@
 - **构建状态**：主机 rustc 仍会随机崩溃；本次 release 经单线程重试成功，`tools/bin/ude.exe` 已替换。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
 - **方向研究**：18 篇 PLANNED/DRAFT，覆盖引擎内核、复杂效果、MCP 优化、平台适配、交互/视频/音频专项、代码质量；见 [doc-inventory](doc-inventory.md)，不自动进 active。
+- **代码结构**：move-only 重构进行中；audio/job/recording 已迁出 `ude-mcp/lib.rs`；见 [code-refactor-plan.md](code-refactor-plan.md)。
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
 ## 已经能跑
@@ -55,7 +56,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 这里只保留摘要，不再复制状态表，避免文档漂移。
 
 ```text
-active 16：OPEN 6 / PARTIAL 9 / DEFERRED 1
+active 17：OPEN 6 / PARTIAL 10 / DEFERRED 1
 构建状态 BLD-1（本次已构建）
 R11 规划 5（PLANNED）
 ```
