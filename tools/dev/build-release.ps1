@@ -1,14 +1,13 @@
 param(
-  [int]$Attempts = 8
+  [int]$Attempts = 2
 )
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location (Join-Path $root 'engine')
 
-$env:CARGO_BUILD_JOBS = '1'
 for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
-  Write-Host "release build attempt $attempt/$Attempts (CARGO_BUILD_JOBS=1)"
+  Write-Host "release build attempt $attempt/$Attempts"
   & cargo build --release --offline -p ude-cli
   if ($LASTEXITCODE -eq 0) {
     Write-Host 'release build OK'

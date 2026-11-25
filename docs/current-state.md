@@ -4,7 +4,7 @@
 > **人理解 why**：[technical-explainer.md](technical-explainer.md)。
 > **文档清点**：[doc-inventory.md](doc-inventory.md)。
 
-- **构建状态**：主机 rustc 仍会随机崩溃；本次 release 经单线程重试成功，`tools/bin/ude.exe` 已替换。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
+- **构建状态**：主机已修复稳定；full workspace test 与 opt3 release build 均通过；`tools/bin/ude.exe` 已更新。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
 - **方向研究**：18 篇 PLANNED/DRAFT，覆盖引擎内核、复杂效果、MCP 优化、平台适配、交互/视频/音频专项、代码质量；见 [doc-inventory](doc-inventory.md)，不自动进 active。
 - **代码结构**：文件结构与 Session/EngineService 已下沉；`EngineCommand::AddLayer` 已走 service；其余工具仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1。见 [code-refactor-plan.md](code-refactor-plan.md)。
@@ -57,7 +57,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 
 ```text
 active 15：OPEN 6 / PARTIAL 8 / DEFERRED 1
-构建状态 BLD-1（本次已构建）
+构建状态 BLD-1（已恢复稳定）
 R11 规划 5（PLANNED）
 ```
 

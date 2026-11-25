@@ -1,6 +1,6 @@
 # 构建稳定性
 
-> 当前构建主机存在随机 rustc 崩溃；这不是 UDE 代码的常规编译错误。
+> 主机已维修并进入稳定状态。以下早期崩溃记录保留为历史，不再是当前构建前提。
 
 ## 现象
 
@@ -57,17 +57,40 @@ CARGO_INCREMENTAL=0 cargo test ...
 
 这是 BLD-1 的增量编译路径，不是代码错误。
 
+## 主机修复后的验证
+
+```text
+cargo test --workspace           全绿（未设置 CARGO_INCREMENTAL=0）
+ude-mcp release opt3/codegen 默认  构建成功
+全 crate 测试                     通过
+```
+
+已撤销的临时补丁：
+
+```text
+ude-mcp opt2 / codegen-units=1    已移除，恢复 opt3
+CARGO_INCREMENTAL=0               仅在旧版增量 ICE 时需要，当前非必需
+```
+
+仍保留：
+
+```text
+toolchain 1.99.1                  为可复现发布固定
+RUST_TEST_THREADS=1               GPU 前台测试避免 Vulkan 设备并发卡死
+build-release.ps1                 可保留重试，但当前稳定构建不依赖重试
+```
+
 ## 当前可用性
 
 ```text
-tools/bin/ude.exe   已用重试构建更新（开发构建，未发布）
-最新源码            已提交，本次 release 构建成功
+tools/bin/ude.exe   最新 release（开发构建，未发布）
+最新源码            已提交，release 构建成功
 ```
 
 流程：
 
 ```text
-1. 构建统一走 tools/dev/build-release.ps1
+1. 构建走 tools/dev/build-release.ps1
 2. 不 cargo clean；保留已有产物
 3. 构建成功 ≠ 发布；仍须 A4/4K 回归
 ```

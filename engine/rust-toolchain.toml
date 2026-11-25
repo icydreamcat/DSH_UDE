@@ -1,6 +1,6 @@
 [toolchain]
-# Pin the toolchain: 1.100.0 crashes on dependency crates on this host, and
-# unpinned "stable" made release artifacts non-reproducible.
+# Pin the toolchain for reproducible release artifacts. 1.99.1 is the
+# post-host-repair baseline; 1.100 has not been revalidated yet.
 channel = "1.99.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

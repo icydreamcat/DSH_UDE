@@ -545,10 +545,9 @@ current-state 只做运行摘要，master-backlog 只做索引/R11
 ### 12.1 构建状态
 
 ```text
-BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
-       本次 release 构建成功，tools/bin/ude.exe 已替换
-       仍属开发构建，未发布
-       后续每次构建都走同一脚本，不 cargo clean
+BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通过
+       ude-mcp 的 opt2/codegen-units=1 临时补丁已撤销
+       仍属开发构建，未发布；构建成功 ≠ 发布
 ```
 
 ### 12.2 Active 缺口
@@ -581,7 +580,7 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
   PARTIAL    8
   DEFERRED   1
   BLOCKED    0
-+ BLD-1 构建不稳定（本次已通过重试构建）
++ BLD-1 构建已恢复稳定（历史不稳定记录见 build-stability）
 ```
 
 ### 12.3 R11 规划

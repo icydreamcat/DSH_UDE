@@ -83,6 +83,7 @@
 - 开发线 0.8.462+：trace/engine/project 剩余写入口命令化；工具层 `require_doc_mut`/`session.doc =` 归零；E-10 DONE，active 15。
 - 开发线 0.8.462+：新增 command-boundary MCP smoke（18 checks）与直接写门禁测试。
 - 开发线 0.8.462+：新增 `tools/dev/check-architecture.ps1` 结构门禁（直接写/文件行数/依赖方向/门面重复）。
+- 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。
 

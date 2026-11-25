@@ -65,7 +65,7 @@ release build         通过
 tool-mode smoke       112 tools / 2026-07-28
 ```
 
-`cargo test --workspace` 仍会随机触发主机 rustc `STATUS_HEAP_CORRUPTION`（BLD-1），不是代码错误。
+`cargo test --workspace` 在主机修复后已全绿。
 
 ## 3. 分类原则（不按相似度）
 
@@ -135,7 +135,7 @@ add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 ```text
 每个 crate 单独 cargo test 通过
 ude-cli 第一次测试遇到主机 STATUS_ILLEGAL_INSTRUCTION，重试通过
-cargo test --workspace 仍可能随机触发 BLD-1，不是测试失败
+cargo test --workspace 已全绿；GPU 测试仍保持串行
 ```
 
 未迁移 ≠ 未验证：其余 crate 已跑通测试，但没有按架构继续拆文件。  
