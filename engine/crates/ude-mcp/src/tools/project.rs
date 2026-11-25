@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::{Result, Session, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result};
+use crate::{CommandApplied, EngineCommand, Result, Session, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result};
 use crate::tools::render::tool_render_preview;
 use ude_project::{
     PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
@@ -113,7 +113,7 @@ pub(crate) fn tool_project_preview(session: &Session, args: &Value) -> Result<Va
         .parent()
         .ok_or_else(|| UdeError::InvalidDocument("project_preview: invalid path".to_string()))?;
     let mut preview_session = Session::with_workspace(root);
-    preview_session.doc = Some(document);
+    preview_session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
     let mut preview_args = json!({});
     for key in ["frame", "scale", "format", "quality"] {
         if let Some(value) = args.get(key) {
@@ -494,7 +494,7 @@ pub(crate) fn tool_project_checkout(session: &mut Session, args: &Value) -> Resu
             (document, warnings, false)
         }
     };
-    session.doc = Some(document);
+    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
     let document = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,

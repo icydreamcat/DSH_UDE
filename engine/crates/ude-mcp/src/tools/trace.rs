@@ -147,7 +147,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
                 let document: Document = serde_json::from_value(snapshot.get("document").cloned().unwrap_or(Value::Null))
                     .map_err(|error| UdeError::InvalidDocument(format!("cannot restore trace snapshot: {error}")))?;
                 let after_doc = session.snapshot();
-                session.doc = Some(document);
+                session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
                 session.commit("trace_rejected_rollback", after_doc);
                 accepted_report["rolledBack"] = json!(true);
                 accepted_report["rollbackRevision"] = json!(session.revision);
@@ -220,61 +220,72 @@ pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Va
     }
     let before = session.snapshot();
     let brush_revision = session.revision;
-    let mut added = Vec::new();
-    {
-        let document = session.require_doc_mut()?;
-        let group_id = format!("concept-{concept_id}");
-        let mut group_ids: Vec<String> = Vec::new();
-        if let Some(group) = document.layers().iter().find(|layer| layer.id == group_id).cloned() {
-            group_ids.extend(group.children.iter().map(|child| child.id.clone()));
-            document.ungroup(&group_id)?;
+    let group_id = format!("concept-{concept_id}");
+    let mut group_ids = {
+        let document = session.require_doc()?;
+        document
+            .layers()
+            .iter()
+            .find(|layer| layer.id == group_id)
+            .map(|group| group.children.iter().map(|child| child.id.clone()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    if !group_ids.is_empty() || session.require_doc()?.layers().iter().any(|layer| layer.id == group_id) {
+        session.apply_command(EngineCommand::Ungroup { group_id: group_id.clone() })?;
+    }
+    let mut specs = Vec::new();
+    for (index, stroke) in strokes.iter().enumerate() {
+        let points: Vec<(f32, f32)> = stroke.get("points").and_then(Value::as_array)
+            .ok_or_else(|| UdeError::InvalidDocument("trace_brush stroke needs points[]".to_string()))?
+            .iter()
+            .filter_map(|point| {
+                let pair = point.as_array()?;
+                Some((pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32))
+            })
+            .collect();
+        if points.len() < 2 {
+            return Err(UdeError::InvalidDocument("trace_brush stroke needs 2+ points".to_string()));
         }
-        for (index, stroke) in strokes.iter().enumerate() {
-            let points: Vec<(f32, f32)> = stroke.get("points").and_then(Value::as_array)
-                .ok_or_else(|| UdeError::InvalidDocument("trace_brush stroke needs points[]".to_string()))?
-                .iter()
-                .filter_map(|point| {
-                    let pair = point.as_array()?;
-                    Some((pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32))
-                })
-                .collect();
-            if points.len() < 2 {
-                return Err(UdeError::InvalidDocument("trace_brush stroke needs 2+ points".to_string()));
-            }
-            let min_x = points.iter().map(|p| p.0).fold(f32::MAX, f32::min);
-            let min_y = points.iter().map(|p| p.1).fold(f32::MAX, f32::min);
-            let max_x = points.iter().map(|p| p.0).fold(f32::MIN, f32::max);
-            let max_y = points.iter().map(|p| p.1).fold(f32::MIN, f32::max);
-            let w = (max_x - min_x).max(1.0);
-            let h = (max_y - min_y).max(1.0);
-            let normalized: Vec<[f32; 2]> = points.iter().map(|(x, y)| {
-                [((x - min_x) / w).clamp(0.0, 1.0), ((y - min_y) / h).clamp(0.0, 1.0)]
-            }).collect();
-            let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(1.1) as f32;
-            let color = stroke.get("color").and_then(Value::as_str).unwrap_or("#17161A").to_string();
-            let mut spec = LayerSpec::new(LayerKind::Path, min_x, min_y, w, h);
-            spec.id = Some(format!("brush-{}-{}-{:03}", concept_id, brush_revision, index));
-            spec.name = Some(format!("concept/{concept_id}"));
-            spec.opacity = stroke.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-            spec.path = Some(PathSpec {
-                points: normalized,
-                subpaths: Vec::new(),
-                fill: None,
-                holes: Vec::new(),
-                fill_rule: "nonzero".to_string(),
-                stroke: color,
-                width,
-                closed: false,
-                progress: 1.0,
-                curves: Vec::new(),
-                width_profile: Vec::new(),
-                dash: Vec::new(),
-            });
-            let layer = document.add_layer(spec)?.clone();
-            added.push(layer.id);
-        }
-        group_ids.extend(added.iter().cloned());
-        document.group_layers(&group_ids, Some(group_id), Some(format!("concept/{concept_id}")))?;
+        let min_x = points.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+        let min_y = points.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+        let max_x = points.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+        let max_y = points.iter().map(|p| p.1).fold(f32::MIN, f32::max);
+        let w = (max_x - min_x).max(1.0);
+        let h = (max_y - min_y).max(1.0);
+        let normalized: Vec<[f32; 2]> = points.iter().map(|(x, y)| {
+            [((x - min_x) / w).clamp(0.0, 1.0), ((y - min_y) / h).clamp(0.0, 1.0)]
+        }).collect();
+        let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(1.1) as f32;
+        let color = stroke.get("color").and_then(Value::as_str).unwrap_or("#17161A").to_string();
+        let mut spec = LayerSpec::new(LayerKind::Path, min_x, min_y, w, h);
+        spec.id = Some(format!("brush-{}-{}-{:03}", concept_id, brush_revision, index));
+        spec.name = Some(format!("concept/{concept_id}"));
+        spec.opacity = stroke.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        spec.path = Some(PathSpec {
+            points: normalized,
+            subpaths: Vec::new(),
+            fill: None,
+            holes: Vec::new(),
+            fill_rule: "nonzero".to_string(),
+            stroke: color,
+            width,
+            closed: false,
+            progress: 1.0,
+            curves: Vec::new(),
+            width_profile: Vec::new(),
+            dash: Vec::new(),
+        });
+        specs.push(spec);
+    }
+    let (layers, _) = add_layers_command(session, specs, false)?;
+    let added: Vec<String> = layers.into_iter().map(|layer| layer.id).collect();
+    group_ids.extend(added.iter().cloned());
+    if !group_ids.is_empty() {
+        session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: group_ids,
+            id: Some(group_id),
+            name: Some(format!("concept/{concept_id}")),
+        })?;
     }
     if let Some(document) = &before {
         let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
@@ -314,26 +325,32 @@ pub(crate) fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<V
     let path = session.resolve_workspace_path(Some(reference), reference)?;
     let output = lineart::trace(&path, None, &trace_line_options(&plan))?;
     let before = session.snapshot();
+    let mut specs = Vec::new();
+    let mut stroke_ids = Vec::new();
+    for mut spec in output.layers {
+        let stroke_id = spec.id.clone().unwrap_or_else(|| format!("anchor-{:03}", specs.len()));
+        spec.id = Some(stroke_id.clone());
+        spec.name = Some("anchor".to_string());
+        specs.push(spec);
+        stroke_ids.push(stroke_id);
+    }
+    let (layers, _) = add_layers_command(session, specs, false)?;
+    let ids: Vec<String> = layers.iter().map(|layer| layer.id.clone()).collect();
     let mut strokes = Vec::new();
-    {
-        let document = session.require_doc_mut()?;
-        let mut ids = Vec::new();
-        for mut spec in output.layers {
-            let stroke_id = spec.id.clone().unwrap_or_else(|| format!("anchor-{:03}", ids.len()));
-            spec.id = Some(stroke_id.clone());
-            spec.name = Some("anchor".to_string());
-            let layer = document.add_layer(spec)?.clone();
-            ids.push(layer.id.clone());
-            strokes.push(json!({
-                "strokeId": stroke_id,
-                "layerId": layer.id,
-                "bbox": [layer.x, layer.y, layer.w, layer.h],
-                "name": layer.name
-            }));
-        }
-        if !ids.is_empty() {
-            document.group_layers(&ids, Some("anchor".to_string()), Some("anchor".to_string()))?;
-        }
+    for (layer, stroke_id) in layers.iter().zip(stroke_ids) {
+        strokes.push(json!({
+            "strokeId": stroke_id,
+            "layerId": layer.id,
+            "bbox": [layer.x, layer.y, layer.w, layer.h],
+            "name": layer.name
+        }));
+    }
+    if !ids.is_empty() {
+        session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: ids,
+            id: Some("anchor".to_string()),
+            name: Some("anchor".to_string()),
+        })?;
     }
     if let Some(document) = &before {
         let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
@@ -390,59 +407,72 @@ pub(crate) fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<V
     let before = session.snapshot();
     let mut added = Vec::new();
     let mut results = Vec::new();
-    {
-        let document = session.require_doc_mut()?;
-        let mut anchor_ids: Vec<String> = Vec::new();
-        if let Some(group) = document.layers().iter().find(|layer| layer.id == "anchor").cloned() {
-            anchor_ids.extend(group.children.iter().map(|child| child.id.clone()));
-            document.ungroup("anchor")?;
+    let mut anchor_ids = {
+        let document = session.require_doc()?;
+        document
+            .layers()
+            .iter()
+            .find(|layer| layer.id == "anchor")
+            .map(|group| group.children.iter().map(|child| child.id.clone()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    if !anchor_ids.is_empty() || session.require_doc()?.layers().iter().any(|layer| layer.id == "anchor") {
+        session.apply_command(EngineCommand::Ungroup { group_id: "anchor".to_string() })?;
+    }
+    let mut refined_index = 0usize;
+    for operation in operations {
+        let op = operation.get("op").and_then(Value::as_str).unwrap_or("keep");
+        let stroke_ids: Vec<String> = operation.get("strokeIds").and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default();
+        if stroke_ids.is_empty() {
+            return Err(UdeError::InvalidDocument("trace_refine operation needs strokeIds[]".to_string()));
         }
-        let mut refined_index = 0usize;
-        for operation in operations {
-            let op = operation.get("op").and_then(Value::as_str).unwrap_or("keep");
-            let stroke_ids: Vec<String> = operation.get("strokeIds").and_then(Value::as_array)
-                .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_string).collect())
-                .unwrap_or_default();
-            if stroke_ids.is_empty() {
-                return Err(UdeError::InvalidDocument("trace_refine operation needs strokeIds[]".to_string()));
-            }
-            let mut deleted = Vec::new();
-            for stroke_id in &stroke_ids {
-                let layer_id = layer_of.get(stroke_id)
-                    .ok_or_else(|| UdeError::InvalidDocument(format!("unknown anchor stroke \"{stroke_id}\"")))?;
-                if op != "keep" {
-                    let layer = document.delete_layer(layer_id)?;
-                    deleted.push(layer.id);
+        let mut deleted = Vec::new();
+        for stroke_id in &stroke_ids {
+            let layer_id = layer_of.get(stroke_id)
+                .ok_or_else(|| UdeError::InvalidDocument(format!("unknown anchor stroke \"{stroke_id}\"")))?;
+            if op != "keep" {
+                match session.apply_command(EngineCommand::DeleteLayer { layer_id: layer_id.clone() })? {
+                    CommandApplied::Deleted { layer_id, .. } => deleted.push(layer_id),
+                    _ => unreachable!("delete command result"),
                 }
             }
-            let mut new_layer = Value::Null;
-            if matches!(op, "replace" | "merge") {
-                let points: Vec<(f32, f32)> = operation.get("points").and_then(Value::as_array)
-                    .ok_or_else(|| UdeError::InvalidDocument("replace/merge needs points[]".to_string()))?
-                    .iter()
-                    .filter_map(|point| {
-                        let pair = point.as_array()?;
-                        Some((pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32))
-                    })
-                    .collect();
-                let color = operation.get("color").and_then(Value::as_str).unwrap_or("#17161A");
-                let width = operation.get("width").and_then(Value::as_f64).unwrap_or(1.2) as f32;
-                let mut spec = path_spec_from_absolute(&points, color, width)?;
-                spec.id = Some(format!("refined-{:03}", refined_index));
-                spec.name = Some("refined".to_string());
-                refined_index += 1;
-                let layer = document.add_layer(spec)?.clone();
-                new_layer = json!(layer.id);
-                added.push(layer.id);
-            }
-            results.push(json!({ "op": op, "strokeIds": stroke_ids, "deleted": deleted, "newLayerId": new_layer }));
         }
-        let mut refined_ids: Vec<String> = anchor_ids;
-        refined_ids.extend(added.iter().cloned());
+        let mut new_layer = Value::Null;
+        if matches!(op, "replace" | "merge") {
+            let points: Vec<(f32, f32)> = operation.get("points").and_then(Value::as_array)
+                .ok_or_else(|| UdeError::InvalidDocument("replace/merge needs points[]".to_string()))?
+                .iter()
+                .filter_map(|point| {
+                    let pair = point.as_array()?;
+                    Some((pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32))
+                })
+                .collect();
+            let color = operation.get("color").and_then(Value::as_str).unwrap_or("#17161A");
+            let width = operation.get("width").and_then(Value::as_f64).unwrap_or(1.2) as f32;
+            let mut spec = path_spec_from_absolute(&points, color, width)?;
+            spec.id = Some(format!("refined-{:03}", refined_index));
+            spec.name = Some("refined".to_string());
+            refined_index += 1;
+            let (layer, _) = add_layer_command(session, spec)?;
+            new_layer = json!(layer.id);
+            added.push(layer.id);
+        }
+        results.push(json!({ "op": op, "strokeIds": stroke_ids, "deleted": deleted, "newLayerId": new_layer }));
+    }
+    let mut refined_ids: Vec<String> = anchor_ids;
+    refined_ids.extend(added.iter().cloned());
+    {
+        let document = session.require_doc()?;
         refined_ids.retain(|id| document.layers().iter().any(|layer| layer.id == *id));
-        if !refined_ids.is_empty() {
-            document.group_layers(&refined_ids, Some("refined".to_string()), Some("refined".to_string()))?;
-        }
+    }
+    if !refined_ids.is_empty() {
+        session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: refined_ids,
+            id: Some("refined".to_string()),
+            name: Some("refined".to_string()),
+        })?;
     }
     session.commit("trace_refine", before);
     let value = json!({ "planId": plan_id, "stage": "refine", "operations": operations, "results": results, "createdAt": now_millis() });
@@ -564,18 +594,18 @@ pub(crate) fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Res
         return Err(UdeError::InvalidDocument("trace_region_fill produced no regions".to_string()));
     }
     let before = session.snapshot();
-    let mut ids = Vec::new();
-    {
-        let document = session.require_doc_mut()?;
-        for spec in output.layers {
-            let layer = document.add_layer(spec)?.clone();
-            document.reorder_layer(&layer.id, 0)?;
-            ids.push(layer.id);
-        }
-        document.group_layers(&ids, Some("color-regions".to_string()), Some("color-regions".to_string()))?;
-        if let Some(index) = document.composition.layers.iter().position(|layer| layer.id == "color-regions") {
-            document.reorder_layer("color-regions", index.min(0))?;
-        }
+    let (layers, _) = add_layers_command(session, output.layers, true)?;
+    let ids: Vec<String> = layers.iter().map(|layer| layer.id.clone()).collect();
+    if !ids.is_empty() {
+        session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: ids,
+            id: Some("color-regions".to_string()),
+            name: Some("color-regions".to_string()),
+        })?;
+        session.apply_command(EngineCommand::ReorderLayer {
+            layer_id: "color-regions".to_string(),
+            index: 0,
+        })?;
     }
     session.commit("trace_region_fill", before);
     Ok(text_result(json!({
@@ -612,21 +642,29 @@ pub(crate) fn tool_trace_line_from_regions(session: &mut Session, args: &Value) 
         return Err(UdeError::InvalidDocument("no colour boundaries found".to_string()));
     }
     let before = session.snapshot();
+    let mut specs = Vec::new();
+    let mut stroke_ids = Vec::new();
+    for mut spec in output.layers {
+        let stroke_id = spec.id.clone().unwrap_or_else(|| format!("seed-{:04}", specs.len()));
+        spec.id = Some(stroke_id.clone());
+        specs.push(spec);
+        stroke_ids.push(stroke_id);
+    }
+    let (layers, _) = add_layers_command(session, specs, false)?;
+    let ids: Vec<String> = layers.iter().map(|layer| layer.id.clone()).collect();
     let mut strokes = Vec::new();
-    {
-        let document = session.require_doc_mut()?;
-        let mut ids = Vec::new();
-        for spec in output.layers {
-            let stroke_id = spec.id.clone().unwrap_or_else(|| format!("seed-{:04}", ids.len()));
-            let bbox = [spec.x, spec.y, spec.w, spec.h];
-            let layer = document.add_layer(spec)?.clone();
-            ids.push(layer.id.clone());
-            strokes.push(json!({
-                "strokeId": stroke_id, "layerId": layer.id,
-                "bbox": bbox, "name": layer.name
-            }));
-        }
-        document.group_layers(&ids, Some("anchor".to_string()), Some("anchor".to_string()))?;
+    for (layer, stroke_id) in layers.iter().zip(stroke_ids) {
+        strokes.push(json!({
+            "strokeId": stroke_id, "layerId": layer.id,
+            "bbox": [layer.x, layer.y, layer.w, layer.h], "name": layer.name
+        }));
+    }
+    if !ids.is_empty() {
+        session.apply_command(EngineCommand::GroupLayers {
+            layer_ids: ids,
+            id: Some("anchor".to_string()),
+            name: Some("anchor".to_string()),
+        })?;
     }
     session.commit("trace_line_from_regions", before);
     let value = json!({
@@ -890,13 +928,8 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
         )));
     }
     let (mut ids, mut layer_count) = {
-        let document = session.require_doc_mut()?;
-        let mut ids = Vec::new();
-        for spec in output.layers {
-            let layer = document.add_layer(spec)?.clone();
-            ids.push(layer.id);
-        }
-        (ids, document.layers().len())
+        let (layers, layer_count) = add_layers_command(session, output.layers, false)?;
+        (layers.into_iter().map(|layer| layer.id).collect::<Vec<_>>(), layer_count)
     };
     let mut detail_report = json!({"enabled": false});
     let detail_enabled = args.get("detail").and_then(Value::as_bool).unwrap_or(false);
@@ -932,15 +965,18 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
                         detail_errors.push(format!("roi {index}: layer limit"));
                         continue;
                     }
-                    let mut count = 0usize;
-                    let document = session.require_doc_mut()?;
+                    let mut specs = Vec::new();
                     for mut spec in detail.layers {
                         spec.x += roi.x as f32;
                         spec.y += roi.y as f32;
+                        let count = specs.len();
                         spec.id = Some(format!("detail-{index:02}-{count:02}"));
                         spec.name = Some(format!("detail/roi-{index:02}/{count:02}"));
-                        document.add_layer(spec)?;
-                        count += 1;
+                        specs.push(spec);
+                    }
+                    let count = specs.len();
+                    if !specs.is_empty() {
+                        add_layers_command(session, specs, false)?;
                     }
                     detail_paths += count;
                     detail_rois.push(json!({
@@ -976,14 +1012,14 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
         };
         match lineart::trace(&path, base_image.as_ref(), &line_options) {
             Ok(line) => {
-                let mut ids = Vec::new();
-                let document = session.require_doc_mut()?;
-                for spec in line.layers {
-                    let layer = document.add_layer(spec)?.clone();
-                    ids.push(layer.id);
-                }
+                let (layers, _) = add_layers_command(session, line.layers, false)?;
+                let ids: Vec<String> = layers.into_iter().map(|layer| layer.id).collect();
                 if !ids.is_empty() {
-                    document.group_layers(&ids, Some("lineart".to_string()), Some("lineart".to_string()))?;
+                    session.apply_command(EngineCommand::GroupLayers {
+                        layer_ids: ids.clone(),
+                        id: Some("lineart".to_string()),
+                        name: Some("lineart".to_string()),
+                    })?;
                 }
                 line_report = json!({
                     "enabled": true,

@@ -1924,6 +1924,13 @@ fn add_layer_command(session: &mut Session, spec: LayerSpec) -> Result<(ude_core
     }
 }
 
+fn add_layers_command(session: &mut Session, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
+    match session.apply_command(EngineCommand::AddLayers { specs, front })? {
+        CommandApplied::LayersAdded { layers, layer_count } => Ok((layers, layer_count)),
+        _ => unreachable!("add layers command result"),
+    }
+}
+
 fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
     let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({

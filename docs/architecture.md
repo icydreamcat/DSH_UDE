@@ -576,9 +576,9 @@ BLD-1  主机 rustc 随机崩溃；用 build-release.ps1 单线程重试
 统计：
 
 ```text
-16 active
+15 active
   OPEN       6
-  PARTIAL    9
+  PARTIAL    8
   DEFERRED   1
   BLOCKED    0
 + BLD-1 构建不稳定（本次已通过重试构建）

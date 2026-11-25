@@ -30,6 +30,7 @@ pub struct LayerPlacement {
 }
 
 pub enum EngineCommand {
+    AddLayers { specs: Vec<LayerSpec>, front: bool },
     AddLayer { spec: LayerSpec },
     DeleteLayer { layer_id: String },
     ReorderLayer { layer_id: String, index: usize },
@@ -65,9 +66,13 @@ pub enum EngineCommand {
     SetLayerTiming { layer_id: String, timing: LayerTiming },
     ReflowText { group_id: String, advance: f32 },
     PlaceLayers { placements: Vec<LayerPlacement> },
+    SetExtension { key: String, value: Value },
+    ReplaceDocument { doc: Option<Document> },
+    RestoreState { doc: Option<Document>, design_plan: Option<Value>, design_concept: Option<Value>, revision: u64 },
 }
 
 pub enum CommandApplied {
+    LayersAdded { layers: Vec<Layer>, layer_count: usize },
     Layer { layer: Layer, layer_count: usize },
     Deleted { layer_id: String, layer_count: usize },
     Reordered { layer_ids: Vec<String> },
@@ -97,12 +102,27 @@ pub enum CommandApplied {
     LayerTimingSet { layer: Layer },
     TextReflowed { count: usize, layer_count: usize },
     LayersPlaced { count: usize },
+    ExtensionSet,
+    DocumentSet,
 }
 
 impl Session {
     /// Apply one typed engine command through the service boundary.
     pub fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> {
         match command {
+            EngineCommand::AddLayers { specs, front } => {
+                let document = self.require_doc_mut()?;
+                let mut layers = Vec::with_capacity(specs.len());
+                for spec in specs {
+                    let layer = document.add_layer(spec)?.clone();
+                    if front {
+                        document.reorder_layer(&layer.id, 0)?;
+                    }
+                    layers.push(layer);
+                }
+                let layer_count = document.layers().len();
+                Ok(CommandApplied::LayersAdded { layers, layer_count })
+            }
             EngineCommand::AddLayer { spec } => {
                 let document = self.require_doc_mut()?;
                 let layer = document.add_layer(spec)?.clone();
@@ -398,6 +418,22 @@ impl Session {
                     ));
                 }
                 Ok(CommandApplied::KeyframeChanged { layer_id, property, frame })
+            }
+            EngineCommand::ReplaceDocument { doc } => {
+                self.doc = doc;
+                Ok(CommandApplied::DocumentSet)
+            }
+            EngineCommand::RestoreState { doc, design_plan, design_concept, revision } => {
+                self.doc = doc;
+                self.design_plan = design_plan;
+                self.design_concept = design_concept;
+                self.revision = revision;
+                Ok(CommandApplied::DocumentSet)
+            }
+            EngineCommand::SetExtension { key, value } => {
+                let document = self.require_doc_mut()?;
+                document.extensions.insert(key, value);
+                Ok(CommandApplied::ExtensionSet)
             }
             EngineCommand::PlaceLayers { placements } => {
                 let document = self.require_doc_mut()?;

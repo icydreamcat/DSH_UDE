@@ -68,10 +68,12 @@ pub(crate) fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<V
         }
     }
     if failed && atomic {
-        session.doc = before;
-        session.design_plan = before_plan;
-        session.design_concept = before_concept;
-        session.revision = before_revision;
+        session.apply_command(EngineCommand::RestoreState {
+            doc: before,
+            design_plan: before_plan,
+            design_concept: before_concept,
+            revision: before_revision,
+        })?;
     }
     if !failed {
         if has_edit && session.revision == before_revision {
@@ -121,16 +123,16 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
         }
         "remove" => {
             let name = string_arg(args, "name", "effect_template")?;
-            let document = session.require_doc_mut()?;
-            let mut map = effect_template_map(document);
+            let mut map = effect_template_map(session.require_doc()?);
             if map.remove(name.as_str()).is_none() {
                 return Err(UdeError::InvalidDocument(format!(
                     "unknown effect template \"{name}\""
                 )));
             }
-            document
-                .extensions
-                .insert(KEY.to_string(), Value::Object(map));
+            session.apply_command(EngineCommand::SetExtension {
+                key: KEY.to_string(),
+                value: Value::Object(map),
+            })?;
             Ok(text_result(json!({ "ok": true, "removed": name })))
         }
         "save" => {
@@ -146,7 +148,7 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
                         .map(str::to_string)
                         .collect()
                 });
-            let document = session.require_doc_mut()?;
+            let document = session.require_doc()?;
             let layer = document
                 .layers()
                 .iter()
@@ -174,11 +176,12 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
             let count = entries.len();
             let value = serde_json::to_value(entries)
                 .map_err(|error| UdeError::InvalidDocument(error.to_string()))?;
-            let mut map = effect_template_map(document);
+            let mut map = effect_template_map(session.require_doc()?);
             map.insert(name.to_string(), value);
-            document
-                .extensions
-                .insert(KEY.to_string(), Value::Object(map));
+            session.apply_command(EngineCommand::SetExtension {
+                key: KEY.to_string(),
+                value: Value::Object(map),
+            })?;
             Ok(text_result(
                 json!({ "ok": true, "name": name, "effects": count }),
             ))
@@ -195,7 +198,7 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
                 .get("copy_scope")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let document = session.require_doc_mut()?;
+            let document = session.require_doc()?;
             let templates = effect_template_map(document);
             let value = templates
                 .get(name.as_str())
@@ -222,7 +225,10 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
                             ude_core::EffectEntry::Plain(effect.clone())
                         }
                     };
-                    document.add_effect(target, fresh)?;
+                    session.apply_command(EngineCommand::AddEffect {
+                        layer_id: target.to_string(),
+                        entry: fresh,
+                    })?;
                     copied += 1;
                 }
             }
@@ -282,7 +288,6 @@ pub(crate) fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Va
         ));
     }
     let mut copied = 0usize;
-    let document = session.require_doc_mut()?;
     for target in targets.iter().filter_map(Value::as_str) {
         for entry in &effects {
             let fresh = match entry {
@@ -297,7 +302,10 @@ pub(crate) fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Va
                     ude_core::EffectEntry::Plain(effect.clone())
                 }
             };
-            document.add_effect(target, fresh)?;
+            session.apply_command(EngineCommand::AddEffect {
+                layer_id: target.to_string(),
+                entry: fresh,
+            })?;
             copied += 1;
         }
     }
