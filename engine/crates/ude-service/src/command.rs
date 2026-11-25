@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
-use ude_core::{AudioTrack, CanvasFilter, EffectEntry, FilterEntry, Layer, LayerSpec, MaskSpec, Transform};
+use ude_core::{AudioTrack, CanvasFilter, EffectEntry, FilterEntry, Keyframe, Layer, LayerSpec, LayerTiming, MaskSpec, Transform};
 
 
 /// Typed engine command. Adapters translate their protocol into this; they do
@@ -47,6 +47,10 @@ pub enum EngineCommand {
     SaveDocument { path: PathBuf },
     LoadDocument { path: PathBuf },
     RecoverDocument,
+    SetDuration { frames: u32, fps: Option<String> },
+    SetKeyframe { layer_id: Option<String>, property: String, keyframe: Keyframe },
+    RemoveKeyframe { layer_id: Option<String>, property: String, frame: u32 },
+    SetLayerTiming { layer_id: String, timing: LayerTiming },
 }
 
 pub enum CommandApplied {
@@ -74,6 +78,9 @@ pub enum CommandApplied {
     DocumentCreated { width: u32, height: u32, background: String, revision: u64 },
     DocumentSaved { path: String, bytes: usize },
     DocumentLoaded { path: String, schema_version: u32, layer_count: usize, revision: u64 },
+    Duration { frames: u32, fps: String },
+    KeyframeChanged { layer_id: Option<String>, property: String, frame: u32 },
+    LayerTimingSet { layer: Layer },
 }
 
 impl Session {
@@ -340,6 +347,46 @@ impl Session {
                     layer_count: doc.layers().len(),
                     revision: self.revision,
                 })
+            }
+            EngineCommand::SetDuration { frames, fps } => {
+                let document = self.require_doc_mut()?;
+                document.set_duration(frames, fps)?;
+                Ok(CommandApplied::Duration {
+                    frames: document.composition.duration.frames,
+                    fps: document.composition.duration.fps.clone(),
+                })
+            }
+            EngineCommand::SetKeyframe { layer_id, property, keyframe } => {
+                let frame = keyframe.frame;
+                let document = self.require_doc_mut()?;
+                if let Some(layer_id) = &layer_id {
+                    document.set_keyframe(layer_id, &property, keyframe)?;
+                } else if property.starts_with("filters.") {
+                    document.set_filter_keyframe(&property, keyframe)?;
+                } else {
+                    return Err(UdeError::InvalidDocument(
+                        "keyframe_set needs layer_id for layer properties".to_string(),
+                    ));
+                }
+                Ok(CommandApplied::KeyframeChanged { layer_id, property, frame })
+            }
+            EngineCommand::RemoveKeyframe { layer_id, property, frame } => {
+                let document = self.require_doc_mut()?;
+                if let Some(layer_id) = &layer_id {
+                    document.remove_keyframe(layer_id, &property, frame)?;
+                } else if property.starts_with("filters.") {
+                    document.remove_filter_keyframe(&property, frame)?;
+                } else {
+                    return Err(UdeError::InvalidDocument(
+                        "keyframe_remove needs layer_id for layer properties".to_string(),
+                    ));
+                }
+                Ok(CommandApplied::KeyframeChanged { layer_id, property, frame })
+            }
+            EngineCommand::SetLayerTiming { layer_id, timing } => {
+                let document = self.require_doc_mut()?;
+                let layer = document.set_layer_timing(&layer_id, timing)?.clone();
+                Ok(CommandApplied::LayerTimingSet { layer })
             }
             EngineCommand::RecoverDocument => {
                 let root = self.workspace()?;

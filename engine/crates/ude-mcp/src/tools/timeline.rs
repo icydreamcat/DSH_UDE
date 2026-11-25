@@ -7,13 +7,14 @@ pub(crate) fn tool_timeline_set_duration(session: &mut Session, args: &Value) ->
         UdeError::InvalidDocument("timeline_set_duration needs frames".to_string())
     })? as u32;
     let fps = optional_string(args, "fps");
-    let document = session.require_doc_mut()?;
-    document.set_duration(frames, fps)?;
-    Ok(text_result(json!({
-        "ok": true,
-        "frames": document.composition.duration.frames,
-        "fps": document.composition.duration.fps
-    })))
+    match session.apply_command(EngineCommand::SetDuration { frames, fps })? {
+        CommandApplied::Duration { frames, fps } => Ok(text_result(json!({
+            "ok": true,
+            "frames": frames,
+            "fps": fps
+        }))),
+        _ => unreachable!("duration command result"),
+    }
 }
 
 pub(crate) fn tool_keyframe_set(session: &mut Session, args: &Value) -> Result<Value> {
@@ -34,27 +35,16 @@ pub(crate) fn tool_keyframe_set(session: &mut Session, args: &Value) -> Result<V
         Some(value) => serde_json::from_value(value.clone())
             .map_err(|error| UdeError::InvalidDocument(format!("invalid easing: {error}")))?,
     };
-    let document = session.require_doc_mut()?;
-    let keyframe = Keyframe {
-        frame,
-        value,
-        easing,
-    };
-    if let Some(layer_id) = &layer_id {
-        document.set_keyframe(layer_id, &property, keyframe)?;
-    } else if property.starts_with("filters.") {
-        document.set_filter_keyframe(&property, keyframe)?;
-    } else {
-        return Err(UdeError::InvalidDocument(
-            "keyframe_set needs layer_id for layer properties".to_string(),
-        ));
+    let keyframe = Keyframe { frame, value, easing };
+    match session.apply_command(EngineCommand::SetKeyframe { layer_id, property, keyframe })? {
+        CommandApplied::KeyframeChanged { layer_id, property, frame } => Ok(text_result(json!({
+            "ok": true,
+            "layerId": layer_id,
+            "property": property,
+            "frame": frame
+        }))),
+        _ => unreachable!("keyframe command result"),
     }
-    Ok(text_result(json!({
-        "ok": true,
-        "layerId": layer_id,
-        "property": property,
-        "frame": frame
-    })))
 }
 
 pub(crate) fn tool_keyframe_remove(session: &mut Session, args: &Value) -> Result<Value> {
@@ -65,17 +55,10 @@ pub(crate) fn tool_keyframe_remove(session: &mut Session, args: &Value) -> Resul
         .and_then(Value::as_u64)
         .ok_or_else(|| UdeError::InvalidDocument("keyframe_remove needs frame".to_string()))?
         as u32;
-    let document = session.require_doc_mut()?;
-    if let Some(layer_id) = &layer_id {
-        document.remove_keyframe(layer_id, &property, frame)?;
-    } else if property.starts_with("filters.") {
-        document.remove_filter_keyframe(&property, frame)?;
-    } else {
-        return Err(UdeError::InvalidDocument(
-            "keyframe_remove needs layer_id for layer properties".to_string(),
-        ));
+    match session.apply_command(EngineCommand::RemoveKeyframe { layer_id, property, frame })? {
+        CommandApplied::KeyframeChanged { .. } => Ok(text_result(json!({ "ok": true }))),
+        _ => unreachable!("remove keyframe command result"),
     }
-    Ok(text_result(json!({ "ok": true })))
 }
 
 pub(crate) fn tool_keyframe_list(session: &Session, args: &Value) -> Result<Value> {
@@ -108,15 +91,11 @@ pub(crate) fn tool_layer_timing_set(session: &mut Session, args: &Value) -> Resu
         .get("end_frame")
         .and_then(Value::as_u64)
         .map(|v| v as u32);
-    let document = session.require_doc_mut()?;
-    let layer = document
-        .set_layer_timing(
-            &layer_id,
-            LayerTiming {
-                start_frame,
-                end_frame,
-            },
-        )?
-        .clone();
-    Ok(text_result(json!({ "ok": true, "layer": layer })))
+    match session.apply_command(EngineCommand::SetLayerTiming {
+        layer_id,
+        timing: LayerTiming { start_frame, end_frame },
+    })? {
+        CommandApplied::LayerTimingSet { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
+        _ => unreachable!("timing command result"),
+    }
 }
