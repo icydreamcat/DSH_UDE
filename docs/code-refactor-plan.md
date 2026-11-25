@@ -14,54 +14,65 @@
 
 不让新方向稿继续往 `lib.rs` / `lib.rs` 里堆。
 
-## 2. 已完成（ude-mcp 工具域拆分）
+## 2. 已完成（本轮）
+
+### 2.1 ude-mcp：工具实现全部出 lib.rs
 
 ```text
-crates/ude-mcp/src/tools/audio.rs       6 个 audio 工具
-crates/ude-mcp/src/tools/job.rs         4 个 job 工具 + resume
-crates/ude-mcp/src/tools/recording.rs   4 个 recording 工具 + policy
-crates/ude-mcp/src/tools/project.rs     19 个 project 工具 + .udep 读写/shot/assets
-crates/ude-mcp/src/tools/design.rs      9 个 design 工具
-crates/ude-mcp/src/tools/trace.rs       10 个 trace 工具
-crates/ude-mcp/src/tools/scene3d.rs     8 个 scene3d/material 工具
-crates/ude-mcp/src/tools/render.rs      4 个 render/video 工具
-crates/ude-mcp/src/tools/layer.rs       17 个 layer/group/precomp/mask 工具
-crates/ude-mcp/src/tools/text.rs        4 个 text 工具
-crates/ude-mcp/src/tools/effect.rs      8 个 effect/filter 工具
-crates/ude-mcp/src/tools/timeline.rs    5 个 timeline/keyframe 工具
-crates/ude-mcp/src/tools/engine.rs      3 个 batch/template/copy 工具
-crates/ude-mcp/src/tools/misc.rs        2 个 skill/selection 工具
-crates/ude-mcp/src/schemas.rs           工具 schema
-crates/ude-mcp/src/server.rs            stdio / modern handshake
-crates/ude-mcp/src/engine_service.rs    EngineService facade
-tools/mod.rs                            域声明
+src/schemas.rs          工具 schema
+src/server.rs           stdio / modern handshake / resources
+src/engine_service.rs   EngineService facade
+src/tools/
+  audio.rs  job.rs  recording.rs  project.rs  doc.rs
+  design.rs trace.rs scene3d.rs render.rs layer.rs
+  text.rs effect.rs timeline.rs engine.rs misc.rs
 ```
 
-行为未变；dispatch 仅改为 `tools::<domain>::...`。  
-验证：`ude-mcp` 50 passed / 6 ignored；`lib.rs` 13,402 → 6,090 行（含测试）。  
-剩余 lib 内容：Session/JobQueue、路由、共享 helper、测试；工具实现已全部出文件。
+`lib.rs` 只保留 Session/JobQueue、路由、共享 helper、测试。
 
-## 2.1 分类原则（不按相似度）
+### 2.2 ude-gpu：renderer 按执行职责拆开
+
+```text
+src/lib.rs          GpuRenderer struct、共享类型、纹理/staging、测试
+src/device.rs       device/queue/pipelines/new
+src/frame.rs        render/render_inner/render_layer
+src/content.rs      record_* 内容录制
+src/effects_impl.rs layer effect / mask
+src/filters.rs      canvas filter
+src/effects.rs      CPU effects
+src/assets.rs       AssetSource
+src/extension.rs    FrameExtension
+src/frame_graph.rs  FrameGraph
+src/text.rs fonts.rs
+```
+
+### 2.3 数字
+
+```text
+ude-mcp/lib.rs     13,402 → 6,090（含测试；生产部分 3,246）
+ude-gpu/lib.rs      6,124 → 2,452（含测试；生产部分 1,915）
+```
+
+验证：
+
+```text
+ude-mcp tests        50 passed / 6 ignored
+ude-gpu tests        42 passed
+cargo check --workspace  通过
+```
+
+## 3. 分类原则（不按相似度）
 
 每个函数按**职责与调用边界**归一个域，而不是按代码长得像：
 
 ```text
-协议/传输        protocol / server / resources
+协议/传输        server / resources
 会话状态         Session / undo / jobs / manifest
 门面             EngineService / RenderService
 领域工具         doc layer effect filter render project design trace
                  scene3d material audio recording job skill
 共享基础         args / result / workspace-path / validation
 ```
-
-共享前置（本轮已抽）：
-
-```text
-bounds_arg(args, tool)           x/y/w/h 四个数值参数
-add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
-```
-
-替换前必须按函数边界确认，不能全局替换：本轮曾把 helper 自己的函数体替换成递归调用，被测试栈溢出抓到。
 
 判定顺序：
 
@@ -74,50 +85,26 @@ add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 
 重复度不参与分类，只在迁移后做体检。
 
-## 3. 下一批（按依赖/风险）
+共享前置（已抽）：
 
 ```text
-1. project        19 个工具，独立域，先迁
-2. trace          9 个工具，依赖 tools/trace 模块
-3. design         9 个工具，manifest/block/recipe
-4. scene3d/material 8 个工具，依赖 Scene3d/MaterialGraph
-5. render/video   6 个工具，依赖 RenderService/encode
-6. doc/undo/redo  7 个工具，状态基础（已完成）
-7. layer/effect/filter/group/precomp  20+ 工具
-8. protocol/server/session/EngineService
+bounds_arg(args, tool)           x/y/w/h 四个数值参数
+add_layer_result(session, spec)  add_layer -> 标准 layer/layerCount 返回
 ```
 
-每批只做移动，不改参数、不改返回、不改错误。
+替换时必须按函数边界确认，不能全局替换：本轮曾把 helper 自己的函数体替换成递归调用，被测试栈溢出抓到。
 
-## 4. 目标文件体系
+## 4. 剩余边界
 
 ```text
-ude-mcp/src/
-  lib.rs              serve_stdio + 导出，目标 <300 行
-  protocol.rs         JSON-RPC / modern envelope / resources
-  server.rs           tools/list、tools/call 路由
-  session.rs          迁移期保留，最终下沉 service
-  engine_service.rs   迁移期保留，最终下沉 service
-  tools/
-    mod.rs
-    audio.rs job.rs recording.rs project.rs trace.rs
-    design.rs scene3d.rs render.rs doc.rs layer.rs effect.rs filter.rs
+1. Session/JobQueue 迁到 session.rs，字段改 pub(crate) 或访问器
+2. EngineService/Session 下沉 ude-service；先定义领域命令 API
+3. ude-mcp 工具层禁止直接 require_doc_mut
+4. ude-gpu 的 wgpu 样板 helper（RenderPass/BindGroup/Pipeline）
+5. 架构门禁脚本
 ```
 
-```text
-ude-gpu/src/
-  lib.rs              GpuRenderer facade + render()
-  device.rs targets.rs frame_graph.rs
-  pipelines/          blend content effects filters scene3d text
-  passes/             content effects mask blend filter extension
-  content/            solid path image video text particle group precomp
-```
-
-```text
-ude-service/src/
-  lib.rs              RenderService
-  engine/session.rs command.rs service.rs jobs.rs
-```
+这些是行为/依赖边界改造，不混入本轮 move-only。
 
 ## 5. 重复代码基线（仅体检，不作为分类依据）
 

@@ -61,6 +61,7 @@
 - 开发线 0.8.462+：FrameGraph 成为唯一执行器；RenderPlan 显式规划 Mask/Blend，删除 ordered_layers 与后置 filter 阶段；A4 305ms/55ms。
 - 开发线 0.8.462+：新增 `AssetSource`（image/video 原生数据桥）与 `FrameExtension`（readback 前扩展点，有实际执行测试）；text/scene3d 仍内部直读。
 - 开发线 0.8.462+：GPU 测试并行前台会卡死；`.cargo/config.toml` 默认 `RUST_TEST_THREADS=1`，前台 42 passed/13s。
+- 开发线 0.8.462+：ude-mcp 工具域全部迁出 lib.rs（schema/server/engine_service + 15 个 tools 域）；ude-gpu 拆 device/frame/content/effects/filters；测试 50 + 42 通过。
 
 当前架构见 [architecture.md](architecture.md)。
 
