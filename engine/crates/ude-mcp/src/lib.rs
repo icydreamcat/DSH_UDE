@@ -498,6 +498,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "effect_template" => tools::engine::tool_effect_template(session, &args),
         "font_catalog_build" => tools::font::tool_font_catalog_build(session, &args),
         "font_catalog_page" => tools::font::tool_font_catalog_page(session, &args),
+        "font_catalog_import" => tools::font::tool_font_catalog_import(session, &args),
         "effect_add" => tools::effect::tool_effect_add(session, &args),
         "effect_update" => tools::effect::tool_effect_update(session, &args),
         "effect_remove" => tools::effect::tool_effect_remove(session, &args),

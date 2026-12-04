@@ -25,6 +25,30 @@ pub(crate) fn all_tools() -> Value {
                 vec!["page"]
             ),
             tool(
+                "font_catalog_import",
+                "Validate and merge AI annotations into the local font catalog.",
+                json!({
+                    "directory": { "type": "string", "description": "Relative catalog directory; default cache/fonts" },
+                    "annotations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "index": { "type": "integer", "minimum": 1 },
+                                "family": { "type": "string" },
+                                "serif": { "type": ["boolean", "null"] },
+                                "usage": { "type": "array", "items": { "enum": ["title","subtitle","body","caption","ui","code","display","poster","long-text","print","screen"] } },
+                                "personality": { "type": "array", "items": { "type": "string" } },
+                                "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                                "status": { "enum": ["annotated", "unverified"] }
+                            },
+                            "required": ["index", "family"]
+                        }
+                    }
+                }),
+                vec!["annotations"]
+            ),
+            tool(
                 "capabilities",
                 "Report engine capabilities and limits.",
                 json!({}),

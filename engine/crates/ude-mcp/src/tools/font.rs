@@ -56,3 +56,28 @@ pub(crate) fn tool_font_catalog_page(session: &mut Session, args: &Value) -> Res
         "isError": false
     }))
 }
+
+
+pub(crate) fn tool_font_catalog_import(session: &mut Session, args: &Value) -> Result<Value> {
+    let workspace = session.workspace()?;
+    let directory = match args.get("directory").and_then(Value::as_str) {
+        Some(path) => session.resolve_workspace_path(Some(path), "cache/fonts")?,
+        None => workspace.join("cache").join("fonts"),
+    };
+    let values = args.get("annotations").and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("font_catalog_import needs annotations[]".to_string()))?;
+    let annotations: Vec<ude_service::font_catalog::FontAnnotation> = values
+        .iter()
+        .cloned()
+        .map(serde_json::from_value)
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|error| UdeError::InvalidDocument(format!("invalid annotation: {error}")))?;
+    let report = ude_service::font_catalog::import(&directory, &annotations)?;
+    Ok(text_result(json!({
+        "ok": true,
+        "accepted": report.accepted,
+        "rejected": report.rejected,
+        "issues": report.issues,
+        "catalog": report.catalog,
+    })))
+}

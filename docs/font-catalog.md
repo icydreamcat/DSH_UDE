@@ -1,6 +1,6 @@
 # 本机字体目录与 AI 标注
 
-> 状态：PARTIAL。已有 inventory + 分页样张 + CLI/MCP 入口；面板按钮、CJK 覆盖检测、标注导入待做。
+> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 标注导入；面板按钮与 usage 查询待做。
 
 ## 目标
 
@@ -68,7 +68,19 @@ Latin: A
 
 这样 fallback 不会再伪装成“该字体支持中文”。
 
-## 标注 schema（待实现）
+## 标注导入（已实现）
+
+```text
+font_catalog_import
+  annotations[]：
+    index 必须存在
+    family 必须与 inventory 一致
+    usage 只能使用固定枚举
+    confidence 必须在 0..=1
+    status 只能是 annotated / unverified
+
+cjk_coverage / latin_coverage 以 inventory 为准，不接受 LLM 改写
+```
 
 ```json
 {
