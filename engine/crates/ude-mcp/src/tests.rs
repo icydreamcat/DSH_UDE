@@ -22,7 +22,7 @@ fn engine_service() -> EngineService {
         path
     }
 
-    fn call_json(session: &mut Session, id: u64, name: &str, args: Value) -> Value {
+    fn call_json(session: &mut EngineService, id: u64, name: &str, args: Value) -> Value {
         let response = handle_message(
             session,
             request(id, "tools/call", json!({ "name": name, "arguments": args })),
@@ -37,7 +37,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn initialize_and_discovery_report_protocol_versions() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let response = handle_message(
             &mut session,
             request(1, "initialize", json!({ "protocolVersion": "2025-06-18" })),
@@ -70,7 +70,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn lists_m2_tools() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
@@ -107,7 +107,7 @@ fn engine_service() -> EngineService {
         let workspace = temp_workspace("design-plan");
         std::fs::create_dir_all(workspace.join("assets")).unwrap();
         std::fs::write(workspace.join("assets/test.png"), b"placeholder").unwrap();
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         let plan = json!({
             "width": 320,
             "height": 200,
@@ -166,7 +166,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn stores_a_keyed_path_mask() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             140,
@@ -199,7 +199,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn updates_particle_and_path_parameters() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             120,
@@ -256,7 +256,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn adds_path_and_keys_progress() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             110,
@@ -302,7 +302,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn reflows_a_text_group() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             130,
@@ -341,7 +341,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn splits_text_into_glyph_layers() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             100,
@@ -386,7 +386,7 @@ fn engine_service() -> EngineService {
             b"placeholder",
         )
         .unwrap();
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         let plan = json!({
             "name": "UDEP test",
             "width": 320,
@@ -512,7 +512,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn saves_document_snapshot_and_checkouts_exactly() {
         let workspace = temp_workspace("udep-save");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             30,
@@ -552,7 +552,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn design_plan_rejects_unmarked_asset_reuse() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let plan = json!({
             "width": 320,
             "height": 200,
@@ -588,7 +588,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn design_plan_rejects_absolute_asset_path() {
         let workspace = temp_workspace("design-absolute");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         let plan = json!({
             "width": 320,
             "height": 200,
@@ -621,7 +621,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn creates_document_and_adds_layer() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let create = handle_message(
             &mut session,
             request(
@@ -849,7 +849,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn updates_layers_effects_and_filters_in_place() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             1,
@@ -984,7 +984,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn sets_duration_and_keyframes() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         call_json(
             &mut session,
             1,
@@ -1066,7 +1066,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn undo_redo_autosave_and_recover() {
         let workspace = temp_workspace("history");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1091,7 +1091,7 @@ fn engine_service() -> EngineService {
         let autosave = workspace.join("cache").join("autosave.json");
         assert!(autosave.exists(), "autosave should be written after edits");
 
-        let mut recovered = Session::with_workspace(&workspace);
+        let mut recovered = EngineService::with_workspace(&workspace);
         let recovered_state = call_json(&mut recovered, 6, "doc_recover", json!({}));
         assert_eq!(recovered_state["layerCount"], 1);
 
@@ -1129,7 +1129,7 @@ fn engine_service() -> EngineService {
             return;
         }
         let workspace = temp_workspace("video");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1223,7 +1223,7 @@ fn engine_service() -> EngineService {
             .expect("generate audio 2");
         assert!(status.success());
 
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1349,7 +1349,7 @@ fn engine_service() -> EngineService {
             return;
         }
         let workspace = temp_workspace("video-codecs");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1408,7 +1408,7 @@ fn engine_service() -> EngineService {
     #[ignore = "requires a GPU"]
     fn group_and_precomp_render() {
         let workspace = temp_workspace("group-precomp");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1516,7 +1516,7 @@ fn engine_service() -> EngineService {
             .expect("generate video");
         assert!(status.success());
 
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1559,7 +1559,7 @@ fn engine_service() -> EngineService {
     #[ignore = "requires a GPU"]
     fn async_export_job_completes() {
         let workspace = temp_workspace("job");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1622,7 +1622,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn text_on_path_expands_to_rotated_glyphs() {
         let workspace = temp_workspace("text-path");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1658,7 +1658,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn text_split_preserves_rich_run_style() {
         let workspace = temp_workspace("split-runs");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1707,7 +1707,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn scene3d_preview_renders_isolated_scene() {
         let workspace = temp_workspace("scene3d");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         let out = call_json(
             &mut session,
             1,
@@ -1731,7 +1731,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn scene3d_layer_add_inserts_native_layer() {
         let workspace = temp_workspace("scene3d-layer");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1768,7 +1768,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn scene3d_add_inserts_image_snapshot_layer() {
         let workspace = temp_workspace("scene3d-add");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1800,7 +1800,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn scene3d_video_requires_opt_in_or_selected_scope() {
         let workspace = temp_workspace("scene3d-video");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         let scene = json!({
             "camera": { "position": [3,2,4], "target": [0,0.5,0] },
             "render": { "mode": "raytrace", "context": "video", "scope": "full" },
@@ -1842,7 +1842,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn text_add_accepts_vertical() {
         let workspace = temp_workspace("vertical");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1862,7 +1862,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn text_add_accepts_rich_runs() {
         let workspace = temp_workspace("rich-text");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1892,7 +1892,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn text_add_rejects_unknown_font() {
         let workspace = temp_workspace("font");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1926,7 +1926,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn transform_set_accepts_skew_and_perspective() {
         let workspace = temp_workspace("transform");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1954,7 +1954,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn path_add_accepts_fill_only_shape() {
         let workspace = temp_workspace("fill-path");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -1979,7 +1979,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn layer_corner_radius_add_and_update() {
         let workspace = temp_workspace("corner");
-        let mut session = Session::with_workspace(&workspace);
+        let mut session = EngineService::with_workspace(&workspace);
         call_json(
             &mut session,
             1,
@@ -2005,7 +2005,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn capabilities_lists_actual_filter_and_layer_surface() {
-        let session = Session::new();
+        let session = EngineService::new();
         let response = capabilities_result(&session);
         let text = response["content"][0]["text"]
             .as_str()
@@ -2042,7 +2042,7 @@ fn engine_service() -> EngineService {
     }
     #[test]
     fn observation_channel_cache_selection_and_frame_resource() {
-        let mut session = Session::with_workspace(temp_workspace("observation"));
+        let mut session = EngineService::with_workspace(temp_workspace("observation"));
         call_json(
             &mut session,
             1,
@@ -2144,7 +2144,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn tool_manifest_resource_describes_direct_mode() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let manifest = read_resource_json(&mut session, "ude://tool-manifest");
         assert_eq!(manifest["mode"], "tool");
         assert_eq!(manifest["modelDecisions"], false);
@@ -2153,7 +2153,7 @@ fn engine_service() -> EngineService {
         assert!(manifest["toolCount"].as_u64().unwrap_or(0) >= 100);
     }
 
-    fn read_resource_value(session: &mut Session, uri: &str) -> Value {
+    fn read_resource_value(session: &mut EngineService, uri: &str) -> Value {
         let response = handle_message(
             session,
             request(99, "resources/read", json!({ "uri": uri })),
@@ -2162,7 +2162,7 @@ fn engine_service() -> EngineService {
         response["result"].clone()
     }
 
-    fn read_resource_json(session: &mut Session, uri: &str) -> Value {
+    fn read_resource_json(session: &mut EngineService, uri: &str) -> Value {
         let result = read_resource_value(session, uri);
         let text = result["contents"][0]["text"]
             .as_str()
@@ -2172,7 +2172,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn engine_apply_returns_batch_receipt() {
-        let mut session = Session::with_workspace(temp_workspace("apply"));
+        let mut session = EngineService::with_workspace(temp_workspace("apply"));
         call_json(
             &mut session,
             1,
@@ -2198,7 +2198,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn hard_workflow_blocks_mutation_until_manifest_accepted() {
-        let mut session = Session::with_workspace(temp_workspace("hard-workflow"));
+        let mut session = EngineService::with_workspace(temp_workspace("hard-workflow"));
         call_json(
             &mut session,
             1,
@@ -2326,7 +2326,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn subagent_role_is_read_only_but_can_build_manifest() {
-        let mut session = Session::with_workspace(temp_workspace("subagent-role"));
+        let mut session = EngineService::with_workspace(temp_workspace("subagent-role"));
         session.set_actor_role("architecture".to_string());
         let blocked = handle_message(
             &mut session,
@@ -2384,7 +2384,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn subagent_artifacts_are_loaded_by_main_from_project_files() {
         let workspace = temp_workspace("artifact-handoff");
-        let mut subagent = Session::with_workspace(workspace.clone());
+        let mut subagent = EngineService::with_workspace(workspace.clone());
         subagent.set_actor_role("architecture".to_string());
         call_json(
             &mut subagent,
@@ -2418,7 +2418,7 @@ fn engine_service() -> EngineService {
         let path = workspace.join("projects/demo/artifacts/design/manifest.json");
         assert!(path.exists(), "artifact file missing: {}", path.display());
 
-        let mut main = Session::with_workspace(workspace);
+        let mut main = EngineService::with_workspace(workspace);
         call_json(&mut main, 4, "design_mode", json!({ "mode": "rules" }));
         let loaded = call_json(
             &mut main,
@@ -2446,7 +2446,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn ai_recording_requires_local_permission() {
         let workspace = temp_workspace("recording-policy");
-        let mut session = Session::with_workspace(workspace.clone());
+        let mut session = EngineService::with_workspace(workspace.clone());
         let blocked = handle_message(
             &mut session,
             request(
@@ -2478,7 +2478,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn skill_execution_requires_matching_approval() {
-        let mut session = Session::with_workspace(temp_workspace("skill-approval"));
+        let mut session = EngineService::with_workspace(temp_workspace("skill-approval"));
         call_json(
             &mut session,
             1,
@@ -2547,7 +2547,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn free_mode_unlocked_calls_tools_directly() {
-        let mut session = Session::with_workspace(temp_workspace("free-unlocked"));
+        let mut session = EngineService::with_workspace(temp_workspace("free-unlocked"));
         call_json(
             &mut session,
             1,
@@ -2583,7 +2583,7 @@ fn engine_service() -> EngineService {
         }"#,
         )
         .unwrap();
-        let mut session = Session::with_workspace(workspace);
+        let mut session = EngineService::with_workspace(workspace);
         assert_eq!(session.design_mode(), "free");
         assert_eq!(session.plan_lock(), false);
         assert_eq!(session.architecture_required(), false);
@@ -2600,7 +2600,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn executor_runs_recipe_without_tool_whitelist() {
         let workspace = temp_workspace("execution-recipe");
-        let mut main = Session::with_workspace(workspace.clone());
+        let mut main = EngineService::with_workspace(workspace.clone());
         call_json(&mut main, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
         call_json(&mut main, 2, "design_mode", json!({ "mode": "rules" }));
         call_json(&mut main, 3, "design_manifest", json!({
@@ -2614,7 +2614,7 @@ fn engine_service() -> EngineService {
         call_json(&mut main, 5, "design_manifest", json!({ "action": "merge" }));
         call_json(&mut main, 6, "design_manifest", json!({ "action": "accept" }));
 
-        let mut executor = Session::with_workspace(workspace);
+        let mut executor = EngineService::with_workspace(workspace);
         executor.set_actor_role("executor".to_string());
         executor.doc = main.doc.clone();
         let direct = handle_message(
@@ -2647,7 +2647,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn executor_tool_list_hides_management() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         session.set_actor_role("executor".to_string());
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
@@ -2666,7 +2666,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn block_brief_and_design_artifacts() {
         let workspace = temp_workspace("block-artifacts");
-        let mut lead = Session::with_workspace(workspace.clone());
+        let mut lead = EngineService::with_workspace(workspace.clone());
         lead.set_actor_role("design-lead".to_string());
         let brief = call_json(&mut lead, 1, "design_block", json!({
             "action": "brief",
@@ -2679,7 +2679,7 @@ fn engine_service() -> EngineService {
         }));
         let brief_hash = brief["briefHash"].as_str().expect("hash").to_string();
 
-        let mut block = Session::with_workspace(workspace.clone());
+        let mut block = EngineService::with_workspace(workspace.clone());
         block.set_actor_role("block-designer".to_string());
         block.set_block_scope(Some("hero".to_string()));
         call_json(&mut block, 2, "design_block", json!({
@@ -2709,7 +2709,7 @@ fn engine_service() -> EngineService {
             "notes": "summary passes"
         }));
 
-        let mut executor = Session::with_workspace(workspace);
+        let mut executor = EngineService::with_workspace(workspace);
         executor.set_actor_role("executor".to_string());
         let got = call_json(&mut executor, 5, "design_block", json!({
             "action": "get", "blockId": "hero", "kind": "all"
@@ -2735,7 +2735,7 @@ fn engine_service() -> EngineService {
 
     #[test]
     fn tool_mode_is_direct_call_without_manifest() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let mode = call_json(&mut session, 1, "design_mode", json!({ "mode": "tool" }));
         assert_eq!(mode["designMode"], "tool");
         assert_eq!(mode["planLock"], false);
@@ -2771,7 +2771,7 @@ fn engine_service() -> EngineService {
             }
         }
         image.save(workspace.join("ref.png")).expect("png");
-        let mut session = Session::with_workspace(workspace);
+        let mut session = EngineService::with_workspace(workspace);
         call_json(&mut session, 1, "doc_create", json!({ "width": 32, "height": 32, "background": "#FFFFFF" }));
         call_json(&mut session, 2, "design_mode", json!({ "mode": "free", "planLock": false }));
         call_json(&mut session, 3, "trace_task", json!({
@@ -2803,7 +2803,7 @@ mod engine_service_session_tests {
 
     #[test]
     fn adapter_entry_does_not_require_engine_handler() {
-        let mut session = Session::new();
+        let mut session = EngineService::new();
         let response = handle_message(&mut session, json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": "doc_create", "arguments": {} }

@@ -1,5 +1,6 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, Result, UdeError};
@@ -9,7 +10,7 @@ use ude_service::{MaterialService, RenderKind, RenderRequest as ServiceRenderReq
 use ude_service::vulkan_runtime::{ensure_vulkan, vulkan_render};
 use crate::{Session, add_layer_command, blend_arg, numeric_arg, opacity_arg, optional_string, string_arg, text_result};
 
-pub(crate) fn tool_scene3d_layer_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_scene3d_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_layer_add")?;
     let y = numeric_arg(args, "y", "scene3d_layer_add")?;
     let w = numeric_arg(args, "w", "scene3d_layer_add")?;
@@ -55,7 +56,7 @@ pub(crate) fn tool_scene3d_layer_add(session: &mut Session, args: &Value) -> Res
     })))
 }
 
-pub(crate) fn tool_material_preview(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_material_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let width = args.get("width").and_then(Value::as_u64).unwrap_or(720) as u32;
     let height = args.get("height").and_then(Value::as_u64).unwrap_or(720) as u32;
     if width == 0 || height == 0 || width > 2048 || height > 2048 {
@@ -99,7 +100,7 @@ pub(crate) fn tool_material_preview(session: &mut Session, args: &Value) -> Resu
     }))
 }
 
-pub(crate) fn tool_material_layer_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_material_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "material_layer_add")?;
     let y = numeric_arg(args, "y", "material_layer_add")?;
     let w = numeric_arg(args, "w", "material_layer_add")?;
@@ -167,7 +168,7 @@ pub(crate) fn tool_material_layer_add(session: &mut Session, args: &Value) -> Re
     })))
 }
 
-pub(crate) fn tool_material_compare(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_material_compare(session: &mut EngineService, args: &Value) -> Result<Value> {
     let width = args.get("width").and_then(Value::as_u64).unwrap_or(640) as u32;
     let height = args.get("height").and_then(Value::as_u64).unwrap_or(360) as u32;
     if width == 0 || height == 0 || width > 2048 || height > 2048 {
@@ -266,7 +267,7 @@ pub(crate) fn tool_material_compare(session: &mut Session, args: &Value) -> Resu
     ))
 }
 
-pub(crate) fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_scene3d_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_add")?;
     let y = numeric_arg(args, "y", "scene3d_add")?;
     let w = numeric_arg(args, "w", "scene3d_add")?;
@@ -351,7 +352,7 @@ pub(crate) fn tool_scene3d_add(session: &mut Session, args: &Value) -> Result<Va
     })))
 }
 
-pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_scene3d_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let width = args.get("width").and_then(Value::as_u64).unwrap_or(960) as u32;
     let height = args.get("height").and_then(Value::as_u64).unwrap_or(540) as u32;
     if width == 0 || height == 0 || width > 4096 || height > 4096 {
@@ -486,7 +487,7 @@ fn scene3d_document(scene: &Scene3d, width: u32, height: u32) -> Result<Document
 }
 
 fn render_scene3d_vulkan(
-    session: &mut Session,
+    session: &mut EngineService,
     scene: &Scene3d,
     width: u32,
     height: u32,
@@ -510,7 +511,7 @@ fn render_scene3d_vulkan(
         .render(scene)
 }
 
-pub(crate) fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_scene3d_vulkan_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_vulkan_add")?;
     let y = numeric_arg(args, "y", "scene3d_vulkan_add")?;
     let w = numeric_arg(args, "w", "scene3d_vulkan_add")?;
@@ -588,7 +589,7 @@ pub(crate) fn tool_scene3d_vulkan_add(session: &mut Session, args: &Value) -> Re
     })))
 }
 
-pub(crate) fn tool_scene3d_vulkan_preview(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_scene3d_vulkan_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let width = args.get("width").and_then(Value::as_u64).unwrap_or(960) as u32;
     let height = args.get("height").and_then(Value::as_u64).unwrap_or(540) as u32;
     if width == 0 || height == 0 || width > 4096 || height > 4096 {

@@ -1,5 +1,6 @@
 //! JSON-RPC stdio server and modern MCP handshake.
 
+use crate::EngineService;
 use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 use ude_core::Result;
@@ -7,7 +8,7 @@ use crate::{Session, call_tool, read_resource, resources_list, tools_list};
 
 pub fn serve_stdio() -> Result<()> {
     let stdin = io::stdin();
-    let mut service = Session::new();
+    let mut service = EngineService::new();
     let mut stdout = io::stdout().lock();
 
     for line in stdin.lock().lines() {
@@ -32,7 +33,7 @@ pub fn serve_stdio() -> Result<()> {
 }
 
 /// Handle one JSON-RPC message. Public for tests and embedding.
-pub(crate) fn handle_message(session: &mut Session, message: Value) -> Option<Value> {
+pub(crate) fn handle_message(session: &mut EngineService, message: Value) -> Option<Value> {
     let id = message.get("id").cloned();
     let method = message.get("method").and_then(Value::as_str)?;
     if method.starts_with("notifications/") {

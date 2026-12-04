@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{CanvasFilter, EffectEntry, FilterEntry, LayerEffect, Result, UdeError};
 use crate::{CommandApplied, EngineCommand, Session, scope_arg, string_arg, text_result};
 
-pub(crate) fn tool_effect_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_add")?;
     let effect: LayerEffect = serde_json::from_value(args.clone())
         .map_err(|error| UdeError::InvalidDocument(format!("invalid effect: {error}")))?;
@@ -20,7 +21,7 @@ pub(crate) fn tool_effect_add(session: &mut Session, args: &Value) -> Result<Val
     }
 }
 
-pub(crate) fn tool_filter_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_filter_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let filter: CanvasFilter = serde_json::from_value(args.clone())
         .map_err(|error| UdeError::InvalidDocument(format!("invalid filter: {error}")))?;
     let scope = scope_arg(args)?;
@@ -35,7 +36,7 @@ pub(crate) fn tool_filter_add(session: &mut Session, args: &Value) -> Result<Val
     }
 }
 
-pub(crate) fn tool_effect_update(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_update(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_update")?;
     let effect_id = string_arg(args, "effect_id", "effect_update")?;
     let patch = args.get("patch").cloned().unwrap_or_else(|| json!({}));
@@ -60,7 +61,7 @@ pub(crate) fn tool_effect_update(session: &mut Session, args: &Value) -> Result<
     })))
 }
 
-pub(crate) fn tool_effect_remove(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_remove(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_remove")?;
     let effect_id = string_arg(args, "effect_id", "effect_remove")?;
     match ude_service::command::apply_command(session, EngineCommand::RemoveEffect { layer_id, effect_id })? {
@@ -73,7 +74,7 @@ pub(crate) fn tool_effect_remove(session: &mut Session, args: &Value) -> Result<
     }
 }
 
-pub(crate) fn tool_effect_reorder(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_reorder(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_reorder")?;
     let effect_id = string_arg(args, "effect_id", "effect_reorder")?;
     let index = args.get("index").and_then(Value::as_u64).ok_or_else(|| {
@@ -88,7 +89,7 @@ pub(crate) fn tool_effect_reorder(session: &mut Session, args: &Value) -> Result
     }
 }
 
-pub(crate) fn tool_filter_update(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_filter_update(session: &mut EngineService, args: &Value) -> Result<Value> {
     let filter_id = string_arg(args, "filter_id", "filter_update")?;
     let patch = args.get("patch").cloned().unwrap_or_else(|| json!({}));
     let scope_update = if args.get("scope").is_some() {
@@ -107,7 +108,7 @@ pub(crate) fn tool_filter_update(session: &mut Session, args: &Value) -> Result<
     Ok(text_result(json!({ "ok": true, "filter": entry })))
 }
 
-pub(crate) fn tool_filter_remove(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_filter_remove(session: &mut EngineService, args: &Value) -> Result<Value> {
     let filter_id = string_arg(args, "filter_id", "filter_remove")?;
     match ude_service::command::apply_command(session, EngineCommand::RemoveFilter { filter_id })? {
         CommandApplied::FilterRemoved { filter_count } => Ok(text_result(json!({
@@ -118,7 +119,7 @@ pub(crate) fn tool_filter_remove(session: &mut Session, args: &Value) -> Result<
     }
 }
 
-pub(crate) fn tool_filter_reorder(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_filter_reorder(session: &mut EngineService, args: &Value) -> Result<Value> {
     let filter_id = string_arg(args, "filter_id", "filter_reorder")?;
     let index = args.get("index").and_then(Value::as_u64).ok_or_else(|| {
         UdeError::InvalidDocument("filter_reorder needs integer index".to_string())

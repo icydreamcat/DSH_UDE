@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use crate::{CommandApplied, EngineCommand, Session, dispatch_tool, effect_template_map, is_edit_tool, result_receipt, skill_is_approved, string_arg, text_result};
 
-pub(crate) fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_engine_batch(session: &mut EngineService, args: &Value) -> Result<Value> {
     if let Some(skill) = args.get("skill") {
         let id = skill
             .get("id")
@@ -111,7 +112,7 @@ pub(crate) fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_template(session: &mut EngineService, args: &Value) -> Result<Value> {
     const KEY: &str = "ude.effect_templates";
     let action = args.get("action").and_then(Value::as_str).unwrap_or("");
     match action {
@@ -244,7 +245,7 @@ pub(crate) fn tool_effect_template(session: &mut Session, args: &Value) -> Resul
     }
 }
 
-pub(crate) fn tool_effect_copy(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_effect_copy(session: &mut EngineService, args: &Value) -> Result<Value> {
     let from = string_arg(args, "from_layer", "effect_copy")?;
     let targets = args
         .get("to_layers")

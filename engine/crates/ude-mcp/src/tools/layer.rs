@@ -1,18 +1,19 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{ImageFit, ImageSpec, LayerKind, LayerSpec, ParticleSpec, PathSpec, Result, Transform, UdeError, VideoSpec};
 use crate::{CommandApplied, EngineCommand, Session, add_layer_result, add_shape_layer, blend_arg, bounds_arg, opacity_arg, optional_string, string_arg, text_result};
 
-pub(crate) fn tool_layer_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     add_shape_layer(session, args, LayerKind::Rect, "layer_add")
 }
 
-pub(crate) fn tool_ellipse_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_ellipse_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     add_shape_layer(session, args, LayerKind::Ellipse, "ellipse_add")
 }
 
-pub(crate) fn tool_particle_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_particle_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "particle_add")?;
     let count = args.get("count").and_then(Value::as_u64).unwrap_or(1000) as u32;
     let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(7);
@@ -55,7 +56,7 @@ pub(crate) fn tool_particle_add(session: &mut Session, args: &Value) -> Result<V
     add_layer_result(session, spec)
 }
 
-pub(crate) fn tool_path_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_path_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "path_add")?;
     let stroke = args
         .get("stroke")
@@ -169,7 +170,7 @@ pub(crate) fn tool_path_add(session: &mut Session, args: &Value) -> Result<Value
     add_layer_result(session, spec)
 }
 
-pub(crate) fn tool_image_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_image_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "image_add")?;
     let src = string_arg(args, "src", "image_add")?;
     let fit = match args.get("fit") {
@@ -187,7 +188,7 @@ pub(crate) fn tool_image_add(session: &mut Session, args: &Value) -> Result<Valu
     add_layer_result(session, spec)
 }
 
-pub(crate) fn tool_video_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_video_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "video_add")?;
     let src = string_arg(args, "src", "video_add")?;
     let fit = match args.get("fit") {
@@ -211,7 +212,7 @@ pub(crate) fn tool_video_add(session: &mut Session, args: &Value) -> Result<Valu
     add_layer_result(session, spec)
 }
 
-pub(crate) fn tool_mask_set(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_mask_set(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "mask_set")?;
     let mask = match args.get("mask") {
         None | Some(Value::Null) => None,
@@ -230,7 +231,7 @@ pub(crate) fn tool_mask_set(session: &mut Session, args: &Value) -> Result<Value
     }
 }
 
-pub(crate) fn tool_transform_set(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_transform_set(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "transform_set")?;
     let transform = Transform {
         scale_x: args.get("scale_x").and_then(Value::as_f64).unwrap_or(1.0) as f32,
@@ -255,14 +256,14 @@ pub(crate) fn tool_transform_set(session: &mut Session, args: &Value) -> Result<
     }
 }
 
-pub(crate) fn tool_layer_update(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_update(session: &mut EngineService, args: &Value) -> Result<Value> {
     match ude_service::command::apply_command(session, EngineCommand::UpdateLayer { args: args.clone() })? {
         CommandApplied::LayerUpdated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("update layer command result"),
     }
 }
 
-pub(crate) fn tool_layer_delete(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_delete(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_delete")?;
     match ude_service::command::apply_command(session, EngineCommand::DeleteLayer { layer_id })? {
         CommandApplied::Deleted { layer_id, layer_count } => Ok(text_result(json!({
@@ -274,7 +275,7 @@ pub(crate) fn tool_layer_delete(session: &mut Session, args: &Value) -> Result<V
     }
 }
 
-pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_reorder(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_reorder")?;
     let index =
         args.get("index").and_then(Value::as_u64).ok_or_else(|| {
@@ -289,7 +290,7 @@ pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<
     }
 }
 
-pub(crate) fn tool_layer_duplicate(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_duplicate(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_duplicate")?;
     let new_id = optional_string(args, "new_id");
     match ude_service::command::apply_command(session, EngineCommand::DuplicateLayer { layer_id, new_id })? {
@@ -298,7 +299,7 @@ pub(crate) fn tool_layer_duplicate(session: &mut Session, args: &Value) -> Resul
     }
 }
 
-pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_group_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let ids: Vec<String> = args
         .get("layer_ids")
         .and_then(Value::as_array)
@@ -315,7 +316,7 @@ pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Valu
     }
 }
 
-pub(crate) fn tool_group_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_group_ungroup(session: &mut EngineService, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "group_ungroup")?;
     match ude_service::command::apply_command(session, EngineCommand::Ungroup { group_id })? {
         CommandApplied::Ungrouped { moved, layer_ids } => Ok(text_result(json!({
@@ -327,7 +328,7 @@ pub(crate) fn tool_group_ungroup(session: &mut Session, args: &Value) -> Result<
     }
 }
 
-pub(crate) fn tool_precomp_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_precomp_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "precomp_add")?;
     match ude_service::command::apply_command(session, EngineCommand::PrecompFromGroup { group_id })? {
         CommandApplied::Precomp { layer, precomp_count } => Ok(text_result(json!({
@@ -340,7 +341,7 @@ pub(crate) fn tool_precomp_add(session: &mut Session, args: &Value) -> Result<Va
     }
 }
 
-pub(crate) fn tool_precomp_list(session: &Session) -> Result<Value> {
+pub(crate) fn tool_precomp_list(session: &EngineService) -> Result<Value> {
     let document = session.require_doc()?;
     let precomps: Vec<Value> = document
         .precomps
@@ -358,7 +359,7 @@ pub(crate) fn tool_precomp_list(session: &Session) -> Result<Value> {
     Ok(text_result(json!({ "ok": true, "precomps": precomps })))
 }
 
-pub(crate) fn tool_precomp_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_precomp_ungroup(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "precomp_ungroup")?;
     match ude_service::command::apply_command(session, EngineCommand::GroupFromPrecomp { layer_id: layer_id.clone() })? {
         CommandApplied::PrecompUngrouped { moved } => Ok(text_result(json!({

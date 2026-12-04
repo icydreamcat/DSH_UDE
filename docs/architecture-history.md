@@ -2492,3 +2492,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：`Session::apply_command` 收为 pub(crate)；MCP 统一走 `ude_service::command::apply_command`，工具不再直接调用 Session 命令方法。
 
 - 开发线 0.8.462+：作业查询/取消/列表从 MCP 移入 ude-service（jobs）；job_resume 仍依赖导出工具，单独保留。
+
+- 开发线 0.8.462+：MCP 工具签名从 `&mut Session` 统一迁移到 `&mut EngineService`；server 持有 EngineService；MCP 源码不再出现裸 Session。

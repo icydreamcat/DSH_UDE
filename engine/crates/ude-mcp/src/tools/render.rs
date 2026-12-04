@@ -1,5 +1,6 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -11,7 +12,7 @@ use ude_service::render_frames::render_hard_frames;
 use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 use crate::{CachedFrame, Session, audio_inputs, fps_to_f32, frame_cache_key, run_ffmpeg, text_result, tool_result_bytes};
 
-pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
     let document = match frame {
@@ -44,7 +45,7 @@ pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result
         format_name
     );
 
-    if let Some(cached) = session.frames.get(&frame_id) {
+    if let Some(cached) = session.frames.get(&frame_id).cloned() {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -130,7 +131,7 @@ pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result
     }))
 }
 
-pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
     let document = match frame {
@@ -177,7 +178,7 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
                 return;
             }
             let result = (|| -> Result<Value> {
-                let mut worker = Session::with_workspace(workspace);
+                let mut worker = EngineService::with_workspace(workspace);
                 worker.doc = Some(document);
                 ude_service::render_runtime::ensure_renderer(&mut worker)?;
                 tool_render_export(&mut worker, &worker_args)
@@ -364,7 +365,7 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
     }))
 }
 
-pub(crate) fn tool_proxy_export(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_proxy_export(session: &mut EngineService, args: &Value) -> Result<Value> {
     let mut proxy = args.clone();
     proxy["proxy"] = Value::Bool(true);
     if proxy.get("format").is_none() {
@@ -373,7 +374,7 @@ pub(crate) fn tool_proxy_export(session: &mut Session, args: &Value) -> Result<V
     tool_video_export(session, &proxy)
 }
 
-pub(crate) fn tool_video_export(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_video_export(session: &mut EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let format = args.get("format").and_then(Value::as_str).unwrap_or("mp4");
     let extension = match format {

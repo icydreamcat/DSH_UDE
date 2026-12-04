@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{LayerKind, LayerSpec, Result, TextAlign, TextRun, TextSpec, UdeError};
 use crate::{CommandApplied, EngineCommand, LayerPlacement, Session, add_layer_command, add_layer_result, blend_arg, bounds_arg, numeric_arg, opacity_arg, optional_string, remap_line_runs, sample_polyline, string_arg, styled_text_spec, text_path_polyline, text_result};
 
-pub(crate) fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_text_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "text_add")?;
     let text = string_arg(args, "text", "text_add")?;
     let size = numeric_arg(args, "size", "text_add")?;
@@ -82,7 +83,7 @@ pub(crate) fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value
     add_layer_result(session, spec)
 }
 
-pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_text_split(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "text_split")?;
     let mode = args.get("mode").and_then(Value::as_str).unwrap_or("chars");
     let group = args.get("group").and_then(Value::as_bool).unwrap_or(false);
@@ -220,7 +221,7 @@ pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Val
     })))
 }
 
-pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_text_on_path(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "text_on_path")?;
     let path_id = string_arg(args, "path_id", "text_on_path")?;
     let document = session.require_doc()?;
@@ -362,7 +363,7 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_text_reflow(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_text_reflow(session: &mut EngineService, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "text_reflow")?;
     let advance = numeric_arg(args, "advance", "text_reflow")?;
     match ude_service::command::apply_command(session, EngineCommand::ReflowText { group_id: group_id.clone(), advance })? {

@@ -1,5 +1,6 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use std::collections::HashSet;
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
@@ -10,7 +11,7 @@ use crate::{
     recipe_path, string_arg, summarize_doc, text_result, validate_design_assets, validate_manifest_node,
 };
 
-pub(crate) fn tool_design_plan(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_design_plan(session: &EngineService, args: &Value) -> Result<Value> {
     let plan = plan_arg(args, "design_plan")?;
     let (doc, warnings) = compile_design_plan(plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
@@ -21,7 +22,7 @@ pub(crate) fn tool_design_plan(session: &Session, args: &Value) -> Result<Value>
     })))
 }
 
-pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_design_apply(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan = plan_arg(args, "design_apply")?;
     let (doc, warnings) = compile_design_plan(plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
@@ -46,7 +47,7 @@ pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_shot_compose(session: &mut EngineService, args: &Value) -> Result<Value> {
     let shot = args
         .get("shot")
         .filter(|value| value.is_object())
@@ -98,7 +99,7 @@ pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_design_qa(session: &Session) -> Result<Value> {
+pub(crate) fn tool_design_qa(session: &EngineService) -> Result<Value> {
     let doc = session.require_doc()?;
     Ok(text_result(collect_doc_qa(
         doc,
@@ -106,7 +107,7 @@ pub(crate) fn tool_design_qa(session: &Session) -> Result<Value> {
     )))
 }
 
-pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_design_mode(session: &mut EngineService, args: &Value) -> Result<Value> {
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
         if !matches!(mode, "rules" | "free" | "tool") {
             return Err(UdeError::InvalidDocument(
@@ -148,7 +149,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
     })))
 }
 
-pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_design_block(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args
         .get("action")
         .and_then(Value::as_str)
@@ -385,7 +386,7 @@ pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<V
     }
 }
 
-pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_execution_recipe(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args
         .get("action")
         .and_then(Value::as_str)
@@ -571,7 +572,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
     }
 }
 
-pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_design_manifest(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args
         .get("action")
         .and_then(Value::as_str)
@@ -682,13 +683,14 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             })))
         }
         "accept" => {
-            let manifest = session.manifest().clone().ok_or_else(|| {
+            let manifest = session.manifest().cloned().ok_or_else(|| {
                 UdeError::InvalidDocument("accept needs a merged manifest".to_string())
             })?;
             let mut seen = HashSet::new();
             validate_manifest_node(&manifest, &mut seen, Some("root"))?;
             session.set_manifest_hash(manifest_hash(&manifest));
-            session.set_manifest_acceptance(true, session.revision());
+            let revision = session.revision();
+            session.set_manifest_acceptance(true, revision);
             bind_design_manifest_to_document(session);
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
@@ -718,7 +720,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
     }
 }
 
-pub(crate) fn tool_design_summary(session: &Session) -> Result<Value> {
+pub(crate) fn tool_design_summary(session: &EngineService) -> Result<Value> {
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,

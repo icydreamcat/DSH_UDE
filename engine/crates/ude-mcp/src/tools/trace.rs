@@ -1,5 +1,6 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use std::collections::HashMap;
 use serde_json::{Value, json};
 use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, PathSpec, Result, UdeError};
@@ -10,7 +11,7 @@ use crate::{
     trace_line_options, write_trace_file,
 };
 
-pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_task(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let trace_id = args.get("traceId").and_then(Value::as_str).unwrap_or("trace");
@@ -199,7 +200,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
     }
 }
 
-pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_brush(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_brush")?;
     let concept_id = string_arg(args, "conceptId", "trace_brush")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
@@ -320,7 +321,7 @@ pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Va
     })))
 }
 
-pub(crate) fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_anchor(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_anchor")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
@@ -393,7 +394,7 @@ pub(crate) fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_refine(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_refine")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
@@ -494,7 +495,7 @@ pub(crate) fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<V
     })))
 }
 
-pub(crate) fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_pool(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
     let plan_id = string_arg(args, "planId", "trace_pool")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
@@ -580,7 +581,7 @@ pub(crate) fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Val
     }
 }
 
-pub(crate) fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_region_fill(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_region_fill")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
@@ -625,7 +626,7 @@ pub(crate) fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Res
     })))
 }
 
-pub(crate) fn tool_trace_line_from_regions(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_line_from_regions(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_line_from_regions")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
@@ -691,7 +692,7 @@ pub(crate) fn tool_trace_line_from_regions(session: &mut Session, args: &Value) 
     })))
 }
 
-pub(crate) fn tool_trace_soft_edges(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_soft_edges(session: &mut EngineService, args: &Value) -> Result<Value> {
     let plan_id = string_arg(args, "planId", "trace_soft_edges")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
     let plan_doc = read_trace_file(session, project, &plan_id, "plan.json")?;
@@ -716,7 +717,7 @@ pub(crate) fn tool_trace_soft_edges(session: &mut Session, args: &Value) -> Resu
     })))
 }
 
-pub(crate) fn tool_trace_component(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_trace_component(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("scope");
     let plan_id = string_arg(args, "planId", "trace_component")?;
     let project = args.get("project").and_then(Value::as_str).unwrap_or("default");
@@ -875,7 +876,7 @@ pub(crate) fn tool_trace_component(session: &mut Session, args: &Value) -> Resul
     }
 }
 
-pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_reference_trace(session: &mut EngineService, args: &Value) -> Result<Value> {
     if args.get("action").and_then(Value::as_str).unwrap_or("run") == "status" {
         return Ok(text_result(json!({
             "ok": true,

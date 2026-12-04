@@ -1,11 +1,12 @@
 //! Local font catalog tools: build annotation sheets and read one page.
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::{Session, text_result};
 
-pub(crate) fn tool_font_catalog_build(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_font_catalog_build(session: &mut EngineService, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;
     let output = match args.get("output").and_then(Value::as_str) {
         Some(path) => session.resolve_workspace_path(Some(path), "cache/fonts")?,
@@ -24,7 +25,7 @@ pub(crate) fn tool_font_catalog_build(session: &mut Session, args: &Value) -> Re
     })))
 }
 
-pub(crate) fn tool_font_catalog_page(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_font_catalog_page(session: &mut EngineService, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;
     let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as usize;
     let directory = match args.get("directory").and_then(Value::as_str) {
@@ -58,7 +59,7 @@ pub(crate) fn tool_font_catalog_page(session: &mut Session, args: &Value) -> Res
 }
 
 
-pub(crate) fn tool_font_catalog_import(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_font_catalog_import(session: &mut EngineService, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;
     let directory = match args.get("directory").and_then(Value::as_str) {
         Some(path) => session.resolve_workspace_path(Some(path), "cache/fonts")?,
@@ -83,7 +84,7 @@ pub(crate) fn tool_font_catalog_import(session: &mut Session, args: &Value) -> R
 }
 
 
-pub(crate) fn tool_font_catalog_lookup(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_font_catalog_lookup(session: &mut EngineService, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;
     let directory = match args.get("directory").and_then(Value::as_str) {
         Some(path) => session.resolve_workspace_path(Some(path), "cache/fonts")?,

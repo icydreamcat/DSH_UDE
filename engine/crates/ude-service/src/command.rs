@@ -524,6 +524,15 @@ pub struct EngineService {
     session: Session,
 }
 
+impl std::ops::Deref for EngineService {
+    type Target = Session;
+    fn deref(&self) -> &Self::Target { &self.session }
+}
+
+impl std::ops::DerefMut for EngineService {
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.session }
+}
+
 impl EngineService {
     pub fn new() -> Self {
         Self { session: Session::new() }

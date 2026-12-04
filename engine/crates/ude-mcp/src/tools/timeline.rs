@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Easing, Keyframe, LayerTiming, Result, UdeError};
 use crate::{CommandApplied, EngineCommand, Session, optional_string, string_arg, text_result};
 
-pub(crate) fn tool_timeline_set_duration(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_timeline_set_duration(session: &mut EngineService, args: &Value) -> Result<Value> {
     let frames = args.get("frames").and_then(Value::as_u64).ok_or_else(|| {
         UdeError::InvalidDocument("timeline_set_duration needs frames".to_string())
     })? as u32;
@@ -19,7 +20,7 @@ pub(crate) fn tool_timeline_set_duration(session: &mut Session, args: &Value) ->
     }
 }
 
-pub(crate) fn tool_keyframe_set(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_keyframe_set(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = optional_string(args, "layer_id");
     let property = string_arg(args, "property", "keyframe_set")?;
     let frame = args
@@ -49,7 +50,7 @@ pub(crate) fn tool_keyframe_set(session: &mut Session, args: &Value) -> Result<V
     }
 }
 
-pub(crate) fn tool_keyframe_remove(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_keyframe_remove(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = optional_string(args, "layer_id");
     let property = string_arg(args, "property", "keyframe_remove")?;
     let frame = args
@@ -63,7 +64,7 @@ pub(crate) fn tool_keyframe_remove(session: &mut Session, args: &Value) -> Resul
     }
 }
 
-pub(crate) fn tool_keyframe_list(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_keyframe_list(session: &EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?;
     let layer_id = args.get("layer_id").and_then(Value::as_str);
     let keyframes: Vec<Value> = document
@@ -86,7 +87,7 @@ pub(crate) fn tool_keyframe_list(session: &Session, args: &Value) -> Result<Valu
     })))
 }
 
-pub(crate) fn tool_layer_timing_set(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_layer_timing_set(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_timing_set")?;
     let start_frame = args.get("start_frame").and_then(Value::as_u64).unwrap_or(0) as u32;
     let end_frame = args

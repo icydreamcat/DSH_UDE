@@ -1,10 +1,9 @@
 # Engine Service / middle layer
 
-> Status: **execution ownership not migrated**. `EngineService` currently owns
-> Session + persistence only. `CommandHandler` and `EngineService::execute` were
-> removed because they called back into MCP. MCP tools still hold `&mut Session`
-> and execute commands/resources directly. This document's target is the service
-> execution boundary; the current code does not satisfy it yet.
+> Status: **ownership migrated, encapsulation pending**. `EngineService` owns the
+> Session and is the MCP tool boundary. MCP no longer names `Session`. A
+> `Deref<Target=Session>` remains temporarily so existing tool bodies can migrate
+> incrementally; removing it is the next boundary step.
 
 ## Why
 

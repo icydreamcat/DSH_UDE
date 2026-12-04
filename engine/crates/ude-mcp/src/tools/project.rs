@@ -1,5 +1,6 @@
 //! `.udep` project tools: save/open/patch/shot/assets.
 
+use crate::EngineService;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ use ude_project::{
 };
 use ude_core::{Document, LayerKind, UdeError};
 
-pub(crate) fn project_path(session: &Session, args: &Value) -> Result<PathBuf> {
+pub(crate) fn project_path(session: &EngineService, args: &Value) -> Result<PathBuf> {
     session.resolve_workspace_path(
         args.get("path").and_then(Value::as_str),
         "projects/default/design.udep",
@@ -47,7 +48,7 @@ pub(crate) fn create_project_at(path: &Path, plan: &Value) -> Result<Value> {
     })))
 }
 
-pub(crate) fn tool_project_create(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_create(session: &EngineService, args: &Value) -> Result<Value> {
     let plan = args
         .get("plan")
         .filter(|value| value.is_object())
@@ -56,7 +57,7 @@ pub(crate) fn tool_project_create(session: &Session, args: &Value) -> Result<Val
     create_project_at(&path, plan)
 }
 
-pub(crate) fn tool_project_import_json(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_import_json(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let json_path = session.resolve_workspace_path(
         args.get("json_path").and_then(Value::as_str),
@@ -68,7 +69,7 @@ pub(crate) fn tool_project_import_json(session: &Session, args: &Value) -> Resul
     create_project_at(&path, &plan)
 }
 
-pub(crate) fn tool_project_export_json(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_export_json(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let project = project_result(Project::open(&path))?;
     let plan = project_result(project.to_plan())?;
@@ -87,7 +88,7 @@ pub(crate) fn tool_project_export_json(session: &Session, args: &Value) -> Resul
     })))
 }
 
-pub(crate) fn tool_project_preview(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_preview(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let project = project_result(Project::open(&path))?;
     let mut snapshot = None;
@@ -112,7 +113,7 @@ pub(crate) fn tool_project_preview(session: &Session, args: &Value) -> Result<Va
     let root = path
         .parent()
         .ok_or_else(|| UdeError::InvalidDocument("project_preview: invalid path".to_string()))?;
-    let mut preview_session = Session::with_workspace(root);
+    let mut preview_session = EngineService::with_workspace(root);
     ude_service::command::apply_command(&mut preview_session, EngineCommand::ReplaceDocument { doc: Some(document) })?;
     let mut preview_args = json!({});
     for key in ["frame", "scale", "format", "quality"] {
@@ -149,14 +150,14 @@ pub(crate) fn tool_project_preview(session: &Session, args: &Value) -> Result<Va
     Ok(rendered)
 }
 
-pub(crate) fn tool_project_commit(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_commit(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     project_result(Project::compact(&path))?;
     let project = project_result(Project::open(&path))?;
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_save(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_save(session: &EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?;
     let path = session.resolve_workspace_path(
         args.get("path").and_then(Value::as_str),
@@ -198,7 +199,7 @@ pub(crate) fn project_summary(project: &Project, path: &Path) -> Value {
     })
 }
 
-pub(crate) fn tool_project_open(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_open(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let (project, recovered) = project_result(Project::open_recovering(&path))?;
     let mut summary = project_summary(&project, &path);
@@ -206,7 +207,7 @@ pub(crate) fn tool_project_open(session: &Session, args: &Value) -> Result<Value
     Ok(text_result(summary))
 }
 
-pub(crate) fn tool_project_index(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_index(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let project = project_result(Project::open(&path))?;
     Ok(text_result(json!({
@@ -219,7 +220,7 @@ pub(crate) fn tool_project_index(session: &Session, args: &Value) -> Result<Valu
     })))
 }
 
-pub(crate) fn tool_project_shot(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_shot(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let shot_id = string_arg(args, "shot_id", "project_shot")?;
     let project = project_result(Project::open(&path))?;
@@ -231,7 +232,7 @@ pub(crate) fn tool_project_shot(session: &Session, args: &Value) -> Result<Value
     })))
 }
 
-pub(crate) fn tool_project_shot_patch(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_shot_patch(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let shot_id = string_arg(args, "shot_id", "project_shot_patch")?;
     let shot = args
@@ -250,7 +251,7 @@ pub(crate) fn tool_project_shot_patch(session: &Session, args: &Value) -> Result
     })))
 }
 
-pub(crate) fn tool_project_assets_relink(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_assets_relink(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let asset_id = string_arg(args, "asset_id", "project_assets_relink")?;
     let new_path = string_arg(args, "new_path", "project_assets_relink")?;
@@ -281,7 +282,7 @@ pub(crate) fn tool_project_assets_relink(session: &Session, args: &Value) -> Res
     })))
 }
 
-pub(crate) fn tool_project_assets_scan(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_assets_scan(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let root = path.parent().ok_or_else(|| {
         UdeError::InvalidDocument("project_assets_scan: invalid path".to_string())
@@ -337,7 +338,7 @@ fn rewrite_project_from_plan(path: &Path, plan: &Value, old: &Project) -> Result
     Ok(project)
 }
 
-pub(crate) fn tool_project_assets_verify(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_assets_verify(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let root = path.parent().ok_or_else(|| {
         UdeError::InvalidDocument("project_assets_verify: invalid path".to_string())
@@ -352,13 +353,13 @@ pub(crate) fn tool_project_assets_verify(session: &Session, args: &Value) -> Res
     })))
 }
 
-pub(crate) fn tool_project_undo(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_undo(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let project = project_result(Project::undo_last(&path))?;
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_shot_add(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_shot_add(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let shot = args
         .get("shot")
@@ -376,7 +377,7 @@ pub(crate) fn tool_project_shot_add(session: &Session, args: &Value) -> Result<V
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_shot_remove(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_shot_remove(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let shot_id = string_arg(args, "shot_id", "project_shot_remove")?;
     let old = project_result(Project::open(&path))?;
@@ -401,7 +402,7 @@ pub(crate) fn tool_project_shot_remove(session: &Session, args: &Value) -> Resul
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_shot_reorder(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_shot_reorder(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let ids = args
         .get("shot_ids")
@@ -447,7 +448,7 @@ pub(crate) fn tool_project_shot_reorder(session: &Session, args: &Value) -> Resu
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_meta_patch(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_meta_patch(session: &EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let meta = args
         .get("meta")
@@ -472,7 +473,7 @@ pub(crate) fn tool_project_meta_patch(session: &Session, args: &Value) -> Result
     Ok(text_result(project_summary(&project, &path)))
 }
 
-pub(crate) fn tool_project_checkout(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_project_checkout(session: &mut EngineService, args: &Value) -> Result<Value> {
     let path = project_path(session, args)?;
     let project = project_result(Project::open(&path))?;
     let mut snapshot = None;

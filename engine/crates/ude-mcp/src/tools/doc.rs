@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Document, Result, UdeError};
 use crate::{CommandApplied, EngineCommand, Session, string_arg, text_result};
 
-pub(crate) fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested_width = args.get("width").and_then(Value::as_u64);
     let requested_height = args.get("height").and_then(Value::as_u64);
     let (width, height) = match (requested_width, requested_height) {
@@ -43,7 +44,7 @@ pub(crate) fn tool_doc_create(session: &mut Session, args: &Value) -> Result<Val
     }
 }
 
-pub(crate) fn tool_doc_get(session: &Session) -> Result<Value> {
+pub(crate) fn tool_doc_get(session: &EngineService) -> Result<Value> {
     let document = session.require_doc()?;
     Ok(text_result(json!({
         "document": serde_json::to_value(document)?,
@@ -55,7 +56,7 @@ pub(crate) fn tool_doc_get(session: &Session) -> Result<Value> {
     })))
 }
 
-pub(crate) fn tool_doc_save(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_doc_save(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, "projects/default/design.json")?;
     match ude_service::command::apply_command(session, EngineCommand::SaveDocument { path })? {
@@ -68,7 +69,7 @@ pub(crate) fn tool_doc_save(session: &mut Session, args: &Value) -> Result<Value
     }
 }
 
-pub(crate) fn tool_doc_load(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_doc_load(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested = string_arg(args, "path", "doc_load")?;
     let path = session.resolve_workspace_path(Some(&requested), "projects/default/design.json")?;
     match ude_service::command::apply_command(session, EngineCommand::LoadDocument { path })? {
@@ -83,7 +84,7 @@ pub(crate) fn tool_doc_load(session: &mut Session, args: &Value) -> Result<Value
     }
 }
 
-pub(crate) fn tool_doc_recover(session: &mut Session) -> Result<Value> {
+pub(crate) fn tool_doc_recover(session: &mut EngineService) -> Result<Value> {
     match ude_service::command::apply_command(session, EngineCommand::RecoverDocument)? {
         CommandApplied::DocumentLoaded { path, schema_version, layer_count, revision } => Ok(text_result(json!({
             "ok": true,
@@ -96,7 +97,7 @@ pub(crate) fn tool_doc_recover(session: &mut Session) -> Result<Value> {
     }
 }
 
-pub(crate) fn tool_undo(session: &mut Session) -> Result<Value> {
+pub(crate) fn tool_undo(session: &mut EngineService) -> Result<Value> {
     match ude_service::command::apply_command(session, EngineCommand::Undo)? {
         CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
             "ok": true,
@@ -109,7 +110,7 @@ pub(crate) fn tool_undo(session: &mut Session) -> Result<Value> {
     }
 }
 
-pub(crate) fn tool_redo(session: &mut Session) -> Result<Value> {
+pub(crate) fn tool_redo(session: &mut EngineService) -> Result<Value> {
     match ude_service::command::apply_command(session, EngineCommand::Redo)? {
         CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
             "ok": true,

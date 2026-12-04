@@ -1,26 +1,27 @@
 //! Async job inspection and resume tools.
 
+use crate::EngineService;
 use serde_json::{Value, json};
 
 use crate::{Result, Session, string_arg, text_result, };
 use crate::tools::render::tool_video_export;
 use ude_core::{Document, UdeError};
 
-pub(crate) fn tool_job_status(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_job_status(session: &EngineService, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_status")?;
     Ok(text_result(ude_service::jobs::status(session, &id)?))
 }
 
-pub(crate) fn tool_job_cancel(session: &Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_job_cancel(session: &EngineService, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_cancel")?;
     Ok(text_result(ude_service::jobs::cancel(session, &id)?))
 }
 
-pub(crate) fn tool_job_list(session: &Session) -> Result<Value> {
+pub(crate) fn tool_job_list(session: &EngineService) -> Result<Value> {
     Ok(text_result(ude_service::jobs::list(session)))
 }
 
-pub(crate) fn tool_job_resume(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_job_resume(session: &mut EngineService, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_resume")?;
     let workspace = session.workspace()?;
     let manifest_path = workspace
@@ -38,7 +39,7 @@ pub(crate) fn tool_job_resume(session: &mut Session, args: &Value) -> Result<Val
     document.ensure_ids();
     let mut job_args = manifest.get("args").cloned().unwrap_or_else(|| json!({}));
     job_args["cache"] = Value::Bool(true);
-    let mut worker = Session::with_workspace(&workspace);
+    let mut worker = EngineService::with_workspace(&workspace);
     worker.doc = Some(document);
     worker.jobs = session.jobs.clone();
     let result = tool_video_export(&mut worker, &job_args)?;

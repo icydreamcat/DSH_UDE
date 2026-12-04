@@ -45,6 +45,7 @@ use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
 use ude_service::ffmpeg::{run_ffmpeg, AudioInput};
 use ude_service::{CommandApplied, EngineCommand, LayerPlacement, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
 pub use ude_service::RenderToolRequest;
+pub(crate) use ude_service::EngineService;
 pub use server::serve_stdio;
 pub use ude_service::Session;
 pub(crate) use ude_service::session::*;
@@ -165,7 +166,7 @@ fn role_tool_visible(role: &str, name: &str) -> bool {
     true
 }
 
-fn tools_list(session: &Session) -> Value {
+fn tools_list(session: &EngineService) -> Value {
     let active = active_toolset();
     let mut value = schemas::all_tools();
     if let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut) {
@@ -195,14 +196,14 @@ fn result_receipt(value: &Value) -> Option<Value> {
     }))
 }
 
-fn skill_approval_path(session: &Session) -> Result<PathBuf> {
+fn skill_approval_path(session: &EngineService) -> Result<PathBuf> {
     Ok(session
         .workspace()?
         .join("cache")
         .join("skill-approvals.json"))
 }
 
-fn load_skill_approvals(session: &Session) -> Result<Vec<Value>> {
+fn load_skill_approvals(session: &EngineService) -> Result<Vec<Value>> {
     let path = skill_approval_path(session)?;
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(Vec::new());
@@ -215,7 +216,7 @@ fn load_skill_approvals(session: &Session) -> Result<Vec<Value>> {
         .unwrap_or_default())
 }
 
-fn save_skill_approvals(session: &Session, approvals: &[Value]) -> Result<()> {
+fn save_skill_approvals(session: &EngineService, approvals: &[Value]) -> Result<()> {
     let path = skill_approval_path(session)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -227,7 +228,7 @@ fn save_skill_approvals(session: &Session, approvals: &[Value]) -> Result<()> {
     Ok(())
 }
 
-fn skill_is_approved(session: &Session, id: &str, version: &str, hash: &str) -> Result<bool> {
+fn skill_is_approved(session: &EngineService, id: &str, version: &str, hash: &str) -> Result<bool> {
     Ok(load_skill_approvals(session)?.iter().any(|entry| {
         entry.get("id").and_then(Value::as_str) == Some(id)
             && entry.get("version").and_then(Value::as_str) == Some(version)
@@ -303,7 +304,7 @@ fn is_edit_tool(name: &str) -> bool {
 
 /// Stable facade between adapters (MCP / CLI / future DSH panel) and the engine.
 /// It owns the session state; adapters only translate JSON.
-fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
+fn execute_on_session(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
         && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw" | "trace_curve_fit");
     let before = if edit { session.snapshot() } else { None };
@@ -314,7 +315,7 @@ fn execute_on_session(session: &mut Session, name: &str, args: &Value) -> Result
     result
 }
 
-fn call_tool(session: &mut Session, params: &Value) -> Value {
+fn call_tool(session: &mut EngineService, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params
         .get("arguments")
@@ -339,7 +340,7 @@ fn is_executor_mutation(name: &str) -> bool {
     is_actor_mutation(name)
 }
 
-fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
+fn dispatch_tool(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
     if session.actor_role() == "executor" {
         let approved_trace = name == "reference_trace"
             && args.get("planId").and_then(Value::as_str).is_some();
@@ -520,7 +521,7 @@ fn tool_error(error: &UdeError) -> Value {
     })
 }
 
-fn capabilities_result(session: &Session) -> Value {
+fn capabilities_result(session: &EngineService) -> Value {
     text_result(json!({
         "name": "ude",
         "version": env!("CARGO_PKG_VERSION"),
@@ -1045,7 +1046,7 @@ fn manifest_hash(value: &Value) -> String {
     format!("{hash:016x}")
 }
 
-fn design_project(session: &Session, args: &Value) -> Result<String> {
+fn design_project(session: &EngineService, args: &Value) -> Result<String> {
     let project = args
         .get("project")
         .and_then(Value::as_str)
@@ -1063,7 +1064,7 @@ fn design_project(session: &Session, args: &Value) -> Result<String> {
     Ok(project.to_string())
 }
 
-fn design_artifact_path(session: &Session, project: &str) -> Result<PathBuf> {
+fn design_artifact_path(session: &EngineService, project: &str) -> Result<PathBuf> {
     Ok(session
         .workspace()?
         .join("projects")
@@ -1073,7 +1074,7 @@ fn design_artifact_path(session: &Session, project: &str) -> Result<PathBuf> {
         .join("manifest.json"))
 }
 
-fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
+fn persist_design_artifacts(session: &EngineService, project: &str) -> Result<()> {
     let path = design_artifact_path(session, project)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1094,7 +1095,7 @@ fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
     Ok(())
 }
 
-fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> {
+fn load_design_artifacts(session: &mut EngineService, project: &str) -> Result<Value> {
     let path = design_artifact_path(session, project)?;
     let text = std::fs::read_to_string(&path).map_err(|error| {
         UdeError::InvalidDocument(format!(
@@ -1175,13 +1176,13 @@ fn validate_manifest_node(
     Ok(())
 }
 
-fn clear_design_manifest_binding(session: &mut Session) {
+fn clear_design_manifest_binding(session: &mut EngineService) {
     if let Some(doc) = session.doc.as_mut() {
         doc.extensions.remove("ude.design_manifest");
     }
 }
 
-fn bind_design_manifest_to_document(session: &mut Session) {
+fn bind_design_manifest_to_document(session: &mut EngineService) {
     let hash = session.manifest_hash().to_string();
     let accepted_revision = session.manifest_accepted_revision();
     let recipe = session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned();
@@ -1202,7 +1203,7 @@ fn bind_design_manifest_to_document(session: &mut Session) {
     );
 }
 
-fn rebuild_manifest(session: &mut Session) -> Result<()> {
+fn rebuild_manifest(session: &mut EngineService) -> Result<()> {
     let global = session
         .manifest_global()
         .clone()
@@ -1245,14 +1246,14 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     Ok(())
 }
 
-fn block_dir(session: &Session, project: &str) -> Result<PathBuf> {
+fn block_dir(session: &EngineService, project: &str) -> Result<PathBuf> {
     Ok(design_artifact_path(session, project)?
         .parent()
         .ok_or_else(|| UdeError::WorkspaceNotSet)?
         .join("blocks"))
 }
 
-fn block_file(session: &Session, project: &str, kind: &str, block_id: &str) -> Result<PathBuf> {
+fn block_file(session: &EngineService, project: &str, kind: &str, block_id: &str) -> Result<PathBuf> {
     let safe: String = block_id
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '-' })
@@ -1260,7 +1261,7 @@ fn block_file(session: &Session, project: &str, kind: &str, block_id: &str) -> R
     Ok(block_dir(session, project)?.join(format!("{kind}-{safe}.json")))
 }
 
-fn ensure_block_scope(session: &Session, block_id: &str) -> Result<()> {
+fn ensure_block_scope(session: &EngineService, block_id: &str) -> Result<()> {
     if session.actor_role() == "block-designer" {
         if let Some(scope) = session.block_scope() {
             if scope != block_id {
@@ -1273,7 +1274,7 @@ fn ensure_block_scope(session: &Session, block_id: &str) -> Result<()> {
     Ok(())
 }
 
-fn recipe_path(session: &Session, project: &str, recipe_id: &str) -> Result<PathBuf> {
+fn recipe_path(session: &EngineService, project: &str, recipe_id: &str) -> Result<PathBuf> {
     let safe: String = recipe_id
         .chars()
         .map(|ch| {
@@ -1499,7 +1500,7 @@ fn document_to_plan(document: &Document) -> Result<(Value, Vec<String>)> {
     Ok((plan, warnings))
 }
 
-fn trace_dir(session: &Session, project: &str, trace_id: &str) -> Result<PathBuf> {
+fn trace_dir(session: &EngineService, project: &str, trace_id: &str) -> Result<PathBuf> {
     let safe: String = trace_id.chars().map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '-' }).collect();
     Ok(design_artifact_path(session, project)?
         .parent()
@@ -1508,14 +1509,14 @@ fn trace_dir(session: &Session, project: &str, trace_id: &str) -> Result<PathBuf
         .join(safe))
 }
 
-fn read_trace_file(session: &Session, project: &str, trace_id: &str, name: &str) -> Result<Value> {
+fn read_trace_file(session: &EngineService, project: &str, trace_id: &str, name: &str) -> Result<Value> {
     let path = trace_dir(session, project, trace_id)?.join(name);
     let text = std::fs::read_to_string(&path)
         .map_err(|error| UdeError::InvalidDocument(format!("cannot read {}: {error}", path.display())))?;
     Ok(serde_json::from_str(&text)?)
 }
 
-fn write_trace_file(session: &Session, project: &str, trace_id: &str, name: &str, value: &Value) -> Result<PathBuf> {
+fn write_trace_file(session: &EngineService, project: &str, trace_id: &str, name: &str, value: &Value) -> Result<PathBuf> {
     let dir = trace_dir(session, project, trace_id)?;
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(name);
@@ -1568,7 +1569,7 @@ fn path_spec_from_absolute(points: &[(f32, f32)], color: &str, width: f32) -> Re
     Ok(spec)
 }
 
-fn pool_path(session: &Session, project: &str, plan_id: &str) -> Result<PathBuf> {
+fn pool_path(session: &EngineService, project: &str, plan_id: &str) -> Result<PathBuf> {
     Ok(trace_dir(session, project, plan_id)?.join("pool.json"))
 }
 
@@ -1590,7 +1591,7 @@ fn component_bbox(value: &Value) -> Option<(f32, f32, f32, f32)> {
     ))
 }
 
-fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u128)> {
+fn render_base_for_trace(session: &mut EngineService) -> Result<(lineart::BaseImage, u128)> {
     let started = std::time::Instant::now();
     let document = session.require_doc()?.clone();
     let workspace = session.workspace()?;
@@ -1611,7 +1612,7 @@ fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u
 }
 
 fn add_shape_layer(
-    session: &mut Session,
+    session: &mut EngineService,
     args: &Value,
     kind: LayerKind,
     tool_name: &str,
@@ -1835,21 +1836,21 @@ fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
     ))
 }
 
-fn add_layer_command(session: &mut Session, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
+fn add_layer_command(session: &mut EngineService, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
     match ude_service::command::apply_command(session, EngineCommand::AddLayer { spec })? {
         CommandApplied::Layer { layer, layer_count } => Ok((layer, layer_count)),
         _ => unreachable!("add layer command result"),
     }
 }
 
-fn add_layers_command(session: &mut Session, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
+fn add_layers_command(session: &mut EngineService, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
     match ude_service::command::apply_command(session, EngineCommand::AddLayers { specs, front })? {
         CommandApplied::LayersAdded { layers, layer_count } => Ok((layers, layer_count)),
         _ => unreachable!("add layers command result"),
     }
 }
 
-fn add_layer_result(session: &mut Session, spec: LayerSpec) -> Result<Value> {
+fn add_layer_result(session: &mut EngineService, spec: LayerSpec) -> Result<Value> {
     let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
@@ -1963,7 +1964,7 @@ fn fps_to_f32(fps: &str) -> Result<f32> {
 }
 
 /// Stable capability manifest for external, tool-mode callers.
-pub fn tool_manifest(session: &Session) -> Value {
+pub fn tool_manifest(session: &EngineService) -> Value {
     let tool_count = tools_list(session)
         .get("tools")
         .and_then(Value::as_array)
@@ -2138,7 +2139,7 @@ fn crop_rgba(
     (out, crop_w, crop_h)
 }
 
-fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
+fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
     let uri = params
         .get("uri")
         .and_then(Value::as_str)

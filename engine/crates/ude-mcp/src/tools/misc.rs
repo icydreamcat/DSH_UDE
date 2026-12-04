@@ -1,10 +1,11 @@
 //! MCP tool family (moved from lib.rs).
 
+use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use crate::{Session, load_skill_approvals, save_skill_approvals, skill_is_approved, text_result};
 
-pub(crate) fn tool_skill_approval(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_skill_approval(session: &mut EngineService, args: &Value) -> Result<Value> {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("list");
     match action {
         "list" | "check" => {
@@ -84,7 +85,7 @@ pub(crate) fn tool_skill_approval(session: &mut Session, args: &Value) -> Result
     }
 }
 
-pub(crate) fn tool_selection_set(session: &mut Session, args: &Value) -> Result<Value> {
+pub(crate) fn tool_selection_set(session: &mut EngineService, args: &Value) -> Result<Value> {
     let kind = args.get("kind").and_then(Value::as_str).unwrap_or("none");
     let ids = args.get("ids").cloned().unwrap_or_else(|| json!([]));
     if !ids.is_array() {
@@ -92,11 +93,12 @@ pub(crate) fn tool_selection_set(session: &mut Session, args: &Value) -> Result<
             "selection ids must be an array".to_string(),
         ));
     }
+    let revision = session.revision();
     session.set_selection(json!({
         "kind": kind,
         "ids": ids,
         "bounds": args.get("bounds").cloned().unwrap_or(Value::Null),
-        "revision": session.revision()
+        "revision": revision
     }));
     Ok(text_result(json!({
         "ok": true,
