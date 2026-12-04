@@ -36,8 +36,8 @@ pub(crate) fn tool_engine_batch(session: &mut Session, args: &Value) -> Result<V
     let atomic = args.get("atomic").and_then(Value::as_bool).unwrap_or(true);
     let before = session.snapshot();
     let before_for_commit = before.clone();
-    let before_plan = session.design_plan.clone();
-    let before_concept = session.design_concept.clone();
+    let before_plan = session.design_plan().cloned();
+    let before_concept = session.design_concept().cloned();
     let before_revision = session.revision();
     let mut results = Vec::new();
     let mut changed: Vec<String> = Vec::new();

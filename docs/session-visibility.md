@@ -47,6 +47,16 @@ manifest_hash / manifest_accepted / manifest_accepted_revision
   → 接受与撤销成对更新
 ```
 
+## 第二批落地
+
+```text
+selection → getter/setter
+design_mode → getter/setter
+design_plan / design_concept → getter/setter
+execution_recipe → getter/setter
+recipe_active → getter/setter
+```
+
 ## 后续
 
 ```text

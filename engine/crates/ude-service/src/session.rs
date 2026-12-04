@@ -196,14 +196,14 @@ pub struct Session {
     pub jobs: JobQueue,
     /// Last successfully applied design plan; used by shot_compose for
     /// plan-level incremental edits without transferring the full document.
-    pub design_plan: Option<Value>,
-    pub design_concept: Option<Value>,
+    pub(crate) design_plan: Option<Value>,
+    pub(crate) design_concept: Option<Value>,
     pub vulkan: Option<crate::vulkan_bridge::VulkanBridge>,
-    pub selection: Value,
+    pub(crate) selection: Value,
     pub frames: HashMap<String, CachedFrame>,
     pub last_render_revision: u64,
     pub recorder: Option<crate::recorder::RecorderService>,
-    pub design_mode: String,
+    pub(crate) design_mode: String,
     pub(crate) plan_lock: bool,
     pub(crate) architecture_required: bool,
     pub manifest_global: Option<Value>,
@@ -216,8 +216,8 @@ pub struct Session {
     pub(crate) canvas_preset: String,
     pub(crate) settings_source: Option<String>,
     pub(crate) workspace_settings: Option<Value>,
-    pub execution_recipe: Option<Value>,
-    pub recipe_active: bool,
+    pub(crate) execution_recipe: Option<Value>,
+    pub(crate) recipe_active: bool,
     pub(crate) block_scope: Option<String>,
     pub(crate) protocol_version: String,
 }
@@ -231,6 +231,18 @@ impl Default for Session {
 }
 
 impl Session {
+    pub fn design_mode(&self) -> &str { &self.design_mode }
+    pub fn set_design_mode(&mut self, mode: String) { self.design_mode = mode; }
+    pub fn design_plan(&self) -> Option<&Value> { self.design_plan.as_ref() }
+    pub fn set_design_plan(&mut self, plan: Option<Value>) { self.design_plan = plan; }
+    pub fn design_concept(&self) -> Option<&Value> { self.design_concept.as_ref() }
+    pub fn set_design_concept(&mut self, concept: Option<Value>) { self.design_concept = concept; }
+    pub fn execution_recipe(&self) -> Option<&Value> { self.execution_recipe.as_ref() }
+    pub fn set_execution_recipe(&mut self, recipe: Option<Value>) { self.execution_recipe = recipe; }
+    pub fn recipe_active(&self) -> bool { self.recipe_active }
+    pub fn set_recipe_active(&mut self, active: bool) { self.recipe_active = active; }
+    pub fn selection(&self) -> &Value { &self.selection }
+    pub fn set_selection(&mut self, selection: Value) { self.selection = selection; }
     pub fn manifest_hash(&self) -> &str { &self.manifest_hash }
     pub fn manifest_accepted(&self) -> bool { self.manifest_accepted }
     pub fn manifest_accepted_revision(&self) -> u64 { self.manifest_accepted_revision }

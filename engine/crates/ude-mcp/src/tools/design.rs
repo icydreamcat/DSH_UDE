@@ -33,9 +33,9 @@ pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<V
         session.bump_revision();
         session.autosave();
     }
-    session.design_plan = Some(plan.clone());
+    session.set_design_plan(Some(plan.clone()));
     if let Some(concept) = plan.get("concept") {
-        session.design_concept = Some(concept.clone());
+        session.set_design_concept(Some(concept.clone()));
     }
     let doc = session.require_doc()?;
     Ok(text_result(json!({
@@ -58,7 +58,7 @@ pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<V
         .and_then(Value::as_str)
         .ok_or_else(|| UdeError::InvalidDocument("shot_compose: shot.id is required".to_string()))?
         .to_string();
-    let mut plan = session.design_plan.clone().ok_or_else(|| {
+    let mut plan = session.design_plan().cloned().ok_or_else(|| {
         UdeError::InvalidDocument(
             "shot_compose: no applied design plan; call design_apply first".to_string(),
         )
@@ -87,7 +87,7 @@ pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<V
         session.bump_revision();
         session.autosave();
     }
-    session.design_plan = Some(plan);
+    session.set_design_plan(Some(plan));
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,
@@ -113,10 +113,10 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
                 "mode must be rules, free or tool".to_string(),
             ));
         }
-        if session.design_mode != mode || mode != "free" {
+        if session.design_mode() != mode || mode != "free" {
             session.clear_manifest_acceptance();
         }
-        session.design_mode = mode.to_string();
+        session.set_design_mode(mode.to_string());
         session.set_plan_lock(if mode == "tool" {
             false
         } else {
@@ -126,7 +126,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
         });
     }
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
-        if session.design_mode == "tool" && lock {
+        if session.design_mode() == "tool" && lock {
             return Err(UdeError::InvalidDocument(
                 "tool mode is direct-call; planLock must be false".to_string(),
             ));
@@ -139,7 +139,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
     
     Ok(text_result(json!({
         "ok": true,
-        "designMode": session.design_mode,
+        "designMode": session.design_mode(),
         "planLock": session.plan_lock(),
         "architectureRequired": session.architecture_required(),
         "manifestAccepted": session.manifest_accepted(),
@@ -458,7 +458,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&path, serde_json::to_string_pretty(&recipe)?)?;
-            session.execution_recipe = Some(recipe.clone());
+            session.set_execution_recipe(Some(recipe.clone()));
             Ok(text_result(json!({
                 "ok": true,
                 "action": "compile",
@@ -477,7 +477,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                 UdeError::InvalidDocument(format!("cannot load recipe: {error}"))
             })?;
             let recipe: Value = serde_json::from_str(&text)?;
-            session.execution_recipe = Some(recipe.clone());
+            session.set_execution_recipe(Some(recipe.clone()));
             Ok(text_result(json!({
                 "ok": true,
                 "action": "load",
@@ -491,17 +491,17 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                     "execution_recipe: only the executor runs recipes".to_string(),
                 ));
             }
-            let recipe = session.execution_recipe.clone().ok_or_else(|| {
+            let recipe = session.execution_recipe().cloned().ok_or_else(|| {
                 UdeError::Unsupported(
                     "execution_recipe: load or compile a recipe first".to_string(),
                 )
             })?;
             let steps = normalize_recipe_steps(&recipe)?;
             let before = session.snapshot();
-            let before_plan = session.design_plan.clone();
-            let before_concept = session.design_concept.clone();
+            let before_plan = session.design_plan().cloned();
+            let before_concept = session.design_concept().cloned();
             let before_revision = session.revision();
-            session.recipe_active = true;
+            session.set_recipe_active(true);
             let mut results = Vec::new();
             let mut failed = false;
             for step in &steps {
@@ -517,7 +517,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                     }
                 }
             }
-            session.recipe_active = false;
+            session.set_recipe_active(false);
             if !failed {
                 if let Some(expected) = recipe.get("expectedLayerIds").and_then(Value::as_array) {
                     if !expected.is_empty() {
@@ -565,8 +565,8 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
         _ => Ok(text_result(json!({
             "ok": true,
             "action": "status",
-            "recipe": session.execution_recipe,
-            "active": session.recipe_active
+            "recipe": session.execution_recipe(),
+            "active": session.recipe_active()
         }))),
     }
 }
@@ -582,14 +582,14 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
         "status" | "get" => Ok(text_result(json!({
             "ok": true,
             "actorRole": session.actor_role(),
-            "designMode": session.design_mode,
+            "designMode": session.design_mode(),
             "planLock": session.plan_lock(),
             "architectureRequired": session.architecture_required(),
             "canvasPreset": session.canvas_preset(),
             "settingsSource": session.settings_source(),
             "recordingDefaults": session.workspace_settings().and_then(|value| value.get("recording")).cloned(),
-            "executionRecipe": session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned(),
-            "recipeActive": session.recipe_active,
+            "executionRecipe": session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned(),
+            "recipeActive": session.recipe_active(),
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
@@ -723,7 +723,7 @@ pub(crate) fn tool_design_summary(session: &Session) -> Result<Value> {
     Ok(text_result(json!({
         "ok": true,
         "summary": summarize_doc(doc),
-        "concept": session.design_concept,
+        "concept": session.design_concept(),
         "revision": session.revision()
     })))
 }

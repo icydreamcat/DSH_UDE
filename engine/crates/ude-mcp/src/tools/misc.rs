@@ -92,15 +92,15 @@ pub(crate) fn tool_selection_set(session: &mut Session, args: &Value) -> Result<
             "selection ids must be an array".to_string(),
         ));
     }
-    session.selection = json!({
+    session.set_selection(json!({
         "kind": kind,
         "ids": ids,
         "bounds": args.get("bounds").cloned().unwrap_or(Value::Null),
         "revision": session.revision()
-    });
+    }));
     Ok(text_result(json!({
         "ok": true,
         "revision": session.revision(),
-        "selection": session.selection
+        "selection": session.selection()
     })))
 }

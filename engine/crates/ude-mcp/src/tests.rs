@@ -2583,7 +2583,7 @@ fn engine_service() -> EngineService {
         )
         .unwrap();
         let mut session = Session::with_workspace(workspace);
-        assert_eq!(session.design_mode, "free");
+        assert_eq!(session.design_mode(), "free");
         assert_eq!(session.plan_lock(), false);
         assert_eq!(session.architecture_required(), false);
         let created = call_json(

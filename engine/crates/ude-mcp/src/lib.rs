@@ -379,7 +379,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
     if session.actor_role() == "executor" {
         let approved_trace = name == "reference_trace"
             && args.get("planId").and_then(Value::as_str).is_some();
-        if is_executor_mutation(name) && !session.recipe_active && !approved_trace {
+        if is_executor_mutation(name) && !session.recipe_active() && !approved_trace {
             return Err(UdeError::Unsupported(
                 "execution_recipe: executor mutations must run inside execution_recipe.run"
                     .to_string(),
@@ -1220,8 +1220,8 @@ fn clear_design_manifest_binding(session: &mut Session) {
 fn bind_design_manifest_to_document(session: &mut Session) {
     let hash = session.manifest_hash().to_string();
     let accepted_revision = session.manifest_accepted_revision();
-    let recipe = session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned();
-    let recipe_active = session.recipe_active;
+    let recipe = session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned();
+    let recipe_active = session.recipe_active();
     let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
     let Some(doc) = session.doc.as_mut() else {
         return;
@@ -2577,7 +2577,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         let mut crop_h = cached.height;
         if let Some(roi) = query_param(query, "roi") {
             if roi == "selection" {
-                if let Some(bounds) = session.selection.get("bounds").and_then(Value::as_object) {
+                if let Some(bounds) = session.selection().get("bounds").and_then(Value::as_object) {
                     x = bounds
                         .get("x")
                         .and_then(Value::as_f64)
@@ -2692,16 +2692,16 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "hasDocument": session.doc.is_some(),
             "rendererReady": session.renderer.is_some(),
             "lastRenderRevision": session.last_render_revision,
-            "selection": session.selection,
+            "selection": session.selection(),
             "recording": recording_status,
-            "designMode": session.design_mode,
+            "designMode": session.design_mode(),
             "planLock": session.plan_lock(),
             "manifestAccepted": session.manifest_accepted(),
             "manifestAcceptedRevision": session.manifest_accepted_revision(),
             "manifestHash": session.manifest_hash(),
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
-        "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
+        "ude://selection" => serde_json::to_string_pretty(&session.selection())?,
         "ude://tool-manifest" => serde_json::to_string_pretty(&tool_manifest(session))?,
         "design://doc" => {
             let document = session.require_doc()?;
