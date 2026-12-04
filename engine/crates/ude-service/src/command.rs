@@ -1,8 +1,8 @@
-//! Adapter-facing EngineService and command boundary.
+//! EngineService session boundary and typed engine commands.
 //!
-//! The service owns session state and the command facade. Adapters (MCP, CLI,
-//! panel) register a `CommandHandler` that translates their protocol into
-//! operations; the service never depends on an adapter crate.
+//! EngineService owns session state and persistence. It has no protocol
+//! callback into an adapter; MCP/CLI must call engine entry points, not
+//! register themselves as the executor.
 
 use std::path::{Path, PathBuf};
 
@@ -513,45 +513,17 @@ impl Session {
     }
 }
 
-pub struct CommandRequest {
-    pub name: String,
-    pub args: Value,
-}
-
-impl CommandRequest {
-    pub fn new(name: impl Into<String>, args: Value) -> Self {
-        Self { name: name.into(), args }
-    }
-}
-
-pub trait CommandHandler {
-    fn execute(&mut self, session: &mut Session, request: CommandRequest) -> Result<Value>;
-    fn handle_message(&mut self, _session: &mut Session, _message: Value) -> Option<Value> {
-        None
-    }
-}
-
 pub struct EngineService {
     session: Session,
-    handler: Option<Box<dyn CommandHandler>>,
 }
 
 impl EngineService {
-    /// Service-only constructor. Adapters must use `with_handler`.
     pub fn new() -> Self {
-        Self { session: Session::new(), handler: None }
-    }
-
-    pub fn with_handler(handler: Box<dyn CommandHandler>) -> Self {
-        Self { session: Session::new(), handler: Some(handler) }
+        Self { session: Session::new() }
     }
 
     pub fn with_workspace(path: impl Into<PathBuf>) -> Self {
-        Self { session: Session::with_workspace(path), handler: None }
-    }
-
-    pub fn with_workspace_and_handler(path: impl Into<PathBuf>, handler: Box<dyn CommandHandler>) -> Self {
-        Self { session: Session::with_workspace(path), handler: Some(handler) }
+        Self { session: Session::with_workspace(path) }
     }
 
     pub fn session(&self) -> &Session {
@@ -560,42 +532,6 @@ impl EngineService {
 
     pub fn session_mut(&mut self) -> &mut Session {
         &mut self.session
-    }
-
-    /// Execute one adapter command through the registered handler.
-    pub fn execute(&mut self, name: &str, args: &Value) -> Result<Value> {
-        let handler = self
-            .handler
-            .as_mut()
-            .ok_or_else(|| UdeError::Unsupported("EngineService has no command handler".to_string()))?;
-        handler.execute(&mut self.session, CommandRequest::new(name, args.clone()))
-    }
-
-    /// Adapter entry for raw JSON-RPC.
-    pub fn handle_message(&mut self, message: Value) -> Option<Value> {
-        self.handler
-            .as_mut()
-            .and_then(|handler| handler.handle_message(&mut self.session, message))
-    }
-
-    /// Unified render entry; preview and export share this boundary.
-    pub fn render(&mut self, request: &Value) -> Result<Value> {
-        let request = RenderToolRequest::from_value(request)?;
-        let mut args = json!({
-            "width": request.width,
-            "height": request.height,
-            "scale": request.scale
-        });
-        if let Some(path) = &request.path {
-            args["path"] = json!(path);
-        }
-        match request.kind.as_str() {
-            "preview" => self.execute("render_preview", &args),
-            "export" => self.execute("render_export", &args),
-            other => Err(UdeError::InvalidDocument(format!(
-                "render kind must be preview/export, got \"{other}\""
-            ))),
-        }
     }
 
     pub fn save_session(&self, path: &Path) -> Result<()> {

@@ -3,11 +3,11 @@
 use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 use ude_core::Result;
-use crate::{EngineService, McpCommandHandler, Session, call_tool, read_resource, resources_list, tools_list};
+use crate::{Session, call_tool, read_resource, resources_list, tools_list};
 
 pub fn serve_stdio() -> Result<()> {
     let stdin = io::stdin();
-    let mut service = EngineService::with_handler(Box::new(McpCommandHandler));
+    let mut service = Session::new();
     let mut stdout = io::stdout().lock();
 
     for line in stdin.lock().lines() {
@@ -22,7 +22,7 @@ pub fn serve_stdio() -> Result<()> {
                 continue;
             }
         };
-        if let Some(response) = service.handle_message(message) {
+        if let Some(response) = handle_message(&mut service, message) {
             serde_json::to_writer(&mut stdout, &response)?;
             stdout.write_all(b"\n")?;
             stdout.flush()?;

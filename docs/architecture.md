@@ -68,8 +68,8 @@ CPU 参考路径只作为显式回退/对账
 |---|---|---|
 | `ude-core` | Document / layer / filter / effect schema；`RenderPlanner` | 不构造 GPU，不读 workspace |
 | `ude-gpu` | wgpu renderer、FrameGraph、FrameExecutor、GPU passes | 不读项目文件，不做 agent 编排 |
-| `ude-service` | adapter 与 renderer 唯一边界；Session 状态、EngineService/CommandHandler、vector/benchmark/recorder/Vulkan | 不依赖 mcp；不暴露 renderer 给 adapter |
-| `ude-mcp` | MCP tools、jobs、manifest、JSON 翻译、McpCommandHandler | 不再定义 Session/EngineService；不绕过 service 直接渲染 |
+| `ude-service` | 引擎执行层：Session、EngineService（会话/持久化）、RenderService/recorder/Vulkan；无 adapter 回调 | 不依赖 mcp；不暴露 renderer 给 adapter |
+| `ude-mcp` | MCP 协议、tools schema/翻译；当前仍持有工具执行 Session | 不定义 EngineService；不得实现引擎 CommandHandler |
 | `ude-cli` | 命令行入口 | 不复制 service 逻辑 |
 | `ude-project` | `.udep` 项目读写 | 不拥有渲染器 |
 | `ude-encode` | 图片/视频编码 | 不规划场景 |
@@ -84,11 +84,13 @@ CPU 参考路径只作为显式回退/对账
 
 ```text
 MCP tool
-  → EngineService::execute
-  → CommandHandler
-  → EngineCommand（已覆盖 AddLayer）
-  → Session / Document transaction
+  → dispatch_tool
+  → Session::apply_command
+  → EngineCommand
+  → Document transaction
   → revision + dirty state
+
+EngineService 当前只承担会话/持久化；不再回调 MCP。
 ```
 
 规则：

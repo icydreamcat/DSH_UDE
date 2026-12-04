@@ -1,7 +1,7 @@
 use super::*;
 
 fn engine_service() -> EngineService {
-    EngineService::with_handler(Box::new(McpCommandHandler))
+    EngineService::new()
 }
 
     fn request(id: u64, method: &str, params: Value) -> Value {
@@ -2801,14 +2801,14 @@ mod engine_service_session_tests {
     use super::*;
 
     #[test]
-    fn adapter_entry_uses_engine_service_facade() {
-        let mut service = engine_service();
-        let response = service.handle_message(json!({
+    fn adapter_entry_does_not_require_engine_handler() {
+        let mut session = Session::new();
+        let response = handle_message(&mut session, json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": "doc_create", "arguments": {} }
         })).expect("response");
         assert!(response.get("result").is_some(), "{response:?}");
-        assert!(service.session().doc.is_some());
+        assert!(session.doc.is_some());
     }
 
     #[test]
@@ -2829,10 +2829,18 @@ mod engine_service_session_tests {
     #[test]
     fn session_roundtrips_document_and_revision() {
         let mut service = engine_service();
-        service.execute("doc_create", &json!({})).expect("doc_create");
-        service.execute("layer_add", &json!({
-            "x": 10, "y": 20, "w": 100, "h": 40, "fill": "#ff0000"
+        let mut session = Session::new();
+        handle_message(&mut session, json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "doc_create", "arguments": {} }
+        })).expect("doc_create");
+        handle_message(&mut session, json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": { "name": "layer_add", "arguments": {
+                "x": 10, "y": 20, "w": 100, "h": 40, "fill": "#ff0000"
+            } }
         })).expect("layer_add");
+        service.session_mut().doc = session.doc.clone();
         let revision = service.session().revision;
         let path = std::env::temp_dir().join(format!("ude-session-{}.json", std::process::id()));
         service.save_session(&path).expect("save");
