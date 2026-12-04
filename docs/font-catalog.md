@@ -1,6 +1,6 @@
 # 本机字体目录与 AI 标注
 
-> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 独立校验子代理 + 标注导入；面板按钮与 usage 查询待做。
+> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 独立校验子代理 + 标注导入 + 面板构建按钮；usage 查询与面板内校验入口待做。
 
 ## 目标
 
@@ -103,6 +103,27 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 字体文件 hash 变化才重标
 不复制字体文件
 ```
+
+## 面板入口
+
+`ude-settings` 新增「字体 → 主动配置字体」：
+
+```text
+按钮：生成字体标注页
+POST http://127.0.0.1:43117/fonts/build
+GET  http://127.0.0.1:43117/fonts/status
+```
+
+面板显示：
+
+```text
+生成中 / 已生成 / 失败
+families / pages
+输出目录
+```
+
+构建由独立 `ude font-catalog` 子进程完成，不阻塞设置保存。  
+DSH 需重启一次以加载新版 client 与 bridge。
 
 ## 独立校验子代理
 

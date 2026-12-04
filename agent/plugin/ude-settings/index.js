@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import z from '@deepseek-ai/schemastery'
 
@@ -264,6 +264,77 @@ function writeSettingsSnapshot(config) {
   }
 }
 
+
+
+let fontJob = { status: 'idle', startedAt: 0, finishedAt: 0, error: '', log: '' }
+
+function udeExecutable(config) {
+  const root = workspacePath(config)
+  const candidates = [
+    process.env.UDE_EXE,
+    root ? `${root}\\tools\\bin\\ude.exe` : '',
+    root ? `${root}\\output\\build\\engine\\release\\ude.exe` : '',
+  ].filter(Boolean)
+  return candidates.find((candidate) => existsSync(candidate))
+}
+
+function fontDirectory(config) {
+  const root = workspacePath(config)
+  return root ? `${root}\\cache\\fonts` : ''
+}
+
+function readJson(path, fallback) {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return fallback }
+}
+
+function fontStatus(config) {
+  const directory = fontDirectory(config)
+  const inventory = directory ? readJson(`${directory}\\inventory.json`, null) : null
+  return {
+    ok: true,
+    job: fontJob,
+    directory,
+    familyCount: inventory?.families ?? 0,
+    pageCount: inventory?.pages ?? 0,
+    builtAt: inventory ? statSync(`${directory}\\inventory.json`).mtimeMs : 0,
+  }
+}
+
+function startFontBuild(config) {
+  if (fontJob.status === 'running') return fontStatus(config)
+  const exe = udeExecutable(config)
+  const directory = fontDirectory(config)
+  if (!exe || !directory) {
+    fontJob = { status: 'failed', startedAt: Date.now(), finishedAt: Date.now(), error: 'ude executable not found; set a workspace containing tools/bin/ude.exe', log: '' }
+    return fontStatus(config)
+  }
+  fontJob = { status: 'running', startedAt: Date.now(), finishedAt: 0, error: '', log: '' }
+  const child = spawn(exe, ['font-catalog', '--output', directory], {
+    cwd: workspacePath(config),
+    env: { ...process.env, UDE_WORKSPACE: workspacePath(config) },
+    windowsHide: true,
+  })
+  const append = (chunk) => {
+    fontJob.log = (fontJob.log + String(chunk)).slice(-4000)
+  }
+  child.stdout.on('data', append)
+  child.stderr.on('data', append)
+  child.on('error', (error) => {
+    fontJob = { ...fontJob, status: 'failed', finishedAt: Date.now(), error: String(error?.message || error) }
+  })
+  child.on('close', (code) => {
+    if (fontJob.status === 'running') {
+      fontJob = {
+        ...fontJob,
+        status: code === 0 ? 'done' : 'failed',
+        finishedAt: Date.now(),
+        error: code === 0 ? '' : `font-catalog exited ${code}`,
+      }
+    }
+  })
+  return fontStatus(config)
+}
+
 function startSourceBridge(config) {
   const server = http.createServer(async (request, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*')
@@ -279,6 +350,14 @@ function startSourceBridge(config) {
     try {
       if (request.method === 'GET' && request.url === '/sources') {
         response.end(JSON.stringify(await sourceSnapshot(config)))
+        return
+      }
+      if (request.method === 'GET' && request.url === '/fonts/status') {
+        response.end(JSON.stringify(fontStatus(config)))
+        return
+      }
+      if (request.method === 'POST' && request.url === '/fonts/build') {
+        response.end(JSON.stringify(startFontBuild(config)))
         return
       }
       if (request.url?.startsWith('/recording/')) {

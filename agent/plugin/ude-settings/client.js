@@ -109,6 +109,14 @@ window.__ModuleLoader__.load({
       recActive: '录制中',
       recError: '录制服务不可用：请先在 General → UDE workspace 填写包含 tools/bin/ude.exe 的工作区，保存并重启 DSH。',
       recHelp: '使用上方源/音频/编码设置开始录制；录制中有红点和计时。',
+      fonts: '字体',
+      fontConfig: '主动配置字体',
+      fontHelp: '扫描本机字体，生成可读的中英文标注页；AI 字体校验由独立子代理完成。',
+      fontBuild: '生成字体标注页',
+      fontBuilding: '正在生成…',
+      fontIdle: '尚未生成',
+      fontReady: '已生成',
+      fontFailed: '生成失败',
       freeNote: '锁写关闭 = 直接调用工具；锁写开启 = 统一格式 + 批处理 + manifest 交接。',
     }
     const en = {
@@ -215,6 +223,14 @@ window.__ModuleLoader__.load({
       recActive: 'Recording',
       recError: 'Recorder unavailable: set General → UDE workspace to a folder containing tools/bin/ude.exe, save and restart DSH.',
       recHelp: 'Starts with the source/audio/codec above; a red dot and timer appear while recording.',
+      fonts: 'Fonts',
+      fontConfig: 'Configure local fonts',
+      fontHelp: 'Scans installed fonts and renders readable bilingual sheets. AI review runs in an isolated subagent.',
+      fontBuild: 'Build font sheets',
+      fontBuilding: 'Building…',
+      fontIdle: 'Not built',
+      fontReady: 'Built',
+      fontFailed: 'Build failed',
       freeNote: 'Lock off = direct tool calls; lock on = unified format + batch + manifest handoff.',
     }
 
@@ -312,6 +328,7 @@ window.__ModuleLoader__.load({
       const [sourceStatus, setSourceStatus] = React.useState('')
       const [recording, setRecording] = React.useState(null)
       const [recordingError, setRecordingError] = React.useState('')
+      const [fontStatus, setFontStatus] = React.useState(null)
       const revision = snapshot?.revision
 
       React.useEffect(() => { setDraft(value) }, [revision])
@@ -330,6 +347,33 @@ window.__ModuleLoader__.load({
         }
       }, [t])
       React.useEffect(() => { loadSources() }, [loadSources])
+
+      const refreshFonts = React.useCallback(async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:43117/fonts/status', { cache: 'no-store' })
+          const payload = await response.json()
+          setFontStatus(payload)
+        } catch { /* bridge may start later */ }
+      }, [])
+      React.useEffect(() => {
+        let disposed = false
+        const tick = async () => {
+          if (disposed) return
+          await refreshFonts()
+        }
+        tick()
+        const timer = setInterval(tick, 1500)
+        return () => { disposed = true; clearInterval(timer) }
+      }, [refreshFonts])
+
+      const startFonts = async () => {
+        try {
+          await fetch('http://127.0.0.1:43117/fonts/build', { method: 'POST' })
+          await refreshFonts()
+        } catch (error) {
+          console.error('UDE font catalog build failed', error)
+        }
+      }
 
       const refreshRecording = React.useCallback(async () => {
         try {
@@ -551,6 +595,24 @@ window.__ModuleLoader__.load({
                 onClick: stopRecording,
               }, t('stopRec')),
               recording?.path ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, recording.path) : null))),
+
+        h(Section, { title: t('fonts') },
+          h(Row, { label: t('fontConfig'), help: t('fontHelp'), hint: fontStatus?.job?.error || undefined },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+              h('button', {
+                type: 'button', style: primaryStyle,
+                disabled: fontStatus?.job?.status === 'running',
+                onClick: startFonts,
+              }, fontStatus?.job?.status === 'running' ? t('fontBuilding') : t('fontBuild')),
+              h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } },
+                fontStatus?.job?.status === 'running'
+                  ? t('fontBuilding')
+                  : fontStatus?.job?.status === 'failed'
+                    ? `${t('fontFailed')} ${fontStatus?.job?.error || ''}`.trim()
+                    : fontStatus?.familyCount
+                      ? `${t('fontReady')} · ${fontStatus.familyCount} families / ${fontStatus.pageCount} pages`
+                      : t('fontIdle')),
+              fontStatus?.directory ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, fontStatus.directory) : null))),
 
         h(Section, { title: t('assets') },
           h(Row, { label: t('assetRoots'), help: t('help.assetRoots') }, h('textarea', {
