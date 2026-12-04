@@ -118,13 +118,13 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
             session.manifest_accepted_revision = 0;
         }
         session.design_mode = mode.to_string();
-        session.plan_lock = if mode == "tool" {
+        session.set_plan_lock(if mode == "tool" {
             false
         } else {
             args.get("planLock")
                 .and_then(Value::as_bool)
                 .unwrap_or(true)
-        };
+        });
     }
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
         if session.design_mode == "tool" && lock {
@@ -136,14 +136,14 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
             session.manifest_accepted = false;
             session.manifest_accepted_revision = 0;
         }
-        session.plan_lock = lock;
+        session.set_plan_lock(lock);
     }
-    session.architecture_required = session.plan_lock;
+    
     Ok(text_result(json!({
         "ok": true,
         "designMode": session.design_mode,
-        "planLock": session.plan_lock,
-        "architectureRequired": session.architecture_required,
+        "planLock": session.plan_lock(),
+        "architectureRequired": session.architecture_required(),
         "manifestAccepted": session.manifest_accepted,
         "manifestHash": session.manifest_hash,
         "revision": session.revision()
@@ -585,8 +585,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             "ok": true,
             "actorRole": session.actor_role(),
             "designMode": session.design_mode,
-            "planLock": session.plan_lock,
-            "architectureRequired": session.architecture_required,
+            "planLock": session.plan_lock(),
+            "architectureRequired": session.architecture_required(),
             "canvasPreset": session.canvas_preset(),
             "settingsSource": session.settings_source(),
             "recordingDefaults": session.workspace_settings().and_then(|value| value.get("recording")).cloned(),

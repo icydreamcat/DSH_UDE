@@ -204,8 +204,8 @@ pub struct Session {
     pub last_render_revision: u64,
     pub recorder: Option<crate::recorder::RecorderService>,
     pub design_mode: String,
-    pub plan_lock: bool,
-    pub architecture_required: bool,
+    pub(crate) plan_lock: bool,
+    pub(crate) architecture_required: bool,
     pub manifest_global: Option<Value>,
     pub manifest_regions: HashMap<String, Value>,
     pub manifest: Option<Value>,
@@ -231,6 +231,12 @@ impl Default for Session {
 }
 
 impl Session {
+    pub fn plan_lock(&self) -> bool { self.plan_lock }
+    pub fn architecture_required(&self) -> bool { self.architecture_required }
+    pub fn set_plan_lock(&mut self, lock: bool) {
+        self.plan_lock = lock;
+        self.architecture_required = lock;
+    }
     pub fn revision(&self) -> u64 { self.revision }
     pub fn bump_revision(&mut self) { self.revision += 1; }
     pub fn actor_role(&self) -> &str { &self.actor_role }

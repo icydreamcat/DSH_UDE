@@ -632,7 +632,7 @@ impl EngineService {
         if let Some(mode) = value.get("design_mode").and_then(Value::as_str) {
             self.session.design_mode = mode.to_string();
         }
-        self.session.plan_lock = value.get("plan_lock").and_then(Value::as_bool).unwrap_or(false);
+        self.session.set_plan_lock(value.get("plan_lock").and_then(Value::as_bool).unwrap_or(false));
         if let Some(plan) = value.get("design_plan") {
             self.session.design_plan = (!plan.is_null()).then(|| plan.clone());
         }

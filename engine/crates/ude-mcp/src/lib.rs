@@ -400,7 +400,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         ));
     }
     if session.actor_role() != "executor"
-        && session.architecture_required
+        && session.architecture_required()
         && session.manifest_global.is_none()
         && is_protected_mutation(name)
     {
@@ -410,7 +410,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         ));
     }
     if session.actor_role() != "executor"
-        && session.plan_lock
+        && session.plan_lock()
         && !session.manifest_accepted
         && is_protected_mutation(name)
     {
@@ -2696,7 +2696,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "selection": session.selection,
             "recording": recording_status,
             "designMode": session.design_mode,
-            "planLock": session.plan_lock,
+            "planLock": session.plan_lock(),
             "manifestAccepted": session.manifest_accepted,
             "manifestAcceptedRevision": session.manifest_accepted_revision,
             "manifestHash": session.manifest_hash,

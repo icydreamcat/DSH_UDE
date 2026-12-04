@@ -70,6 +70,7 @@
 | [code-refactor-plan.md](code-refactor-plan.md) | 代码结构 move-only 重构计划与迁移队列 | 进行中 |
 | [duplication-review.md](duplication-review.md) | 重复块逐类研判与可提取边界 | DONE |
 | [font-catalog.md](font-catalog.md) | 本机字体目录、样张与 AI 标注接口 | PARTIAL |
+| [session-visibility.md](session-visibility.md) | Session 字段封装/直写边界研判 | DONE |
 | [font-review-subagent.md](font-review-subagent.md) | 独立字体校验子代理的 preset、packet 与导入闭环 | DONE |
 
 ## D. 旧审计/规划页（不能当现状）
