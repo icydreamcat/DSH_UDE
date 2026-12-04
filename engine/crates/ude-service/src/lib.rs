@@ -8,6 +8,7 @@ use std::path::Path;
 pub mod benchmark;
 pub mod command;
 pub mod font_catalog;
+pub mod ffmpeg;
 pub mod recorder;
 pub mod session;
 pub mod vector;
