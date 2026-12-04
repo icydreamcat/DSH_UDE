@@ -1,9 +1,8 @@
 # Engine Service / middle layer
 
-> Status: **ownership migrated, encapsulation pending**. `EngineService` owns the
-> Session and is the MCP tool boundary. MCP no longer names `Session`. A
-> `Deref<Target=Session>` remains temporarily so existing tool bodies can migrate
-> incrementally; removing it is the next boundary step.
+> Status: **ownership and encapsulation complete**. `EngineService` owns the
+> Session and is the MCP tool boundary. MCP tools use explicit EngineService
+> methods; there is no `Deref<Target=Session>` and no raw Session in ude-mcp.
 
 ## Why
 

@@ -70,7 +70,7 @@ CPU 参考路径只作为显式回退/对账
 | `ude-gpu` | wgpu renderer、FrameGraph、FrameExecutor、GPU passes | 不读项目文件，不做 agent 编排 |
 | `ude-service` | 引擎执行层：Session、EngineService（会话/持久化，无 session_mut）、RenderService/recorder/FFmpeg/离线帧循环/Vulkan/作业查询
 （Vulkan、录制器、RenderService 生命周期与 GPU 渲染调用在 ude-service）；无 adapter 回调 | 不依赖 mcp；不暴露 renderer 给 adapter |
-| `ude-mcp` | MCP 协议、tools schema/翻译；工具接收 EngineService，不再出现裸 Session | 不定义 EngineService；不得回调引擎执行 |
+| `ude-mcp` | MCP 协议、tools schema/翻译；工具只接收 EngineService，无裸 Session/Deref | 不定义 EngineService；不得回调引擎执行 |
 | `ude-cli` | 命令行入口；直接调用 service 的 render/session API | 不复制 service 逻辑 |
 | `ude-project` | `.udep` 项目读写 | 不拥有渲染器 |
 | `ude-encode` | 图片/视频编码 | 不规划场景 |
@@ -574,14 +574,14 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | 文件结构、Session 字段封装、命令/渲染/导出/录制/作业执行已入 service；MCP 工具边界改为 EngineService；仍保留 `Deref<Target=Session>` 作为过渡逃生口。见 [engine-service.md](engine-service.md) |
+| E-10 | 代码结构 / 模块拆分 | DONE | 文件结构、Session 字段封装、命令/渲染/导出/录制/作业执行已入 service；MCP 工具只接收 EngineService，无裸 Session、无 Deref。见 [engine-service.md](engine-service.md) |
 
 统计：
 
 ```text
-15 active
+14 active
   OPEN       6
-  PARTIAL    8
+  PARTIAL    7
   DEFERRED   1
   BLOCKED    0
 + BLD-1 构建已恢复稳定（历史不稳定记录见 build-stability）

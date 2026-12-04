@@ -9,16 +9,16 @@ use ude_core::{Document, UdeError};
 
 pub(crate) fn tool_job_status(session: &EngineService, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_status")?;
-    Ok(text_result(ude_service::jobs::status(session, &id)?))
+    Ok(text_result(session.jobs_status(&id)?))
 }
 
 pub(crate) fn tool_job_cancel(session: &EngineService, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_cancel")?;
-    Ok(text_result(ude_service::jobs::cancel(session, &id)?))
+    Ok(text_result(session.jobs_cancel(&id)?))
 }
 
 pub(crate) fn tool_job_list(session: &EngineService) -> Result<Value> {
-    Ok(text_result(ude_service::jobs::list(session)))
+    Ok(text_result(session.jobs_list()))
 }
 
 pub(crate) fn tool_job_resume(session: &mut EngineService, args: &Value) -> Result<Value> {
@@ -40,8 +40,8 @@ pub(crate) fn tool_job_resume(session: &mut EngineService, args: &Value) -> Resu
     let mut job_args = manifest.get("args").cloned().unwrap_or_else(|| json!({}));
     job_args["cache"] = Value::Bool(true);
     let mut worker = EngineService::with_workspace(&workspace);
-    worker.doc = Some(document);
-    worker.jobs = session.jobs.clone();
+    worker.set_doc(Some(document));
+    worker.set_jobs(session.jobs().clone());
     let result = tool_video_export(&mut worker, &job_args)?;
     Ok(text_result(json!({
         "ok": true,

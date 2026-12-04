@@ -156,7 +156,7 @@ pub(crate) fn tool_trace_task(session: &mut EngineService, args: &Value) -> Resu
                 let document: Document = serde_json::from_value(snapshot.get("document").cloned().unwrap_or(Value::Null))
                     .map_err(|error| UdeError::InvalidDocument(format!("cannot restore trace snapshot: {error}")))?;
                 let after_doc = session.snapshot();
-                ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(document) })?;
+                session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
                 session.commit("trace_rejected_rollback", after_doc);
                 accepted_report["rolledBack"] = json!(true);
                 accepted_report["rollbackRevision"] = json!(session.revision());
@@ -240,7 +240,7 @@ pub(crate) fn tool_trace_brush(session: &mut EngineService, args: &Value) -> Res
             .unwrap_or_default()
     };
     if !group_ids.is_empty() || session.require_doc()?.layers().iter().any(|layer| layer.id == group_id) {
-        ude_service::command::apply_command(session, EngineCommand::Ungroup { group_id: group_id.clone() })?;
+        session.apply_command(EngineCommand::Ungroup { group_id: group_id.clone() })?;
     }
     let mut specs = Vec::new();
     for (index, stroke) in strokes.iter().enumerate() {
@@ -290,7 +290,7 @@ pub(crate) fn tool_trace_brush(session: &mut EngineService, args: &Value) -> Res
     let added: Vec<String> = layers.into_iter().map(|layer| layer.id).collect();
     group_ids.extend(added.iter().cloned());
     if !group_ids.is_empty() {
-        ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+        session.apply_command(EngineCommand::GroupLayers {
             layer_ids: group_ids,
             id: Some(group_id),
             name: Some(format!("concept/{concept_id}")),
@@ -355,7 +355,7 @@ pub(crate) fn tool_trace_anchor(session: &mut EngineService, args: &Value) -> Re
         }));
     }
     if !ids.is_empty() {
-        ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+        session.apply_command(EngineCommand::GroupLayers {
             layer_ids: ids,
             id: Some("anchor".to_string()),
             name: Some("anchor".to_string()),
@@ -426,7 +426,7 @@ pub(crate) fn tool_trace_refine(session: &mut EngineService, args: &Value) -> Re
             .unwrap_or_default()
     };
     if !anchor_ids.is_empty() || session.require_doc()?.layers().iter().any(|layer| layer.id == "anchor") {
-        ude_service::command::apply_command(session, EngineCommand::Ungroup { group_id: "anchor".to_string() })?;
+        session.apply_command(EngineCommand::Ungroup { group_id: "anchor".to_string() })?;
     }
     let mut refined_index = 0usize;
     for operation in operations {
@@ -442,7 +442,7 @@ pub(crate) fn tool_trace_refine(session: &mut EngineService, args: &Value) -> Re
             let layer_id = layer_of.get(stroke_id)
                 .ok_or_else(|| UdeError::InvalidDocument(format!("unknown anchor stroke \"{stroke_id}\"")))?;
             if op != "keep" {
-                match ude_service::command::apply_command(session, EngineCommand::DeleteLayer { layer_id: layer_id.clone() })? {
+                match session.apply_command(EngineCommand::DeleteLayer { layer_id: layer_id.clone() })? {
                     CommandApplied::Deleted { layer_id, .. } => deleted.push(layer_id),
                     _ => unreachable!("delete command result"),
                 }
@@ -477,7 +477,7 @@ pub(crate) fn tool_trace_refine(session: &mut EngineService, args: &Value) -> Re
         refined_ids.retain(|id| document.layers().iter().any(|layer| layer.id == *id));
     }
     if !refined_ids.is_empty() {
-        ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+        session.apply_command(EngineCommand::GroupLayers {
             layer_ids: refined_ids,
             id: Some("refined".to_string()),
             name: Some("refined".to_string()),
@@ -606,12 +606,12 @@ pub(crate) fn tool_trace_region_fill(session: &mut EngineService, args: &Value) 
     let (layers, _) = add_layers_command(session, output.layers, true)?;
     let ids: Vec<String> = layers.iter().map(|layer| layer.id.clone()).collect();
     if !ids.is_empty() {
-        ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+        session.apply_command(EngineCommand::GroupLayers {
             layer_ids: ids,
             id: Some("color-regions".to_string()),
             name: Some("color-regions".to_string()),
         })?;
-        ude_service::command::apply_command(session, EngineCommand::ReorderLayer {
+        session.apply_command(EngineCommand::ReorderLayer {
             layer_id: "color-regions".to_string(),
             index: 0,
         })?;
@@ -669,7 +669,7 @@ pub(crate) fn tool_trace_line_from_regions(session: &mut EngineService, args: &V
         }));
     }
     if !ids.is_empty() {
-        ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+        session.apply_command(EngineCommand::GroupLayers {
             layer_ids: ids,
             id: Some("anchor".to_string()),
             name: Some("anchor".to_string()),
@@ -1024,7 +1024,7 @@ pub(crate) fn tool_reference_trace(session: &mut EngineService, args: &Value) ->
                 let (layers, _) = add_layers_command(session, line.layers, false)?;
                 let ids: Vec<String> = layers.into_iter().map(|layer| layer.id).collect();
                 if !ids.is_empty() {
-                    ude_service::command::apply_command(session, EngineCommand::GroupLayers {
+                    session.apply_command(EngineCommand::GroupLayers {
                         layer_ids: ids.clone(),
                         id: Some("lineart".to_string()),
                         name: Some("lineart".to_string()),

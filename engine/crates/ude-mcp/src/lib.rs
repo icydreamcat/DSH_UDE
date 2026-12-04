@@ -1177,7 +1177,7 @@ fn validate_manifest_node(
 }
 
 fn clear_design_manifest_binding(session: &mut EngineService) {
-    if let Some(doc) = session.doc.as_mut() {
+    if let Some(doc) = session.doc_mut() {
         doc.extensions.remove("ude.design_manifest");
     }
 }
@@ -1188,7 +1188,7 @@ fn bind_design_manifest_to_document(session: &mut EngineService) {
     let recipe = session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned();
     let recipe_active = session.recipe_active();
     let regions: Vec<String> = session.manifest_regions().keys().cloned().collect();
-    let Some(doc) = session.doc.as_mut() else {
+    let Some(doc) = session.doc_mut() else {
         return;
     };
     doc.extensions.insert(
@@ -1837,14 +1837,14 @@ fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
 }
 
 fn add_layer_command(session: &mut EngineService, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
-    match ude_service::command::apply_command(session, EngineCommand::AddLayer { spec })? {
+    match session.apply_command(EngineCommand::AddLayer { spec })? {
         CommandApplied::Layer { layer, layer_count } => Ok((layer, layer_count)),
         _ => unreachable!("add layer command result"),
     }
 }
 
 fn add_layers_command(session: &mut EngineService, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
-    match ude_service::command::apply_command(session, EngineCommand::AddLayers { specs, front })? {
+    match session.apply_command(EngineCommand::AddLayers { specs, front })? {
         CommandApplied::LayersAdded { layers, layer_count } => Ok((layers, layer_count)),
         _ => unreachable!("add layers command result"),
     }
@@ -2149,12 +2149,10 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
             UdeError::Unsupported("diff needs ude://diff/{from}/{to}".to_string())
         })?;
         let a = session
-            .frames
-            .get(from)
+            .frame_cached(from)
             .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{from}\"")))?;
         let b = session
-            .frames
-            .get(to)
+            .frame_cached(to)
             .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{to}\"")))?;
         if a.width != b.width || a.height != b.height {
             return Err(UdeError::Unsupported(
@@ -2223,8 +2221,7 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
     if let Some(frame_id) = uri.strip_prefix("ude://frame/") {
         let (frame_id, query) = frame_id.split_once('?').unwrap_or((frame_id, ""));
         let cached = session
-            .frames
-            .get(frame_id)
+            .frame_cached(frame_id)
             .ok_or_else(|| UdeError::Unsupported(format!("unknown frame \"{frame_id}\"")))?;
         let mut x = 0u32;
         let mut y = 0u32;
@@ -2310,13 +2307,13 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
                 "mimeType": "application/json",
                 "text": serde_json::to_string_pretty(&json!({
                     "revision": session.revision(),
-                    "dirty": session.revision() != session.last_render_revision,
+                    "dirty": session.revision() != session.last_render_revision(),
                     "qa": qa
                 }))?
             }]
         }));
     }
-    let recording_status = session.recorder.as_mut().map(|recorder| recorder.status());
+    let recording_status = session.recorder_status();
     let recording_permission = session
         .workspace()
         .ok()
@@ -2343,10 +2340,10 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
         "ude://session" => serde_json::to_string_pretty(&json!({
             "ok": true,
             "revision": session.revision(),
-            "dirty": session.revision() != session.last_render_revision,
-            "hasDocument": session.doc.is_some(),
+            "dirty": session.revision() != session.last_render_revision(),
+            "hasDocument": session.doc().is_some(),
             "rendererReady": ude_service::render_runtime::renderer_ready(session),
-            "lastRenderRevision": session.last_render_revision,
+            "lastRenderRevision": session.last_render_revision(),
             "selection": session.selection(),
             "recording": recording_status,
             "designMode": session.design_mode(),
@@ -2354,7 +2351,7 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
             "manifestAccepted": session.manifest_accepted(),
             "manifestAcceptedRevision": session.manifest_accepted_revision(),
             "manifestHash": session.manifest_hash(),
-            "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
+            "cachedFrames": session.frame_keys()
         }))?,
         "ude://selection" => serde_json::to_string_pretty(&session.selection())?,
         "ude://tool-manifest" => serde_json::to_string_pretty(&tool_manifest(session))?,
@@ -2385,13 +2382,13 @@ fn read_resource(session: &mut EngineService, params: &Value) -> Result<Value> {
             "families": ude_service::system_font_families()
         }))?,
         "design://jobs" => serde_json::to_string_pretty(&json!({
-            "jobs": session.jobs.list()
+            "jobs": session.jobs().list()
         }))?,
         other if other.starts_with("design://jobs/") => {
             let id = other.trim_start_matches("design://jobs/");
             serde_json::to_string_pretty(
                 &session
-                    .jobs
+                    .jobs()
                     .get(id)
                     .ok_or_else(|| UdeError::Unsupported(format!("unknown job \"{id}\"")))?,
             )?

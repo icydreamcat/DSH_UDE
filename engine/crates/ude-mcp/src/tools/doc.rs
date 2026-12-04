@@ -29,7 +29,7 @@ pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Resu
         .map_err(|_| UdeError::InvalidDocument("width is too large".to_string()))?;
     let height = u32::try_from(height)
         .map_err(|_| UdeError::InvalidDocument("height is too large".to_string()))?;
-    match ude_service::command::apply_command(session, EngineCommand::CreateDocument {
+    match session.apply_command(EngineCommand::CreateDocument {
         width,
         height,
         background: background.to_string(),
@@ -49,17 +49,17 @@ pub(crate) fn tool_doc_get(session: &EngineService) -> Result<Value> {
     Ok(text_result(json!({
         "document": serde_json::to_value(document)?,
         "revision": session.revision(),
-        "canUndo": !session.undo.is_empty(),
-        "canRedo": !session.redo.is_empty(),
-        "undoDepth": session.undo.len(),
-        "redoDepth": session.redo.len()
+        "canUndo": session.undo_depth() > 0,
+        "canRedo": session.redo_depth() > 0,
+        "undoDepth": session.undo_depth(),
+        "redoDepth": session.redo_depth()
     })))
 }
 
 pub(crate) fn tool_doc_save(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, "projects/default/design.json")?;
-    match ude_service::command::apply_command(session, EngineCommand::SaveDocument { path })? {
+    match session.apply_command(EngineCommand::SaveDocument { path })? {
         CommandApplied::DocumentSaved { path, bytes } => Ok(text_result(json!({
             "ok": true,
             "path": path,
@@ -72,7 +72,7 @@ pub(crate) fn tool_doc_save(session: &mut EngineService, args: &Value) -> Result
 pub(crate) fn tool_doc_load(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested = string_arg(args, "path", "doc_load")?;
     let path = session.resolve_workspace_path(Some(&requested), "projects/default/design.json")?;
-    match ude_service::command::apply_command(session, EngineCommand::LoadDocument { path })? {
+    match session.apply_command(EngineCommand::LoadDocument { path })? {
         CommandApplied::DocumentLoaded { path, schema_version, layer_count, revision } => Ok(text_result(json!({
             "ok": true,
             "path": path,
@@ -85,7 +85,7 @@ pub(crate) fn tool_doc_load(session: &mut EngineService, args: &Value) -> Result
 }
 
 pub(crate) fn tool_doc_recover(session: &mut EngineService) -> Result<Value> {
-    match ude_service::command::apply_command(session, EngineCommand::RecoverDocument)? {
+    match session.apply_command(EngineCommand::RecoverDocument)? {
         CommandApplied::DocumentLoaded { path, schema_version, layer_count, revision } => Ok(text_result(json!({
             "ok": true,
             "path": path,
@@ -98,7 +98,7 @@ pub(crate) fn tool_doc_recover(session: &mut EngineService) -> Result<Value> {
 }
 
 pub(crate) fn tool_undo(session: &mut EngineService) -> Result<Value> {
-    match ude_service::command::apply_command(session, EngineCommand::Undo)? {
+    match session.apply_command(EngineCommand::Undo)? {
         CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
             "ok": true,
             "revision": revision,
@@ -111,7 +111,7 @@ pub(crate) fn tool_undo(session: &mut EngineService) -> Result<Value> {
 }
 
 pub(crate) fn tool_redo(session: &mut EngineService) -> Result<Value> {
-    match ude_service::command::apply_command(session, EngineCommand::Redo)? {
+    match session.apply_command(EngineCommand::Redo)? {
         CommandApplied::History { revision, layer_count, can_undo, can_redo } => Ok(text_result(json!({
             "ok": true,
             "revision": revision,

@@ -114,7 +114,7 @@ pub(crate) fn tool_project_preview(session: &EngineService, args: &Value) -> Res
         .parent()
         .ok_or_else(|| UdeError::InvalidDocument("project_preview: invalid path".to_string()))?;
     let mut preview_session = EngineService::with_workspace(root);
-    ude_service::command::apply_command(&mut preview_session, EngineCommand::ReplaceDocument { doc: Some(document) })?;
+    preview_session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
     let mut preview_args = json!({});
     for key in ["frame", "scale", "format", "quality"] {
         if let Some(value) = args.get(key) {
@@ -495,7 +495,7 @@ pub(crate) fn tool_project_checkout(session: &mut EngineService, args: &Value) -
             (document, warnings, false)
         }
     };
-    ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(document) })?;
+    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
     let document = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,

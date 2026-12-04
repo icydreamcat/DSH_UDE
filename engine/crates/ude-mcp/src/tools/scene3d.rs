@@ -7,7 +7,6 @@ use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, Result, UdeE
 use ude_encode::{ImageFormat, encode_image};
 use ude_scene3d::{MaterialGraph, Scene3d};
 use ude_service::{MaterialService, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
-use ude_service::vulkan_runtime::{ensure_vulkan, vulkan_render};
 use crate::{Session, add_layer_command, blend_arg, numeric_arg, opacity_arg, optional_string, string_arg, text_result};
 
 pub(crate) fn tool_scene3d_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
@@ -189,19 +188,12 @@ pub(crate) fn tool_material_compare(session: &mut EngineService, args: &Value) -
 
     let started = std::time::Instant::now();
     ude_service::render_runtime::ensure_renderer(session)?;
-    let renderer = session
-        .renderer
-        .as_ref()
-        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    drop(renderer);
-    ensure_vulkan(session, width, height)?;
+    session.ensure_vulkan(width, height)?;
     let vulkan_bridge = session
-        .vulkan
-        .as_ref()
+        .vulkan_bridge()
         .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?;
     let renderer = session
-        .renderer
-        .as_ref()
+        .renderer_ref()
         .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
     let compared = ude_service::MaterialService::compare_all(
         &scene,
@@ -493,20 +485,9 @@ fn render_scene3d_vulkan(
     height: u32,
 ) -> Result<Vec<u8>> {
     let workspace = session.workspace()?;
-    let resize = session
-        .vulkan
-        .as_ref()
-        .map(|backend| backend.width != width || backend.height != height)
-        .unwrap_or(true);
-    if resize {
-        session.vulkan = None;
-        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
-            width, height, &workspace,
-        )?);
-    }
+    session.ensure_vulkan(width, height)?;
     session
-        .vulkan
-        .as_ref()
+        .vulkan_bridge()
         .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?
         .render(scene)
 }
@@ -536,7 +517,7 @@ pub(crate) fn tool_scene3d_vulkan_add(session: &mut EngineService, args: &Value)
     let frame = args.get("frame").and_then(Value::as_u64).unwrap_or(0) as u32;
     let scene = scene.at_frame(frame);
     let started = std::time::Instant::now();
-    let (rgba, backend) = (vulkan_render(session, &scene, width, height)?, "vulkan");
+    let (rgba, backend) = (session.vulkan_render(&scene, width, height)?, "vulkan");
     let bytes = encode_image(ImageFormat::Png, width, height, &rgba, None)?;
     let id = args
         .get("id")
@@ -606,21 +587,10 @@ pub(crate) fn tool_scene3d_vulkan_preview(session: &mut EngineService, args: &Va
     let scene = scene.at_frame(frame);
     let started = std::time::Instant::now();
     let workspace = session.workspace()?;
-    let resize = session
-        .vulkan
-        .as_ref()
-        .map(|backend| backend.width != width || backend.height != height)
-        .unwrap_or(true);
-    if resize {
-        session.vulkan = None;
-        session.vulkan = Some(ude_service::vulkan_bridge::VulkanBridge::load(
-            width, height, &workspace,
-        )?);
-    }
+    session.ensure_vulkan(width, height)?;
     let (rgba, backend) = (
         session
-            .vulkan
-            .as_ref()
+            .vulkan_bridge()
             .ok_or_else(|| UdeError::Gpu("Vulkan backend was not initialised".to_string()))?
             .render(&scene)?,
         "vulkan",

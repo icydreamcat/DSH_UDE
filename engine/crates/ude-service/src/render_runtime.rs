@@ -5,38 +5,40 @@ use std::path::Path;
 use ude_core::{Document, Result};
 use ude_gpu::{LayerRender, RenderOutput};
 
-use crate::session::Session;
+use crate::command::EngineService;
 use crate::{RenderRequest, RenderService};
 
 pub fn new_renderer() -> Result<RenderService> { RenderService::new() }
 
-pub fn ensure_renderer(session: &mut Session) -> Result<()> {
+pub fn ensure_renderer(engine: &mut EngineService) -> Result<()> {
+    let session = engine.session_mut();
     if session.renderer.is_none() {
         session.renderer = Some(RenderService::new()?);
     }
     Ok(())
 }
 
-pub fn renderer_ready(session: &Session) -> bool {
-    session.renderer.is_some()
+pub fn renderer_ready(engine: &EngineService) -> bool {
+    engine.session().renderer.is_some()
 }
 
-pub fn take_renderer(session: &mut Session) -> Option<RenderService> {
-    session.renderer.take()
+pub fn take_renderer(engine: &mut EngineService) -> Option<RenderService> {
+    engine.session_mut().renderer.take()
 }
 
-pub fn restore_renderer(session: &mut Session, renderer: Option<RenderService>) {
-    session.renderer = renderer;
+pub fn restore_renderer(engine: &mut EngineService, renderer: Option<RenderService>) {
+    engine.session_mut().renderer = renderer;
 }
 
 
 pub fn render_document(
-    session: &mut Session,
+    engine: &mut EngineService,
     document: &Document,
     request: &RenderRequest,
     base_dir: &Path,
 ) -> Result<RenderOutput> {
-    ensure_renderer(session)?;
+    ensure_renderer(engine)?;
+    let session = engine.session_mut();
     session
         .renderer
         .as_ref()
@@ -45,12 +47,13 @@ pub fn render_document(
 }
 
 pub fn render_layer(
-    session: &mut Session,
+    engine: &mut EngineService,
     document: &Document,
     layer: &ude_core::Layer,
     base_dir: &Path,
 ) -> Result<Option<LayerRender>> {
-    ensure_renderer(session)?;
+    ensure_renderer(engine)?;
+    let session = engine.session_mut();
     session
         .renderer
         .as_ref()
@@ -59,13 +62,14 @@ pub fn render_layer(
 }
 
 pub fn render_with_cancel(
-    session: &mut Session,
+    engine: &mut EngineService,
     document: &Document,
     request: &RenderRequest,
     base_dir: &Path,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<RenderOutput> {
-    ensure_renderer(session)?;
+    ensure_renderer(engine)?;
+    let session = engine.session_mut();
     session
         .renderer
         .as_ref()

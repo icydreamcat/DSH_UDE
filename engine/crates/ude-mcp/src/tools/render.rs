@@ -45,12 +45,12 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         format_name
     );
 
-    if let Some(cached) = session.frames.get(&frame_id).cloned() {
+    if let Some(cached) = session.frame_cached(&frame_id) {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&path, &cached.bytes)?;
-        session.last_render_revision = frame_revision;
+        session.set_last_render_revision(frame_revision);
         let text = serde_json::to_string_pretty(&json!({
             "ok": true,
             "path": path.display().to_string(),
@@ -91,7 +91,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
     std::fs::write(&path, &bytes)?;
 
     let report = serde_json::to_value(&output.report)?;
-    session.frames.insert(
+    session.insert_frame(
         frame_id.clone(),
         CachedFrame {
             bytes: bytes.clone(),
@@ -102,10 +102,10 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
             height: output.height,
         },
     );
-    session.last_render_revision = frame_revision;
-    if session.frames.len() > 16 {
-        if let Some(oldest) = session.frames.keys().next().cloned() {
-            session.frames.remove(&oldest);
+    session.set_last_render_revision(frame_revision);
+    if session.frame_count() > 16 {
+        if let Some(oldest) = session.oldest_frame() {
+            session.remove_frame(&oldest);
         }
     }
     let text = serde_json::to_string_pretty(&json!({
@@ -167,7 +167,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             .resolve_workspace_path(args.get("path").and_then(Value::as_str), &default_path)?;
         let mut worker_args = args.clone();
         worker_args["async"] = Value::Bool(false);
-        let queue = session.jobs.clone();
+        let queue = session.jobs().clone();
         let (id, cancelled, _children) = queue.create(format_name, &path.display().to_string())?;
         let job_id = id.clone();
         let format_owned = format_name.to_string();
@@ -179,7 +179,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             }
             let result = (|| -> Result<Value> {
                 let mut worker = EngineService::with_workspace(workspace);
-                worker.doc = Some(document);
+                worker.set_doc(Some(document));
                 ude_service::render_runtime::ensure_renderer(&mut worker)?;
                 tool_render_export(&mut worker, &worker_args)
             })();
@@ -436,7 +436,7 @@ pub(crate) fn tool_video_export(session: &mut EngineService, args: &Value) -> Re
     } else {
         None
     };
-    let queue = session.jobs.clone();
+    let queue = session.jobs().clone();
     let (id, cancelled, children) = queue.create(&format, &path.display().to_string())?;
     let job_id = id.clone();
     let format_label = format.clone();

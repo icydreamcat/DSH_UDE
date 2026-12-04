@@ -27,7 +27,7 @@ pub(crate) fn tool_design_apply(session: &mut EngineService, args: &Value) -> Re
     let (doc, warnings) = compile_design_plan(plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
     let before = session.snapshot();
-    ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(doc) })?;
+    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(doc) })?;
     if let Some(before) = before {
         session.commit("design_apply", Some(before));
     } else {
@@ -81,7 +81,7 @@ pub(crate) fn tool_shot_compose(session: &mut EngineService, args: &Value) -> Re
     let (doc, warnings) = compile_design_plan(&plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
     let before = session.snapshot();
-    ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(doc) })?;
+    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(doc) })?;
     if let Some(before) = before {
         session.commit("shot_compose", Some(before));
     } else {
@@ -528,8 +528,7 @@ pub(crate) fn tool_execution_recipe(session: &mut EngineService, args: &Value) -
                             .map(str::to_string)
                             .collect();
                         let actual: Vec<String> = session
-                            .doc
-                            .as_ref()
+                            .doc()
                             .map(|doc| {
                                 doc.composition
                                     .layers
@@ -550,7 +549,7 @@ pub(crate) fn tool_execution_recipe(session: &mut EngineService, args: &Value) -
                 }
             }
             if failed {
-                ude_service::command::apply_command(session, EngineCommand::RestoreState { doc: before, design_plan: before_plan, design_concept: before_concept, revision: before_revision })?;
+                session.apply_command(EngineCommand::RestoreState { doc: before, design_plan: before_plan, design_concept: before_concept, revision: before_revision })?;
             } else if session.revision() == before_revision {
                 session.commit("execution_recipe", before);
             }
@@ -597,7 +596,7 @@ pub(crate) fn tool_design_manifest(session: &mut EngineService, args: &Value) ->
             "accepted": session.manifest_accepted(),
             "manifestHash": session.manifest_hash(),
             "acceptedRevision": session.manifest_accepted_revision(),
-            "documentBinding": session.doc.as_ref().and_then(|doc| doc.extensions.get("ude.design_manifest").cloned()),
+            "documentBinding": session.doc().and_then(|doc| doc.extensions.get("ude.design_manifest").cloned()),
             "global": if action == "get" { session.manifest_global().clone() } else { None },
             "manifest": if action == "get" { session.manifest().clone() } else { None }
         }))),

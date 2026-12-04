@@ -546,7 +546,7 @@ fn engine_service() -> EngineService {
             json!({ "path": "proj/snapshot.udep" }),
         );
         assert_eq!(checked_out["fromSnapshot"], true);
-        let document = session.doc.as_ref().expect("document");
+        let document = session.doc().expect("document");
         assert_eq!(document.layers()[0].effects.len(), 1);
     }
 
@@ -2265,8 +2265,7 @@ fn engine_service() -> EngineService {
         assert_eq!(accepted["accepted"], true);
         assert!(!accepted["manifestHash"].as_str().unwrap().is_empty());
         let binding = session
-            .doc
-            .as_ref()
+            .doc()
             .unwrap()
             .extensions
             .get("ude.design_manifest")
@@ -2287,8 +2286,7 @@ fn engine_service() -> EngineService {
         assert_ne!(revised["previousHash"], revised["manifestHash"]);
         assert!(
             session
-                .doc
-                .as_ref()
+                .doc()
                 .unwrap()
                 .extensions
                 .get("ude.design_manifest")
@@ -2321,7 +2319,7 @@ fn engine_service() -> EngineService {
             "layer_add",
             json!({ "x": 10, "y": 10, "w": 20, "h": 20, "fill": "#F00" }),
         );
-        assert!(session.doc.is_some());
+        assert!(session.doc().is_some());
     }
 
     #[test]
@@ -2616,7 +2614,7 @@ fn engine_service() -> EngineService {
 
         let mut executor = EngineService::with_workspace(workspace);
         executor.set_actor_role("executor".to_string());
-        executor.doc = main.doc.clone();
+        executor.set_doc(main.doc().cloned());
         let direct = handle_message(
             &mut executor,
             request(7, "tools/call", json!({
@@ -2640,7 +2638,7 @@ fn engine_service() -> EngineService {
         let run = call_json(&mut executor, 9, "execution_recipe", json!({ "action": "run" }));
         assert_eq!(run["ok"], true, "{run}");
         assert_eq!(run["results"].as_array().map(Vec::len), Some(3));
-        assert_eq!(executor.doc.as_ref().map(|doc| doc.composition.layers.len()), Some(3));
+        assert_eq!(executor.doc().map(|doc| doc.composition.layers.len()), Some(3));
     }
 
 
@@ -2793,7 +2791,7 @@ fn engine_service() -> EngineService {
         }));
         assert_eq!(traced["ok"], true, "{traced}");
         assert!(traced["paths"].as_u64().unwrap_or(0) > 0);
-        assert!(session.doc.as_ref().map(|doc| doc.layers().len()).unwrap_or(0) > 0);
+        assert!(session.doc().map(|doc| doc.layers().len()).unwrap_or(0) > 0);
     }
 
 
@@ -2809,7 +2807,7 @@ mod engine_service_session_tests {
             "params": { "name": "doc_create", "arguments": {} }
         })).expect("response");
         assert!(response.get("result").is_some(), "{response:?}");
-        assert!(session.doc.is_some());
+        assert!(session.doc().is_some());
     }
 
     #[test]

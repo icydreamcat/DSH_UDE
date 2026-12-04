@@ -7,7 +7,7 @@
 ## 1. 当前状态
 
 ```text
-active 15：OPEN 6 / PARTIAL 8 / DEFERRED 1
+active 14：OPEN 6 / PARTIAL 7 / DEFERRED 1
 构建状态 BLD-1（已恢复稳定）
 R11 规划 5（PLANNED，单独）
 ```

@@ -71,7 +71,7 @@ pub(crate) fn tool_engine_batch(session: &mut EngineService, args: &Value) -> Re
         }
     }
     if failed && atomic {
-        ude_service::command::apply_command(session, EngineCommand::RestoreState {
+        session.apply_command(EngineCommand::RestoreState {
             doc: before,
             design_plan: before_plan,
             design_concept: before_concept,
@@ -105,7 +105,7 @@ pub(crate) fn tool_engine_batch(session: &mut EngineService, args: &Value) -> Re
         "atomic": atomic,
         "operations": results.len(),
         "revision": session.revision(),
-        "dirty": session.revision() != session.last_render_revision,
+        "dirty": session.revision() != session.last_render_revision(),
         "changed": changed,
         "frame": render_receipt,
         "results": results
@@ -132,7 +132,7 @@ pub(crate) fn tool_effect_template(session: &mut EngineService, args: &Value) ->
                     "unknown effect template \"{name}\""
                 )));
             }
-            ude_service::command::apply_command(session, EngineCommand::SetExtension {
+            session.apply_command(EngineCommand::SetExtension {
                 key: KEY.to_string(),
                 value: Value::Object(map),
             })?;
@@ -181,7 +181,7 @@ pub(crate) fn tool_effect_template(session: &mut EngineService, args: &Value) ->
                 .map_err(|error| UdeError::InvalidDocument(error.to_string()))?;
             let mut map = effect_template_map(session.require_doc()?);
             map.insert(name.to_string(), value);
-            ude_service::command::apply_command(session, EngineCommand::SetExtension {
+            session.apply_command(EngineCommand::SetExtension {
                 key: KEY.to_string(),
                 value: Value::Object(map),
             })?;
@@ -228,7 +228,7 @@ pub(crate) fn tool_effect_template(session: &mut EngineService, args: &Value) ->
                             ude_core::EffectEntry::Plain(effect.clone())
                         }
                     };
-                    ude_service::command::apply_command(session, EngineCommand::AddEffect {
+                    session.apply_command(EngineCommand::AddEffect {
                         layer_id: target.to_string(),
                         entry: fresh,
                     })?;
@@ -305,7 +305,7 @@ pub(crate) fn tool_effect_copy(session: &mut EngineService, args: &Value) -> Res
                     ude_core::EffectEntry::Plain(effect.clone())
                 }
             };
-            ude_service::command::apply_command(session, EngineCommand::AddEffect {
+            session.apply_command(EngineCommand::AddEffect {
                 layer_id: target.to_string(),
                 entry: fresh,
             })?;

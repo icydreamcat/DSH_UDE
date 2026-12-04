@@ -524,16 +524,90 @@ pub struct EngineService {
     session: Session,
 }
 
-impl std::ops::Deref for EngineService {
-    type Target = Session;
-    fn deref(&self) -> &Self::Target { &self.session }
-}
-
-impl std::ops::DerefMut for EngineService {
-    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.session }
-}
-
 impl EngineService {
+    pub fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> { self.session.apply_command(command) }
+    pub(crate) fn session_mut(&mut self) -> &mut Session { &mut self.session }
+    pub fn vulkan_bridge(&self) -> Option<&crate::vulkan_bridge::VulkanBridge> { self.session.vulkan.as_ref() }
+    pub fn renderer_ref(&self) -> Option<&crate::RenderService> { self.session.renderer.as_ref() }
+    pub fn ensure_vulkan(&mut self, width: u32, height: u32) -> Result<()> { crate::vulkan_runtime::ensure_vulkan(&mut self.session, width, height) }
+    pub fn vulkan_render(&mut self, scene: &ude_scene3d::Scene3d, width: u32, height: u32) -> Result<Vec<u8>> { crate::vulkan_runtime::vulkan_render(&mut self.session, scene, width, height) }
+    pub fn doc(&self) -> Option<&Document> { self.session.doc.as_ref() }
+    pub fn doc_mut(&mut self) -> Option<&mut Document> { self.session.doc.as_mut() }
+    pub fn set_doc(&mut self, doc: Option<Document>) { self.session.doc = doc; }
+    pub fn set_jobs(&mut self, jobs: crate::session::JobQueue) { self.session.jobs = jobs; }
+    pub fn recording_sources(&mut self, args: &Value) -> Result<Value> { crate::recording::sources(&mut self.session, args) }
+    pub fn recording_start(&mut self, args: &Value) -> Result<Value> { crate::recording::start(&mut self.session, args) }
+    pub fn recording_status(&mut self, args: &Value) -> Result<Value> { crate::recording::status(&mut self.session, args) }
+    pub fn recording_stop(&mut self, args: &Value) -> Result<Value> { crate::recording::stop(&mut self.session, args) }
+    pub fn frame_cached(&self, id: &str) -> Option<crate::session::CachedFrame> { self.session.frames.get(id).cloned() }
+    pub fn insert_frame(&mut self, id: String, frame: crate::session::CachedFrame) { self.session.frames.insert(id, frame); }
+    pub fn frame_count(&self) -> usize { self.session.frames.len() }
+    pub fn frame_keys(&self) -> Vec<String> { self.session.frames.keys().cloned().collect() }
+    pub fn recorder_status(&mut self) -> Option<Value> { self.session.recorder.as_mut().map(|recorder| recorder.status()) }
+    pub fn oldest_frame(&self) -> Option<String> { self.session.frames.keys().next().cloned() }
+    pub fn remove_frame(&mut self, id: &str) { self.session.frames.remove(id); }
+    pub fn require_doc(&self) -> Result<&Document> { self.session.require_doc() }
+    pub fn require_doc_mut(&mut self) -> Result<&mut Document> { self.session.require_doc_mut() }
+    pub fn revision(&self) -> u64 { self.session.revision() }
+    pub fn bump_revision(&mut self) { self.session.bump_revision(); }
+    pub fn workspace(&self) -> Result<PathBuf> { self.session.workspace() }
+    pub fn resolve_workspace_path(&self, requested: Option<&str>, default: &str) -> Result<PathBuf> { self.session.resolve_workspace_path(requested, default) }
+    pub fn actor_role(&self) -> &str { self.session.actor_role() }
+    pub fn set_actor_role(&mut self, role: String) { self.session.set_actor_role(role); }
+    pub fn snapshot(&self) -> Option<Document> { self.session.snapshot() }
+    pub fn commit(&mut self, label: &str, before: Option<Document>) { self.session.commit(label, before); }
+    pub fn autosave(&self) { self.session.autosave(); }
+    pub fn canvas_dimensions(&self) -> (u32, u32) { self.session.canvas_dimensions() }
+    pub fn canvas_preset(&self) -> &str { self.session.canvas_preset() }
+    pub fn settings_source(&self) -> Option<&str> { self.session.settings_source() }
+    pub fn workspace_settings(&self) -> Option<&Value> { self.session.workspace_settings() }
+    pub fn block_scope(&self) -> Option<&str> { self.session.block_scope() }
+    pub fn set_block_scope(&mut self, scope: Option<String>) { self.session.set_block_scope(scope); }
+    pub fn protocol_version(&self) -> &str { self.session.protocol_version() }
+    pub fn set_protocol_version(&mut self, version: String) { self.session.set_protocol_version(version); }
+    pub fn plan_lock(&self) -> bool { self.session.plan_lock() }
+    pub fn architecture_required(&self) -> bool { self.session.architecture_required() }
+    pub fn set_plan_lock(&mut self, lock: bool) { self.session.set_plan_lock(lock); }
+    pub fn design_mode(&self) -> &str { self.session.design_mode() }
+    pub fn set_design_mode(&mut self, mode: String) { self.session.set_design_mode(mode); }
+    pub fn design_plan(&self) -> Option<&Value> { self.session.design_plan() }
+    pub fn set_design_plan(&mut self, plan: Option<Value>) { self.session.set_design_plan(plan); }
+    pub fn design_concept(&self) -> Option<&Value> { self.session.design_concept() }
+    pub fn set_design_concept(&mut self, concept: Option<Value>) { self.session.set_design_concept(concept); }
+    pub fn execution_recipe(&self) -> Option<&Value> { self.session.execution_recipe() }
+    pub fn set_execution_recipe(&mut self, recipe: Option<Value>) { self.session.set_execution_recipe(recipe); }
+    pub fn recipe_active(&self) -> bool { self.session.recipe_active() }
+    pub fn set_recipe_active(&mut self, active: bool) { self.session.set_recipe_active(active); }
+    pub fn selection(&self) -> &Value { self.session.selection() }
+    pub fn set_selection(&mut self, selection: Value) { self.session.set_selection(selection); }
+    pub fn manifest_hash(&self) -> &str { self.session.manifest_hash() }
+    pub fn set_manifest_hash(&mut self, hash: String) { self.session.set_manifest_hash(hash); }
+    pub fn manifest_accepted(&self) -> bool { self.session.manifest_accepted() }
+    pub fn manifest_accepted_revision(&self) -> u64 { self.session.manifest_accepted_revision() }
+    pub fn set_manifest_acceptance(&mut self, accepted: bool, revision: u64) { self.session.set_manifest_acceptance(accepted, revision); }
+    pub fn clear_manifest_acceptance(&mut self) { self.session.clear_manifest_acceptance(); }
+    pub fn manifest(&self) -> Option<&Value> { self.session.manifest() }
+    pub fn set_manifest(&mut self, manifest: Option<Value>) { self.session.set_manifest(manifest); }
+    pub fn manifest_global(&self) -> Option<&Value> { self.session.manifest_global() }
+    pub fn set_manifest_global(&mut self, global: Option<Value>) { self.session.set_manifest_global(global); }
+    pub fn manifest_regions(&self) -> &std::collections::HashMap<String, Value> { self.session.manifest_regions() }
+    pub fn set_manifest_regions(&mut self, regions: std::collections::HashMap<String, Value>) { self.session.set_manifest_regions(regions); }
+    pub fn set_manifest_region(&mut self, id: String, region: Value) { self.session.set_manifest_region(id, region); }
+    pub fn clear_manifest_regions(&mut self) { self.session.clear_manifest_regions(); }
+    pub fn last_render_revision(&self) -> u64 { self.session.last_render_revision }
+    pub fn set_last_render_revision(&mut self, revision: u64) { self.session.last_render_revision = revision; }
+    pub fn frames(&self) -> &std::collections::HashMap<String, crate::session::CachedFrame> { &self.session.frames }
+    pub fn clear_frames(&mut self) { self.session.frames.clear(); }
+    pub fn jobs(&self) -> &crate::session::JobQueue { &self.session.jobs }
+    pub fn jobs_status(&self, id: &str) -> Result<Value> { crate::jobs::status(&self.session, id) }
+    pub fn jobs_cancel(&self, id: &str) -> Result<Value> { crate::jobs::cancel(&self.session, id) }
+    pub fn jobs_list(&self) -> Value { crate::jobs::list(&self.session) }
+    pub fn undo_depth(&self) -> usize { self.session.undo.len() }
+    pub fn redo_depth(&self) -> usize { self.session.redo.len() }
+    pub fn vulkan(&self) -> Option<&crate::vulkan_bridge::VulkanBridge> { self.session.vulkan.as_ref() }
+    pub fn set_vulkan(&mut self, vulkan: Option<crate::vulkan_bridge::VulkanBridge>) { self.session.vulkan = vulkan; }
+    pub fn recorder(&self) -> Option<&crate::recorder::RecorderService> { self.session.recorder.as_ref() }
+
     pub fn new() -> Self {
         Self { session: Session::new() }
     }

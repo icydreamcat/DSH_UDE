@@ -10,7 +10,7 @@ pub(crate) fn tool_timeline_set_duration(session: &mut EngineService, args: &Val
         UdeError::InvalidDocument("timeline_set_duration needs frames".to_string())
     })? as u32;
     let fps = optional_string(args, "fps");
-    match ude_service::command::apply_command(session, EngineCommand::SetDuration { frames, fps })? {
+    match session.apply_command(EngineCommand::SetDuration { frames, fps })? {
         CommandApplied::Duration { frames, fps } => Ok(text_result(json!({
             "ok": true,
             "frames": frames,
@@ -39,7 +39,7 @@ pub(crate) fn tool_keyframe_set(session: &mut EngineService, args: &Value) -> Re
             .map_err(|error| UdeError::InvalidDocument(format!("invalid easing: {error}")))?,
     };
     let keyframe = Keyframe { frame, value, easing };
-    match ude_service::command::apply_command(session, EngineCommand::SetKeyframe { layer_id, property, keyframe })? {
+    match session.apply_command(EngineCommand::SetKeyframe { layer_id, property, keyframe })? {
         CommandApplied::KeyframeChanged { layer_id, property, frame } => Ok(text_result(json!({
             "ok": true,
             "layerId": layer_id,
@@ -58,7 +58,7 @@ pub(crate) fn tool_keyframe_remove(session: &mut EngineService, args: &Value) ->
         .and_then(Value::as_u64)
         .ok_or_else(|| UdeError::InvalidDocument("keyframe_remove needs frame".to_string()))?
         as u32;
-    match ude_service::command::apply_command(session, EngineCommand::RemoveKeyframe { layer_id, property, frame })? {
+    match session.apply_command(EngineCommand::RemoveKeyframe { layer_id, property, frame })? {
         CommandApplied::KeyframeChanged { .. } => Ok(text_result(json!({ "ok": true }))),
         _ => unreachable!("remove keyframe command result"),
     }
@@ -94,7 +94,7 @@ pub(crate) fn tool_layer_timing_set(session: &mut EngineService, args: &Value) -
         .get("end_frame")
         .and_then(Value::as_u64)
         .map(|v| v as u32);
-    match ude_service::command::apply_command(session, EngineCommand::SetLayerTiming {
+    match session.apply_command(EngineCommand::SetLayerTiming {
         layer_id,
         timing: LayerTiming { start_frame, end_frame },
     })? {
