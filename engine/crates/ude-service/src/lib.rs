@@ -10,6 +10,7 @@ pub mod command;
 pub mod font_catalog;
 pub mod ffmpeg;
 pub mod render_frames;
+pub mod vulkan_runtime;
 pub mod recorder;
 pub mod session;
 pub mod vector;

@@ -6,7 +6,8 @@ use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, Result, UdeE
 use ude_encode::{ImageFormat, encode_image};
 use ude_scene3d::{MaterialGraph, Scene3d};
 use ude_service::{MaterialService, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
-use crate::{Session, add_layer_command, blend_arg, ensure_vulkan, numeric_arg, opacity_arg, optional_string, string_arg, text_result, vulkan_render};
+use ude_service::vulkan_runtime::{ensure_vulkan, vulkan_render};
+use crate::{Session, add_layer_command, blend_arg, numeric_arg, opacity_arg, optional_string, string_arg, text_result};
 
 pub(crate) fn tool_scene3d_layer_add(session: &mut Session, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_layer_add")?;
