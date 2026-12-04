@@ -2490,3 +2490,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：render_document/render_layer/render_with_cancel 收进 render_runtime；MCP 不再直接调用 RenderService 渲染方法。
 
 - 开发线 0.8.462+：`Session::apply_command` 收为 pub(crate)；MCP 统一走 `ude_service::command::apply_command`，工具不再直接调用 Session 命令方法。
+
+- 开发线 0.8.462+：作业查询/取消/列表从 MCP 移入 ude-service（jobs）；job_resume 仍依赖导出工具，单独保留。

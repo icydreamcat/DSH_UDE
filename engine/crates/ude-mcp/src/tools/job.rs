@@ -8,27 +8,16 @@ use ude_core::{Document, UdeError};
 
 pub(crate) fn tool_job_status(session: &Session, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_status")?;
-    let job = session
-        .jobs
-        .get(&id)
-        .ok_or_else(|| UdeError::Unsupported(format!("unknown job \"{id}\"")))?;
-    Ok(text_result(json!({ "ok": true, "job": job })))
+    Ok(text_result(ude_service::jobs::status(session, &id)?))
 }
 
 pub(crate) fn tool_job_cancel(session: &Session, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "job_cancel")?;
-    let job = session
-        .jobs
-        .cancel(&id)
-        .ok_or_else(|| UdeError::Unsupported(format!("unknown job \"{id}\"")))?;
-    Ok(text_result(json!({ "ok": true, "job": job })))
+    Ok(text_result(ude_service::jobs::cancel(session, &id)?))
 }
 
 pub(crate) fn tool_job_list(session: &Session) -> Result<Value> {
-    Ok(text_result(json!({
-        "ok": true,
-        "jobs": session.jobs.list()
-    })))
+    Ok(text_result(ude_service::jobs::list(session)))
 }
 
 pub(crate) fn tool_job_resume(session: &mut Session, args: &Value) -> Result<Value> {
