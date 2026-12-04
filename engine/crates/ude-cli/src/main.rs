@@ -24,6 +24,13 @@ enum Command {
     Paths,
     /// Print the direct-call capability manifest (tool mode).
     ToolManifest,
+    /// Build readable local font annotation sheets.
+    FontCatalog {
+        #[arg(long)]
+        output: Option<PathBuf>,
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Render one frame from a document snapshot (isolated worker).
     RenderFrame {
         #[arg(long)]
@@ -113,6 +120,22 @@ fn main() -> ExitCode {
             let manifest = ude_mcp::tool_manifest(&session);
             println!("{}", serde_json::to_string_pretty(&manifest).unwrap_or_default());
             ExitCode::SUCCESS
+        }
+        Command::FontCatalog { output, limit } => {
+            let output = output.unwrap_or_else(|| {
+                std::env::var("UDE_WORKSPACE")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+                    .join("cache").join("fonts")
+            });
+            let options = ude_service::font_catalog::FontCatalogOptions { output, limit };
+            match ude_service::font_catalog::build(options) {
+                Ok(build) => {
+                    println!("{}", serde_json::to_string_pretty(&build).unwrap_or_default());
+                    ExitCode::SUCCESS
+                }
+                Err(error) => { eprintln!("ude: {}: {error}", error.code()); ExitCode::FAILURE }
+            }
         }
         Command::Mcp { stdio } => {
             if !stdio {

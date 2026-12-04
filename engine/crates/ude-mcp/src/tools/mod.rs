@@ -3,6 +3,7 @@
 pub(crate) mod audio;
 pub(crate) mod design;
 pub(crate) mod effect;
+pub(crate) mod font;
 pub(crate) mod engine;
 pub(crate) mod doc;
 pub(crate) mod job;

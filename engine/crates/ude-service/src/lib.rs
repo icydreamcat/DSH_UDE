@@ -7,6 +7,7 @@ use std::path::Path;
 
 pub mod benchmark;
 pub mod command;
+pub mod font_catalog;
 pub mod recorder;
 pub mod session;
 pub mod vector;
@@ -191,7 +192,7 @@ impl ude_scene3d::ScenePort for RenderService {
 }
 
 pub use session::{JobQueue, JobView, Session};
-pub use ude_gpu::{has_font_family, measure_text_advances, system_font_families, system_font_summary};
+pub use ude_gpu::{FontFace, FontFamily, FontSummary, has_font_family, measure_text_advances, system_font_families, system_font_summary};
 pub use command::{CommandApplied, CommandHandler, CommandRequest, EngineCommand, EngineService, LayerPlacement, RenderToolRequest};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 

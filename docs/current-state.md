@@ -14,7 +14,7 @@
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` / `ude-vectorize` / `ude-matte`，实验 `ude-scene3d`。
 - 边界基座：`ude-matte` 提供 `EdgeField` / `AlphaMatte`；矢量化/抠图尚未迁移。
-- MCP stdio：**112 tools / 12 resources / jobs**；`mcp-ude` active；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
+- MCP stdio：**114 tools / 12 resources / jobs**；`mcp-ude` active；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
 - 模式：`rules` / `free` / `tool`；`tool` 走直接调用并强制 `planLock=false`，面板中锁写选项自动置灰；capability manifest 见 `ude://tool-manifest` / `ude tool-manifest`；tool-mode smoke 已验证无 agent 直调；HTTP 入口仍待 R11-4。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
@@ -48,7 +48,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-112 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 已拥有 Session 和 `execute` 事务边界，但 MCP handlers 仍接收 `&mut Session`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
+114 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService`/`CommandHandler` 在 ude-service，MCP 工具层不再直接写 Document。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 
@@ -87,9 +87,9 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 
 ```text
 version:           v0.8.462
-tools:             112
+tools:             114
 tests:             88 targeted (ude-mcp 48 / ude-gpu 40)
-toolsets:          all 112 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
+toolsets:          all 114 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）
 published:         1（logic/plan-before-mutate）

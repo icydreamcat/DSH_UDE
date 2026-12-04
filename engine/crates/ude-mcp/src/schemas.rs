@@ -7,6 +7,24 @@ pub(crate) fn all_tools() -> Value {
     json!({
         "tools": [
             tool(
+                "font_catalog_build",
+                "Build readable local font annotation sheets for AI review.",
+                json!({
+                    "output": { "type": "string", "description": "Relative output directory; default cache/fonts" },
+                    "limit": { "type": "integer", "minimum": 1, "description": "Optional family limit for a quick pass" }
+                }),
+                vec![]
+            ),
+            tool(
+                "font_catalog_page",
+                "Read one generated font annotation page as JSON plus PNG.",
+                json!({
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "directory": { "type": "string", "description": "Relative catalog directory; default cache/fonts" }
+                }),
+                vec!["page"]
+            ),
+            tool(
                 "capabilities",
                 "Report engine capabilities and limits.",
                 json!({}),
