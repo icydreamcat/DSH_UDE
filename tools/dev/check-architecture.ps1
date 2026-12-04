@@ -21,6 +21,7 @@ foreach ($file in $sources) {
 }
 
 # 3. MCP modules must use explicit imports, not crate globs.
+$mcpFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src') -Filter *.rs -Recurse
 foreach ($file in $mcpFiles) {
     $text = Get-Content -Raw $file.FullName
     if ($text -match '(?m)^use crate::\*;') { $fail += "glob import: $($file.Name)" }
@@ -35,10 +36,20 @@ $serviceToml = Get-Content -Raw (Join-Path $engine 'crates/ude-service/Cargo.tom
 if ($serviceToml -match 'ude-mcp') { $fail += 'ude-service depends on ude-mcp' }
 
 # 6. The migrated command facade must not be redefined in mcp.
-$mcpFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src') -Filter *.rs -Recurse
 foreach ($file in $mcpFiles) {
     $text = Get-Content -Raw $file.FullName
     if ($text -match 'pub struct EngineService') { $fail += "EngineService redefined in mcp: $($file.Name)" }
+}
+
+# 7. Duplicate blocks may not increase over the recorded baseline.
+$dupeScript = Join-Path $root 'tools/dev/check-duplication.py'
+if (Test-Path $dupeScript) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) {
+        $dupe = & $python.Source $dupeScript --json | ConvertFrom-Json
+        $redundant = [int]$dupe.redundant_occurrences
+        if ($redundant -gt 1300) { $fail += "duplicate blocks over baseline: $redundant > 1300" }
+    }
 }
 
 if ($fail.Count -gt 0) {
