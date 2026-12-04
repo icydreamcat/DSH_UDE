@@ -96,11 +96,11 @@ pub(crate) fn tool_selection_set(session: &mut Session, args: &Value) -> Result<
         "kind": kind,
         "ids": ids,
         "bounds": args.get("bounds").cloned().unwrap_or(Value::Null),
-        "revision": session.revision
+        "revision": session.revision()
     });
     Ok(text_result(json!({
         "ok": true,
-        "revision": session.revision,
+        "revision": session.revision(),
         "selection": session.selection
     })))
 }

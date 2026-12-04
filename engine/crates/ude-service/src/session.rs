@@ -15,7 +15,7 @@ use crate::RenderService;
 pub struct CommandRecord {
     pub label: String,
     pub doc: Document,
-    pub revision: u64,
+    pub(crate) revision: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -212,7 +212,7 @@ pub struct Session {
     pub manifest_hash: String,
     pub manifest_accepted: bool,
     pub manifest_accepted_revision: u64,
-    pub actor_role: String,
+    pub(crate) actor_role: String,
     pub(crate) canvas_preset: String,
     pub(crate) settings_source: Option<String>,
     pub(crate) workspace_settings: Option<Value>,
@@ -231,6 +231,10 @@ impl Default for Session {
 }
 
 impl Session {
+    pub fn revision(&self) -> u64 { self.revision }
+    pub fn bump_revision(&mut self) { self.revision += 1; }
+    pub fn actor_role(&self) -> &str { &self.actor_role }
+    pub fn set_actor_role(&mut self, role: String) { self.actor_role = role; }
     pub fn canvas_preset(&self) -> &str { &self.canvas_preset }
     pub fn settings_source(&self) -> Option<&str> { self.settings_source.as_deref() }
     pub fn workspace_settings(&self) -> Option<&Value> { self.workspace_settings.as_ref() }

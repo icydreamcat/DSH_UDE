@@ -47,7 +47,7 @@ pub(crate) fn tool_doc_get(session: &Session) -> Result<Value> {
     let document = session.require_doc()?;
     Ok(text_result(json!({
         "document": serde_json::to_value(document)?,
-        "revision": session.revision,
+        "revision": session.revision(),
         "canUndo": !session.undo.is_empty(),
         "canRedo": !session.redo.is_empty(),
         "undoDepth": session.undo.len(),

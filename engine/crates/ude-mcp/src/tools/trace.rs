@@ -16,7 +16,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
     let trace_id = args.get("traceId").and_then(Value::as_str).unwrap_or("trace");
     match action {
         "brief" => {
-            if session.actor_role != "main" {
+            if session.actor_role() != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main writes a TraceBrief".to_string()));
             }
             let brief = args.get("brief").and_then(Value::as_object)
@@ -34,7 +34,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             Ok(text_result(json!({"ok": true, "action": "brief", "path": path.display().to_string(), "traceId": trace_id})))
         }
         "plan" => {
-            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+            if !matches!(session.actor_role(), "main" | "design-lead") {
                 return Err(UdeError::Unsupported("trace_task: only Design Lead/main writes a TracePlan".to_string()));
             }
             let brief = read_trace_file(session, project, trace_id, "brief.json")?;
@@ -57,7 +57,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             Ok(text_result(json!({"ok": true, "action": "plan", "path": path.display().to_string(), "approved": false})))
         }
         "concepts" => {
-            if session.actor_role != "main" {
+            if session.actor_role() != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main writes VisualConcepts".to_string()));
             }
             let brief = read_trace_file(session, project, trace_id, "brief.json")?;
@@ -84,7 +84,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             Ok(text_result(json!({"ok": true, "action": "concepts", "path": path.display().to_string(), "count": concepts.len()})))
         }
         "components" => {
-            if session.actor_role != "main" {
+            if session.actor_role() != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main writes a ComponentMap".to_string()));
             }
             let brief = read_trace_file(session, project, trace_id, "brief.json")?;
@@ -111,7 +111,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             Ok(text_result(json!({"ok": true, "action": "components", "path": path.display().to_string(), "count": components.len()})))
         }
         "approve" => {
-            if session.actor_role != "main" {
+            if session.actor_role() != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main approves a TracePlan".to_string()));
             }
             let mut value = read_trace_file(session, project, trace_id, "plan.json")?;
@@ -121,7 +121,7 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             Ok(text_result(json!({"ok": true, "action": "approve", "path": path.display().to_string(), "approved": true})))
         }
         "review" => {
-            if session.actor_role != "main" {
+            if session.actor_role() != "main" {
                 return Err(UdeError::Unsupported("trace_task: only PM/main reviews a TraceReport".to_string()));
             }
             let report = read_trace_file(session, project, trace_id, "report.json")?;
@@ -143,10 +143,10 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
             let mut rollback = Value::Null;
             if decision == "rejected" {
                 let after = report.get("afterRevision").and_then(Value::as_u64).unwrap_or(0);
-                if session.revision != after {
+                if session.revision() != after {
                     return Err(UdeError::Unsupported(format!(
                         "trace rollback refused: document revision {} changed since run {}",
-                        session.revision, after
+                        session.revision(), after
                     )));
                 }
                 let before_lines = trace_dir(session, project, trace_id)?.join("before_lines.json").exists();
@@ -158,10 +158,10 @@ pub(crate) fn tool_trace_task(session: &mut Session, args: &Value) -> Result<Val
                 session.apply_command(EngineCommand::ReplaceDocument { doc: Some(document) })?;
                 session.commit("trace_rejected_rollback", after_doc);
                 accepted_report["rolledBack"] = json!(true);
-                accepted_report["rollbackRevision"] = json!(session.revision);
+                accepted_report["rollbackRevision"] = json!(session.revision());
                 rollback = json!({
                     "restoredRevision": snapshot.get("revision"),
-                    "rollbackRevision": session.revision
+                    "rollbackRevision": session.revision()
                 });
             }
             write_trace_file(session, project, trace_id, "report.json", &accepted_report)?;
@@ -227,7 +227,7 @@ pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Va
         return Err(UdeError::InvalidDocument("trace_brush strokes[] is empty".to_string()));
     }
     let before = session.snapshot();
-    let brush_revision = session.revision;
+    let brush_revision = session.revision();
     let group_id = format!("concept-{concept_id}");
     let mut group_ids = {
         let document = session.require_doc()?;
@@ -298,14 +298,14 @@ pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Va
     if let Some(document) = &before {
         let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
         if !lines_path.exists() {
-            let snapshot = json!({ "revision": session.revision, "document": document });
+            let snapshot = json!({ "revision": session.revision(), "document": document });
             let _ = write_trace_file(session, project, &plan_id, "before_lines.json", &snapshot);
         }
     }
     session.commit("trace_brush", before);
     if let Ok(mut report) = read_trace_file(session, project, &plan_id, "report.json") {
-        report["afterRevision"] = json!(session.revision);
-        report["brushRevision"] = json!(session.revision);
+        report["afterRevision"] = json!(session.revision());
+        report["brushRevision"] = json!(session.revision());
         report["status"] = json!("pending_review");
         let _ = write_trace_file(session, project, &plan_id, "report.json", &report);
     }
@@ -316,7 +316,7 @@ pub(crate) fn tool_trace_brush(session: &mut Session, args: &Value) -> Result<Va
         "conceptId": concept_id,
         "paths": added.len(),
         "layerCount": session.require_doc()?.layers().len(),
-        "revision": session.revision
+        "revision": session.revision()
     })))
 }
 
@@ -363,14 +363,14 @@ pub(crate) fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<V
     if let Some(document) = &before {
         let lines_path = trace_dir(session, project, &plan_id)?.join("before_lines.json");
         if !lines_path.exists() {
-            let snapshot = json!({ "revision": session.revision, "document": document });
+            let snapshot = json!({ "revision": session.revision(), "document": document });
             let _ = write_trace_file(session, project, &plan_id, "before_lines.json", &snapshot);
         }
     }
     session.commit("trace_anchor", before);
     if let Ok(mut report) = read_trace_file(session, project, &plan_id, "report.json") {
-        report["afterRevision"] = json!(session.revision);
-        report["anchorRevision"] = json!(session.revision);
+        report["afterRevision"] = json!(session.revision());
+        report["anchorRevision"] = json!(session.revision());
         report["status"] = json!("pending_review");
         let _ = write_trace_file(session, project, &plan_id, "report.json", &report);
     }
@@ -388,7 +388,7 @@ pub(crate) fn tool_trace_anchor(session: &mut Session, args: &Value) -> Result<V
         "strokes": strokes.len(),
         "anchorPath": anchor_path.display().to_string(),
         "sampleStrokeIds": sample,
-        "revision": session.revision,
+        "revision": session.revision(),
         "note": "noisy anchor is intentional; refine by strokeId"
     })))
 }
@@ -489,7 +489,7 @@ pub(crate) fn tool_trace_refine(session: &mut Session, args: &Value) -> Result<V
         "ok": true, "action": "refine", "planId": plan_id,
         "operations": operations.len(),
         "refined": added.len(),
-        "revision": session.revision,
+        "revision": session.revision(),
         "results": results
     })))
 }
@@ -562,11 +562,11 @@ pub(crate) fn tool_trace_pool(session: &mut Session, args: &Value) -> Result<Val
                 }))?;
             }
             pool["applied"] = json!((pool.get("applied").and_then(Value::as_u64).unwrap_or(0)) + 1);
-            pool["lastApply"] = json!({ "operations": operations.len(), "revision": session.revision });
+            pool["lastApply"] = json!({ "operations": operations.len(), "revision": session.revision() });
             write_trace_file(session, project, &plan_id, "pool.json", &pool)?;
             Ok(text_result(json!({
                 "ok": true, "action": "apply", "operations": operations.len(),
-                "revision": session.revision
+                "revision": session.revision()
             })))
         }
         _ => {
@@ -620,7 +620,7 @@ pub(crate) fn tool_trace_region_fill(session: &mut Session, args: &Value) -> Res
         "ok": true, "action": "run", "planId": plan_id, "lineGroup": line_group,
         "regions": output.regions, "pixels": output.pixels,
         "layerCount": session.require_doc()?.layers().len(),
-        "revision": session.revision,
+        "revision": session.revision(),
         "note": "editable region fills below line art"
     })))
 }
@@ -687,7 +687,7 @@ pub(crate) fn tool_trace_line_from_regions(session: &mut Session, args: &Value) 
         "anchorPath": anchor_path.display().to_string(),
         "sampleStrokeIds": sample,
         "layerCount": session.require_doc()?.layers().len(),
-        "revision": session.revision
+        "revision": session.revision()
     })))
 }
 
@@ -868,7 +868,7 @@ pub(crate) fn tool_trace_component(session: &mut Session, args: &Value) -> Resul
             }))?;
             Ok(text_result(json!({
                 "ok": true, "action": "refine", "componentId": component_id,
-                "operations": operations.len(), "revision": session.revision
+                "operations": operations.len(), "revision": session.revision()
             })))
         }
         _ => Err(UdeError::InvalidDocument("trace_component action must be scope|refine".to_string())),
@@ -923,7 +923,7 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
     let output = trace::trace_raster(&path, &options)?;
     let base_ms = base_started.elapsed().as_millis();
     let before = session.snapshot();
-    let before_revision = session.revision;
+    let before_revision = session.revision();
     if let Some(document) = &before {
         let snapshot = json!({ "revision": before_revision, "document": document });
         let _ = write_trace_file(session, project, plan_id, "before.json", &snapshot);
@@ -1058,7 +1058,7 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
         },
         "status": "pending_review",
         "beforeRevision": before_revision,
-        "afterRevision": session.revision,
+        "afterRevision": session.revision(),
         "createdAt": now_millis()
     });
     let _ = write_trace_file(session, project, plan_id, "report.json", &report);
@@ -1078,7 +1078,7 @@ pub(crate) fn tool_reference_trace(session: &mut Session, args: &Value) -> Resul
         "anchor": anchor_report,
         "planId": plan_id,
         "engine": "native-runs",
-        "revision": session.revision,
+        "revision": session.revision(),
         "layerCount": final_layer_count,
         "basePaths": ids.len(),
         "detailPaths": detail_report.get("paths").and_then(Value::as_u64).unwrap_or(0),

@@ -209,7 +209,7 @@ fn tools_list(session: &Session) -> Value {
             tool.get("name")
                 .and_then(Value::as_str)
                 .is_some_and(|name| {
-                    tool_in_toolset(name, &active) && role_tool_visible(&session.actor_role, name)
+                    tool_in_toolset(name, &active) && role_tool_visible(&session.actor_role(), name)
                 })
         });
     }
@@ -376,7 +376,7 @@ fn is_executor_mutation(name: &str) -> bool {
 }
 
 fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Value> {
-    if session.actor_role == "executor" {
+    if session.actor_role() == "executor" {
         let approved_trace = name == "reference_trace"
             && args.get("planId").and_then(Value::as_str).is_some();
         if is_executor_mutation(name) && !session.recipe_active && !approved_trace {
@@ -385,13 +385,13 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
                     .to_string(),
             ));
         }
-    } else if session.actor_role != "main" && is_actor_mutation(name) {
+    } else if session.actor_role() != "main" && is_actor_mutation(name) {
         return Err(UdeError::Unsupported(format!(
             "hard_workflow: actor role \"{}\" is read-only for document mutations",
-            session.actor_role
+            session.actor_role()
         )));
     }
-    if session.actor_role != "main"
+    if session.actor_role() != "main"
         && name == "design_manifest"
         && args.get("action").and_then(Value::as_str) == Some("accept")
     {
@@ -399,7 +399,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
             "hard_workflow: only the main producing agent can accept a manifest".to_string(),
         ));
     }
-    if session.actor_role != "executor"
+    if session.actor_role() != "executor"
         && session.architecture_required
         && session.manifest_global.is_none()
         && is_protected_mutation(name)
@@ -409,7 +409,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
                 .to_string(),
         ));
     }
-    if session.actor_role != "executor"
+    if session.actor_role() != "executor"
         && session.plan_lock
         && !session.manifest_accepted
         && is_protected_mutation(name)
@@ -1298,7 +1298,7 @@ fn block_file(session: &Session, project: &str, kind: &str, block_id: &str) -> R
 }
 
 fn ensure_block_scope(session: &Session, block_id: &str) -> Result<()> {
-    if session.actor_role == "block-designer" {
+    if session.actor_role() == "block-designer" {
         if let Some(scope) = session.block_scope() {
             if scope != block_id {
                 return Err(UdeError::Unsupported(format!(
@@ -2655,8 +2655,8 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
                 "uri": uri,
                 "mimeType": "application/json",
                 "text": serde_json::to_string_pretty(&json!({
-                    "revision": session.revision,
-                    "dirty": session.revision != session.last_render_revision,
+                    "revision": session.revision(),
+                    "dirty": session.revision() != session.last_render_revision,
                     "qa": qa
                 }))?
             }]
@@ -2688,8 +2688,8 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
         }
         "ude://session" => serde_json::to_string_pretty(&json!({
             "ok": true,
-            "revision": session.revision,
-            "dirty": session.revision != session.last_render_revision,
+            "revision": session.revision(),
+            "dirty": session.revision() != session.last_render_revision,
             "hasDocument": session.doc.is_some(),
             "rendererReady": session.renderer.is_some(),
             "lastRenderRevision": session.last_render_revision,

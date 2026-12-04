@@ -30,7 +30,7 @@ pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<V
     if let Some(before) = before {
         session.commit("design_apply", Some(before));
     } else {
-        session.revision += 1;
+        session.bump_revision();
         session.autosave();
     }
     session.design_plan = Some(plan.clone());
@@ -40,7 +40,7 @@ pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<V
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,
-        "revision": session.revision,
+        "revision": session.revision(),
         "summary": summarize_doc(doc),
         "warnings": warnings
     })))
@@ -84,14 +84,14 @@ pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<V
     if let Some(before) = before {
         session.commit("shot_compose", Some(before));
     } else {
-        session.revision += 1;
+        session.bump_revision();
         session.autosave();
     }
     session.design_plan = Some(plan);
     let doc = session.require_doc()?;
     Ok(text_result(json!({
         "ok": true,
-        "revision": session.revision,
+        "revision": session.revision(),
         "shot": shot_id,
         "summary": summarize_doc(doc),
         "warnings": warnings
@@ -146,7 +146,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
         "architectureRequired": session.architecture_required,
         "manifestAccepted": session.manifest_accepted,
         "manifestHash": session.manifest_hash,
-        "revision": session.revision
+        "revision": session.revision()
     })))
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<V
         .unwrap_or("default");
     match action {
         "brief" => {
-            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+            if !matches!(session.actor_role(), "main" | "design-lead") {
                 return Err(UdeError::Unsupported(
                     "design_block: only Design Lead/main writes briefs".to_string(),
                 ));
@@ -210,7 +210,7 @@ pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<V
             })))
         }
         "design" => {
-            if !matches!(session.actor_role.as_str(), "main" | "block-designer") {
+            if !matches!(session.actor_role(), "main" | "block-designer") {
                 return Err(UdeError::Unsupported(
                     "design_block: only Block Designer/main writes designs".to_string(),
                 ));
@@ -255,7 +255,7 @@ pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<V
             })))
         }
         "summary" => {
-            if !matches!(session.actor_role.as_str(), "main" | "block-designer") {
+            if !matches!(session.actor_role(), "main" | "block-designer") {
                 return Err(UdeError::Unsupported(
                     "design_block: only Block Designer/main writes summaries".to_string(),
                 ));
@@ -291,7 +291,7 @@ pub(crate) fn tool_design_block(session: &mut Session, args: &Value) -> Result<V
             })))
         }
         "review" => {
-            if !matches!(session.actor_role.as_str(), "main" | "design-lead") {
+            if !matches!(session.actor_role(), "main" | "design-lead") {
                 return Err(UdeError::Unsupported(
                     "design_block: only Design Lead/main reviews blocks".to_string(),
                 ));
@@ -398,7 +398,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
         .unwrap_or("default");
     match action {
         "compile" => {
-            if !matches!(session.actor_role.as_str(), "executor" | "main") {
+            if !matches!(session.actor_role(), "executor" | "main") {
                 return Err(UdeError::Unsupported(
                     "execution_recipe: only executor (or main in a test) compiles recipes"
                         .to_string(),
@@ -488,7 +488,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
             })))
         }
         "run" => {
-            if session.actor_role != "executor" && session.actor_role != "main" {
+            if session.actor_role() != "executor" && session.actor_role() != "main" {
                 return Err(UdeError::Unsupported(
                     "execution_recipe: only the executor runs recipes".to_string(),
                 ));
@@ -502,7 +502,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
             let before = session.snapshot();
             let before_plan = session.design_plan.clone();
             let before_concept = session.design_concept.clone();
-            let before_revision = session.revision;
+            let before_revision = session.revision();
             session.recipe_active = true;
             let mut results = Vec::new();
             let mut failed = false;
@@ -552,7 +552,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
             }
             if failed {
                 session.apply_command(EngineCommand::RestoreState { doc: before, design_plan: before_plan, design_concept: before_concept, revision: before_revision })?;
-            } else if session.revision == before_revision {
+            } else if session.revision() == before_revision {
                 session.commit("execution_recipe", before);
             }
             Ok(text_result(json!({
@@ -560,7 +560,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                 "action": "run",
                 "recipeId": recipe.get("recipeId"),
                 "failed": failed,
-                "revision": session.revision,
+                "revision": session.revision(),
                 "results": results
             })))
         }
@@ -583,7 +583,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
         "load" => Ok(text_result(load_design_artifacts(session, &project)?)),
         "status" | "get" => Ok(text_result(json!({
             "ok": true,
-            "actorRole": session.actor_role,
+            "actorRole": session.actor_role(),
             "designMode": session.design_mode,
             "planLock": session.plan_lock,
             "architectureRequired": session.architecture_required,
@@ -693,7 +693,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             validate_manifest_node(&manifest, &mut seen, Some("root"))?;
             session.manifest_hash = manifest_hash(&manifest);
             session.manifest_accepted = true;
-            session.manifest_accepted_revision = session.revision;
+            session.manifest_accepted_revision = session.revision();
             bind_design_manifest_to_document(session);
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
@@ -703,7 +703,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                 "accepted": true,
                 "acceptedRevision": session.manifest_accepted_revision,
                 "manifestPath": design_artifact_path(session, &project)?.display().to_string(),
-                "revision": session.revision
+                "revision": session.revision()
             })))
         }
         "reset" => {
@@ -730,6 +730,6 @@ pub(crate) fn tool_design_summary(session: &Session) -> Result<Value> {
         "ok": true,
         "summary": summarize_doc(doc),
         "concept": session.design_concept,
-        "revision": session.revision
+        "revision": session.revision()
     })))
 }

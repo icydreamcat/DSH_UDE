@@ -2087,7 +2087,7 @@ fn engine_service() -> EngineService {
 
         let state = read_resource_json(&mut session, "ude://session");
         assert_eq!(state["dirty"], false, "{state}");
-        assert_eq!(state["revision"], session.revision);
+        assert_eq!(state["revision"], session.revision());
         assert!(state["cachedFrames"].as_array().unwrap().len() >= 1);
 
         let frame_uri = format!("ude://frame/{}", first["frameId"].as_str().unwrap());
@@ -2104,7 +2104,7 @@ fn engine_service() -> EngineService {
 
         let recording = read_resource_json(&mut session, "ude://recording");
         assert_eq!(recording["recording"], false, "{recording}");
-        let diagnostics_revision = session.revision;
+        let diagnostics_revision = session.revision();
         let diagnostics = read_resource_value(
             &mut session,
             &format!("ude://diagnostics/{diagnostics_revision}"),
@@ -2192,7 +2192,7 @@ fn engine_service() -> EngineService {
         assert_eq!(applied["ok"], true, "{applied}");
         assert_eq!(applied["changed"], json!(["A", "B"]));
         assert_eq!(applied["dirty"], true);
-        assert_eq!(applied["revision"], session.revision);
+        assert_eq!(applied["revision"], session.revision());
     }
 
     #[test]
@@ -2326,7 +2326,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn subagent_role_is_read_only_but_can_build_manifest() {
         let mut session = Session::with_workspace(temp_workspace("subagent-role"));
-        session.actor_role = "architecture".to_string();
+        session.set_actor_role("architecture".to_string());
         let blocked = handle_message(
             &mut session,
             request(
@@ -2384,7 +2384,7 @@ fn engine_service() -> EngineService {
     fn subagent_artifacts_are_loaded_by_main_from_project_files() {
         let workspace = temp_workspace("artifact-handoff");
         let mut subagent = Session::with_workspace(workspace.clone());
-        subagent.actor_role = "architecture".to_string();
+        subagent.set_actor_role("architecture".to_string());
         call_json(
             &mut subagent,
             1,
@@ -2614,7 +2614,7 @@ fn engine_service() -> EngineService {
         call_json(&mut main, 6, "design_manifest", json!({ "action": "accept" }));
 
         let mut executor = Session::with_workspace(workspace);
-        executor.actor_role = "executor".to_string();
+        executor.set_actor_role("executor".to_string());
         executor.doc = main.doc.clone();
         let direct = handle_message(
             &mut executor,
@@ -2647,7 +2647,7 @@ fn engine_service() -> EngineService {
     #[test]
     fn executor_tool_list_hides_management() {
         let mut session = Session::new();
-        session.actor_role = "executor".to_string();
+        session.set_actor_role("executor".to_string());
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let names: Vec<&str> = response["result"]["tools"]
@@ -2666,7 +2666,7 @@ fn engine_service() -> EngineService {
     fn block_brief_and_design_artifacts() {
         let workspace = temp_workspace("block-artifacts");
         let mut lead = Session::with_workspace(workspace.clone());
-        lead.actor_role = "design-lead".to_string();
+        lead.set_actor_role("design-lead".to_string());
         let brief = call_json(&mut lead, 1, "design_block", json!({
             "action": "brief",
             "blockId": "hero",
@@ -2679,7 +2679,7 @@ fn engine_service() -> EngineService {
         let brief_hash = brief["briefHash"].as_str().expect("hash").to_string();
 
         let mut block = Session::with_workspace(workspace.clone());
-        block.actor_role = "block-designer".to_string();
+        block.set_actor_role("block-designer".to_string());
         block.set_block_scope(Some("hero".to_string()));
         call_json(&mut block, 2, "design_block", json!({
             "action": "design",
@@ -2709,7 +2709,7 @@ fn engine_service() -> EngineService {
         }));
 
         let mut executor = Session::with_workspace(workspace);
-        executor.actor_role = "executor".to_string();
+        executor.set_actor_role("executor".to_string());
         let got = call_json(&mut executor, 5, "design_block", json!({
             "action": "get", "blockId": "hero", "kind": "all"
         }));

@@ -32,7 +32,7 @@ pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result
     let default_path = format!("cache/preview.{}", format.extension());
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, &default_path)?;
-    let frame_revision = session.revision;
+    let frame_revision = session.revision();
     let frame_id = format!(
         "f{}_{}_{}x{}_s{:.2}_{}",
         frame_revision,
