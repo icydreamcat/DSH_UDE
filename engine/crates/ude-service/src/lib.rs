@@ -329,3 +329,31 @@ impl MaterialService {
         })
     }
 }
+
+
+/// Render one document snapshot to a PNG file. This is an engine capability,
+/// not an MCP adapter concern.
+pub fn render_frame_file(
+    doc_path: &std::path::Path,
+    output_path: &std::path::Path,
+    frame: u32,
+    scale: f32,
+    base_dir: &std::path::Path,
+) -> ude_core::Result<()> {
+    let text = std::fs::read_to_string(doc_path)?;
+    let mut document: Document = serde_json::from_str(&text)?;
+    document.ensure_ids();
+    let evaluated = document.evaluate(frame)?;
+    let renderer = RenderService::new()?;
+    let output = renderer.render_document(
+        &evaluated,
+        &RenderRequest { kind: RenderKind::Preview, scale, stage: RenderStage::Final },
+        base_dir,
+    )?;
+    let bytes = ude_encode::encode_image(ude_encode::ImageFormat::Png, output.width, output.height, &output.rgba, None)?;
+    if let Some(parent) = output_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(output_path, bytes)?;
+    Ok(())
+}

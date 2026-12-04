@@ -49,41 +49,6 @@ pub use ude_service::Session;
 pub(crate) use ude_service::session::*;
 pub(crate) use server::{MODERN_PROTOCOL_VERSION, handle_message};
 
-pub fn render_frame_file(
-    doc_path: &Path,
-    output_path: &Path,
-    frame: u32,
-    scale: f32,
-    base_dir: &Path,
-) -> Result<()> {
-    let text = std::fs::read_to_string(doc_path)?;
-    let mut document: Document = serde_json::from_str(&text)?;
-    document.ensure_ids();
-    let evaluated = document.evaluate(frame)?;
-    let renderer = RenderService::new()?;
-    let output = renderer.render_document(
-        &evaluated,
-        &ServiceRenderRequest {
-            kind: RenderKind::Preview,
-            scale,
-            stage: ude_service::RenderStage::Final,
-        },
-        base_dir,
-    )?;
-    let bytes = encode_image(
-        ImageFormat::Png,
-        output.width,
-        output.height,
-        &output.rgba,
-        None,
-    )?;
-    if let Some(parent) = output_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(output_path, bytes)?;
-    Ok(())
-}
-
 /// Run the stdio MCP server until EOF.
 fn active_toolset() -> String {
     std::env::var("UDE_TOOLSET")

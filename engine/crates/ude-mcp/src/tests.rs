@@ -1485,7 +1485,7 @@ fn engine_service() -> EngineService {
         )
         .unwrap();
         let worker_out = workspace.join("cache").join("worker.png");
-        render_frame_file(&snapshot, &worker_out, 0, 1.0, &workspace).unwrap();
+        ude_service::render_frame_file(&snapshot, &worker_out, 0, 1.0, &workspace).unwrap();
         assert!(worker_out.exists());
         let _ = std::fs::remove_dir_all(&workspace);
     }

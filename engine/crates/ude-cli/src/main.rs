@@ -233,7 +233,7 @@ fn main() -> ExitCode {
         } => {
             let base = base
                 .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-            match ude_mcp::render_frame_file(&doc, &out, frame, scale, &base) {
+            match ude_service::render_frame_file(&doc, &out, frame, scale, &base) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("ude: {}: {error}", error.code());
