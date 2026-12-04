@@ -2478,3 +2478,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：删除 `EngineService::session_mut` 逃生口；持久化测试不再从适配器注入 Session。
 
 - 开发线 0.8.462+：FFmpeg 导出执行从 MCP 移入 ude-service（ffmpeg::run_ffmpeg）；工具只保留调用。
+
+- 开发线 0.8.462+：离线帧渲染循环从 MCP 移入 ude-service（render_frames）；MCP 只保留导出工具编排。

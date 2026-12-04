@@ -7,8 +7,9 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use ude_encode::{ImageFormat, encode_image};
 use ude_encode::psd::{PsdLayerInput, write_psd};
+use ude_service::render_frames::render_hard_frames;
 use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
-use crate::{CachedFrame, Session, audio_inputs, fps_to_f32, frame_cache_key, render_hard_frames, run_ffmpeg, text_result, tool_result_bytes};
+use crate::{CachedFrame, Session, audio_inputs, fps_to_f32, frame_cache_key, run_ffmpeg, text_result, tool_result_bytes};
 
 pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
