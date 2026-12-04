@@ -4,6 +4,21 @@ mod effects;
 use crate::frame_graph::{FrameExecutor, FrameGraph, FramePassKind, PassBackend};
 use std::collections::HashMap;
 
+/// One color attachment with the shared wgpu 30 defaults already applied.
+pub(crate) fn color_attachment<'a>(
+    view: &'a wgpu::TextureView,
+    resolve_target: Option<&'a wgpu::TextureView>,
+    load: wgpu::LoadOp<wgpu::Color>,
+    store: wgpu::StoreOp,
+) -> wgpu::RenderPassColorAttachment<'a> {
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target,
+        ops: wgpu::Operations { load, store },
+    }
+}
+
 enum FrameOutput {
     Image(RenderOutput),
     Texture(FrameTexture),
