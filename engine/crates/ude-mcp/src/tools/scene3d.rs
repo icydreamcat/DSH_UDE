@@ -422,14 +422,12 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
             }
             let workspace = session.workspace()?;
             let document = scene3d_document(&scene, width, height)?;
-            let output = renderer
-                .as_ref()
-                .expect("renderer")
-                .render_document(
-                    &document,
-                    &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Final },
-                    &workspace,
-                )?;
+            let output = ude_service::render_runtime::render_document(
+                session,
+                &document,
+                &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Final },
+                &workspace,
+            )?;
             ude_service::render_runtime::restore_renderer(session, renderer);
             (output.rgba, None)
         }

@@ -1594,12 +1594,8 @@ fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u
     let started = std::time::Instant::now();
     let document = session.require_doc()?.clone();
     let workspace = session.workspace()?;
-    ude_service::render_runtime::ensure_renderer(session)?;
-    let renderer = session
-        .renderer
-        .as_ref()
-        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let output = renderer.render_document(
+    let output = ude_service::render_runtime::render_document(
+        session,
         &document,
         &ServiceRenderRequest {
             kind: RenderKind::Preview,

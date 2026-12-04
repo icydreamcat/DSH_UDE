@@ -72,12 +72,8 @@ pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result
         }));
     }
 
-    ude_service::render_runtime::ensure_renderer(session)?;
-    let renderer = session
-        .renderer
-        .as_ref()
-        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-    let output = renderer.render_document(
+    let output = ude_service::render_runtime::render_document(
+        session,
         &document,
         &ServiceRenderRequest {
             kind: RenderKind::Preview,
@@ -228,19 +224,14 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, &default_path)?;
 
-    ude_service::render_runtime::ensure_renderer(session)?;
-    let renderer = session
-        .renderer
-        .as_ref()
-        .ok_or_else(|| UdeError::Gpu("renderer was not initialised".to_string()))?;
-
     if is_psd {
         if (scale - 1.0).abs() > f32::EPSILON {
             return Err(UdeError::Unsupported(
                 "PSD export uses document scale 1.0; pass scale 1".to_string(),
             ));
         }
-        let composite = renderer.render_document(
+        let composite = ude_service::render_runtime::render_document(
+            session,
             &document,
             &ServiceRenderRequest {
                 kind: RenderKind::Preview,
@@ -257,7 +248,7 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
                 skipped_hidden += 1;
                 continue;
             }
-            let Some(rendered) = renderer.render_layer(&document, layer, &workspace)? else {
+            let Some(rendered) = ude_service::render_runtime::render_layer(session, &document, layer, &workspace)? else {
                 skipped_empty += 1;
                 continue;
             };
@@ -340,7 +331,8 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
             "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
         ))
     })?;
-    let output = renderer.render_document(
+    let output = ude_service::render_runtime::render_document(
+        session,
         &document,
         &ServiceRenderRequest {
             kind: RenderKind::Preview,
@@ -531,7 +523,8 @@ pub(crate) fn tool_video_export(session: &mut Session, args: &Value) -> Result<V
                                             return;
                                         }
                                     };
-                                    let output = match renderer.render_with_cancel(
+                                    let output = match ude_service::render_runtime::render_with_cancel_on(
+                                        &renderer,
                                         &doc,
                                         &ServiceRenderRequest {
                                             kind: RenderKind::Preview,
