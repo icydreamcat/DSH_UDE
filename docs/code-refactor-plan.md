@@ -214,7 +214,7 @@ architecture guard OK: 16 tool files, 133 sources
 仍需补的门禁：
 
 ```text
-- use crate::* 收敛为显式 import（已清 misc/timeline/effect/doc，其余 10 个模块待清）
+- use crate::* 收敛为显式 import（已清 misc/timeline/effect/doc/command_handler/schemas/engine，其余 7 个模块待清）
 - ude-mcp 不得直接依赖 ude-gpu
 - 重复块阈值
 ```

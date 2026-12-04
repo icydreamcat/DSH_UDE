@@ -1,6 +1,7 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use serde_json::{Value, json};
+use ude_core::{BlendMode, MAX_CANVAS};
 
 pub(crate) fn all_tools() -> Value {
     json!({

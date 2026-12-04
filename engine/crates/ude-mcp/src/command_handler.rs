@@ -1,7 +1,9 @@
 //! MCP command handler: translates protocol/tool names into service commands.
 
-use crate::*;
-use ude_service::{CommandHandler, CommandRequest};
+use serde_json::Value;
+use ude_core::Result;
+use ude_service::{CommandHandler, CommandRequest, Session};
+use crate::{execute_on_session, server};
 
 pub(crate) struct McpCommandHandler;
 
