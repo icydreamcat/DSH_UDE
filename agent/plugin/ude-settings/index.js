@@ -292,6 +292,7 @@ function fontStatus(config) {
   const directory = fontDirectory(config)
   const inventory = directory ? readJson(`${directory}\\inventory.json`, null) : null
   const pipeline = directory ? readJson(`${directory}\\pipeline.json`, null) : null
+  const error = pipeline?.error || fontJob.error || ''
   return {
     ok: true,
     job: fontJob,
@@ -301,6 +302,8 @@ function fontStatus(config) {
     phase: pipeline?.phase || 'idle',
     reviewed: pipeline?.reviewed ?? 0,
     total: pipeline?.total ?? 0,
+    failure: error,
+    networkUnstable: Boolean(pipeline?.phase === 'failed' && /transport|timeout|network|JSON|ECONN|fetch failed/i.test(error)),
     builtAt: inventory ? statSync(`${directory}\\inventory.json`).mtimeMs : 0,
   }
 }

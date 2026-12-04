@@ -118,6 +118,8 @@ window.__ModuleLoader__.load({
       fontIdle: '尚未生成',
       fontReady: '已生成',
       fontFailed: '生成失败',
+      fontUnstable: '自动标注未完成，当前网络可能不稳定；字体表暂时不可用。',
+      fontRetry: '重试',
       freeNote: '锁写关闭 = 直接调用工具；锁写开启 = 统一格式 + 批处理 + manifest 交接。',
     }
     const en = {
@@ -233,6 +235,8 @@ window.__ModuleLoader__.load({
       fontIdle: 'Not built',
       fontReady: 'Built',
       fontFailed: 'Build failed',
+      fontUnstable: 'Automatic review did not finish; the network may be unstable and the catalog is not ready.',
+      fontRetry: 'Retry',
       freeNote: 'Lock off = direct tool calls; lock on = unified format + batch + manifest handoff.',
     }
 
@@ -603,9 +607,9 @@ window.__ModuleLoader__.load({
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
               h('button', {
                 type: 'button', style: primaryStyle,
-                disabled: fontStatus?.job?.status === 'running',
+                disabled: fontStatus?.job?.status === 'running' || fontStatus?.job?.status === 'reviewing',
                 onClick: startFonts,
-              }, fontStatus?.job?.status === 'running' || fontStatus?.job?.status === 'reviewing' ? t('fontBuilding') : t('fontBuild')),
+              }, fontStatus?.job?.status === 'reviewing' ? t('fontBuilding') : t('fontBuild')),
               h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } },
                 fontStatus?.job?.status === 'reviewing'
                   ? `${t('fontReviewing')} ${fontStatus.reviewed || 0}/${fontStatus.total || 0}`
@@ -616,7 +620,17 @@ window.__ModuleLoader__.load({
                     : fontStatus?.familyCount
                       ? `${t('fontReady')} · ${fontStatus.familyCount} families / ${fontStatus.pageCount} pages`
                       : t('fontIdle')),
-              fontStatus?.directory ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, fontStatus.directory) : null))),
+              fontStatus?.directory ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, fontStatus.directory) : null)),
+          (fontStatus?.networkUnstable || (fontStatus?.phase === 'failed' && fontStatus?.failure))
+            ? h('div', { style: { marginTop: 10, padding: 10, borderRadius: 'var(--dsw-radius-sm)', border: '1px solid var(--dsw-alias-state-warning-primary)' } },
+                h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-warning-primary)', marginBottom: 6 } }, t('fontUnstable')),
+                h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', marginBottom: 8, wordBreak: 'break-word' } }, fontStatus?.failure || ''),
+                h('button', {
+                  type: 'button', style: buttonStyle,
+                  disabled: fontStatus?.job?.status === 'running' || fontStatus?.job?.status === 'reviewing',
+                  onClick: startFonts,
+                }, t('fontRetry')))
+            : null),
 
         h(Section, { title: t('assets') },
           h(Row, { label: t('assetRoots'), help: t('help.assetRoots') }, h('textarea', {
