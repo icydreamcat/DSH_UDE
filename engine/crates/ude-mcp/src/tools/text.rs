@@ -1,6 +1,8 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use serde_json::{Value, json};
+use ude_core::{LayerKind, LayerSpec, Result, TextAlign, TextRun, TextSpec, UdeError};
+use crate::{CommandApplied, EngineCommand, LayerPlacement, Session, add_layer_command, add_layer_result, blend_arg, bounds_arg, numeric_arg, opacity_arg, optional_string, remap_line_runs, sample_polyline, string_arg, styled_text_spec, text_path_polyline, text_result};
 
 pub(crate) fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "text_add")?;
