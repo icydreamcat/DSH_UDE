@@ -43,7 +43,7 @@ use ude_project::{
 };
 use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
 use ude_service::{CommandApplied, EngineCommand, LayerPlacement, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
-pub use ude_service::{EngineService, RenderToolRequest};
+pub use ude_service::RenderToolRequest;
 pub use server::serve_stdio;
 pub use ude_service::Session;
 pub(crate) use ude_service::session::*;

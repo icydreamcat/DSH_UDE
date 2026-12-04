@@ -143,6 +143,8 @@ Skill Factory 是引擎外的研究/提炼工具，不参与渲染；入口见 [
 | [current-state.md](docs/current-state.md) | **给 agent 恢复上下文**：一页现状、缺口、下一步 |
 | [architecture.md](docs/architecture.md) | **当前架构**：分层、数据流、边界（只描述现在） |
 | [architecture-history.md](docs/architecture-history.md) | 历史架构、旧决策、版本日志（不作为现状） |
+
+修改架构/边界时必须同时更新 `architecture.md` 与 `architecture-history.md`；仓库规则见 [AGENTS.md](AGENTS.md)。
 | [rejected.md](docs/rejected.md) | **已推翻方案清单**：不要再绕回去的路线与原因 |
 | [vector-reconstruction.md](docs/vector-reconstruction.md) | **主路线**：可控、可拆解的矢量重建 |
 | [vectorize-crate.md](docs/vectorize-crate.md) | 独立 `ude-vectorize` crate：CLI/API/测试 |

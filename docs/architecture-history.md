@@ -2470,3 +2470,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：删除 `CommandHandler`/`McpCommandHandler` 反向回调；EngineService 不再依赖 MCP，MCP server 直接处理协议。
 
 - 文档纠偏：历史条目“E-10 DONE”与事实不符；E-10 回到 PARTIAL。EngineService 仅有会话/持久化，MCP 执行权迁移未完成。
+
+- 开发线 0.8.462+：MCP 不再公开导出 EngineService；service 只由 service/CLI 使用，测试显式依赖 ude_service。

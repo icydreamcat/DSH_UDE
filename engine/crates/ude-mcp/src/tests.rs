@@ -1,4 +1,5 @@
 use super::*;
+use ude_service::EngineService;
 
 fn engine_service() -> EngineService {
     EngineService::new()
