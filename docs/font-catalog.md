@@ -43,25 +43,30 @@ MCP font_catalog_build
 MCP font_catalog_page
 ```
 
-## 重要限制
+## 覆盖检测
 
-当前渲染器会做字形 fallback：字体本身不含中文时，中文样张仍会用别的字体显示。  
-因此页面视觉不能单独证明 CJK 覆盖。
-
-下一步必须先做：
+已用 `ttf-parser` 的 character map 检测字体自身是否包含代表性字符：
 
 ```text
-font_supports_char(family, '永')
-font_supports_char(family, 'A')
+CJK: 永 / 设 / 计
+Latin: A
 ```
 
-页面 manifest 增加：
+页面 manifest：
 
 ```json
-{ "cjkCoverage": "full|partial|none", "latinCoverage": "full|partial|none" }
+{ "cjk_coverage": true, "latin_coverage": true }
 ```
 
-没有覆盖时，样张标记为 `not covered`，不能让 AI 误判。
+字体缺少 CJK 时：
+
+```text
+页面显示 "CJK not covered"
+中文样张不渲染
+中英混排句改为纯英文
+```
+
+这样 fallback 不会再伪装成“该字体支持中文”。
 
 ## 标注 schema（待实现）
 
@@ -90,8 +95,7 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 ## 待做
 
 ```text
-1. CJK/Latin 覆盖检测，写入 manifest
-2. font_catalog_import：校验/合并标注
+1. font_catalog_import：校验/合并标注
 3. 面板按钮：主动配置字体 + 进度
 4. 字体表按 usage 查询
 5. 总览页（仅展示分布，不用于判断）

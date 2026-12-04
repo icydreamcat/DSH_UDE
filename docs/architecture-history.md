@@ -89,6 +89,7 @@
 - 开发线 0.8.462+：design/render/scene3d/trace/server 去掉 glob import；mcp 内部 `use crate::*` 归零。
 - 开发线 0.8.462+：字体能力经 ude-service 暴露，ude-mcp 移除 ude-gpu 依赖；门禁覆盖。
 - 开发线 0.8.462+：字体目录后端/CLI/MCP 入口落地（分页样张、inventory）；CJK 覆盖检测与标注导入待做。tools 112 → 114。
+- 开发线 0.8.462+：字体样张增加 CJK/Latin 覆盖检测，缺失时显示 not covered；文字样本改为“通用设计”。
 - 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。

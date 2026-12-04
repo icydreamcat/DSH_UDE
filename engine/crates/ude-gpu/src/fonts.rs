@@ -30,6 +30,10 @@ pub struct FontFamily {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
     pub faces: Vec<FontFace>,
+    /// True when at least one face contains representative CJK glyphs.
+    pub supports_cjk: bool,
+    /// True when at least one face contains basic Latin glyphs.
+    pub supports_latin: bool,
 }
 
 /// Counts for `engine.capabilities`; no font data duplication.
@@ -94,7 +98,7 @@ pub fn has_font_family(name: &str) -> bool {
 
 fn scan_system_fonts() -> Vec<FontFamily> {
     let font_system = FontSystem::new();
-    let mut grouped: BTreeMap<String, (Vec<String>, Vec<FontFace>)> = BTreeMap::new();
+    let mut grouped: BTreeMap<String, (Vec<String>, Vec<FontFace>, bool, bool)> = BTreeMap::new();
 
     for face in font_system.db().faces() {
         let aliases: Vec<String> = {
@@ -109,9 +113,22 @@ fn scan_system_fonts() -> Vec<FontFamily> {
             None if !face.post_script_name.is_empty() => face.post_script_name.clone(),
             None => continue,
         };
+        let (supports_cjk, supports_latin) = font_system
+            .db()
+            .with_face_data(face.id, |data, index| {
+                ttf_parser::Face::parse(data, index)
+                    .map(|parsed| {
+                        let cjk = ['永', '设', '计'].iter().all(|ch| parsed.glyph_index(*ch).is_some());
+                        (cjk, parsed.glyph_index('A').is_some())
+                    })
+                    .unwrap_or((false, false))
+            })
+            .unwrap_or((false, false));
         let entry = grouped
             .entry(primary.clone())
-            .or_insert_with(|| (aliases.clone(), Vec::new()));
+            .or_insert_with(|| (aliases.clone(), Vec::new(), false, false));
+        entry.2 |= supports_cjk;
+        entry.3 |= supports_latin;
         for alias in aliases {
             if !entry.0.contains(&alias) {
                 entry.0.push(alias);
@@ -128,7 +145,7 @@ fn scan_system_fonts() -> Vec<FontFamily> {
 
     grouped
         .into_iter()
-        .map(|(name, (aliases, mut faces))| {
+        .map(|(name, (aliases, mut faces, supports_cjk, supports_latin))| {
             faces.sort_by(|a, b| {
                 (a.weight, &a.style, &a.post_script_name).cmp(&(
                     b.weight,
@@ -140,6 +157,8 @@ fn scan_system_fonts() -> Vec<FontFamily> {
                 name,
                 aliases,
                 faces,
+                supports_cjk,
+                supports_latin,
             }
         })
         .collect()
