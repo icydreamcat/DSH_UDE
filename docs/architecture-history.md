@@ -2502,3 +2502,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：架构门禁新增 MCP 无裸 Session、EngineService 无 Deref 检查；ude-cli 改用 EngineService 生成 manifest。
 
 - 开发线 0.8.462+：effects_impl 固定 glass/blend bind group 合并为 helper；重复块 1202 → 1155，门禁基线收紧到 1160。
+
+- 开发线 0.8.462+：ude-mcp 资源列表/读取/帧裁剪拆到 resources.rs；lib.rs 2408 → 2005 行。
