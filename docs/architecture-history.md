@@ -2474,3 +2474,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：MCP 不再公开导出 EngineService；service 只由 service/CLI 使用，测试显式依赖 ude_service。
 
 - 开发线 0.8.462+：`render_frame_file` 从 MCP 移入 ude-service；ude-cli 直接调用 service，MCP 不再承担 CLI 渲染。
+
+- 开发线 0.8.462+：删除 `EngineService::session_mut` 逃生口；持久化测试不再从适配器注入 Session。

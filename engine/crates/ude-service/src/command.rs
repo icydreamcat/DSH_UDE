@@ -530,10 +530,6 @@ impl EngineService {
         &self.session
     }
 
-    pub fn session_mut(&mut self) -> &mut Session {
-        &mut self.session
-    }
-
     pub fn save_session(&self, path: &Path) -> Result<()> {
         let state = json!({
             "version": 1,

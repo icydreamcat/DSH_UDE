@@ -2828,31 +2828,6 @@ mod engine_service_session_tests {
     }
 
     #[test]
-    fn session_roundtrips_document_and_revision() {
-        let mut service = engine_service();
-        let mut session = Session::new();
-        handle_message(&mut session, json!({
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": { "name": "doc_create", "arguments": {} }
-        })).expect("doc_create");
-        handle_message(&mut session, json!({
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": { "name": "layer_add", "arguments": {
-                "x": 10, "y": 20, "w": 100, "h": 40, "fill": "#ff0000"
-            } }
-        })).expect("layer_add");
-        service.session_mut().doc = session.doc.clone();
-        let revision = service.session().revision;
-        let path = std::env::temp_dir().join(format!("ude-session-{}.json", std::process::id()));
-        service.save_session(&path).expect("save");
-        let mut restored = engine_service();
-        restored.load_session(&path).expect("load");
-        assert!(restored.session().doc.is_some());
-        assert_eq!(restored.session().revision, revision);
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
     fn schema_and_dispatch_are_bijective() {
         let schema = schemas::all_tools();
         let schema_names: std::collections::BTreeSet<String> = schema["tools"]

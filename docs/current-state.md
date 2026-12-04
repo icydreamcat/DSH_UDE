@@ -48,7 +48,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-116 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 在 ude-service，仅承担会话/持久化，mcp 不再导出；反向 `CommandHandler` 已删除。MCP 工具层仍持有 Session，执行权迁移未完成。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
+116 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 在 ude-service，仅承担会话/持久化，mcp 不再导出，且无 session_mut；反向 `CommandHandler` 已删除。MCP 工具层仍持有 Session，执行权迁移未完成。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 
