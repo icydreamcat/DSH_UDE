@@ -1,6 +1,12 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
+use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, Result, UdeError};
+use ude_encode::{ImageFormat, encode_image};
+use ude_scene3d::{MaterialGraph, Scene3d};
+use ude_service::{MaterialService, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
+use crate::{Session, add_layer_command, blend_arg, ensure_vulkan, numeric_arg, opacity_arg, optional_string, string_arg, text_result, vulkan_render};
 
 pub(crate) fn tool_scene3d_layer_add(session: &mut Session, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_layer_add")?;

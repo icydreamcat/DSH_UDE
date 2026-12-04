@@ -20,11 +20,17 @@ foreach ($file in $sources) {
     if ($lines -gt 3000) { $fail += "file over 3000 lines: $($file.FullName.Substring($engine.Length + 1)) ($lines)" }
 }
 
-# 3. Dependency direction: ude-service must not depend on ude-mcp.
+# 3. MCP modules must use explicit imports, not crate globs.
+foreach ($file in $mcpFiles) {
+    $text = Get-Content -Raw $file.FullName
+    if ($text -match '(?m)^use crate::\*;') { $fail += "glob import: $($file.Name)" }
+}
+
+# 4. Dependency direction: ude-service must not depend on ude-mcp.
 $serviceToml = Get-Content -Raw (Join-Path $engine 'crates/ude-service/Cargo.toml')
 if ($serviceToml -match 'ude-mcp') { $fail += 'ude-service depends on ude-mcp' }
 
-# 4. The migrated command facade must not be redefined in mcp.
+# 5. The migrated command facade must not be redefined in mcp.
 $mcpFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src') -Filter *.rs -Recurse
 foreach ($file in $mcpFiles) {
     $text = Get-Content -Raw $file.FullName

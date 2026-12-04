@@ -1,6 +1,14 @@
 //! MCP tool family (moved from lib.rs).
 
-use crate::*;
+use std::collections::HashSet;
+use serde_json::{Value, json};
+use ude_core::{Result, UdeError};
+use crate::{
+    CommandApplied, EngineCommand, Session, bind_design_manifest_to_document, block_dir, block_file, collect_doc_qa, compile_design_plan, dispatch_tool,
+    design_artifact_path, design_project, ensure_block_scope, load_design_artifacts, manifest_hash,
+    normalize_recipe_steps, optional_string, persist_design_artifacts, plan_arg, rebuild_manifest,
+    recipe_path, string_arg, summarize_doc, text_result, validate_design_assets, validate_manifest_node,
+};
 
 pub(crate) fn tool_design_plan(session: &Session, args: &Value) -> Result<Value> {
     let plan = plan_arg(args, "design_plan")?;

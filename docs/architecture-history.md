@@ -86,6 +86,7 @@
 - 开发线 0.8.462+：misc/timeline/effect/doc 去掉 `use crate::*`，改显式 import；mcp 52 测试通过。
 - 开发线 0.8.462+：command_handler/schemas/engine 去掉 glob import；剩余 7 个工具模块待清。
 - 开发线 0.8.462+：layer/text 去掉 glob import；剩余 5 个模块。
+- 开发线 0.8.462+：design/render/scene3d/trace/server 去掉 glob import；mcp 内部 `use crate::*` 归零。
 - 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。
