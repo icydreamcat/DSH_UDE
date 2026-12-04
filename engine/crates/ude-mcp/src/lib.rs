@@ -2325,7 +2325,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
     let recording_permission = session
         .workspace()
         .ok()
-        .map(|workspace| tools::recording::recording_ai_allowed(&workspace));
+        .map(|workspace| ude_service::recording::recording_ai_allowed(&workspace));
     let text = match uri {
         "ude://skill-approvals" => serde_json::to_string_pretty(&json!({
             "ok": true,
