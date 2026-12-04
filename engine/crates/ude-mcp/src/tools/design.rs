@@ -590,15 +590,15 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             "recordingDefaults": session.workspace_settings().and_then(|value| value.get("recording")).cloned(),
             "executionRecipe": session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned(),
             "recipeActive": session.recipe_active(),
-            "hasGlobal": session.manifest_global.is_some(),
-            "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
-            "merged": session.manifest.is_some(),
+            "hasGlobal": session.manifest_global().is_some(),
+            "regions": session.manifest_regions().keys().cloned().collect::<Vec<_>>(),
+            "merged": session.manifest().is_some(),
             "accepted": session.manifest_accepted(),
             "manifestHash": session.manifest_hash(),
             "acceptedRevision": session.manifest_accepted_revision(),
             "documentBinding": session.doc.as_ref().and_then(|doc| doc.extensions.get("ude.design_manifest").cloned()),
-            "global": if action == "get" { session.manifest_global.clone() } else { None },
-            "manifest": if action == "get" { session.manifest.clone() } else { None }
+            "global": if action == "get" { session.manifest_global().clone() } else { None },
+            "manifest": if action == "get" { session.manifest().clone() } else { None }
         }))),
         "set_global" => {
             let global = args
@@ -610,8 +610,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                     "global must be an object".to_string(),
                 ));
             }
-            session.manifest_global = Some(global);
-            session.manifest = None;
+            session.set_manifest_global(Some(global));
+            session.set_manifest(None);
             session.set_manifest_hash(String::new());
             session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;
@@ -629,8 +629,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                 .and_then(Value::as_str)
                 .ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?
                 .to_string();
-            session.manifest_regions.insert(id.clone(), region);
-            session.manifest = None;
+            session.set_manifest_region(id.clone(), region);
+            session.set_manifest(None);
             session.set_manifest_hash(String::new());
             session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;
@@ -650,7 +650,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             })))
         }
         "revise_region" => {
-            if session.manifest.is_none() {
+            if session.manifest().is_none() {
                 return Err(UdeError::InvalidDocument(
                     "revise_region needs a merged manifest".to_string(),
                 ));
@@ -663,13 +663,13 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                 .and_then(Value::as_str)
                 .ok_or_else(|| UdeError::InvalidDocument("region needs id".to_string()))?
                 .to_string();
-            if !session.manifest_regions.contains_key(&id) {
+            if !session.manifest_regions().contains_key(&id) {
                 return Err(UdeError::InvalidDocument(format!(
                     "region \"{id}\" is not part of the global architecture"
                 )));
             }
             let before = session.manifest_hash().to_string();
-            session.manifest_regions.insert(id.clone(), region);
+            session.set_manifest_region(id.clone(), region);
             rebuild_manifest(session)?;
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
@@ -682,7 +682,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             })))
         }
         "accept" => {
-            let manifest = session.manifest.clone().ok_or_else(|| {
+            let manifest = session.manifest().clone().ok_or_else(|| {
                 UdeError::InvalidDocument("accept needs a merged manifest".to_string())
             })?;
             let mut seen = HashSet::new();
@@ -702,9 +702,9 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             })))
         }
         "reset" => {
-            session.manifest_global = None;
-            session.manifest_regions.clear();
-            session.manifest = None;
+            session.set_manifest_global(None);
+            session.clear_manifest_regions();
+            session.set_manifest(None);
             session.set_manifest_hash(String::new());
             session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;

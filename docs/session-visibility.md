@@ -11,6 +11,7 @@
 | `manifest_accepted` | bool | 封装写入 | 与 accepted_revision/hash/manifest 耦合 |
 | `manifest_accepted_revision` | u64 | 封装写入 | 同一接受事务 |
 | `manifest_hash` | String | 封装写入 | 由 manifest 内容计算 |
+| `manifest` / `global` / `regions` | Value/Map | 封装数据访问 | 装配态需与 hash/接受态同步 |
 | `recipe_active` | bool | 作用域 guard | 异常路径必须复位 |
 | `revision` | u64 | getter + bump | 与 undo/doc 提交绑定 |
 | `doc` | Document | 命令写入 | 必须与 history/revision 同事务 |
@@ -47,6 +48,19 @@ manifest_hash / manifest_accepted / manifest_accepted_revision
   → 接受与撤销成对更新
 ```
 
+## 剩余字段判定：服务内部直写
+
+| 字段 | 判定 | 理由 |
+|---|---|---|
+| `doc` | 命令层写 | 与 undo/revision 绑定，mcp 不直接写 |
+| `undo` / `redo` | 服务内部 | 只能 commit/undo 维护 |
+| `jobs` | 服务内部 | JobQueue 生命周期 |
+| `renderer` / `vulkan` / `recorder` | 服务内部 | 资源创建/销毁顺序 |
+| `frames` / `last_render_revision` | 服务内部 | 渲染缓存，外部无写入口 |
+| `workspace` | 服务内部 | 相对路径解析根 |
+
+这些不做 pass-through 封装：包装只会隐藏所有权，不增加不变式。
+
 ## 第二批落地
 
 ```text
@@ -55,6 +69,7 @@ design_mode → getter/setter
 design_plan / design_concept → getter/setter
 execution_recipe → getter/setter
 recipe_active → getter/setter
+manifest / global / regions → getter + setter + region insert/clear
 ```
 
 ## 后续

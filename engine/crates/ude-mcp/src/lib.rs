@@ -401,7 +401,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
     }
     if session.actor_role() != "executor"
         && session.architecture_required()
-        && session.manifest_global.is_none()
+        && session.manifest_global().is_none()
         && is_protected_mutation(name)
     {
         return Err(UdeError::Unsupported(
@@ -1117,9 +1117,9 @@ fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
     let value = json!({
         "schemaVersion": 1,
         "project": project,
-        "global": session.manifest_global,
-        "regions": session.manifest_regions,
-        "manifest": session.manifest,
+        "global": session.manifest_global(),
+        "regions": session.manifest_regions(),
+        "manifest": session.manifest(),
         "manifestHash": session.manifest_hash(),
         "accepted": session.manifest_accepted(),
         "acceptedRevision": session.manifest_accepted_revision(),
@@ -1139,11 +1139,11 @@ fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> 
         ))
     })?;
     let value: Value = serde_json::from_str(&text)?;
-    session.manifest_global = value
+    session.set_manifest_global(value
         .get("global")
         .cloned()
-        .filter(|value| !value.is_null());
-    session.manifest_regions = value
+        .filter(|value| !value.is_null()));
+    session.set_manifest_regions(value
         .get("regions")
         .and_then(Value::as_object)
         .map(|regions| {
@@ -1152,11 +1152,11 @@ fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> 
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect()
         })
-        .unwrap_or_default();
-    session.manifest = value
+        .unwrap_or_default());
+    session.set_manifest(value
         .get("manifest")
         .cloned()
-        .filter(|value| !value.is_null());
+        .filter(|value| !value.is_null()));
     session.set_manifest_hash(value
         .get("manifestHash")
         .and_then(Value::as_str)
@@ -1173,7 +1173,7 @@ fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> 
         "path": path.display().to_string(),
         "accepted": session.manifest_accepted(),
         "manifestHash": session.manifest_hash(),
-        "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>()
+        "regions": session.manifest_regions().keys().cloned().collect::<Vec<_>>()
     }))
 }
 
@@ -1222,7 +1222,7 @@ fn bind_design_manifest_to_document(session: &mut Session) {
     let accepted_revision = session.manifest_accepted_revision();
     let recipe = session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned();
     let recipe_active = session.recipe_active();
-    let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
+    let regions: Vec<String> = session.manifest_regions().keys().cloned().collect();
     let Some(doc) = session.doc.as_mut() else {
         return;
     };
@@ -1240,7 +1240,7 @@ fn bind_design_manifest_to_document(session: &mut Session) {
 
 fn rebuild_manifest(session: &mut Session) -> Result<()> {
     let global = session
-        .manifest_global
+        .manifest_global()
         .clone()
         .ok_or_else(|| UdeError::InvalidDocument("merge needs global".to_string()))?;
     let declared: Vec<String> = global
@@ -1261,7 +1261,7 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     let mut children = Vec::new();
     for id in &declared {
         let region = session
-            .manifest_regions
+            .manifest_regions()
             .get(id)
             .ok_or_else(|| UdeError::InvalidDocument(format!("missing region design \"{id}\"")))?;
         children.push(region.clone());
@@ -1275,7 +1275,7 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     let mut seen = HashSet::new();
     validate_manifest_node(&manifest, &mut seen, Some("root"))?;
     session.set_manifest_hash(manifest_hash(&manifest));
-    session.manifest = Some(manifest);
+    session.set_manifest(Some(manifest));
     session.clear_manifest_acceptance();
     clear_design_manifest_binding(session);
     Ok(())

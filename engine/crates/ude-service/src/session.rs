@@ -206,9 +206,9 @@ pub struct Session {
     pub(crate) design_mode: String,
     pub(crate) plan_lock: bool,
     pub(crate) architecture_required: bool,
-    pub manifest_global: Option<Value>,
-    pub manifest_regions: HashMap<String, Value>,
-    pub manifest: Option<Value>,
+    pub(crate) manifest_global: Option<Value>,
+    pub(crate) manifest_regions: HashMap<String, Value>,
+    pub(crate) manifest: Option<Value>,
     pub(crate) manifest_hash: String,
     pub(crate) manifest_accepted: bool,
     pub(crate) manifest_accepted_revision: u64,
@@ -243,6 +243,14 @@ impl Session {
     pub fn set_recipe_active(&mut self, active: bool) { self.recipe_active = active; }
     pub fn selection(&self) -> &Value { &self.selection }
     pub fn set_selection(&mut self, selection: Value) { self.selection = selection; }
+    pub fn manifest_global(&self) -> Option<&Value> { self.manifest_global.as_ref() }
+    pub fn set_manifest_global(&mut self, global: Option<Value>) { self.manifest_global = global; }
+    pub fn manifest_regions(&self) -> &std::collections::HashMap<String, Value> { &self.manifest_regions }
+    pub fn set_manifest_regions(&mut self, regions: std::collections::HashMap<String, Value>) { self.manifest_regions = regions; }
+    pub fn set_manifest_region(&mut self, id: String, region: Value) { self.manifest_regions.insert(id, region); }
+    pub fn clear_manifest_regions(&mut self) { self.manifest_regions.clear(); }
+    pub fn manifest(&self) -> Option<&Value> { self.manifest.as_ref() }
+    pub fn set_manifest(&mut self, manifest: Option<Value>) { self.manifest = manifest; }
     pub fn manifest_hash(&self) -> &str { &self.manifest_hash }
     pub fn manifest_accepted(&self) -> bool { self.manifest_accepted }
     pub fn manifest_accepted_revision(&self) -> u64 { self.manifest_accepted_revision }
