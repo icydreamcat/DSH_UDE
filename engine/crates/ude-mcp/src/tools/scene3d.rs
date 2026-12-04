@@ -187,9 +187,7 @@ pub(crate) fn tool_material_compare(session: &mut Session, args: &Value) -> Resu
     let workspace = session.workspace()?;
 
     let started = std::time::Instant::now();
-    if session.renderer.is_none() {
-        session.renderer = Some(RenderService::new()?);
-    }
+    ude_service::render_runtime::ensure_renderer(session)?;
     let renderer = session
         .renderer
         .as_ref()
@@ -418,9 +416,9 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
             (rgba, Some(stats))
         }
         "wgpu" => {
-            let mut renderer = session.renderer.take();
+            let mut renderer = ude_service::render_runtime::take_renderer(session);
             if renderer.is_none() {
-                renderer = Some(RenderService::new()?);
+                renderer = Some(ude_service::render_runtime::new_renderer()?);
             }
             let workspace = session.workspace()?;
             let document = scene3d_document(&scene, width, height)?;
@@ -432,7 +430,7 @@ pub(crate) fn tool_scene3d_preview(session: &mut Session, args: &Value) -> Resul
                     &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Final },
                     &workspace,
                 )?;
-            session.renderer = renderer;
+            ude_service::render_runtime::restore_renderer(session, renderer);
             (output.rgba, None)
         }
         "vulkan" => (render_scene3d_vulkan(session, &scene, width, height)?, None),

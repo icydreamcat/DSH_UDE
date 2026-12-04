@@ -69,7 +69,7 @@ CPU 参考路径只作为显式回退/对账
 | `ude-core` | Document / layer / filter / effect schema；`RenderPlanner` | 不构造 GPU，不读 workspace |
 | `ude-gpu` | wgpu renderer、FrameGraph、FrameExecutor、GPU passes | 不读项目文件，不做 agent 编排 |
 | `ude-service` | 引擎执行层：Session、EngineService（会话/持久化，无 session_mut）、RenderService/recorder/FFmpeg/离线帧循环/Vulkan
-（Vulkan 生命周期、场景渲染、录制器生命周期在 ude-service）；无 adapter 回调 | 不依赖 mcp；不暴露 renderer 给 adapter |
+（Vulkan、录制器、RenderService 生命周期在 ude-service）；无 adapter 回调 | 不依赖 mcp；不暴露 renderer 给 adapter |
 | `ude-mcp` | MCP 协议、tools schema/翻译；当前仍持有工具执行 Session | 不定义/不导出 EngineService；不得回调引擎执行 |
 | `ude-cli` | 命令行入口；直接调用 service 的 render/session API | 不复制 service 逻辑 |
 | `ude-project` | `.udep` 项目读写 | 不拥有渲染器 |

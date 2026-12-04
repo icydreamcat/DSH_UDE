@@ -2484,3 +2484,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：Vulkan 生命周期与场景渲染命令从 MCP 移入 ude-service（vulkan_runtime）；scene3d 工具只发请求。
 
 - 开发线 0.8.462+：录制策略/路径/RecorderService 生命周期从 MCP 移入 ude-service（recording）；工具只剩参数与结果编码。
+
+- 开发线 0.8.462+：RenderService 创建/复用/take/restore 收进 ude-service（render_runtime）；MCP 不再直接 new RenderService。

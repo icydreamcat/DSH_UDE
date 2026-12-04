@@ -72,9 +72,7 @@ pub(crate) fn tool_render_preview(session: &mut Session, args: &Value) -> Result
         }));
     }
 
-    if session.renderer.is_none() {
-        session.renderer = Some(RenderService::new()?);
-    }
+    ude_service::render_runtime::ensure_renderer(session)?;
     let renderer = session
         .renderer
         .as_ref()
@@ -185,7 +183,7 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
             let result = (|| -> Result<Value> {
                 let mut worker = Session::with_workspace(workspace);
                 worker.doc = Some(document);
-                worker.renderer = Some(RenderService::new()?);
+                ude_service::render_runtime::ensure_renderer(&mut worker)?;
                 tool_render_export(&mut worker, &worker_args)
             })();
             match result {
@@ -230,9 +228,7 @@ pub(crate) fn tool_render_export(session: &mut Session, args: &Value) -> Result<
     let requested = args.get("path").and_then(Value::as_str);
     let path = session.resolve_workspace_path(requested, &default_path)?;
 
-    if session.renderer.is_none() {
-        session.renderer = Some(RenderService::new()?);
-    }
+    ude_service::render_runtime::ensure_renderer(session)?;
     let renderer = session
         .renderer
         .as_ref()
@@ -506,7 +502,7 @@ pub(crate) fn tool_video_export(session: &mut Session, args: &Value) -> Result<V
                 std::thread::scope(|scope| {
                     for _ in 0..workers {
                         scope.spawn(|| {
-                            let renderer = match RenderService::new() {
+                            let renderer = match ude_service::render_runtime::new_renderer() {
                                 Ok(renderer) => renderer,
                                 Err(error) => {
                                     *failure.lock().expect("failure lock") =

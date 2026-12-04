@@ -541,7 +541,7 @@ fn capabilities_result(session: &Session) -> Value {
         "jobs": { "async": true, "formats": ["png", "jpeg", "webp", "psd", "mp4", "webm", "gif"] },
         "renderer": {
             "backend": "wgpu",
-            "initialized": session.renderer.is_some()
+            "initialized": ude_service::render_runtime::renderer_ready(session)
         },
         "scene3d": {
             "backends": ude_scene3d::backend_status(),
@@ -1594,9 +1594,7 @@ fn render_base_for_trace(session: &mut Session) -> Result<(lineart::BaseImage, u
     let started = std::time::Instant::now();
     let document = session.require_doc()?.clone();
     let workspace = session.workspace()?;
-    if session.renderer.is_none() {
-        session.renderer = Some(RenderService::new()?);
-    }
+    ude_service::render_runtime::ensure_renderer(session)?;
     let renderer = session
         .renderer
         .as_ref()
@@ -2350,7 +2348,7 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "revision": session.revision(),
             "dirty": session.revision() != session.last_render_revision,
             "hasDocument": session.doc.is_some(),
-            "rendererReady": session.renderer.is_some(),
+            "rendererReady": ude_service::render_runtime::renderer_ready(session),
             "lastRenderRevision": session.last_render_revision,
             "selection": session.selection(),
             "recording": recording_status,
