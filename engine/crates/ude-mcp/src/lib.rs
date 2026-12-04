@@ -166,6 +166,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "precomp_ungroup"
     );
     let composition = matches!(name, "mask_set" | "transform_set" | "layer_timing_set");
+    let fonts = name.starts_with("font_catalog_");
     let effects = name.starts_with("effect_");
     let filters = name.starts_with("filter_");
     let animation = matches!(
@@ -179,7 +180,7 @@ fn tool_in_toolset(name: &str, toolset: &str) -> bool {
     let audio = name.starts_with("audio_");
     match toolset {
         "design" => {
-            design_verbs || content || composition || effects || filters || animation || output
+            design_verbs || content || composition || effects || filters || animation || output || fonts
         }
         "session" => design_verbs && !project,
         "project" => project,
@@ -499,6 +500,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
         "font_catalog_build" => tools::font::tool_font_catalog_build(session, &args),
         "font_catalog_page" => tools::font::tool_font_catalog_page(session, &args),
         "font_catalog_import" => tools::font::tool_font_catalog_import(session, &args),
+        "font_catalog_lookup" => tools::font::tool_font_catalog_lookup(session, &args),
         "effect_add" => tools::effect::tool_effect_add(session, &args),
         "effect_update" => tools::effect::tool_effect_update(session, &args),
         "effect_remove" => tools::effect::tool_effect_remove(session, &args),

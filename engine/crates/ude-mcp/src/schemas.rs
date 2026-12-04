@@ -49,6 +49,20 @@ pub(crate) fn all_tools() -> Value {
                 vec!["annotations"]
             ),
             tool(
+                "font_catalog_lookup",
+                "Query the local annotated font catalog. Returns the whole table by default; filter by tag, usage, serif, CJK or family text. Call this before choosing fonts instead of guessing installed families.",
+                json!({
+                    "directory": { "type": "string", "description": "Relative catalog directory; default cache/fonts" },
+                    "tags": { "type": "array", "items": { "type": "string" }, "description": "Match usage or personality tags" },
+                    "usage": { "type": "string", "description": "One usage enum: title/subtitle/body/caption/ui/code/display/poster/long-text/print/screen" },
+                    "serif": { "type": "boolean" },
+                    "cjk": { "type": "boolean" },
+                    "text": { "type": "string", "description": "Family name substring, case-insensitive" },
+                    "limit": { "type": "integer", "minimum": 1 }
+                }),
+                vec![]
+            ),
+            tool(
                 "capabilities",
                 "Report engine capabilities and limits.",
                 json!({}),

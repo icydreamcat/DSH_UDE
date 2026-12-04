@@ -104,6 +104,27 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 不复制字体文件
 ```
 
+## MCP 查询（agent 入口）
+
+```text
+font_catalog_lookup
+  默认返回整个 catalog-v1 表
+  tags[]    匹配 usage / personality
+  usage     单个固定枚举
+  serif     boolean
+  cjk       boolean
+  text      family 子串
+  limit     可选
+```
+
+返回：
+
+```json
+{ "ok": true, "count": 12, "fonts": [ ... ] }
+```
+
+这是 agent 发现字体库的入口；面板不提供校验/查询按钮。
+
 ## 面板入口
 
 `ude-settings` 新增「字体 → 主动配置字体」：

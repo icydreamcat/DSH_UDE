@@ -81,3 +81,28 @@ pub(crate) fn tool_font_catalog_import(session: &mut Session, args: &Value) -> R
         "catalog": report.catalog,
     })))
 }
+
+
+pub(crate) fn tool_font_catalog_lookup(session: &mut Session, args: &Value) -> Result<Value> {
+    let workspace = session.workspace()?;
+    let directory = match args.get("directory").and_then(Value::as_str) {
+        Some(path) => session.resolve_workspace_path(Some(path), "cache/fonts")?,
+        None => workspace.join("cache").join("fonts"),
+    };
+    let query = ude_service::font_catalog::FontQuery {
+        tags: args.get("tags").and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default(),
+        usage: args.get("usage").and_then(Value::as_str).map(str::to_string),
+        serif: args.get("serif").and_then(Value::as_bool),
+        cjk: args.get("cjk").and_then(Value::as_bool),
+        text: args.get("text").and_then(Value::as_str).map(str::to_string),
+        limit: args.get("limit").and_then(Value::as_u64).map(|value| value as usize),
+    };
+    let entries = ude_service::font_catalog::lookup(&directory, &query)?;
+    Ok(text_result(json!({
+        "ok": true,
+        "count": entries.len(),
+        "fonts": entries,
+    })))
+}

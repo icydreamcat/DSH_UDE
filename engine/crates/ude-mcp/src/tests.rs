@@ -73,7 +73,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 115);
+        assert_eq!(tools.len(), 116);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2869,8 +2869,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 115, "schema count");
-        assert_eq!(dispatch.len(), 115, "dispatch count");
+        assert_eq!(schema_names.len(), 116, "schema count");
+        assert_eq!(dispatch.len(), 116, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 

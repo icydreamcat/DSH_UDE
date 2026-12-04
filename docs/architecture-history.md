@@ -93,6 +93,7 @@
 - 开发线 0.8.462+：font_catalog_import 落地，校验 usage/confidence/family 并写 catalog-v1；tools 114 → 115。
 - 开发线 0.8.462+：新增独立 `font-review` preset 与 packet/import 闭环；真实子代理标注 8 条，导入 accepted 8。
 - 开发线 0.8.462+：ude-settings 增加「主动配置字体」按钮与构建状态桥；字体 catalog 可从面板一键生成。
+- 开发线 0.8.462+：新增 font_catalog_lookup（整表/标签/usage/serif/CJK 筛选），tools 115 → 116；面板只保留构建。
 - 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。

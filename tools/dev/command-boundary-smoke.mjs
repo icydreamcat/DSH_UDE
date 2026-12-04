@@ -55,7 +55,7 @@ function check(condition, message) { if (!condition) throw new Error(message); p
 try {
   await send('server/discover', { _meta: meta });
   const tools = await send('tools/list', { _meta: meta });
-  check(Array.isArray(tools.tools) && tools.tools.length === 115, `tools ${tools.tools?.length}`);
+  check(Array.isArray(tools.tools) && tools.tools.length === 116, `tools ${tools.tools?.length}`);
   await call('design_mode', { mode: 'tool' });
   await call('doc_create', { width: 256, height: 256, background: '#101010' });
 

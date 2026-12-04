@@ -194,7 +194,7 @@ pub struct ImportReport {
     pub catalog: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogEntry {
     pub index: usize,
     pub family: String,
@@ -317,6 +317,67 @@ mod tests {
         assert_eq!(report.rejected, 2);
         let catalog: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("catalog-v1.json")).unwrap()).unwrap();
         assert_eq!(catalog["families"][0]["cjk_coverage"], false);
+        assert_eq!(lookup(&dir, &FontQuery::default()).unwrap().len(), 1);
+        assert_eq!(lookup(&dir, &FontQuery { usage: Some("ui".to_string()), ..Default::default() }).unwrap().len(), 1);
+        assert_eq!(lookup(&dir, &FontQuery { usage: Some("body".to_string()), ..Default::default() }).unwrap().len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FontQuery {
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub usage: Option<String>,
+    #[serde(default)]
+    pub serif: Option<bool>,
+    #[serde(default)]
+    pub cjk: Option<bool>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+pub fn lookup(directory: &Path, query: &FontQuery) -> ude_core::Result<Vec<CatalogEntry>> {
+    let path = directory.join("catalog-v1.json");
+    let raw = std::fs::read(&path).map_err(|_| {
+        ude_core::UdeError::InvalidDocument(format!(
+            "font catalog missing at {}; run font_catalog_build and font_catalog_import first",
+            path.display()
+        ))
+    })?;
+    let document: serde_json::Value = serde_json::from_slice(&raw)?;
+    let families = document.get("families").and_then(serde_json::Value::as_array)
+        .ok_or_else(|| ude_core::UdeError::InvalidDocument("font catalog has no families[]".to_string()))?;
+    let tags: Vec<String> = query.tags.iter().map(|tag| tag.to_ascii_lowercase()).collect();
+    let text = query.text.as_ref().map(|value| value.to_ascii_lowercase());
+    let mut entries: Vec<CatalogEntry> = families.iter()
+        .filter_map(|value| serde_json::from_value(value.clone()).ok())
+        .filter(|entry: &CatalogEntry| {
+            if let Some(usage) = &query.usage {
+                if !entry.usage.iter().any(|item| item.eq_ignore_ascii_case(usage)) { return false; }
+            }
+            if let Some(serif) = query.serif {
+                if entry.serif != Some(serif) { return false; }
+            }
+            if let Some(cjk) = query.cjk {
+                if entry.cjk_coverage != cjk { return false; }
+            }
+            if let Some(needle) = &text {
+                if !entry.family.to_ascii_lowercase().contains(needle) { return false; }
+            }
+            if !tags.is_empty() {
+                let haystack: Vec<String> = entry.usage.iter().chain(entry.personality.iter())
+                    .map(|tag| tag.to_ascii_lowercase()).collect();
+                if !tags.iter().any(|tag| haystack.iter().any(|item| item == tag)) { return false; }
+            }
+            true
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.index);
+    if let Some(limit) = query.limit { entries.truncate(limit); }
+    Ok(entries)
 }
