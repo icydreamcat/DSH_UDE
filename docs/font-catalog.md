@@ -123,6 +123,16 @@ font_catalog_lookup
 { "ok": true, "count": 12, "fonts": [ ... ] }
 ```
 
+实测：
+
+```text
+默认          8 条
+tags:["ui"]   3 条
+serif:true    1 条
+cjk:false     3 条
+text:"Arial"  1 条
+```
+
 这是 agent 发现字体库的入口；面板不提供校验/查询按钮。
 
 ## 面板入口
