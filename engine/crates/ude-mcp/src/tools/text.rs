@@ -14,7 +14,7 @@ pub(crate) fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value
         .and_then(Value::as_str)
         .unwrap_or("sans-serif")
         .to_string();
-    if !ude_gpu::has_font_family(&font) {
+    if !ude_service::has_font_family(&font) {
         return Err(UdeError::InvalidDocument(format!(
             "font \"{font}\" is not installed on this machine; query design://fonts"
         )));
@@ -43,7 +43,7 @@ pub(crate) fn tool_text_add(session: &mut Session, args: &Value) -> Result<Value
         .unwrap_or_default();
     for run in &runs {
         if let Some(font) = &run.font {
-            if !ude_gpu::has_font_family(font) {
+            if !ude_service::has_font_family(font) {
                 return Err(UdeError::InvalidDocument(format!(
                     "font \"{font}\" is not installed on this machine; query design://fonts"
                 )));
@@ -267,7 +267,7 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
         vec![fixed as f32; chars.len()]
     } else {
         let mut measured =
-            ude_gpu::measure_text_advances(&text.font, text.size, text.weight, &visible_text);
+            ude_service::measure_text_advances(&text.font, text.size, text.weight, &visible_text);
         measured.resize(chars.len(), text.size * 0.6);
         measured
     };

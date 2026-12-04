@@ -191,6 +191,7 @@ impl ude_scene3d::ScenePort for RenderService {
 }
 
 pub use session::{JobQueue, JobView, Session};
+pub use ude_gpu::{has_font_family, measure_text_advances, system_font_families, system_font_summary};
 pub use command::{CommandApplied, CommandHandler, CommandRequest, EngineCommand, EngineService, LayerPlacement, RenderToolRequest};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 

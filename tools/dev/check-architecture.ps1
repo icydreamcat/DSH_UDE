@@ -26,11 +26,15 @@ foreach ($file in $mcpFiles) {
     if ($text -match '(?m)^use crate::\*;') { $fail += "glob import: $($file.Name)" }
 }
 
-# 4. Dependency direction: ude-service must not depend on ude-mcp.
+# 4. Dependency direction: adapters must not depend on renderer crates.
+$mcpToml = Get-Content -Raw (Join-Path $engine 'crates/ude-mcp/Cargo.toml')
+if ($mcpToml -match 'ude-gpu') { $fail += 'ude-mcp depends on ude-gpu' }
+
+# 5. Dependency direction: ude-service must not depend on ude-mcp.
 $serviceToml = Get-Content -Raw (Join-Path $engine 'crates/ude-service/Cargo.toml')
 if ($serviceToml -match 'ude-mcp') { $fail += 'ude-service depends on ude-mcp' }
 
-# 5. The migrated command facade must not be redefined in mcp.
+# 6. The migrated command facade must not be redefined in mcp.
 $mcpFiles = Get-ChildItem (Join-Path $engine 'crates/ude-mcp/src') -Filter *.rs -Recurse
 foreach ($file in $mcpFiles) {
     $text = Get-Content -Raw $file.FullName

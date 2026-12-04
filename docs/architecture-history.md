@@ -87,6 +87,7 @@
 - 开发线 0.8.462+：command_handler/schemas/engine 去掉 glob import；剩余 7 个工具模块待清。
 - 开发线 0.8.462+：layer/text 去掉 glob import；剩余 5 个模块。
 - 开发线 0.8.462+：design/render/scene3d/trace/server 去掉 glob import；mcp 内部 `use crate::*` 归零。
+- 开发线 0.8.462+：字体能力经 ude-service 暴露，ude-mcp 移除 ude-gpu 依赖；门禁覆盖。
 - 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。

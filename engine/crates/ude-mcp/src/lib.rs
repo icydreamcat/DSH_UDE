@@ -568,7 +568,7 @@ fn capabilities_result(session: &Session) -> Value {
         "filters": ["blur", "posterize", "duotone", "levels", "hueSaturation", "filmGrain", "sharpen", "motionBlur", "unsharp", "highPass", "curves", "vignette", "glass"],
         "history": { "undoLimit": 50, "autosave": true, "recovery": true },
         "timeline": { "keyframes": ["x", "y", "w", "h", "opacity", "rotation", "scale_x", "scale_y", "effects.<id>.<field>", "filters.<id>.<field>"], "audio": true },
-        "fonts": ude_gpu::system_font_summary(),
+        "fonts": ude_service::system_font_summary(),
         "jobs": { "async": true, "formats": ["png", "jpeg", "webp", "psd", "mp4", "webm", "gif"] },
         "renderer": {
             "backend": "wgpu",
@@ -2717,13 +2717,13 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "filters": ["blur", "posterize", "duotone", "levels", "hueSaturation", "filmGrain", "sharpen", "motionBlur", "unsharp", "highPass", "curves", "vignette", "glass"],
             "history": { "undoLimit": 50, "autosave": true, "recovery": true },
         "timeline": { "keyframes": ["x", "y", "w", "h", "opacity", "rotation", "scale_x", "scale_y", "effects.<id>.<field>", "filters.<id>.<field>"], "audio": true },
-            "fonts": ude_gpu::system_font_summary(),
+            "fonts": ude_service::system_font_summary(),
             "jobs": { "async": true, "formats": ["png", "jpeg", "webp", "psd", "mp4", "webm", "gif"] }
         }))?,
         "design://fonts" => serde_json::to_string_pretty(&json!({
             "source": "os-font-dirs",
-            "summary": ude_gpu::system_font_summary(),
-            "families": ude_gpu::system_font_families()
+            "summary": ude_service::system_font_summary(),
+            "families": ude_service::system_font_families()
         }))?,
         "design://jobs" => serde_json::to_string_pretty(&json!({
             "jobs": session.jobs.list()
