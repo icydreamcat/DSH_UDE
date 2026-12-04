@@ -291,12 +291,16 @@ function readJson(path, fallback) {
 function fontStatus(config) {
   const directory = fontDirectory(config)
   const inventory = directory ? readJson(`${directory}\\inventory.json`, null) : null
+  const pipeline = directory ? readJson(`${directory}\\pipeline.json`, null) : null
   return {
     ok: true,
     job: fontJob,
     directory,
     familyCount: inventory?.families ?? 0,
     pageCount: inventory?.pages ?? 0,
+    phase: pipeline?.phase || 'idle',
+    reviewed: pipeline?.reviewed ?? 0,
+    total: pipeline?.total ?? 0,
     builtAt: inventory ? statSync(`${directory}\\inventory.json`).mtimeMs : 0,
   }
 }

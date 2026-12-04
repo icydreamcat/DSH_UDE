@@ -21,7 +21,11 @@ function jsonText(text) {
   const start = body.indexOf('{')
   const end = body.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('font review returned no JSON object')
-  return JSON.parse(body.slice(start, end + 1))
+  try {
+    return JSON.parse(body.slice(start, end + 1))
+  } catch (error) {
+    throw new Error(`font review JSON parse failed: ${error.message}; tail=${body.slice(Math.max(0, end - 300), end + 1)}`)
+  }
 }
 
 async function callReviewer(ctx, imagePath, manifest) {
@@ -60,7 +64,7 @@ async function callReviewer(ctx, imagePath, manifest) {
     model: selection.model,
     system: SYSTEM,
     messages,
-    maxTokens: 2500,
+    maxTokens: 6000,
     temperature: 0.1,
   })) {
     if (chunk.type === 'text-delta') text += chunk.text
@@ -74,6 +78,21 @@ async function callReviewer(ctx, imagePath, manifest) {
   const parsed = jsonText(text)
   if (!Array.isArray(parsed.annotations)) throw new Error('font review JSON has no annotations[]')
   return parsed.annotations
+}
+
+async function callReviewerWithRetry(ctx, imagePath, manifest, attempts = 3) {
+  let last
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await callReviewer(ctx, imagePath, manifest)
+    } catch (error) {
+      last = error
+      if (attempt < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt))
+      }
+    }
+  }
+  throw new Error(`page ${manifest.page} review failed after ${attempts} attempts: ${last?.message || last}`)
 }
 
 async function importAnnotations(exe, directory, annotations) {
@@ -105,19 +124,27 @@ export async function runFontPipeline({ ctx, exe, directory, limit }) {
   const state = { phase: 'reviewing', page: 0, reviewed: 0, total, updatedAt: Date.now() }
   await writeFile(statePath, JSON.stringify(state, null, 2))
   const all = []
-  for (let index = 0; index < total; index += 1) {
-    const page = pages[index]
-    state.page = page.page
-    state.reviewed = index
+  try {
+    for (let index = 0; index < total; index += 1) {
+      const page = pages[index]
+      state.page = page.page
+      state.reviewed = index
+      state.updatedAt = Date.now()
+      await writeFile(statePath, JSON.stringify(state, null, 2))
+      const manifest = JSON.parse(await readFile(join(directory, `page-${String(page.page).padStart(3, '0')}.json`), 'utf8'))
+      const annotations = await callReviewerWithRetry(ctx, join(directory, page.image.split(/[\\/]/).pop()), manifest)
+      all.push(...annotations)
+      await importAnnotations(exe, directory, all)
+      state.reviewed = index + 1
+      state.updatedAt = Date.now()
+      await writeFile(statePath, JSON.stringify(state, null, 2))
+    }
+  } catch (error) {
+    state.phase = 'failed'
+    state.error = String(error?.message || error)
     state.updatedAt = Date.now()
     await writeFile(statePath, JSON.stringify(state, null, 2))
-    const manifest = JSON.parse(await readFile(join(directory, `page-${String(page.page).padStart(3, '0')}.json`), 'utf8'))
-    const annotations = await callReviewer(ctx, join(directory, page.image.split(/[\\/]/).pop()), manifest)
-    all.push(...annotations)
-    await importAnnotations(exe, directory, all)
-    state.reviewed = index + 1
-    state.updatedAt = Date.now()
-    await writeFile(statePath, JSON.stringify(state, null, 2))
+    throw error
   }
   state.phase = 'catalog_ready'
   state.page = 0
