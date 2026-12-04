@@ -7,7 +7,7 @@
 ```text
 scope=prod, window=6
 before: redundant 1287 / unique 859 / windows 2146
-after:  redundant 1202 / unique 840 / windows 2042
+after:  redundant 1155 / unique 829 / windows 2000
 ```
 
 ## Top 块分类
@@ -22,7 +22,17 @@ view/depth_slice/resolve_target/ops 字段完全相同
 属性：跨模块的 wgpu 前置，不携带模块语义。  
 处理：提取 `color_attachment()`，content.rs 共迁移 18 处，重复减少 74。
 
-### 2. RenderPassDescriptor
+### 2. 固定 bind group 布局（已提取）
+
+```text
+glass_layout: texture + sampler + uniform      6x
+blend_layout: texture + texture + sampler + buffer  2x
+```
+
+属性：layout 固定、binding 顺序固定，属于模块内共享前置。  
+处理：提取 `glass_bind_group` / `blend_bind_group`，重复减少 47。
+
+### 3. RenderPassDescriptor
 
 ```text
 label 不同：ude-group-pass / ude-solid-pass / ude-particle-pass
@@ -32,7 +42,7 @@ attachment 不同：单纹理 / MSAA resolve
 属性：与具体 pass 绑定，提取会引入 label/attachment 分支。  
 处理：不提取。
 
-### 3. BindGroupDescriptor
+### 4. 其他 BindGroupDescriptor
 
 ```text
 layout 不同：glass_layout / content_layout / ...
@@ -42,7 +52,7 @@ layout 不同：glass_layout / content_layout / ...
 属性：与模块 pipeline layout 绑定。  
 处理：不提取。
 
-### 4. RenderPipelineDescriptor
+### 5. RenderPipelineDescriptor
 
 ```text
 shader module / entry point / vertex layout 不同

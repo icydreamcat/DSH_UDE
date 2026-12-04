@@ -59,7 +59,7 @@ if (Test-Path $dupeScript) {
     if ($python) {
         $dupe = & $python.Source $dupeScript --json | ConvertFrom-Json
         $redundant = [int]$dupe.redundant_occurrences
-        if ($redundant -gt 1210) { $fail += "duplicate blocks over baseline: $redundant > 1210" }
+        if ($redundant -gt 1160) { $fail += "duplicate blocks over baseline: $redundant > 1160" }
     }
 }
 
