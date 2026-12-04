@@ -394,13 +394,6 @@ pub(crate) fn recipe_path(session: &EngineService, project: &str, recipe_id: &st
         .join(format!("{safe}.json")))
 }
 
-pub(crate) fn recipe_tool_known(name: &str) -> bool {
-    schemas::all_tools()
-        .get("tools")
-        .and_then(Value::as_array)
-        .is_some_and(|tools| tools.iter().any(|tool| tool.get("name").and_then(Value::as_str) == Some(name)))
-}
-
 pub(crate) fn normalize_recipe_steps(value: &Value) -> Result<Vec<Value>> {
     let steps = value
         .get("steps")

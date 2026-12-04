@@ -78,10 +78,6 @@ pub(crate) fn path_spec_from_absolute(points: &[(f32, f32)], color: &str, width:
     Ok(spec)
 }
 
-pub(crate) fn pool_path(session: &EngineService, project: &str, plan_id: &str) -> Result<PathBuf> {
-    Ok(trace_dir(session, project, plan_id)?.join("pool.json"))
-}
-
 pub(crate) fn find_layer<'a>(layers: &'a [ude_core::Layer], id: &str) -> Option<&'a ude_core::Layer> {
     for layer in layers {
         if layer.id == id { return Some(layer); }

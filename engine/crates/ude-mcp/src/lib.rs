@@ -501,18 +501,6 @@ fn scope_arg(args: &Value) -> Result<Option<MaskSpec>> {
     }
 }
 
-fn merge_object(base: &mut Value, patch: &Value) -> Result<()> {
-    let (Some(base), Some(patch)) = (base.as_object_mut(), patch.as_object()) else {
-        return Err(UdeError::InvalidDocument(
-            "patch must be a JSON object".to_string(),
-        ));
-    };
-    for (key, value) in patch {
-        base.insert(key.clone(), value.clone());
-    }
-    Ok(())
-}
-
 fn numeric_arg(args: &Value, key: &str, tool: &str) -> Result<f32> {
     args.get(key)
         .and_then(Value::as_f64)

@@ -161,26 +161,6 @@ fn draw_mask(mask: &mut [bool], width: u32, height: u32, from: (f32, f32), to: (
     }
 }
 
-fn dilate(mask: &mut [bool], width: u32, height: u32) {
-    let original = mask.to_vec();
-    for y in 0..height {
-        for x in 0..width {
-            let index = (y * width + x) as usize;
-            if original[index] { continue; }
-            let mut hit = false;
-            for dy in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    let nx = x as i32 + dx;
-                    let ny = y as i32 + dy;
-                    if nx >= 0 && ny >= 0 && nx < width as i32 && ny < height as i32
-                        && original[(ny as u32 * width + nx as u32) as usize] { hit = true; }
-                }
-            }
-            if hit { mask[index] = true; }
-        }
-    }
-}
-
 fn average_color(source: &RgbaImage, width: u32, component: &[usize]) -> (u8, u8, u8) {
     let mut sum = [0u64; 3];
     for index in component {

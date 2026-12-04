@@ -81,18 +81,6 @@ pub(crate) fn remap_line_runs(base: &TextSpec, line_start: usize, line_end: usiz
         .collect()
 }
 
-pub(crate) fn layer_mut_by_id<'a>(layers: &'a mut [Layer], id: &str) -> Option<&'a mut Layer> {
-    for layer in layers {
-        if layer.id == id {
-            return Some(layer);
-        }
-        if let Some(found) = layer_mut_by_id(&mut layer.children, id) {
-            return Some(found);
-        }
-    }
-    None
-}
-
 pub(crate) fn text_path_polyline(layer: &Layer) -> Vec<(f32, f32)> {
     let Some(path) = &layer.path else {
         return Vec::new();
@@ -160,38 +148,6 @@ pub(crate) fn sample_polyline(points: &[(f32, f32)], distance: f32) -> Option<((
                 .atan2(point.0 - previous.0)
                 .to_degrees(),
         )
-    })
-}
-
-pub(crate) fn image_metrics(a: &[u8], b: &[u8]) -> Value {
-    let length = a.len().min(b.len());
-    if length == 0 {
-        return json!({ "identical": false, "mae": null, "psnr": null });
-    }
-    let mut sum = 0.0f64;
-    let mut squared = 0.0f64;
-    let mut count = 0u64;
-    for index in 0..length {
-        if index % 4 == 3 {
-            continue;
-        }
-        let delta = a[index] as f64 - b[index] as f64;
-        sum += delta.abs();
-        squared += delta * delta;
-        count += 1;
-    }
-    let mae = sum / count.max(1) as f64;
-    let mse = squared / count.max(1) as f64;
-    let psnr = if mse <= 1e-9 {
-        99.0
-    } else {
-        10.0 * (255.0f64 * 255.0 / mse).log10()
-    };
-    json!({
-        "identical": mae == 0.0,
-        "mae": mae,
-        "rmse": mse.sqrt(),
-        "psnr": psnr
     })
 }
 

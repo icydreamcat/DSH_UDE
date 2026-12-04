@@ -16,15 +16,19 @@ use ude_core::{EffectEntry, GradientSpec, LayerEffect, LayerKind, LayerSpec, Pat
 #[derive(Debug, Clone)]
 pub struct TraceOptions {
     pub colors: u32,
-    pub grid: u32,
+    /// Reserved for detail tracing; currently unused.
+    #[allow(dead_code)]
     pub epsilon: f32,
+    pub grid: u32,
+    /// Reserved for detail tracing; currently unused.
+    #[allow(dead_code)]
+    pub max_paths: u32,
     pub min_area: u32,
     pub remove_bg: bool,
     pub x: Option<u32>,
     pub y: Option<u32>,
     pub w: Option<u32>,
     pub h: Option<u32>,
-    pub max_paths: u32,
     pub resolution_scale: u32,
 }
 
@@ -32,15 +36,15 @@ impl Default for TraceOptions {
     fn default() -> Self {
         Self {
             colors: 12,
-            grid: 499,
             epsilon: 2.0,
+            grid: 499,
+            max_paths: 320,
             min_area: 10,
             remove_bg: true,
             x: None,
             y: None,
             w: None,
             h: None,
-            max_paths: 320,
             resolution_scale: 1,
         }
     }
@@ -511,91 +515,3 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
     })
 }
 
-/// Trace the union of pixel squares along exact grid edges.  Adjacent regions
-/// share an edge, so there are no half-pixel white seams between layers.
-fn boundary_loops(component: &[(u32, u32)]) -> Option<(Vec<(f32, f32)>, Vec<Vec<(f32, f32)>>)> {
-    let set: std::collections::HashSet<(i32, i32)> =
-        component.iter().map(|(x, y)| (*x as i32, *y as i32)).collect();
-    let mut edges: std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> =
-        std::collections::HashMap::new();
-    for (x, y) in &set {
-        let x = *x;
-        let y = *y;
-        if !set.contains(&(x, y - 1)) {
-            edges.entry((x, y)).or_default().push((x + 1, y));
-        }
-        if !set.contains(&(x + 1, y)) {
-            edges.entry((x + 1, y)).or_default().push((x + 1, y + 1));
-        }
-        if !set.contains(&(x, y + 1)) {
-            edges.entry((x + 1, y + 1)).or_default().push((x, y + 1));
-        }
-        if !set.contains(&(x - 1, y)) {
-            edges.entry((x, y + 1)).or_default().push((x, y));
-        }
-    }
-    let mut loops: Vec<(f32, Vec<(f32, f32)>)> = Vec::new();
-    while let Some(start) = edges.keys().next().copied() {
-        let mut loop_points = Vec::new();
-        let mut current = start;
-        for _ in 0..(set.len() * 8 + 16) {
-            loop_points.push((current.0 as f32, current.1 as f32));
-            let Some(nexts) = edges.get_mut(&current) else { break; };
-            if nexts.is_empty() {
-                edges.remove(&current);
-                break;
-            }
-            let next = nexts.remove(0);
-            if nexts.is_empty() {
-                edges.remove(&current);
-            }
-            current = next;
-            if current == start {
-                break;
-            }
-        }
-        if loop_points.len() < 4 { continue; }
-        let area: f32 = loop_points
-            .windows(2)
-            .map(|pair| pair[0].0 * pair[1].1 - pair[1].0 * pair[0].1)
-            .sum::<f32>()
-            / 2.0;
-        if area.abs() < 1.0 { continue; }
-        loops.push((area, loop_points));
-    }
-    if loops.is_empty() { return None; }
-    loops.sort_by(|a, b| b.0.abs().partial_cmp(&a.0.abs()).unwrap_or(std::cmp::Ordering::Equal));
-    let (_, outer) = loops.remove(0);
-    let holes = loops.into_iter().map(|(_, points)| points).collect();
-    Some((outer, holes))
-}
-
-fn simplify(points: &[(f32, f32)], epsilon: f32) -> Vec<(f32, f32)> {
-    if points.len() <= 3 { return points.to_vec(); }
-    let first = points[0];
-    let last = points[points.len() - 1];
-    let mut max_distance = 0.0;
-    let mut index = 0;
-    for i in 1..points.len() - 1 {
-        let d = point_line_distance(points[i], first, last);
-        if d > max_distance { max_distance = d; index = i; }
-    }
-    if max_distance <= epsilon {
-        vec![first, last]
-    } else {
-        let mut left = simplify(&points[..=index], epsilon);
-        let right = simplify(&points[index..], epsilon);
-        left.pop();
-        left.extend(right);
-        left
-    }
-}
-
-fn point_line_distance(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
-    let dx = b.0 - a.0;
-    let dy = b.1 - a.1;
-    if dx == 0.0 && dy == 0.0 {
-        return ((point.0 - a.0).powi(2) + (point.1 - a.1).powi(2)).sqrt();
-    }
-    ((dy * point.0 - dx * point.1 + b.0 * a.1 - b.1 * a.0) / (dx * dx + dy * dy).sqrt()).abs()
-}
