@@ -7,7 +7,7 @@
 ```text
 scope=prod, window=6
 before: redundant 1287 / unique 859 / windows 2146
-after:  redundant 1276 / unique 852 / windows 2128
+after:  redundant 1202 / unique 840 / windows 2042
 ```
 
 ## Top 块分类
@@ -20,7 +20,7 @@ view/depth_slice/resolve_target/ops 字段完全相同
 ```
 
 属性：跨模块的 wgpu 前置，不携带模块语义。  
-处理：提取 `color_attachment()`，已迁移 2 处，重复减少 11。
+处理：提取 `color_attachment()`，content.rs 共迁移 18 处，重复减少 74。
 
 ### 2. RenderPassDescriptor
 
