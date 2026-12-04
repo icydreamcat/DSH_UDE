@@ -91,6 +91,7 @@
 - 开发线 0.8.462+：字体目录后端/CLI/MCP 入口落地（分页样张、inventory）；CJK 覆盖检测与标注导入待做。tools 112 → 114。
 - 开发线 0.8.462+：字体样张增加 CJK/Latin 覆盖检测，缺失时显示 not covered；文字样本改为“通用设计”。
 - 开发线 0.8.462+：font_catalog_import 落地，校验 usage/confidence/family 并写 catalog-v1；tools 114 → 115。
+- 开发线 0.8.462+：新增独立 `font-review` preset 与 packet/import 闭环；真实子代理标注 8 条，导入 accepted 8。
 - 开发线 0.8.462+：主机修复稳定；撤销 ude-mcp opt2/codegen-units=1，恢复 opt3；full workspace test 与 release build 通过。
 
 当前架构见 [architecture.md](architecture.md)。

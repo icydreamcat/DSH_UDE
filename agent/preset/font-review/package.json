@@ -1,0 +1,8 @@
+{
+  "name": "@local/dsh-font-review-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal UDE font-sheet review subagent preset.",
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

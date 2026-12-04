@@ -31,6 +31,13 @@ enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
+    /// Import validated AI annotations into the local font catalog.
+    FontCatalogImport {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
     /// Render one frame from a document snapshot (isolated worker).
     RenderFrame {
         #[arg(long)]
@@ -134,6 +141,31 @@ fn main() -> ExitCode {
                     println!("{}", serde_json::to_string_pretty(&build).unwrap_or_default());
                     ExitCode::SUCCESS
                 }
+                Err(error) => { eprintln!("ude: {}: {error}", error.code()); ExitCode::FAILURE }
+            }
+        }
+        Command::FontCatalogImport { file, output } => {
+            let output = output.unwrap_or_else(|| {
+                std::env::var("UDE_WORKSPACE")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+                    .join("cache").join("fonts")
+            });
+            let raw = match std::fs::read(&file) {
+                Ok(raw) => raw,
+                Err(error) => { eprintln!("ude: cannot read {}: {error}", file.display()); return ExitCode::FAILURE; }
+            };
+            let value: serde_json::Value = match serde_json::from_slice(&raw) {
+                Ok(value) => value,
+                Err(error) => { eprintln!("ude: invalid annotation JSON: {error}"); return ExitCode::FAILURE; }
+            };
+            let annotations_value = value.get("annotations").cloned().unwrap_or(value);
+            let annotations: Vec<ude_service::font_catalog::FontAnnotation> = match serde_json::from_value(annotations_value) {
+                Ok(value) => value,
+                Err(error) => { eprintln!("ude: invalid annotations: {error}"); return ExitCode::FAILURE; }
+            };
+            match ude_service::font_catalog::import(&output, &annotations) {
+                Ok(report) => { println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default()); ExitCode::SUCCESS }
                 Err(error) => { eprintln!("ude: {}: {error}", error.code()); ExitCode::FAILURE }
             }
         }

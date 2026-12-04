@@ -1,0 +1,21 @@
+# Minimal font-review subagent. No UDE policy, no skills, no MCP, no plan guard.
+- insert:
+    - id: preset-font-review
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: font-review
+        name: UDE Font Review
+        description: '仅读取字体标注页与 slot 表，返回严格 JSON 标注。'
+        order: 31
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的字体样张标注子代理。你只接收一个 font-review packet：一张 PNG 路径和 slots 数组。
+
+                只根据图片和 slots 判断。cjk_coverage=false 的字体不得声称支持中文；不确定时 status=unverified，不要猜。
+                只返回一个 JSON 对象，字段严格按 packet.schema。不要解释，不要 Markdown，不要调用 UDE 工具或修改文件。
+              includeRuntimeContext: false
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'

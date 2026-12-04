@@ -69,6 +69,7 @@
 | [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md) | 仓库整理清点（矛盾/多余/未登记/重叠，分步执行） | PLANNED，清点稿 |
 | [code-refactor-plan.md](code-refactor-plan.md) | 代码结构 move-only 重构计划与迁移队列 | 进行中 |
 | [font-catalog.md](font-catalog.md) | 本机字体目录、样张与 AI 标注接口 | PARTIAL |
+| [font-review-subagent.md](font-review-subagent.md) | 独立字体校验子代理的 preset、packet 与导入闭环 | DONE |
 
 ## D. 旧审计/规划页（不能当现状）
 

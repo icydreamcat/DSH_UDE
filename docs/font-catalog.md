@@ -1,6 +1,6 @@
 # 本机字体目录与 AI 标注
 
-> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 标注导入；面板按钮与 usage 查询待做。
+> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 独立校验子代理 + 标注导入；面板按钮与 usage 查询待做。
 
 ## 目标
 
@@ -102,6 +102,18 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 低置信度必须 unverified
 字体文件 hash 变化才重标
 不复制字体文件
+```
+
+## 独立校验子代理
+
+见 [font-review-subagent.md](font-review-subagent.md)。
+
+```text
+preset font-review
+只含 persona + tool-fs
+不注入 UDE policy/skill/MCP
+first message 仅为 packet
+返回 JSON 后由导入器校验
 ```
 
 ## 待做
