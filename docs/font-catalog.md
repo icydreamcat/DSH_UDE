@@ -1,6 +1,6 @@
 # 本机字体目录与 AI 标注
 
-> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 独立校验子代理 + 标注导入 + 面板构建按钮；usage 查询与面板内校验入口待做。
+> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 标注导入 + 面板构建 + 自动 Host LLM 握手；需重启 DSH 加载新版 Host 插件。
 
 ## 目标
 
@@ -104,6 +104,30 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 不复制字体文件
 ```
 
+## 自动标注契约
+
+面板「主动配置字体」不再只生成样张：
+
+```text
+POST /fonts/build
+→ ude font-catalog（29 页）
+→ Host 插件逐页调 ctx.llm.stream
+→ 一页一次轻量调用，不创建 Session
+→ 解析 annotations
+→ ude font-catalog-import
+→ pipeline.json: catalog_ready
+```
+
+Host 调用只传：
+
+```text
+system: 字体标注规则
+user: 一张 PNG + slots 表 + JSON schema
+```
+
+不传会话历史、项目、设计 brief。  
+`font-pipeline.mjs` 直接复用 DSH `llm` / `attachments` 服务，独立握手。
+
 ## MCP 查询（agent 入口）
 
 ```text
@@ -156,17 +180,10 @@ families / pages
 构建由独立 `ude font-catalog` 子进程完成，不阻塞设置保存。  
 DSH 需重启一次以加载新版 client 与 bridge。
 
-## 独立校验子代理
+## 独立校验子代理（可选/回退）
 
-见 [font-review-subagent.md](font-review-subagent.md)。
-
-```text
-preset font-review
-只含 persona + tool-fs
-不注入 UDE policy/skill/MCP
-first message 仅为 packet
-返回 JSON 后由导入器校验
-```
+面板自动路径使用 Host `ctx.llm` 握手，不创建 DSH Session。  
+`squads` 的 `font-review` 仅保留为手工/回退通道，见 [font-review-subagent.md](font-review-subagent.md)。
 
 ## 待做
 

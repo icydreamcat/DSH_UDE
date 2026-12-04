@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import z from '@deepseek-ai/schemastery'
+import { runFontPipeline } from './font-pipeline.mjs'
 
 const execFileAsync = promisify(execFile)
 const BRIDGE_PORT = 43117
@@ -300,7 +301,7 @@ function fontStatus(config) {
   }
 }
 
-function startFontBuild(config) {
+function startFontBuild(ctx, config, limit) {
   if (fontJob.status === 'running') return fontStatus(config)
   const exe = udeExecutable(config)
   const directory = fontDirectory(config)
@@ -322,20 +323,24 @@ function startFontBuild(config) {
   child.on('error', (error) => {
     fontJob = { ...fontJob, status: 'failed', finishedAt: Date.now(), error: String(error?.message || error) }
   })
-  child.on('close', (code) => {
-    if (fontJob.status === 'running') {
-      fontJob = {
-        ...fontJob,
-        status: code === 0 ? 'done' : 'failed',
-        finishedAt: Date.now(),
-        error: code === 0 ? '' : `font-catalog exited ${code}`,
-      }
+  child.on('close', async (code) => {
+    if (fontJob.status !== 'running') return
+    if (code !== 0) {
+      fontJob = { ...fontJob, status: 'failed', finishedAt: Date.now(), error: `font-catalog exited ${code}` }
+      return
+    }
+    try {
+      fontJob = { ...fontJob, status: 'reviewing' }
+      const state = await runFontPipeline({ ctx, exe, directory, limit })
+      fontJob = { ...fontJob, status: 'done', finishedAt: Date.now(), error: '', reviewed: state.reviewed, total: state.total }
+    } catch (error) {
+      fontJob = { ...fontJob, status: 'failed', finishedAt: Date.now(), error: String(error?.message || error) }
     }
   })
   return fontStatus(config)
 }
 
-function startSourceBridge(config) {
+function startSourceBridge(ctx, config) {
   const server = http.createServer(async (request, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*')
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
@@ -356,8 +361,10 @@ function startSourceBridge(config) {
         response.end(JSON.stringify(fontStatus(config)))
         return
       }
-      if (request.method === 'POST' && request.url === '/fonts/build') {
-        response.end(JSON.stringify(startFontBuild(config)))
+      if (request.method === 'POST' && request.url?.startsWith('/fonts/build')) {
+        const limitParam = new URL(request.url, 'http://localhost').searchParams.get('limit')
+        const limit = limitParam ? Number(limitParam) : undefined
+        response.end(JSON.stringify(startFontBuild(ctx, config, limit)))
         return
       }
       if (request.url?.startsWith('/recording/')) {
@@ -384,7 +391,7 @@ function startSourceBridge(config) {
 
 export function apply(ctx, config) {
   writeSettingsSnapshot(config)
-  ctx.effect(() => startSourceBridge(config), 'ude-settings: source bridge')
+  ctx.effect(() => startSourceBridge(ctx, config), 'ude-settings: source bridge')
   ctx.inject(['settings'], (child) => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })

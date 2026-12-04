@@ -114,6 +114,7 @@ window.__ModuleLoader__.load({
       fontHelp: '扫描本机字体，生成可读的中英文标注页；AI 字体校验由独立子代理完成。',
       fontBuild: '生成字体标注页',
       fontBuilding: '正在生成…',
+      fontReviewing: '正在标注字体页…',
       fontIdle: '尚未生成',
       fontReady: '已生成',
       fontFailed: '生成失败',
@@ -228,6 +229,7 @@ window.__ModuleLoader__.load({
       fontHelp: 'Scans installed fonts and renders readable bilingual sheets. AI review runs in an isolated subagent.',
       fontBuild: 'Build font sheets',
       fontBuilding: 'Building…',
+      fontReviewing: 'Reviewing font pages…',
       fontIdle: 'Not built',
       fontReady: 'Built',
       fontFailed: 'Build failed',
@@ -603,9 +605,11 @@ window.__ModuleLoader__.load({
                 type: 'button', style: primaryStyle,
                 disabled: fontStatus?.job?.status === 'running',
                 onClick: startFonts,
-              }, fontStatus?.job?.status === 'running' ? t('fontBuilding') : t('fontBuild')),
+              }, fontStatus?.job?.status === 'running' || fontStatus?.job?.status === 'reviewing' ? t('fontBuilding') : t('fontBuild')),
               h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } },
-                fontStatus?.job?.status === 'running'
+                fontStatus?.job?.status === 'reviewing'
+                  ? `${t('fontReviewing')} ${fontStatus.reviewed || 0}/${fontStatus.total || 0}`
+                  : fontStatus?.job?.status === 'running'
                   ? t('fontBuilding')
                   : fontStatus?.job?.status === 'failed'
                     ? `${t('fontFailed')} ${fontStatus?.job?.error || ''}`.trim()
