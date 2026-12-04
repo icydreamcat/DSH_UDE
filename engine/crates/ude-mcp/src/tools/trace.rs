@@ -1,9 +1,8 @@
 //! MCP tool family (moved from lib.rs).
 
 use crate::EngineService;
-use std::collections::HashMap;
 use serde_json::{Value, json};
-use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, PathSpec, Result, UdeError};
+use ude_core::{Document, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 use crate::{
     CommandApplied, EngineCommand, add_layer_command, add_layers_command,
     color_seed, component_bbox, find_layer, lineart, manifest_hash, now_millis, soft_edges, path_spec_from_absolute, pool, read_trace_file,
@@ -416,7 +415,7 @@ pub(crate) fn tool_trace_refine(session: &mut EngineService, args: &Value) -> Re
     let before = session.snapshot();
     let mut added = Vec::new();
     let mut results = Vec::new();
-    let mut anchor_ids = {
+    let anchor_ids = {
         let document = session.require_doc()?;
         document
             .layers()
@@ -936,7 +935,7 @@ pub(crate) fn tool_reference_trace(session: &mut EngineService, args: &Value) ->
             output.layers.len()
         )));
     }
-    let (mut ids, mut layer_count) = {
+    let (ids, mut layer_count) = {
         let (layers, layer_count) = add_layers_command(session, output.layers, false)?;
         (layers.into_iter().map(|layer| layer.id).collect::<Vec<_>>(), layer_count)
     };

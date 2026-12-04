@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use ude_core::{Layer, LayerKind, LayerSpec, PathSpec, Result, TextAlign, TextRun, TextSpec, UdeError};
+use ude_core::{Layer, LayerKind, LayerSpec, Result, TextAlign, TextRun, TextSpec, UdeError};
 use ude_scene3d::MaterialSpec;
 
 use crate::{EngineService, add_layer_result, blend_arg, bounds_arg, opacity_arg, optional_string, string_arg};

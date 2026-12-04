@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use ude_core::{LayerKind, LayerSpec, PathSpec, Result, UdeError};
 

@@ -22,46 +22,33 @@ mod color_seed;
 mod region_fill;
 mod soft_edges;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{self, BufRead, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Stdio};
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
-};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
 use ude_core::{
-    AudioTrack, BlendMode, CanvasFilter, Document, Easing, EffectEntry, FilterEntry, ImageFit,
-    ImageSpec, Keyframe, Layer, LayerEffect, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS,
-    MAX_LAYERS, MaskSpec, ParticleSpec, PathSpec, Result, SCHEMA_VERSION, TextAlign, TextRun,
-    TextSpec, Transform, UdeError, VideoSpec,
+    BlendMode, Document, Easing, ImageFit, LayerKind, LayerSpec, MAX_CANVAS,
+    MAX_LAYERS, MaskSpec, Result, SCHEMA_VERSION, TextAlign, UdeError,
 };
-use ude_encode::psd::{PsdLayerInput, write_psd};
-use ude_encode::{ImageFormat, encode_image};
 use ude_project::{
-    PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
-    missing_assets, relink_asset, replace_shot_src, scan_assets, upgrade_asset_hashes,
-    verify_assets,
+    bind_plan_assets, replace_shot_src,
 };
-use ude_scene3d::{MaterialGraph, MaterialSpec, Scene3d};
 use ude_service::ffmpeg::{run_ffmpeg, AudioInput};
-use ude_service::{CommandApplied, EngineCommand, LayerPlacement, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
+use ude_service::{CommandApplied, EngineCommand, LayerPlacement};
 pub use ude_service::RenderToolRequest;
 pub(crate) use ude_service::EngineService;
 pub use server::serve_stdio;
 pub(crate) use resources::{read_resource, resources_list};
 pub use catalog::tool_manifest;
-pub(crate) use catalog::{active_toolset, tool_in_toolset, toolset_names, tools_list};
-pub(crate) use geometry::{add_shape_layer, styled_text_spec, remap_line_runs, layer_mut_by_id, text_path_polyline, sample_polyline, image_metrics};
-pub(crate) use trace_support::{trace_dir, read_trace_file, write_trace_file, now_millis, trace_line_options, path_spec_from_absolute, pool_path, find_layer, component_bbox, render_base_for_trace};
+pub(crate) use catalog::{active_toolset, toolset_names, tools_list};
+pub(crate) use geometry::{add_shape_layer, styled_text_spec, remap_line_runs, text_path_polyline, sample_polyline};
+pub(crate) use trace_support::{trace_dir, read_trace_file, write_trace_file, now_millis, trace_line_options, path_spec_from_absolute, find_layer, component_bbox, render_base_for_trace};
 pub(crate) use plan::{compile_design_plan, document_to_plan, project_result, sync_project_asset_paths};
-pub(crate) use design_support::{summarize_doc, validate_design_assets, collect_doc_qa, manifest_hash, design_project, design_artifact_path, persist_design_artifacts, load_design_artifacts, validate_manifest_node, clear_design_manifest_binding, bind_design_manifest_to_document, rebuild_manifest, block_dir, block_file, ensure_block_scope, recipe_path, recipe_tool_known, normalize_recipe_steps};
-pub(crate) use ude_service::session::{CachedFrame, JobQueue};
-pub(crate) use server::{MODERN_PROTOCOL_VERSION, handle_message};
+pub(crate) use design_support::{summarize_doc, validate_design_assets, collect_doc_qa, manifest_hash, design_project, design_artifact_path, persist_design_artifacts, load_design_artifacts, validate_manifest_node, bind_design_manifest_to_document, rebuild_manifest, block_dir, block_file, ensure_block_scope, recipe_path, normalize_recipe_steps};
+pub(crate) use ude_service::session::CachedFrame;
+pub(crate) use server::MODERN_PROTOCOL_VERSION;
+#[cfg(test)]
+pub(crate) use server::handle_message;
 
 /// Run the stdio MCP server until EOF.
 fn result_receipt(value: &Value) -> Option<Value> {

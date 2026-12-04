@@ -5,9 +5,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use ude_core::{Document, ImageFit, ImageSpec, Keyframe, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS, PathSpec, Result, TextAlign, TextSpec, UdeError, VideoSpec};
+use ude_core::{Document, ImageSpec, Keyframe, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS, Result, TextSpec, UdeError, VideoSpec};
 use ude_project::Project;
-use crate::{bind_plan_assets, blend_arg, parse_easing, parse_image_fit, parse_layer_kind, parse_text_align, plan_arg, plan_f64, plan_opt_f64, plan_opt_str, plan_u32, replace_shot_src};
+use crate::{bind_plan_assets, blend_arg, parse_easing, parse_image_fit, parse_layer_kind, parse_text_align, plan_f64, plan_opt_f64, plan_opt_str, plan_u32, replace_shot_src};
 
 pub(crate) fn compile_design_plan(plan: &Value) -> Result<(Document, Vec<Value>)> {
     let width = plan.get("width").and_then(Value::as_u64).unwrap_or(1920);

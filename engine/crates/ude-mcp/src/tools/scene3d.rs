@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, Result, UdeError};
 use ude_encode::{ImageFormat, encode_image};
 use ude_scene3d::{MaterialGraph, Scene3d};
-use ude_service::{MaterialService, RenderKind, RenderRequest as ServiceRenderRequest, RenderService, RenderStage};
-use crate::{add_layer_command, blend_arg, numeric_arg, opacity_arg, optional_string, string_arg, text_result};
+use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest, RenderStage};
+use crate::{add_layer_command, blend_arg, numeric_arg, opacity_arg, optional_string, text_result};
 
 pub(crate) fn tool_scene3d_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let x = numeric_arg(args, "x", "scene3d_layer_add")?;
@@ -484,7 +484,7 @@ fn render_scene3d_vulkan(
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>> {
-    let workspace = session.workspace()?;
+    let _workspace = session.workspace()?;
     session.ensure_vulkan(width, height)?;
     session
         .vulkan_bridge()
@@ -586,7 +586,7 @@ pub(crate) fn tool_scene3d_vulkan_preview(session: &mut EngineService, args: &Va
     let frame = args.get("frame").and_then(Value::as_u64).unwrap_or(0) as u32;
     let scene = scene.at_frame(frame);
     let started = std::time::Instant::now();
-    let workspace = session.workspace()?;
+    let _workspace = session.workspace()?;
     session.ensure_vulkan(width, height)?;
     let (rgba, backend) = (
         session

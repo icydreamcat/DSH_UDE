@@ -202,7 +202,7 @@ pub fn trace_raster(path: &Path, options: &TraceOptions) -> Result<TraceOutput> 
     let mut background = vec![false; (width * height) as usize];
     if options.remove_bg {
         let mut stack = Vec::new();
-        let mut push = |x: u32, y: u32, bg: &mut Vec<bool>, stack: &mut Vec<(u32, u32)>| {
+        let push = |x: u32, y: u32, bg: &mut Vec<bool>, stack: &mut Vec<(u32, u32)>| {
             if x >= width || y >= height { return; }
             let index = (y * width + x) as usize;
             if bg[index] { return; }

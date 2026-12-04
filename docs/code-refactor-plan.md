@@ -50,7 +50,7 @@ src/text.rs fonts.rs
 ### 2.3 数字
 
 ```text
-ude-mcp/lib.rs     13,402 → 674
+ude-mcp/lib.rs     13,402 → 674；unused import 清理完成
 ude-mcp/tests.rs   （测试独立）2,842
 ude-gpu/lib.rs      6,124 → 2,452
 ```

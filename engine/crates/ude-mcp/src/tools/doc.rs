@@ -2,7 +2,7 @@
 
 use crate::EngineService;
 use serde_json::{Value, json};
-use ude_core::{Document, Result, UdeError};
+use ude_core::{Result, UdeError};
 use crate::{CommandApplied, EngineCommand, string_arg, text_result};
 
 pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Result<Value> {

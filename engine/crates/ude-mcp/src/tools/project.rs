@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::{CommandApplied, EngineCommand, Result, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result};
+use crate::{EngineCommand, Result, compile_design_plan, document_to_plan, project_result, string_arg, sync_project_asset_paths, text_result};
 use crate::tools::render::tool_render_preview;
 use ude_project::{
     PreviewInfo, Project, auto_relink_assets, bind_plan_assets, ensure_asset_layout,
-    missing_assets, relink_asset, replace_shot_src, scan_assets, upgrade_asset_hashes,
+    missing_assets, relink_asset, scan_assets, upgrade_asset_hashes,
     verify_assets,
 };
-use ude_core::{Document, LayerKind, UdeError};
+use ude_core::{Document, UdeError};
 
 pub(crate) fn project_path(session: &EngineService, args: &Value) -> Result<PathBuf> {
     session.resolve_workspace_path(
