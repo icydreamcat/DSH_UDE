@@ -1,6 +1,6 @@
 # 本机字体目录与 AI 标注
 
-> 状态：PARTIAL。已有 inventory + 分页样张 + CJK/Latin 覆盖 + 标注导入 + 面板构建 + 自动 Host LLM 握手；需重启 DSH 加载新版 Host 插件。
+> 状态：ACTIVE。231 families / 29 页完成自动标注，catalog_ready；面板构建 + Host LLM 独立握手 + 断点续跑 + MCP 查询可用。
 
 ## 目标
 
@@ -167,14 +167,14 @@ font_catalog_lookup
 { "ok": true, "count": 12, "fonts": [ ... ] }
 ```
 
-实测：
+实测（完整 catalog）：
 
 ```text
-默认          8 条
-tags:["ui"]   3 条
-serif:true    1 条
-cjk:false     3 条
-text:"Arial"  1 条
+默认            231 条
+tags:["body"]   103 条
+serif:true       65 条
+cjk:false       189 条
+text:"Alibaba"    1 条
 ```
 
 这是 agent 发现字体库的入口；面板不提供校验/查询按钮。
