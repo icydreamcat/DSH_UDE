@@ -209,9 +209,9 @@ pub struct Session {
     pub manifest_global: Option<Value>,
     pub manifest_regions: HashMap<String, Value>,
     pub manifest: Option<Value>,
-    pub manifest_hash: String,
-    pub manifest_accepted: bool,
-    pub manifest_accepted_revision: u64,
+    pub(crate) manifest_hash: String,
+    pub(crate) manifest_accepted: bool,
+    pub(crate) manifest_accepted_revision: u64,
     pub(crate) actor_role: String,
     pub(crate) canvas_preset: String,
     pub(crate) settings_source: Option<String>,
@@ -231,6 +231,17 @@ impl Default for Session {
 }
 
 impl Session {
+    pub fn manifest_hash(&self) -> &str { &self.manifest_hash }
+    pub fn manifest_accepted(&self) -> bool { self.manifest_accepted }
+    pub fn manifest_accepted_revision(&self) -> u64 { self.manifest_accepted_revision }
+    pub fn set_manifest_hash(&mut self, hash: String) { self.manifest_hash = hash; }
+    pub fn set_manifest_accepted(&mut self, accepted: bool) { self.manifest_accepted = accepted; }
+    pub fn set_manifest_accepted_revision(&mut self, revision: u64) { self.manifest_accepted_revision = revision; }
+    pub fn set_manifest_acceptance(&mut self, accepted: bool, revision: u64) {
+        self.manifest_accepted = accepted;
+        self.manifest_accepted_revision = revision;
+    }
+    pub fn clear_manifest_acceptance(&mut self) { self.set_manifest_acceptance(false, 0); }
     pub fn plan_lock(&self) -> bool { self.plan_lock }
     pub fn architecture_required(&self) -> bool { self.architecture_required }
     pub fn set_plan_lock(&mut self, lock: bool) {

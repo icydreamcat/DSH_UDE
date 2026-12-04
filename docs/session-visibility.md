@@ -40,7 +40,11 @@ plan_lock + architecture_required
   → set_plan_lock()
   → getter 只读
 
-mcp 直接赋值已移除
+manifest_hash / manifest_accepted / manifest_accepted_revision
+  → getter
+  → set_manifest_acceptance(accepted, revision)
+  → clear_manifest_acceptance()
+  → 接受与撤销成对更新
 ```
 
 ## 后续

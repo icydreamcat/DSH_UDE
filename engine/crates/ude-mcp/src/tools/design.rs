@@ -114,8 +114,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
             ));
         }
         if session.design_mode != mode || mode != "free" {
-            session.manifest_accepted = false;
-            session.manifest_accepted_revision = 0;
+            session.clear_manifest_acceptance();
         }
         session.design_mode = mode.to_string();
         session.set_plan_lock(if mode == "tool" {
@@ -133,8 +132,7 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
             ));
         }
         if lock {
-            session.manifest_accepted = false;
-            session.manifest_accepted_revision = 0;
+            session.clear_manifest_acceptance();
         }
         session.set_plan_lock(lock);
     }
@@ -144,8 +142,8 @@ pub(crate) fn tool_design_mode(session: &mut Session, args: &Value) -> Result<Va
         "designMode": session.design_mode,
         "planLock": session.plan_lock(),
         "architectureRequired": session.architecture_required(),
-        "manifestAccepted": session.manifest_accepted,
-        "manifestHash": session.manifest_hash,
+        "manifestAccepted": session.manifest_accepted(),
+        "manifestHash": session.manifest_hash(),
         "revision": session.revision()
     })))
 }
@@ -595,9 +593,9 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             "hasGlobal": session.manifest_global.is_some(),
             "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>(),
             "merged": session.manifest.is_some(),
-            "accepted": session.manifest_accepted,
-            "manifestHash": session.manifest_hash,
-            "acceptedRevision": session.manifest_accepted_revision,
+            "accepted": session.manifest_accepted(),
+            "manifestHash": session.manifest_hash(),
+            "acceptedRevision": session.manifest_accepted_revision(),
             "documentBinding": session.doc.as_ref().and_then(|doc| doc.extensions.get("ude.design_manifest").cloned()),
             "global": if action == "get" { session.manifest_global.clone() } else { None },
             "manifest": if action == "get" { session.manifest.clone() } else { None }
@@ -614,9 +612,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             }
             session.manifest_global = Some(global);
             session.manifest = None;
-            session.manifest_hash.clear();
-            session.manifest_accepted = false;
-            session.manifest_accepted_revision = 0;
+            session.set_manifest_hash(String::new());
+            session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;
             Ok(text_result(
                 json!({ "ok": true, "action": "set_global", "accepted": false }),
@@ -634,9 +631,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                 .to_string();
             session.manifest_regions.insert(id.clone(), region);
             session.manifest = None;
-            session.manifest_hash.clear();
-            session.manifest_accepted = false;
-            session.manifest_accepted_revision = 0;
+            session.set_manifest_hash(String::new());
+            session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;
             Ok(text_result(
                 json!({ "ok": true, "action": "set_region", "region": id, "accepted": false }),
@@ -648,7 +644,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             Ok(text_result(json!({
                 "ok": true,
                 "action": "merge",
-                "manifestHash": session.manifest_hash,
+                "manifestHash": session.manifest_hash(),
                 "manifestPath": design_artifact_path(session, &project)?.display().to_string(),
                 "accepted": false
             })))
@@ -672,7 +668,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                     "region \"{id}\" is not part of the global architecture"
                 )));
             }
-            let before = session.manifest_hash.clone();
+            let before = session.manifest_hash().to_string();
             session.manifest_regions.insert(id.clone(), region);
             rebuild_manifest(session)?;
             persist_design_artifacts(session, &project)?;
@@ -681,7 +677,7 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
                 "action": "revise_region",
                 "region": id,
                 "previousHash": before,
-                "manifestHash": session.manifest_hash,
+                "manifestHash": session.manifest_hash(),
                 "accepted": false
             })))
         }
@@ -691,17 +687,16 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             })?;
             let mut seen = HashSet::new();
             validate_manifest_node(&manifest, &mut seen, Some("root"))?;
-            session.manifest_hash = manifest_hash(&manifest);
-            session.manifest_accepted = true;
-            session.manifest_accepted_revision = session.revision();
+            session.set_manifest_hash(manifest_hash(&manifest));
+            session.set_manifest_acceptance(true, session.revision());
             bind_design_manifest_to_document(session);
             persist_design_artifacts(session, &project)?;
             Ok(text_result(json!({
                 "ok": true,
                 "action": "accept",
-                "manifestHash": session.manifest_hash,
+                "manifestHash": session.manifest_hash(),
                 "accepted": true,
-                "acceptedRevision": session.manifest_accepted_revision,
+                "acceptedRevision": session.manifest_accepted_revision(),
                 "manifestPath": design_artifact_path(session, &project)?.display().to_string(),
                 "revision": session.revision()
             })))
@@ -710,9 +705,8 @@ pub(crate) fn tool_design_manifest(session: &mut Session, args: &Value) -> Resul
             session.manifest_global = None;
             session.manifest_regions.clear();
             session.manifest = None;
-            session.manifest_hash.clear();
-            session.manifest_accepted = false;
-            session.manifest_accepted_revision = 0;
+            session.set_manifest_hash(String::new());
+            session.clear_manifest_acceptance();
             persist_design_artifacts(session, &project)?;
             Ok(text_result(
                 json!({ "ok": true, "action": "reset", "accepted": false }),

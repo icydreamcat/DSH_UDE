@@ -411,7 +411,7 @@ fn dispatch_tool(session: &mut Session, name: &str, args: &Value) -> Result<Valu
     }
     if session.actor_role() != "executor"
         && session.plan_lock()
-        && !session.manifest_accepted
+        && !session.manifest_accepted()
         && is_protected_mutation(name)
     {
         return Err(UdeError::Unsupported(
@@ -1120,9 +1120,9 @@ fn persist_design_artifacts(session: &Session, project: &str) -> Result<()> {
         "global": session.manifest_global,
         "regions": session.manifest_regions,
         "manifest": session.manifest,
-        "manifestHash": session.manifest_hash,
-        "accepted": session.manifest_accepted,
-        "acceptedRevision": session.manifest_accepted_revision,
+        "manifestHash": session.manifest_hash(),
+        "accepted": session.manifest_accepted(),
+        "acceptedRevision": session.manifest_accepted_revision(),
         "updatedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
     });
     let text = serde_json::to_string_pretty(&value)?;
@@ -1157,26 +1157,22 @@ fn load_design_artifacts(session: &mut Session, project: &str) -> Result<Value> 
         .get("manifest")
         .cloned()
         .filter(|value| !value.is_null());
-    session.manifest_hash = value
+    session.set_manifest_hash(value
         .get("manifestHash")
         .and_then(Value::as_str)
         .unwrap_or("")
-        .to_string();
-    session.manifest_accepted = value
-        .get("accepted")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    session.manifest_accepted_revision = value
-        .get("acceptedRevision")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+        .to_string());
+    session.set_manifest_acceptance(
+        value.get("accepted").and_then(Value::as_bool).unwrap_or(false),
+        value.get("acceptedRevision").and_then(Value::as_u64).unwrap_or(0),
+    );
     Ok(json!({
         "ok": true,
         "action": "load",
         "project": project,
         "path": path.display().to_string(),
-        "accepted": session.manifest_accepted,
-        "manifestHash": session.manifest_hash,
+        "accepted": session.manifest_accepted(),
+        "manifestHash": session.manifest_hash(),
         "regions": session.manifest_regions.keys().cloned().collect::<Vec<_>>()
     }))
 }
@@ -1222,17 +1218,21 @@ fn clear_design_manifest_binding(session: &mut Session) {
 }
 
 fn bind_design_manifest_to_document(session: &mut Session) {
+    let hash = session.manifest_hash().to_string();
+    let accepted_revision = session.manifest_accepted_revision();
+    let recipe = session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned();
+    let recipe_active = session.recipe_active;
+    let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
     let Some(doc) = session.doc.as_mut() else {
         return;
     };
-    let regions: Vec<String> = session.manifest_regions.keys().cloned().collect();
     doc.extensions.insert(
         "ude.design_manifest".to_string(),
         json!({
-            "manifestHash": session.manifest_hash,
-            "acceptedRevision": session.manifest_accepted_revision,
-            "executionRecipe": session.execution_recipe.as_ref().and_then(|recipe| recipe.get("recipeId")).cloned(),
-            "recipeActive": session.recipe_active,
+            "manifestHash": hash,
+            "acceptedRevision": accepted_revision,
+            "executionRecipe": recipe,
+            "recipeActive": recipe_active,
             "regions": regions
         }),
     );
@@ -1274,10 +1274,9 @@ fn rebuild_manifest(session: &mut Session) -> Result<()> {
     });
     let mut seen = HashSet::new();
     validate_manifest_node(&manifest, &mut seen, Some("root"))?;
-    session.manifest_hash = manifest_hash(&manifest);
+    session.set_manifest_hash(manifest_hash(&manifest));
     session.manifest = Some(manifest);
-    session.manifest_accepted = false;
-    session.manifest_accepted_revision = 0;
+    session.clear_manifest_acceptance();
     clear_design_manifest_binding(session);
     Ok(())
 }
@@ -2697,9 +2696,9 @@ fn read_resource(session: &mut Session, params: &Value) -> Result<Value> {
             "recording": recording_status,
             "designMode": session.design_mode,
             "planLock": session.plan_lock(),
-            "manifestAccepted": session.manifest_accepted,
-            "manifestAcceptedRevision": session.manifest_accepted_revision,
-            "manifestHash": session.manifest_hash,
+            "manifestAccepted": session.manifest_accepted(),
+            "manifestAcceptedRevision": session.manifest_accepted_revision(),
+            "manifestHash": session.manifest_hash(),
             "cachedFrames": session.frames.keys().cloned().collect::<Vec<_>>()
         }))?,
         "ude://selection" => serde_json::to_string_pretty(&session.selection)?,
