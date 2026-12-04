@@ -77,11 +77,11 @@ pub fn build(options: FontCatalogOptions) -> ude_core::Result<CatalogBuild> {
                 family: family.name.clone(),
                 aliases: family.aliases.clone(),
                 faces: family.faces.len(),
-                cjk_sample: "永东国字 设计引擎 人工智能 字体标本".to_string(),
+                cjk_sample: "通用设计 字体引擎 人工智能 字体标本".to_string(),
                 latin_sample: "Hamburgefontsiv 0123456789".to_string(),
             });
             add_text(&mut doc, x + 20.0, y + 10.0, 680.0, 32.0, 24.0, &format!("{index:03}  {}", family.name), &family.name, 600)?;
-            add_text(&mut doc, x + 20.0, y + 48.0, 760.0, 42.0, 28.0, "永东国字 设计引擎 人工智能 字体标本", &family.name, 400)?;
+            add_text(&mut doc, x + 20.0, y + 48.0, 760.0, 42.0, 28.0, "通用设计 字体引擎 人工智能 字体标本", &family.name, 400)?;
             add_text(&mut doc, x + 20.0, y + 96.0, 760.0, 30.0, 20.0, "Hamburgefontsiv 0123456789", &family.name, 400)?;
             add_text(&mut doc, x + 20.0, y + 128.0, 760.0, 28.0, 20.0, "，。！？“”（）《》 Bold 粗体 Regular 正文", &family.name, 400)?;
             add_text(&mut doc, x + 20.0, y + 162.0, 760.0, 60.0, 16.0, "设计把意图翻译成可复现的帧。The quick brown fox jumps over the lazy dog.", &family.name, 400)?;
