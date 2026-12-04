@@ -2510,3 +2510,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：`EngineService::session()` 收为 pub(crate)，MCP 测试改走 jobs()；门禁禁止 MCP 访问 session()。
 
 - 开发线 0.8.462+：tools_list/toolset 过滤/tool_manifest 拆到 ude-mcp/catalog.rs；lib.rs 2005 → 1843 行。
+
+- 开发线 0.8.462+：设计/manifest/block/recipe 支持层拆到 ude-mcp/design_support.rs；lib.rs 1843 → 1418 行。
