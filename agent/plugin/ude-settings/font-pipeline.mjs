@@ -59,6 +59,9 @@ async function callReviewer(ctx, imagePath, manifest) {
     ],
   }]
   let text = ''
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error('font review timed out after 120s')), 120000)
+  try {
   for await (const chunk of llm.stream({
     provider: selection.provider,
     model: selection.model,
@@ -66,6 +69,7 @@ async function callReviewer(ctx, imagePath, manifest) {
     messages,
     maxTokens: 6000,
     temperature: 0.1,
+    signal: controller.signal,
   })) {
     if (chunk.type === 'text-delta') text += chunk.text
     if (chunk.type === 'finish' && chunk.reason?.kind === 'error') {
@@ -78,9 +82,12 @@ async function callReviewer(ctx, imagePath, manifest) {
   const parsed = jsonText(text)
   if (!Array.isArray(parsed.annotations)) throw new Error('font review JSON has no annotations[]')
   return parsed.annotations
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
-async function callReviewerWithRetry(ctx, imagePath, manifest, attempts = 3) {
+async function callReviewerWithRetry(ctx, imagePath, manifest, attempts = 5) {
   let last
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
@@ -88,7 +95,8 @@ async function callReviewerWithRetry(ctx, imagePath, manifest, attempts = 3) {
     } catch (error) {
       last = error
       if (attempt < attempts) {
-        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt))
+        const backoff = Math.min(30000, 2000 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 1000)
+        await new Promise((resolve) => setTimeout(resolve, backoff))
       }
     }
   }
@@ -96,8 +104,9 @@ async function callReviewerWithRetry(ctx, imagePath, manifest, attempts = 3) {
 }
 
 async function importAnnotations(exe, directory, annotations) {
+  const unique = [...new Map(annotations.map((entry) => [entry.index, entry])).values()]
   const file = join(directory, `annotations-${process.pid}.json`)
-  await writeFile(file, JSON.stringify({ annotations }, null, 2), 'utf8')
+  await writeFile(file, JSON.stringify({ annotations: unique }, null, 2), 'utf8')
   try {
     await new Promise((resolve, reject) => {
       const child = spawn(exe, ['font-catalog-import', '--file', file, '--output', directory], { windowsHide: true })
@@ -123,16 +132,29 @@ export async function runFontPipeline({ ctx, exe, directory, limit }) {
   await mkdir(directory, { recursive: true })
   const state = { phase: 'reviewing', page: 0, reviewed: 0, total, updatedAt: Date.now() }
   await writeFile(statePath, JSON.stringify(state, null, 2))
-  const all = []
+  let all = []
   try {
+    const catalogPath = join(directory, 'catalog-v1.json')
+    try {
+      const existing = JSON.parse(await readFile(catalogPath, 'utf8'))
+      all = Array.isArray(existing.families) ? existing.families : []
+    } catch { all = [] }
     for (let index = 0; index < total; index += 1) {
       const page = pages[index]
+      const pageStem = `page-${String(page.page).padStart(3, '0')}`
+      const cachePath = join(directory, `${pageStem}-annotations.json`)
       state.page = page.page
       state.reviewed = index
       state.updatedAt = Date.now()
       await writeFile(statePath, JSON.stringify(state, null, 2))
-      const manifest = JSON.parse(await readFile(join(directory, `page-${String(page.page).padStart(3, '0')}.json`), 'utf8'))
-      const annotations = await callReviewerWithRetry(ctx, join(directory, page.image.split(/[\\/]/).pop()), manifest)
+      let annotations
+      try {
+        annotations = JSON.parse(await readFile(cachePath, 'utf8'))
+      } catch {
+        const manifest = JSON.parse(await readFile(join(directory, `${pageStem}.json`), 'utf8'))
+        annotations = await callReviewerWithRetry(ctx, join(directory, page.image.split(/[\\/]/).pop()), manifest)
+        await writeFile(cachePath, JSON.stringify(annotations, null, 2))
+      }
       all.push(...annotations)
       await importAnnotations(exe, directory, all)
       state.reviewed = index + 1
