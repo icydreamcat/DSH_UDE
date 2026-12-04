@@ -14,7 +14,7 @@
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` / `ude-vectorize` / `ude-matte`，实验 `ude-scene3d`。
 - 边界基座：`ude-matte` 提供 `EdgeField` / `AlphaMatte`；矢量化/抠图尚未迁移。
-- MCP stdio：**116 tools / 12 resources / jobs**；`mcp-ude` active；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
+- MCP stdio：**116 tools / 12 resources / jobs**；`mcp-ude` active；`dsh-mcp-client` 0.2.2-rc.5；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
 - 模式：`rules` / `free` / `tool`；`tool` 走直接调用并强制 `planLock=false`，面板中锁写选项自动置灰；capability manifest 见 `ude://tool-manifest` / `ude tool-manifest`；tool-mode smoke 已验证无 agent 直调；HTTP 入口仍待 R11-4。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
