@@ -257,7 +257,9 @@ pub(crate) fn tool_transform_set(session: &mut EngineService, args: &Value) -> R
 }
 
 pub(crate) fn tool_layer_update(session: &mut EngineService, args: &Value) -> Result<Value> {
-    match session.apply_command(EngineCommand::UpdateLayer { args: args.clone() })? {
+    let update: ude_service::LayerUpdate = serde_json::from_value(args.clone())
+        .map_err(|error| UdeError::InvalidDocument(format!("invalid layer_update: {error}")))?;
+    match session.apply_command(EngineCommand::UpdateLayer { update })? {
         CommandApplied::LayerUpdated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("update layer command result"),
     }

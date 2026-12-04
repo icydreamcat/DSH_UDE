@@ -90,7 +90,7 @@ MCP tool
   → dispatch_tool(EngineService)
   → EngineService 内部 Session
   → ude_service::command::apply_command
-  → EngineCommand
+  → EngineCommand（UpdateLayer 已 typed）
   → Document transaction
   → revision + dirty state
 

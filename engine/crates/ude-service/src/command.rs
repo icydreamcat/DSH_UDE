@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use ude_core::Document;
 
-use serde_json::{Value, json};
+use serde::Deserialize;
+use serde_json::{Value, json, Map};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
@@ -27,6 +28,59 @@ pub struct LayerPlacement {
     pub rotation: f32,
     pub anchor_x: f32,
     pub anchor_y: f32,
+}
+
+/// Common layer-update fields. Nested sub-schema patches remain in `extra`
+/// until their own typed patch types land.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LayerUpdate {
+    pub layer_id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub visible: Option<bool>,
+    #[serde(default)]
+    pub opacity: Option<f32>,
+    #[serde(default)]
+    pub blend: Option<ude_core::BlendMode>,
+    #[serde(default)]
+    pub x: Option<f32>,
+    #[serde(default)]
+    pub y: Option<f32>,
+    #[serde(default)]
+    pub w: Option<f32>,
+    #[serde(default)]
+    pub h: Option<f32>,
+    #[serde(default)]
+    pub corner_radius: Option<f32>,
+    #[serde(default)]
+    pub fill: Option<String>,
+    #[serde(default)]
+    pub transform: Option<Transform>,
+    #[serde(default)]
+    pub mask: Option<Option<MaskSpec>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl LayerUpdate {
+    pub fn to_value(&self) -> Value {
+        let mut map = self.extra.clone();
+        map.insert("layer_id".into(), json!(self.layer_id));
+        if let Some(value) = &self.name { map.insert("name".into(), json!(value)); }
+        if let Some(value) = self.visible { map.insert("visible".into(), json!(value)); }
+        if let Some(value) = self.opacity { map.insert("opacity".into(), json!(value)); }
+        if let Some(value) = &self.blend { map.insert("blend".into(), serde_json::to_value(value).unwrap_or(Value::Null)); }
+        for (key, value) in [("x", self.x), ("y", self.y), ("w", self.w), ("h", self.h), ("corner_radius", self.corner_radius)] {
+            if let Some(value) = value { map.insert(key.into(), json!(value)); }
+        }
+        if let Some(value) = &self.fill { map.insert("fill".into(), json!(value)); }
+        if let Some(value) = &self.transform { map.insert("transform".into(), serde_json::to_value(value).unwrap_or(Value::Null)); }
+        if let Some(value) = &self.mask {
+            map.insert("mask".into(), match value { Some(mask) => serde_json::to_value(mask).unwrap_or(Value::Null), None => Value::Null });
+        }
+        Value::Object(map)
+    }
 }
 
 pub enum EngineCommand {
@@ -55,7 +109,7 @@ pub enum EngineCommand {
     AddAudio { track: AudioTrack },
     UpdateAudio { id: String, src: Option<String>, offset_frames: Option<i64>, volume: Option<f32> },
     RemoveAudio { id: String },
-    UpdateLayer { args: Value },
+    UpdateLayer { update: LayerUpdate },
     CreateDocument { width: u32, height: u32, background: String },
     SaveDocument { path: PathBuf },
     LoadDocument { path: PathBuf },
@@ -321,8 +375,8 @@ impl Session {
                     can_redo: !self.redo.is_empty(),
                 })
             }
-            EngineCommand::UpdateLayer { args } => {
-                let layer = self.update_layer_from_args(&args)?;
+            EngineCommand::UpdateLayer { update } => {
+                let layer = self.update_layer_from_args(&update.to_value())?;
                 Ok(CommandApplied::LayerUpdated { layer })
             }
             EngineCommand::SetAudio { track } => {
