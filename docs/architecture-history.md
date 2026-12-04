@@ -80,7 +80,7 @@
 - 开发线 0.8.462+：scene3d add 命令化；工具层直接写降到 15 处。
 - 开发线 0.8.462+：text split/reflow 命令化；工具层直接写降到 13 处。
 - 开发线 0.8.462+：text_on_path 批量放置命令化；工具层直接写降到 12 处。
-- 开发线 0.8.462+：trace/engine/project 剩余写入口命令化；工具层 `require_doc_mut`/`session.doc =` 归零；E-10 DONE，active 15。
+- 开发线 0.8.462+：trace/engine/project 剩余写入口命令化；工具层 `require_doc_mut`/`session.doc =` 归零；E-10 DONE，active 15。（后纠偏：执行权仍在 MCP，E-10 实为 PARTIAL，见文末。）
 - 开发线 0.8.462+：新增 command-boundary MCP smoke（18 checks）与直接写门禁测试。
 - 开发线 0.8.462+：新增 `tools/dev/check-architecture.ps1` 结构门禁（直接写/文件行数/依赖方向/门面重复）。
 - 开发线 0.8.462+：misc/timeline/effect/doc 去掉 `use crate::*`，改显式 import；mcp 52 测试通过。
