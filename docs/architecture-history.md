@@ -2468,3 +2468,5 @@ Python Factory                         Rust Runtime/Compiler
 
 AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `engine_batch` + `effect_copy` + `concept`; full `EngineService` extraction is pending.
 - 开发线 0.8.462+：删除 `CommandHandler`/`McpCommandHandler` 反向回调；EngineService 不再依赖 MCP，MCP server 直接处理协议。
+
+- 文档纠偏：历史条目“E-10 DONE”与事实不符；E-10 回到 PARTIAL。EngineService 仅有会话/持久化，MCP 执行权迁移未完成。

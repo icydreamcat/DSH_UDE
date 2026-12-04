@@ -62,7 +62,7 @@ ude-mcp tests        50 passed / 6 ignored
 ude-gpu tests        42 passed
 cargo check --workspace  通过
 release build         通过
-tool-mode smoke       112 tools / 2026-07-28
+command-boundary smoke 116 tools / 2026-07-28
 ```
 
 `cargo test --workspace` 在主机修复后已全绿。

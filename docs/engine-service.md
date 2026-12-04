@@ -1,8 +1,10 @@
 # Engine Service / middle layer
 
-> Status: **service facade exists**. `EngineService::execute` owns the commit
-> boundary; `engine_batch` uses `execute_raw` inside one outer transaction.
-> The next step is moving ownership out of `Session`, not just wrapping it.
+> Status: **execution ownership not migrated**. `EngineService` currently owns
+> Session + persistence only. `CommandHandler` and `EngineService::execute` were
+> removed because they called back into MCP. MCP tools still hold `&mut Session`
+> and execute commands/resources directly. This document's target is the service
+> execution boundary; the current code does not satisfy it yet.
 
 ## Why
 
@@ -48,16 +50,19 @@ ude-service::RenderService
   no GpuRenderer import in ude-mcp
 ```
 
-Current session service owns the session:
+Current session service owns the session, but not execution:
 
 ```rust
 pub struct EngineService { session: Session }
 EngineService::new() / with_workspace(path)
-EngineService::execute(name, args)      // snapshot + commit
-EngineService::session_mut()            // adapter escape hatch, being removed
+EngineService::session() / session_mut()
+EngineService::save_session() / load_session()
+// no CommandHandler
+// no execute(name, args)
 ```
 
-Batch still uses the internal `dispatch_tool` with one outer transaction.
+`engine_batch` still lives in MCP and calls `dispatch_tool` directly.  
+This is the known architectural mismatch, not the target state.
 
 `RenderPlan` now lives in `ude-core`; `GpuRenderer` consumes its layer pass order.
 Layer order and effect/filter **indices** are read from the plan; the renderer no

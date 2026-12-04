@@ -7,7 +7,7 @@
 - **构建状态**：主机已修复稳定；full workspace test 与 opt3 release build 均通过；`tools/bin/ude.exe` 已更新。仍属开发构建、未发布。见 [build-stability.md](build-stability.md)。
 - **R11 规划**：[roadmap-r11.md](roadmap-r11.md)（矢量函数化 / 音频合成 / 图形学论文 / 工具模式），均为 PLANNED。
 - **方向研究**：18 篇 PLANNED/DRAFT，覆盖引擎内核、复杂效果、MCP 优化、平台适配、交互/视频/音频专项、代码质量；见 [doc-inventory](doc-inventory.md)，不自动进 active。
-- **代码结构**：文件结构与 Session/EngineService 已下沉；`EngineCommand::AddLayer` 已走 service；其余工具仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1。见 [code-refactor-plan.md](code-refactor-plan.md)。
+- **代码结构**：文件结构与 Session/EngineService 已下沉；文档写入口已命令化；但 MCP 仍持有 Session/执行渲染，执行权未迁入 EngineService。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1。见 [code-refactor-plan.md](code-refactor-plan.md)。
 - 主路线：**矢量重建**（可控/可拆解的原生 path），手绘流程已退役。见 [vector-reconstruction.md](vector-reconstruction.md)。
 
 ## 已经能跑

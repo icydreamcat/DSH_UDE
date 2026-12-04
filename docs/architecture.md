@@ -572,7 +572,7 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |
-| E-10 | 代码结构 / 模块拆分 | PARTIAL | 文件结构 + Session/EngineService 已下沉；`EngineCommand::AddLayer` 已走 service；其余工具仍直接访问 Session/Document。见 [code-refactor-plan.md](code-refactor-plan.md) §4.1 |
+| E-10 | 代码结构 / 模块拆分 | PARTIAL | 文件结构、Session 字段封装、文档命令化完成；反向 `CommandHandler` 已删除；但 MCP 仍持有 Session 并执行 render/export/recorder，执行权未迁入 EngineService。见 [engine-service.md](engine-service.md) |
 
 统计：
 
