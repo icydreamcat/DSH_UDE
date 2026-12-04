@@ -3,7 +3,7 @@
 use crate::EngineService;
 use serde_json::Value;
 
-use crate::{Result, Session, text_result};
+use crate::{Result, text_result};
 
 pub(crate) fn tool_recording_sources(session: &mut EngineService, args: &Value) -> Result<Value> {
     Ok(text_result(session.recording_sources(args)?))

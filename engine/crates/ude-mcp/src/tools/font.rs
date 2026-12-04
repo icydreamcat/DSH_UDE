@@ -4,7 +4,7 @@ use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use crate::{Session, text_result};
+use crate::{text_result};
 
 pub(crate) fn tool_font_catalog_build(session: &mut EngineService, args: &Value) -> Result<Value> {
     let workspace = session.workspace()?;

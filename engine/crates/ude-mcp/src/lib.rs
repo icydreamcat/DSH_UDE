@@ -49,7 +49,7 @@ pub use ude_service::RenderToolRequest;
 pub(crate) use ude_service::EngineService;
 pub use server::serve_stdio;
 pub(crate) use resources::{read_resource, resources_list};
-pub(crate) use ude_service::session::*;
+pub(crate) use ude_service::session::{CachedFrame, JobQueue};
 pub(crate) use server::{MODERN_PROTOCOL_VERSION, handle_message};
 
 /// Run the stdio MCP server until EOF.

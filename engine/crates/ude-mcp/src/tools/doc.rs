@@ -3,7 +3,7 @@
 use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{Document, Result, UdeError};
-use crate::{CommandApplied, EngineCommand, Session, string_arg, text_result};
+use crate::{CommandApplied, EngineCommand, string_arg, text_result};
 
 pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Result<Value> {
     let requested_width = args.get("width").and_then(Value::as_u64);

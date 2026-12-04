@@ -3,7 +3,7 @@
 use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{ImageFit, ImageSpec, LayerKind, LayerSpec, ParticleSpec, PathSpec, Result, Transform, UdeError, VideoSpec};
-use crate::{CommandApplied, EngineCommand, Session, add_layer_result, add_shape_layer, blend_arg, bounds_arg, opacity_arg, optional_string, string_arg, text_result};
+use crate::{CommandApplied, EngineCommand, add_layer_result, add_shape_layer, blend_arg, bounds_arg, opacity_arg, optional_string, string_arg, text_result};
 
 pub(crate) fn tool_layer_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     add_shape_layer(session, args, LayerKind::Rect, "layer_add")

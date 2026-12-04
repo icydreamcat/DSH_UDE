@@ -3,7 +3,7 @@
 use crate::EngineService;
 use serde_json::{Value, json};
 use ude_core::{CanvasFilter, EffectEntry, FilterEntry, LayerEffect, Result, UdeError};
-use crate::{CommandApplied, EngineCommand, Session, scope_arg, string_arg, text_result};
+use crate::{CommandApplied, EngineCommand, scope_arg, string_arg, text_result};
 
 pub(crate) fn tool_effect_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_add")?;

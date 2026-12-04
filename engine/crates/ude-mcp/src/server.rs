@@ -4,7 +4,7 @@ use crate::EngineService;
 use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 use ude_core::Result;
-use crate::{Session, call_tool, read_resource, resources_list, tools_list};
+use crate::{call_tool, read_resource, resources_list, tools_list};
 
 pub fn serve_stdio() -> Result<()> {
     let stdin = io::stdin();

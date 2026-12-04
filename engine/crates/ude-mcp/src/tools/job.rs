@@ -3,7 +3,7 @@
 use crate::EngineService;
 use serde_json::{Value, json};
 
-use crate::{Result, Session, string_arg, text_result, };
+use crate::{Result, string_arg, text_result, };
 use crate::tools::render::tool_video_export;
 use ude_core::{Document, UdeError};
 

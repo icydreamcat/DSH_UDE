@@ -5,7 +5,7 @@
 use crate::EngineService;
 use serde_json::{Value, json};
 
-use crate::{CommandApplied, EngineCommand, Result, Session, optional_string, string_arg, text_result};
+use crate::{CommandApplied, EngineCommand, Result, optional_string, string_arg, text_result};
 use ude_core::AudioTrack;
 
 pub(crate) fn tool_audio_set(session: &mut EngineService, args: &Value) -> Result<Value> {

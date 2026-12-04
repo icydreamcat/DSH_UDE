@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 use ude_core::{Document, ImageFit, ImageSpec, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 use crate::{
-    CommandApplied, EngineCommand, Session, add_layer_command, add_layers_command,
+    CommandApplied, EngineCommand, add_layer_command, add_layers_command,
     color_seed, component_bbox, find_layer, lineart, manifest_hash, now_millis, soft_edges, path_spec_from_absolute, pool, read_trace_file,
     region_fill, render_base_for_trace, string_arg, text_result, trace, trace_dir,
     trace_line_options, write_trace_file,
