@@ -2498,3 +2498,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：删除 EngineService Deref/DerefMut；EngineService 增加显式 query/command 转发，MCP 全部工具与测试改走 EngineService；E-10 DONE，active 14。
 
 - 平台：桌面 profile 的 `@deepseek-ai/dsh-mcp-client` 从 0.2.2-rc.3 升级到 0.2.2-rc.5，匹配 DSH 0.2.2-rc.5；消除启动时插件不兼容导致 Host 退出的问题。
+
+- 开发线 0.8.462+：架构门禁新增 MCP 无裸 Session、EngineService 无 Deref 检查；ude-cli 改用 EngineService 生成 manifest。

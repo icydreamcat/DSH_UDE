@@ -203,6 +203,7 @@ tools/dev/check-architecture.ps1
   - 单文件 >3000 行失败
   - ude-service 不得依赖 ude-mcp
   - EngineService 不得在 mcp 重新定义
+  - MCP 不得出现裸 Session / EngineService::Deref
 - ude-mcp 不得依赖 ude-gpu
 ```
 

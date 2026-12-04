@@ -47,7 +47,6 @@ use ude_service::{CommandApplied, EngineCommand, LayerPlacement, RenderKind, Ren
 pub use ude_service::RenderToolRequest;
 pub(crate) use ude_service::EngineService;
 pub use server::serve_stdio;
-pub use ude_service::Session;
 pub(crate) use ude_service::session::*;
 pub(crate) use server::{MODERN_PROTOCOL_VERSION, handle_message};
 

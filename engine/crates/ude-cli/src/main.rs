@@ -123,7 +123,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::ToolManifest => {
-            let session = ude_mcp::Session::new();
+            let session = ude_service::EngineService::new();
             let manifest = ude_mcp::tool_manifest(&session);
             println!("{}", serde_json::to_string_pretty(&manifest).unwrap_or_default());
             ExitCode::SUCCESS
