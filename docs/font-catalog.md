@@ -104,6 +104,26 @@ usage 固定枚举：title/subtitle/body/caption/ui/code/display/poster/long-tex
 不复制字体文件
 ```
 
+## 网络不稳定时的兜底
+
+```text
+单页 5 次指数退避
+单页 120s 超时
+每页成功即落盘 page-XXX-annotations.json
+重跑只补缺失页
+失败页写 pipeline.json
+```
+
+面板只显示：
+
+```text
+自动标注未完成，当前网络可能不稳定
+[重试]
+```
+
+不生成“复制给 LLM”的 prompt；轻量握手器没有会话，用户无法粘贴给它。  
+`font_catalog_lookup` 在 phase 不是 `catalog_ready` 时直接拒绝，半张表不可用。
+
 ## 自动标注契约
 
 面板「主动配置字体」不再只生成样张：

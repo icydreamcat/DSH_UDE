@@ -320,6 +320,10 @@ mod tests {
         assert_eq!(lookup(&dir, &FontQuery::default()).unwrap().len(), 1);
         assert_eq!(lookup(&dir, &FontQuery { usage: Some("ui".to_string()), ..Default::default() }).unwrap().len(), 1);
         assert_eq!(lookup(&dir, &FontQuery { usage: Some("body".to_string()), ..Default::default() }).unwrap().len(), 0);
+        std::fs::write(dir.join("pipeline.json"), br#"{"phase":"reviewing","reviewed":0,"total":1}"#).unwrap();
+        assert!(lookup(&dir, &FontQuery::default()).is_err());
+        std::fs::write(dir.join("pipeline.json"), br#"{"phase":"catalog_ready","reviewed":1,"total":1}"#).unwrap();
+        assert_eq!(lookup(&dir, &FontQuery::default()).unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -342,6 +346,16 @@ pub struct FontQuery {
 }
 
 pub fn lookup(directory: &Path, query: &FontQuery) -> ude_core::Result<Vec<CatalogEntry>> {
+    let pipeline = std::fs::read(directory.join("pipeline.json")).ok()
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok());
+    if let Some(state) = &pipeline {
+        if state.get("phase").and_then(serde_json::Value::as_str) != Some("catalog_ready") {
+            return Err(ude_core::UdeError::InvalidDocument(format!(
+                "font catalog incomplete (phase={}); finish font review before lookup",
+                state.get("phase").and_then(serde_json::Value::as_str).unwrap_or("unknown")
+            )));
+        }
+    }
     let path = directory.join("catalog-v1.json");
     let raw = std::fs::read(&path).map_err(|_| {
         ude_core::UdeError::InvalidDocument(format!(
