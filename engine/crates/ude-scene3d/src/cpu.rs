@@ -1,7 +1,7 @@
 //! CPU raster, ray traversal, and camera frame evaluation.
 
 use crate::*;
-use crate::graph::{BvhNode, build_scene_bvh};
+use crate::graph::BvhNode;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Vec3 {

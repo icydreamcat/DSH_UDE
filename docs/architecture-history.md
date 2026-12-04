@@ -2516,3 +2516,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：ude-mcp 支持层拆为 plan/trace_support/geometry；lib.rs 1418 → 674 行（目标 <700）。
 
 - 开发线 0.8.462+：cargo fix 清理 ude-mcp 模块拆分后的 unused imports；补测试显式依赖；编译警告 55 → 18。
+
+- 开发线 0.8.462+：cargo fix 清理 ude-gpu/matte/scene3d/service 的 unused imports/变量；受影响 crate 全测试通过。

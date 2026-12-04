@@ -308,7 +308,7 @@ impl GpuRenderer {
             pass.draw(0..3, 0..1);
         }
 
-        let (halo, keep) = if size >= 0.5 {
+        let (halo, _keep) = if size >= 0.5 {
             let entry = FilterEntry::Plain(CanvasFilter::Blur { radius: size });
             self.record_blur_filter(&inner, &entry, width, height, encoder)?
                 .ok_or_else(|| UdeError::Unsupported("inner blur failed".into()))?

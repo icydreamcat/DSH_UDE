@@ -1,6 +1,6 @@
 //! Session state, undo history, frame cache, and jobs.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use ude_core::{Document, Result, UdeError};
-use crate::recorder::RecorderService;
-use crate::vulkan_bridge::VulkanBridge;
 use crate::RenderService;
 
 pub struct CommandRecord {

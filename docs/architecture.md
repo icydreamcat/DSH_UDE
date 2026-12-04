@@ -81,6 +81,8 @@ CPU 参考路径只作为显式回退/对账
 
 ## 4. 请求与数据流
 
+> 代码卫生：各 crate 的 unused import/变量已清理；剩余 warning 以 dead_code/平台分支为主。
+
 ### 4.1 编辑
 
 ```text

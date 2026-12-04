@@ -551,7 +551,8 @@ mod tests {
 }
 
 mod material_tests {
-    use super::*;
+    use super::{MaterialSpec, Object};
+
 
     #[test]
     fn material_overrides_flat_object_fields() {

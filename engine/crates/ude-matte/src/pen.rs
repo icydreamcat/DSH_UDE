@@ -151,7 +151,7 @@ fn fit_span(points: &[[f32; 2]], tol: f32, depth: usize) -> Vec<Cubic> {
     let c2 = add(b, mul(tn, -len_b));
     let cubic = Cubic { p0: a, c1, c2, p3: b, corner_start: false, corner_end: false };
     let mut worst = 0.0f32; let mut worst_i = 1;
-    for (i, p) in points.iter().enumerate() {
+    for (i, _p) in points.iter().enumerate() {
         let t = lengths[i] / total;
         let e = polyline_distance(points, bezier(&cubic, t), false);
         if e > worst { worst = e; worst_i = i; }

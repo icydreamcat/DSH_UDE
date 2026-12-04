@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::boundary_denoise::{denoise_boundary, BoundaryDenoiseOptions};
 use crate::curve::{CubicBezier, JoinKind, ParametricCurve, PathFunction};
-use crate::pen::{fit_pen, fit_pen_open, fit_pen_tube, fit_pen_tube_open};
+use crate::pen::{fit_pen, fit_pen_open, fit_pen_tube_open};
 
 pub const OUTSIDE: usize = usize::MAX;
 
@@ -470,7 +470,7 @@ pub fn merge_faces_across_edge(faces: &mut Vec<Face>, graph: &Graph, edge_id: us
     };
     let ca = colors.get(faces[ia].region).copied().unwrap_or([0, 0, 0]);
     let cb = colors.get(faces[ib].region).copied().unwrap_or([0, 0, 0]);
-    let delta = (((ca[0] as f32 - cb[0] as f32).powi(2) + (ca[1] as f32 - cb[1] as f32).powi(2) + (ca[2] as f32 - cb[2] as f32).powi(2)).sqrt());
+    let delta = ((ca[0] as f32 - cb[0] as f32).powi(2) + (ca[1] as f32 - cb[1] as f32).powi(2) + (ca[2] as f32 - cb[2] as f32).powi(2)).sqrt();
     if delta > max_delta { return false; }
     let aa = face_area(&faces[ia]).max(1.0);
     let ab = face_area(&faces[ib]).max(1.0);

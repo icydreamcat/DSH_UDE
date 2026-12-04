@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 
 use crate::session::Session;
-use ude_core::{AudioTrack, CanvasFilter, EffectEntry, FilterEntry, Keyframe, Layer, LayerSpec, LayerTiming, MaskSpec, Transform};
+use ude_core::{AudioTrack, EffectEntry, FilterEntry, Keyframe, Layer, LayerSpec, LayerTiming, MaskSpec, Transform};
 
 
 /// Typed engine command. Adapters translate their protocol into this; they do

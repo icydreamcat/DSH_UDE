@@ -4,7 +4,7 @@
 //! renderer's `AssetSource`; the default implementation is workspace-backed,
 //! while services/tests can inject a different source.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ude_core::{Result, UdeError};
 

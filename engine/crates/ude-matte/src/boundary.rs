@@ -167,7 +167,7 @@ pub fn build_boundary_graph(alpha: &AlphaPlane, _policy: FitPolicy) -> BoundaryG
                     cost(*a).partial_cmp(&cost(*b)).unwrap_or(std::cmp::Ordering::Equal)
                 });
             let Some(next) = next else { break; };
-            let prev_point = end;
+            let _prev_point = end;
             unused[next] = false;
             let forward = close(segments[next].points[0], end);
             prev = end;
