@@ -2813,13 +2813,13 @@ mod engine_service_session_tests {
     #[test]
     fn session_restores_jobs_as_interrupted() {
         let mut service = engine_service();
-        let queue = service.session().jobs.clone();
+        let queue = service.jobs().clone();
         let (_id, _cancelled, _children) = queue.create("png", "cache/job.png").expect("job");
         let path = std::env::temp_dir().join(format!("ude-jobs-{}.json", std::process::id()));
         service.save_session(&path).expect("save");
         let mut restored = engine_service();
         restored.load_session(&path).expect("load");
-        let jobs = restored.session().jobs.list();
+        let jobs = restored.jobs().list();
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0]["state"], "interrupted");
         let _ = std::fs::remove_file(path);

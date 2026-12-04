@@ -2506,3 +2506,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：ude-mcp 资源列表/读取/帧裁剪拆到 resources.rs；lib.rs 2408 → 2005 行。
 
 - 开发线 0.8.462+：删除 ude-mcp 对 Session 模块的 glob re-export；只保留 CachedFrame/JobQueue 显式导出，常量走 ude_core 现有导入。
+
+- 开发线 0.8.462+：`EngineService::session()` 收为 pub(crate)，MCP 测试改走 jobs()；门禁禁止 MCP 访问 session()。

@@ -34,6 +34,7 @@ foreach ($file in $mcpSources) {
     if ($text -cmatch '&mut Session\b') { $fail += "raw &mut Session in mcp: $($file.Name)" }
     if ($text -cmatch '(?<![\.])&Session\b') { $fail += "raw &Session in mcp: $($file.Name)" }
     if ($text -cmatch 'Session::new\(|Session::with_workspace\(') { $fail += "mcp constructs Session: $($file.Name)" }
+    if ($text -cmatch '\.session\(\)') { $fail += "mcp reaches EngineService.session(): $($file.Name)" }
 }
 $serviceCommand = Get-Content -Raw (Join-Path $engine 'crates/ude-service/src/command.rs')
 if ($serviceCommand -match 'Deref for EngineService|DerefMut for EngineService') { $fail += 'EngineService exposes Deref to Session' }

@@ -616,7 +616,7 @@ impl EngineService {
         Self { session: Session::with_workspace(path) }
     }
 
-    pub fn session(&self) -> &Session {
+    pub(crate) fn session(&self) -> &Session {
         &self.session
     }
 
