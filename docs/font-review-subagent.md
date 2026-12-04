@@ -8,7 +8,7 @@
 
 ```text
 @local/dsh-font-review-preset
-D:/DSH_UDE/repo/agent/preset/font-review
+agent/preset/font-review
 ```
 
 preset id：
@@ -82,7 +82,7 @@ session-4c4637da-64e3-441e-92f6-b4f0fac02188
 子代理：
 
 ```text
-读取 D:/DSH_UDE/output/cache/fonts-test4/page-001.png
+读取 output/cache/fonts-test4/page-001.png
 返回 8 条 annotations
 最终 assistant text 是纯 JSON
 ```
