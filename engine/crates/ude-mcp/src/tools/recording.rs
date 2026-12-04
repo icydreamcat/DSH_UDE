@@ -48,7 +48,7 @@ pub(crate) fn tool_recording_sources(session: &mut Session, _args: &Value) -> Re
 }
 
 pub(crate) fn tool_recording_start(session: &mut Session, args: &Value) -> Result<Value> {
-    let settings = session.workspace_settings.clone().unwrap_or(Value::Null);
+    let settings = session.workspace_settings().cloned().unwrap_or(Value::Null);
     let recording = settings.get("recording").cloned().unwrap_or(Value::Null);
     let source = args
         .get("source")

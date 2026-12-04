@@ -561,7 +561,7 @@ fn capabilities_result(session: &Session) -> Value {
         "name": "ude",
         "version": env!("CARGO_PKG_VERSION"),
         "schemaVersion": SCHEMA_VERSION,
-        "mcpProtocol": session.protocol_version,
+        "mcpProtocol": session.protocol_version(),
         "toolset": active_toolset(),
         "toolsets": toolset_names(),
         "modes": ["rules", "free", "tool"],
@@ -1299,7 +1299,7 @@ fn block_file(session: &Session, project: &str, kind: &str, block_id: &str) -> R
 
 fn ensure_block_scope(session: &Session, block_id: &str) -> Result<()> {
     if session.actor_role == "block-designer" {
-        if let Some(scope) = &session.block_scope {
+        if let Some(scope) = session.block_scope() {
             if scope != block_id {
                 return Err(UdeError::Unsupported(format!(
                     "design_block: block scope is \"{scope}\", not \"{block_id}\""

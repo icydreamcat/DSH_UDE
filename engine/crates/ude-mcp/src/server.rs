@@ -42,11 +42,11 @@ pub(crate) fn handle_message(session: &mut Session, message: Value) -> Option<Va
         .get("params")
         .cloned()
         .unwrap_or_else(|| Value::Object(Default::default()));
-    session.protocol_version = if is_modern_request(&params) {
+    session.set_protocol_version(if is_modern_request(&params) {
         MODERN_PROTOCOL_VERSION.to_string()
     } else {
         "legacy".to_string()
-    };
+    });
     if std::env::var_os("UDE_MCP_TRACE").is_some() {
         eprintln!("ude-mcp method={method} meta={:?}", params.get("_meta"));
     }

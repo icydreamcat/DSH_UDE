@@ -2680,7 +2680,7 @@ fn engine_service() -> EngineService {
 
         let mut block = Session::with_workspace(workspace.clone());
         block.actor_role = "block-designer".to_string();
-        block.block_scope = Some("hero".to_string());
+        block.set_block_scope(Some("hero".to_string()));
         call_json(&mut block, 2, "design_block", json!({
             "action": "design",
             "blockId": "hero",

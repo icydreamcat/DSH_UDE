@@ -213,13 +213,13 @@ pub struct Session {
     pub manifest_accepted: bool,
     pub manifest_accepted_revision: u64,
     pub actor_role: String,
-    pub canvas_preset: String,
-    pub settings_source: Option<String>,
-    pub workspace_settings: Option<Value>,
+    pub(crate) canvas_preset: String,
+    pub(crate) settings_source: Option<String>,
+    pub(crate) workspace_settings: Option<Value>,
     pub execution_recipe: Option<Value>,
     pub recipe_active: bool,
-    pub block_scope: Option<String>,
-    pub protocol_version: String,
+    pub(crate) block_scope: Option<String>,
+    pub(crate) protocol_version: String,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -228,6 +228,16 @@ impl Default for Session {
     fn default() -> Self {
         Self::new()
     }
+}
+
+impl Session {
+    pub fn canvas_preset(&self) -> &str { &self.canvas_preset }
+    pub fn settings_source(&self) -> Option<&str> { self.settings_source.as_deref() }
+    pub fn workspace_settings(&self) -> Option<&Value> { self.workspace_settings.as_ref() }
+    pub fn block_scope(&self) -> Option<&str> { self.block_scope.as_deref() }
+    pub fn set_block_scope(&mut self, scope: Option<String>) { self.block_scope = scope; }
+    pub fn protocol_version(&self) -> &str { &self.protocol_version }
+    pub fn set_protocol_version(&mut self, version: String) { self.protocol_version = version; }
 }
 
 impl Session {
