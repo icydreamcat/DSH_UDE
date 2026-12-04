@@ -48,7 +48,7 @@ manifest_hash / manifest_accepted / manifest_accepted_revision
   → 接受与撤销成对更新
 ```
 
-## 剩余字段判定：服务内部直写
+## 剩余字段：引擎基座，不对外调用
 
 | 字段 | 判定 | 理由 |
 |---|---|---|
@@ -59,7 +59,10 @@ manifest_hash / manifest_accepted / manifest_accepted_revision
 | `frames` / `last_render_revision` | 服务内部 | 渲染缓存，外部无写入口 |
 | `workspace` | 服务内部 | 相对路径解析根 |
 
-这些不做 pass-through 封装：包装只会隐藏所有权，不增加不变式。
+这些字段不是“可以外部直写”的 API，而是引擎基座状态。  
+正确边界是 `pub(crate)` + service 内部操作，不需要 getter/setter，也不应该成为外部调用功能。
+
+当前 mcp 仍有直接访问，这是迁移债，不是设计许可；后续应改为 service 操作/命令。
 
 ## 第二批落地
 
