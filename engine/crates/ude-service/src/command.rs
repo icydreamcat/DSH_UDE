@@ -107,8 +107,9 @@ pub enum CommandApplied {
 }
 
 impl Session {
-    /// Apply one typed engine command through the service boundary.
-    pub fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> {
+    /// Apply one typed engine command. Adapters must use the free function
+    /// `apply_command` below; this method is service-internal.
+    pub(crate) fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> {
         match command {
             EngineCommand::AddLayers { specs, front } => {
                 let document = self.require_doc_mut()?;
@@ -511,6 +512,12 @@ impl Session {
             }
         }
     }
+}
+
+/// Adapter-facing command entry. Adapters may pass typed commands but may not
+/// call Session mutation methods directly.
+pub fn apply_command(session: &mut Session, command: EngineCommand) -> Result<CommandApplied> {
+    session.apply_command(command)
 }
 
 pub struct EngineService {

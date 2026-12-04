@@ -86,7 +86,7 @@ CPU 参考路径只作为显式回退/对账
 ```text
 MCP tool
   → dispatch_tool
-  → Session::apply_command
+  → ude_service::command::apply_command
   → EngineCommand
   → Document transaction
   → revision + dirty state

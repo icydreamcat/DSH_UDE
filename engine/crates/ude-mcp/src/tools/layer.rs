@@ -224,7 +224,7 @@ pub(crate) fn tool_mask_set(session: &mut Session, args: &Value) -> Result<Value
         .get("frame")
         .and_then(Value::as_u64)
         .map(|value| value as u32);
-    match session.apply_command(EngineCommand::SetMask { layer_id, mask, frame })? {
+    match ude_service::command::apply_command(session, EngineCommand::SetMask { layer_id, mask, frame })? {
         CommandApplied::MaskUpdated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("mask command result"),
     }
@@ -249,14 +249,14 @@ pub(crate) fn tool_transform_set(session: &mut Session, args: &Value) -> Result<
         anchor_x: args.get("anchor_x").and_then(Value::as_f64).unwrap_or(0.5) as f32,
         anchor_y: args.get("anchor_y").and_then(Value::as_f64).unwrap_or(0.5) as f32,
     };
-    match session.apply_command(EngineCommand::SetTransform { layer_id, transform })? {
+    match ude_service::command::apply_command(session, EngineCommand::SetTransform { layer_id, transform })? {
         CommandApplied::Transformed { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("transform command result"),
     }
 }
 
 pub(crate) fn tool_layer_update(session: &mut Session, args: &Value) -> Result<Value> {
-    match session.apply_command(EngineCommand::UpdateLayer { args: args.clone() })? {
+    match ude_service::command::apply_command(session, EngineCommand::UpdateLayer { args: args.clone() })? {
         CommandApplied::LayerUpdated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("update layer command result"),
     }
@@ -264,7 +264,7 @@ pub(crate) fn tool_layer_update(session: &mut Session, args: &Value) -> Result<V
 
 pub(crate) fn tool_layer_delete(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_delete")?;
-    match session.apply_command(EngineCommand::DeleteLayer { layer_id })? {
+    match ude_service::command::apply_command(session, EngineCommand::DeleteLayer { layer_id })? {
         CommandApplied::Deleted { layer_id, layer_count } => Ok(text_result(json!({
             "ok": true,
             "deleted": layer_id,
@@ -280,7 +280,7 @@ pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<
         args.get("index").and_then(Value::as_u64).ok_or_else(|| {
             UdeError::InvalidDocument("layer_reorder needs integer index".to_string())
         })? as usize;
-    match session.apply_command(EngineCommand::ReorderLayer { layer_id, index })? {
+    match ude_service::command::apply_command(session, EngineCommand::ReorderLayer { layer_id, index })? {
         CommandApplied::Reordered { layer_ids } => Ok(text_result(json!({
             "ok": true,
             "layerIds": layer_ids
@@ -292,7 +292,7 @@ pub(crate) fn tool_layer_reorder(session: &mut Session, args: &Value) -> Result<
 pub(crate) fn tool_layer_duplicate(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "layer_duplicate")?;
     let new_id = optional_string(args, "new_id");
-    match session.apply_command(EngineCommand::DuplicateLayer { layer_id, new_id })? {
+    match ude_service::command::apply_command(session, EngineCommand::DuplicateLayer { layer_id, new_id })? {
         CommandApplied::Duplicated { layer } => Ok(text_result(json!({ "ok": true, "layer": layer }))),
         _ => unreachable!("duplicate command result"),
     }
@@ -309,7 +309,7 @@ pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Valu
         .collect();
     let id = optional_string(args, "id");
     let name = optional_string(args, "name");
-    match session.apply_command(EngineCommand::GroupLayers { layer_ids: ids, id, name })? {
+    match ude_service::command::apply_command(session, EngineCommand::GroupLayers { layer_ids: ids, id, name })? {
         CommandApplied::Grouped { group } => Ok(text_result(json!({ "ok": true, "group": group }))),
         _ => unreachable!("group command result"),
     }
@@ -317,7 +317,7 @@ pub(crate) fn tool_group_add(session: &mut Session, args: &Value) -> Result<Valu
 
 pub(crate) fn tool_group_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "group_ungroup")?;
-    match session.apply_command(EngineCommand::Ungroup { group_id })? {
+    match ude_service::command::apply_command(session, EngineCommand::Ungroup { group_id })? {
         CommandApplied::Ungrouped { moved, layer_ids } => Ok(text_result(json!({
             "ok": true,
             "moved": moved,
@@ -329,7 +329,7 @@ pub(crate) fn tool_group_ungroup(session: &mut Session, args: &Value) -> Result<
 
 pub(crate) fn tool_precomp_add(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "precomp_add")?;
-    match session.apply_command(EngineCommand::PrecompFromGroup { group_id })? {
+    match ude_service::command::apply_command(session, EngineCommand::PrecompFromGroup { group_id })? {
         CommandApplied::Precomp { layer, precomp_count } => Ok(text_result(json!({
             "ok": true,
             "layer": layer,
@@ -360,7 +360,7 @@ pub(crate) fn tool_precomp_list(session: &Session) -> Result<Value> {
 
 pub(crate) fn tool_precomp_ungroup(session: &mut Session, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "precomp_ungroup")?;
-    match session.apply_command(EngineCommand::GroupFromPrecomp { layer_id: layer_id.clone() })? {
+    match ude_service::command::apply_command(session, EngineCommand::GroupFromPrecomp { layer_id: layer_id.clone() })? {
         CommandApplied::PrecompUngrouped { moved } => Ok(text_result(json!({
             "ok": true,
             "groupLayerId": layer_id,

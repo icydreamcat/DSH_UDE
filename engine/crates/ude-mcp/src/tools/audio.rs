@@ -14,7 +14,7 @@ pub(crate) fn tool_audio_set(session: &mut Session, args: &Value) -> Result<Valu
         .and_then(Value::as_i64)
         .unwrap_or(0);
     let volume = args.get("volume").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-    match session.apply_command(EngineCommand::SetAudio {
+    match ude_service::command::apply_command(session, EngineCommand::SetAudio {
         track: Some(AudioTrack { id: String::new(), src, offset_frames, volume, envelope: Vec::new() }),
     })? {
         CommandApplied::AudioTracks { tracks } => Ok(text_result(json!({ "ok": true, "audioTracks": tracks }))),
@@ -23,7 +23,7 @@ pub(crate) fn tool_audio_set(session: &mut Session, args: &Value) -> Result<Valu
 }
 
 pub(crate) fn tool_audio_clear(session: &mut Session) -> Result<Value> {
-    match session.apply_command(EngineCommand::SetAudio { track: None })? {
+    match ude_service::command::apply_command(session, EngineCommand::SetAudio { track: None })? {
         CommandApplied::AudioTracks { tracks } => Ok(text_result(json!({ "ok": true, "audioTracks": tracks }))),
         _ => unreachable!("clear audio command result"),
     }
@@ -37,7 +37,7 @@ pub(crate) fn tool_audio_add(session: &mut Session, args: &Value) -> Result<Valu
         .unwrap_or(0);
     let volume = args.get("volume").and_then(Value::as_f64).unwrap_or(1.0) as f32;
     let id = optional_string(args, "id").unwrap_or_default();
-    match session.apply_command(EngineCommand::AddAudio {
+    match ude_service::command::apply_command(session, EngineCommand::AddAudio {
         track: AudioTrack { id, src, offset_frames, volume, envelope: Vec::new() },
     })? {
         CommandApplied::AudioTracks { tracks } => Ok(text_result(json!({ "ok": true, "audioTracks": tracks }))),
@@ -50,7 +50,7 @@ pub(crate) fn tool_audio_update(session: &mut Session, args: &Value) -> Result<V
     let src = optional_string(args, "src");
     let offset_frames = args.get("offset_frames").and_then(Value::as_i64);
     let volume = args.get("volume").and_then(Value::as_f64).map(|v| v as f32);
-    match session.apply_command(EngineCommand::UpdateAudio { id, src, offset_frames, volume })? {
+    match ude_service::command::apply_command(session, EngineCommand::UpdateAudio { id, src, offset_frames, volume })? {
         CommandApplied::AudioTracks { tracks } => Ok(text_result(json!({ "ok": true, "audioTracks": tracks }))),
         _ => unreachable!("update audio command result"),
     }
@@ -58,7 +58,7 @@ pub(crate) fn tool_audio_update(session: &mut Session, args: &Value) -> Result<V
 
 pub(crate) fn tool_audio_remove(session: &mut Session, args: &Value) -> Result<Value> {
     let id = string_arg(args, "id", "audio_remove")?;
-    match session.apply_command(EngineCommand::RemoveAudio { id })? {
+    match ude_service::command::apply_command(session, EngineCommand::RemoveAudio { id })? {
         CommandApplied::AudioTracks { tracks } => Ok(text_result(json!({ "ok": true, "audioTracks": tracks }))),
         _ => unreachable!("remove audio command result"),
     }

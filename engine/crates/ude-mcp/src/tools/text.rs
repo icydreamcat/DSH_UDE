@@ -189,7 +189,7 @@ pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Val
     }
     let output_group = if group {
         let group_id = format!("{id_prefix}-group");
-        let group = match session.apply_command(EngineCommand::GroupLayers {
+        let group = match ude_service::command::apply_command(session, EngineCommand::GroupLayers {
             layer_ids: child_ids.clone(),
             id: Some(group_id),
             name: Some(format!("{} group", original.name)),
@@ -202,13 +202,13 @@ pub(crate) fn tool_text_split(session: &mut Session, args: &Value) -> Result<Val
             .layers()
             .iter()
             .position(|layer| layer.id == layer_id);
-        session.apply_command(EngineCommand::DeleteLayer { layer_id })?;
+        ude_service::command::apply_command(session, EngineCommand::DeleteLayer { layer_id })?;
         if let Some(index) = index {
-            session.apply_command(EngineCommand::ReorderLayer { layer_id: group.id.clone(), index })?;
+            ude_service::command::apply_command(session, EngineCommand::ReorderLayer { layer_id: group.id.clone(), index })?;
         }
         Some(group)
     } else {
-        session.apply_command(EngineCommand::DeleteLayer { layer_id })?;
+        ude_service::command::apply_command(session, EngineCommand::DeleteLayer { layer_id })?;
         None
     };
     Ok(text_result(json!({
@@ -342,7 +342,7 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
             });
         }
     }
-    match session.apply_command(EngineCommand::PlaceLayers { placements })? {
+    match ude_service::command::apply_command(session, EngineCommand::PlaceLayers { placements })? {
         CommandApplied::LayersPlaced { .. } => {}
         _ => unreachable!("place layers command result"),
     }
@@ -365,7 +365,7 @@ pub(crate) fn tool_text_on_path(session: &mut Session, args: &Value) -> Result<V
 pub(crate) fn tool_text_reflow(session: &mut Session, args: &Value) -> Result<Value> {
     let group_id = string_arg(args, "group_id", "text_reflow")?;
     let advance = numeric_arg(args, "advance", "text_reflow")?;
-    match session.apply_command(EngineCommand::ReflowText { group_id: group_id.clone(), advance })? {
+    match ude_service::command::apply_command(session, EngineCommand::ReflowText { group_id: group_id.clone(), advance })? {
         CommandApplied::TextReflowed { count, layer_count } => Ok(text_result(json!({
             "ok": true,
             "group": group_id,

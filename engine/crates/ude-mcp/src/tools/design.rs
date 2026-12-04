@@ -26,7 +26,7 @@ pub(crate) fn tool_design_apply(session: &mut Session, args: &Value) -> Result<V
     let (doc, warnings) = compile_design_plan(plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
     let before = session.snapshot();
-    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(doc) })?;
+    ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(doc) })?;
     if let Some(before) = before {
         session.commit("design_apply", Some(before));
     } else {
@@ -80,7 +80,7 @@ pub(crate) fn tool_shot_compose(session: &mut Session, args: &Value) -> Result<V
     let (doc, warnings) = compile_design_plan(&plan)?;
     validate_design_assets(&doc, session.workspace().ok().as_deref())?;
     let before = session.snapshot();
-    session.apply_command(EngineCommand::ReplaceDocument { doc: Some(doc) })?;
+    ude_service::command::apply_command(session, EngineCommand::ReplaceDocument { doc: Some(doc) })?;
     if let Some(before) = before {
         session.commit("shot_compose", Some(before));
     } else {
@@ -549,7 +549,7 @@ pub(crate) fn tool_execution_recipe(session: &mut Session, args: &Value) -> Resu
                 }
             }
             if failed {
-                session.apply_command(EngineCommand::RestoreState { doc: before, design_plan: before_plan, design_concept: before_concept, revision: before_revision })?;
+                ude_service::command::apply_command(session, EngineCommand::RestoreState { doc: before, design_plan: before_plan, design_concept: before_concept, revision: before_revision })?;
             } else if session.revision() == before_revision {
                 session.commit("execution_recipe", before);
             }
