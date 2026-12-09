@@ -754,9 +754,9 @@ impl GpuRenderer {
                 self.scene3d_history.borrow_mut().insert(
                     layer.id.clone(),
                     Scene3dHistory {
-                        texture: t,
+                        _texture: t,
                         view: v,
-                        world_texture: world_texture.take().expect("world texture"),
+                        _world_texture: world_texture.take().expect("world texture"),
                         world_view: world_view.take().expect("world view"),
                         view_proj: current_view_proj,
                         width: target_w,
@@ -768,9 +768,9 @@ impl GpuRenderer {
                 self.scene3d_history.borrow_mut().insert(
                     layer.id.clone(),
                     Scene3dHistory {
-                        texture: t,
+                        _texture: t,
                         view: v,
-                        world_texture: world_texture.take().expect("world texture"),
+                        _world_texture: world_texture.take().expect("world texture"),
                         world_view: world_view.take().expect("world view"),
                         view_proj: current_view_proj,
                         width: target_w,

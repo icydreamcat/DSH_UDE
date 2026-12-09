@@ -274,6 +274,7 @@ pub(crate) fn build_scene_bvh(scene: &Scene3d) -> Vec<BvhNode> {
 /// The current wgpu 30 renderer has no ray-query API. This trait keeps the
 /// compiled scene backend-agnostic so a future backend can consume it without
 /// changing Document or the scene compiler.
+#[allow(dead_code)] // reserved backend API; no ray-query implementation yet
 pub trait RayBackend {
     fn name(&self) -> &'static str;
     fn available(&self) -> bool;

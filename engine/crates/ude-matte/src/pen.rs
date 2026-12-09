@@ -295,34 +295,6 @@ pub fn fit_pen_tube_open(points: &[[f32; 2]], tolerance: f32, epsilon: f32) -> P
     fit_pen_tube_mode(points, tolerance, epsilon, false)
 }
 
-fn catmull_node(input: &[[f32; 2]], anchors: &[usize], i: usize) -> PenNode {
-    let n = anchors.len();
-    let p = input[anchors[i]];
-    let prev = input[anchors[(i + n - 1) % n]];
-    let next = input[anchors[(i + 1) % n]];
-    let incoming = sub(p, prev);
-    let outgoing = sub(next, p);
-    let in_len = (incoming[0] * incoming[0] + incoming[1] * incoming[1]).sqrt();
-    let out_len = (outgoing[0] * outgoing[0] + outgoing[1] * outgoing[1]).sqrt();
-    let cos = if in_len > 1e-6 && out_len > 1e-6 {
-        ((incoming[0] * outgoing[0] + incoming[1] * outgoing[1]) / (in_len * out_len)).clamp(-1.0, 1.0)
-    } else { 1.0 };
-    if cos < 0.35 {
-        return PenNode { point: p, in_handle: None, out_handle: None, corner: true };
-    }
-    let tangent = norm([
-        outgoing[0] / out_len.max(1e-6) + incoming[0] / in_len.max(1e-6),
-        outgoing[1] / out_len.max(1e-6) + incoming[1] / in_len.max(1e-6),
-    ]);
-    let handle = (in_len.min(out_len) / 3.0).max(0.5);
-    PenNode {
-        point: p,
-        in_handle: Some(sub(p, mul(tangent, handle))),
-        out_handle: Some(add(p, mul(tangent, handle))),
-        corner: false,
-    }
-}
-
 /// Fit a closed boundary to a sparse pen path.
 ///
 /// RDP proposes a few spans; each span is fitted as a continuous cubic by

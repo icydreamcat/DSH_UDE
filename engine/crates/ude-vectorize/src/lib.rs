@@ -334,9 +334,8 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
     }
     objects
     };
-    let mut snapped = 0usize;
     if options.detail_edges && !strokes.is_empty() {
-        snapped = snap_objects_to_strokes(&mut objects, &strokes, options.snap_radius);
+        let _ = snap_objects_to_strokes(&mut objects, &strokes, options.snap_radius);
     }
     if options.hierarchical == "stacked" {
         // Native stacked coverage: draw back-to-front silhouettes without
@@ -399,10 +398,6 @@ pub fn vectorize(path: &Path, options: &VectorizeOptions) -> Result<VectorScene>
 struct Component {
     label: usize,
     pixels: Vec<usize>,
-}
-
-impl Component {
-    fn len(&self) -> usize { self.pixels.len() }
 }
 
 fn suppress_region_outliers(image: &mut image::RgbaImage, tolerance: f32) {
@@ -747,8 +742,8 @@ fn edge_strokes(image: &image::RgbaImage, options: &VectorizeOptions) -> Vec<Vec
         }
     }
     let radius = 2usize;
-    let darkest = min_filter(&gray, width, height, radius);
-    let brightest = max_filter(&gray, width, height, radius);
+    let _darkest = min_filter(&gray, width, height, radius);
+    let _brightest = max_filter(&gray, width, height, radius);
     let mut mask = vec![0u8; gray.len()];
     let enclosed_line = |x: usize, y: usize| -> bool {
         let center = image.get_pixel(x as u32, y as u32);
@@ -1300,7 +1295,7 @@ fn absorb_thin_dark_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width:
     absorbed
 }
 
-fn absorb_small_labels(labels: &mut [usize], colors: &[(u8, u8, u8)], width: u32, height: u32, min_area: usize) -> usize {
+fn absorb_small_labels(labels: &mut [usize], _colors: &[(u8, u8, u8)], width: u32, height: u32, min_area: usize) -> usize {
     let mut groups: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
     for (index, label) in labels.iter().enumerate() {
         if *label != usize::MAX { groups.entry(*label).or_default().push(index); }
@@ -1824,15 +1819,6 @@ fn legacy_fit(points: &[(i32, i32)]) -> Vec<[f32; 2]> {
         if simplified.len() >= 2 { points = simplified; }
     }
     points
-}
-
-fn darken_hex(color: &str, factor: f32) -> String {
-    let hex = color.trim_start_matches('#');
-    if hex.len() != 6 { return "#1A1A1A".to_string(); }
-    let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0);
-    let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
-    let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
-    format!("#{:02X}{:02X}{:02X}", (r as f32 * factor) as u8, (g as f32 * factor) as u8, (b as f32 * factor) as u8)
 }
 
 fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {

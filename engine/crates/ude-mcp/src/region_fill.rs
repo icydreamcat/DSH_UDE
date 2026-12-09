@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use image::{GenericImageView, RgbaImage};
+use image::RgbaImage;
 use ude_core::VectorSubpath;
 use ude_core::{Document, Layer, LayerKind, LayerSpec, PathSpec, Result, UdeError};
 

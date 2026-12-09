@@ -81,7 +81,7 @@ CPU 参考路径只作为显式回退/对账
 
 ## 4. 请求与数据流
 
-> 代码卫生：各 crate 的 unused import/变量与 ude-mcp 拆分遗留 dead helper 已清理；ude-gpu 单附件 RenderPass 统一走 `color_attachment`；剩余 warning 以跨 crate dead_code/平台分支为主。
+> 代码卫生：各 crate 的 unused import/变量、ude-mcp dead helper、跨 crate dead code 已清理；ude-gpu 单附件 RenderPass 统一走 `color_attachment`；`cargo check --workspace` 警告为 0。
 
 ### 4.1 编辑
 

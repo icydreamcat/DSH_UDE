@@ -550,6 +550,7 @@ mod tests {
     }
 }
 
+#[cfg(test)]
 mod material_tests {
     use super::{MaterialSpec, Object};
 

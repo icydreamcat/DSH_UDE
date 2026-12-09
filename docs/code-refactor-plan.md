@@ -139,7 +139,7 @@ cargo test --workspace 已全绿；GPU 测试仍保持串行
 ```
 
 未迁移 ≠ 未验证：其余 crate 已跑通测试，但没有按架构继续拆文件。  
-引擎 crate 的结构拆分已完成：ude-mcp/gpu/project/scene3d 已拆，ude-core/document 部分拆；剩余是 Session/service 边界与 core document 主体。
+引擎 crate 的结构拆分已完成：ude-mcp/gpu/project/scene3d 已拆，ude-core/document 部分拆；剩余是 Session/service 边界与 core document 主体。workspace warning 0。
 
 ## 5. 重复代码基线（仅体检，不作为分类依据）
 

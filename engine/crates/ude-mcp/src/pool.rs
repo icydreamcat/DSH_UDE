@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use image::{GenericImageView, RgbaImage};
+use image::RgbaImage;
 use ude_core::{Document, Layer, Result, UdeError};
 
 pub struct Tile {

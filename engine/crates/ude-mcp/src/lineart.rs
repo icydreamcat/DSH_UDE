@@ -7,7 +7,6 @@
 
 use std::path::Path;
 
-use image::GenericImageView;
 use ude_core::{LayerKind, LayerSpec, PathSpec, Result, UdeError};
 
 pub struct BaseImage {

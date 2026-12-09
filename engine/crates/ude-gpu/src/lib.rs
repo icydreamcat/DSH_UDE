@@ -289,9 +289,10 @@ struct Scene3dTemporalUniform {
 }
 
 struct Scene3dHistory {
-    texture: wgpu::Texture,
+    // Kept alive for the lifetime of the cached history views.
+    _texture: wgpu::Texture,
     view: wgpu::TextureView,
-    world_texture: wgpu::Texture,
+    _world_texture: wgpu::Texture,
     world_view: wgpu::TextureView,
     view_proj: [f32; 16],
     width: u32,

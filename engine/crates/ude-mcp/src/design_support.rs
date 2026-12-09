@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use ude_core::{Document, Result, UdeError};
 
-use crate::{EngineService, schemas};
+use crate::EngineService;
 
 pub(crate) fn summarize_doc(doc: &Document) -> Value {
     let mut assets: Vec<String> = Vec::new();

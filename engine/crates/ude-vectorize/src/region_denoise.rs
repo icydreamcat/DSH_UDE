@@ -36,7 +36,7 @@ pub fn denoise(image: &RgbaImage, labels: &[usize], options: RegionDenoiseOption
         let p = image.get_pixel((i % width) as u32, (i / width) as u32);
         area[label] += 1;
         for c in 0..3 { sum[label][c] += p[c] as f64; }
-        let luma = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64);
+        let luma = 0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64;
         sum2[label] += luma * luma;
     }
     let mut radius = vec![0usize; area.len()];

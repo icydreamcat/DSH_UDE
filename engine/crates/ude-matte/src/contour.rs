@@ -5,12 +5,6 @@
 
 use crate::{AlphaPlane, FitPolicy, VectorBoundary};
 
-#[derive(Debug, Clone, Copy)]
-struct Segment {
-    a: [f32; 2],
-    b: [f32; 2],
-}
-
 fn lerp(_a: f32, _b: f32, va: f32, vb: f32, level: f32) -> f32 {
     let d = vb - va;
     if d.abs() < 1e-6 { 0.5 } else { ((level - va) / d).clamp(0.0, 1.0) }

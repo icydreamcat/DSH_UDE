@@ -80,6 +80,7 @@ pub struct Segment {
 #[derive(Clone, Debug)]
 pub struct Face {
     pub region: usize,
+    #[allow(dead_code)] // published graph field; kept for API stability
     pub island: u32,
     pub contours: Vec<Vec<SegRef>>,
 }

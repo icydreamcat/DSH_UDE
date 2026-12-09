@@ -1,6 +1,6 @@
 //! Geometry, text layout and image metric helpers.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use ude_core::{Layer, LayerKind, LayerSpec, Result, TextAlign, TextRun, TextSpec, UdeError};
 use ude_scene3d::MaterialSpec;

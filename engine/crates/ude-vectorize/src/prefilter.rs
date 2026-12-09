@@ -198,7 +198,7 @@ mod guided_tests {
 /// noise and reduce the number of tiny vector regions.
 pub fn quantize(image: &RgbaImage, max_colors: usize, _iterations: usize) -> RgbaImage {
     let max_colors = max_colors.clamp(2, 256);
-    let (width, height) = image.dimensions();
+    let (_width, _height) = image.dimensions();
     // 5-bit histogram: actual image colours, not 256 fixed candidates.
     let bins = 32usize;
     let mut sums = vec![[0u64; 3]; bins * bins * bins];
@@ -209,7 +209,7 @@ pub fn quantize(image: &RgbaImage, max_colors: usize, _iterations: usize) -> Rgb
         sums[i][0] += p[0] as u64; sums[i][1] += p[1] as u64; sums[i][2] += p[2] as u64;
         counts[i] += 1;
     }
-    let mut entries: Vec<(usize, [f32; 3], u64)> = (0..counts.len())
+    let entries: Vec<(usize, [f32; 3], u64)> = (0..counts.len())
         .filter(|i| counts[*i] > 0)
         .map(|i| (i, [sums[i][0] as f32 / counts[i] as f32, sums[i][1] as f32 / counts[i] as f32, sums[i][2] as f32 / counts[i] as f32], counts[i]))
         .collect();

@@ -25,7 +25,7 @@ fn main() {
     let workspace = workspace
         .or_else(|| std::env::var_os("UDE_WORKSPACE").map(PathBuf::from))
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    if let Err(error) = recorder_server::serve_recorder(port, workspace) {
+    if let Err(_error) = recorder_server::serve_recorder(port, workspace) {
         std::process::exit(1);
     }
 }

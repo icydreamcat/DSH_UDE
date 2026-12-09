@@ -95,7 +95,7 @@ fn fit_circle(points: &[[f32; 2]]) -> Option<([f32; 2], f32, f32)> {
 fn arc_curves(center: [f32; 2], radius: f32, start: [f32; 2], end: [f32; 2], sweep: f32) -> Vec<[f32; 6]> {
     if sweep.abs() < 0.05 || sweep.abs() > std::f32::consts::TAU * 1.01 { return Vec::new(); }
     let a0 = (start[1] - center[1]).atan2(start[0] - center[0]);
-    let mut curves: Vec<[f32; 6]> = Vec::new();
+    let _curves: Vec<[f32; 6]> = Vec::new();
     let segments = (sweep.abs() / std::f32::consts::FRAC_PI_2).ceil().max(1.0) as usize;
     let step = sweep / segments as f32;
     let k = (4.0 / 3.0) * (step / 4.0).tan();
@@ -191,12 +191,6 @@ fn span_points(input: &[[f32; 2]], start: usize, end: usize) -> Vec<[f32; 2]> {
         v.extend_from_slice(&input[..=end]);
         v
     }
-}
-
-fn line_error(points: &[[f32; 2]], a: [f32; 2], b: [f32; 2]) -> f32 {
-    let dx = b[0] - a[0]; let dy = b[1] - a[1];
-    let denom = (dx * dx + dy * dy).sqrt().max(0.0001);
-    points.iter().map(|p| ((dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / denom).abs()).fold(0.0, f32::max)
 }
 
 fn span_points_error(points: &[[f32; 2]], a: [f32; 2], b: [f32; 2]) -> f32 {

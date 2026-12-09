@@ -231,7 +231,7 @@ pub struct TreeLabelMap {
 impl LayerMaskHierarchy {
     pub fn to_label_map(&self) -> TreeLabelMap {
         let mut provenance = vec![usize::MAX; self.label_map.len()];
-        for (layer_index, layer) in self.layers.iter().enumerate() {
+        for (_layer_index, layer) in self.layers.iter().enumerate() {
             for (index, inside) in layer.mask.iter().enumerate() {
                 if *inside { provenance[index] = layer.node; }
             }

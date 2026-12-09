@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use image::{GenericImageView, GrayImage, Luma};
+use image::{GrayImage, Luma};
 use ude_core::{Result, UdeError};
 
 pub struct EdgeField {

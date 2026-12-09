@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use image::{GenericImageView, RgbaImage};
+use image::RgbaImage;
 
 #[derive(Debug, Clone)]
 pub struct ClusterOptions {

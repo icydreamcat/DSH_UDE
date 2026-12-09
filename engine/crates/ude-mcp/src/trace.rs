@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use image::{GenericImageView, RgbaImage};
+use image::RgbaImage;
 use serde_json::{Value, json};
 
 use ude_core::VectorSubpath;
