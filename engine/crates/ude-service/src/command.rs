@@ -63,6 +63,29 @@ pub struct LayerUpdate {
     pub extra: Map<String, Value>,
 }
 
+/// Validated object patch for effect/filter updates. Field semantics are
+/// effect/filter-specific; the command layer only guarantees an object.
+#[derive(Debug, Clone, Default)]
+pub struct ObjectPatch(Map<String, Value>);
+
+impl ObjectPatch {
+    pub fn from_value(value: Value) -> Result<Self> {
+        match value {
+            Value::Object(map) => Ok(Self(map)),
+            Value::Null => Ok(Self::default()),
+            _ => Err(UdeError::InvalidDocument("patch must be a JSON object".into())),
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+
+    pub fn as_value(&self) -> Value {
+        Value::Object(self.0.clone())
+    }
+}
+
 impl LayerUpdate {
     pub fn to_value(&self) -> Value {
         let mut map = self.extra.clone();
@@ -96,11 +119,11 @@ pub enum EngineCommand {
     PrecompFromGroup { group_id: String },
     GroupFromPrecomp { layer_id: String },
     AddEffect { layer_id: String, entry: EffectEntry },
-    UpdateEffect { layer_id: String, effect_id: String, patch: Value, scope: Option<Option<MaskSpec>> },
+    UpdateEffect { layer_id: String, effect_id: String, patch: ObjectPatch, scope: Option<Option<MaskSpec>> },
     RemoveEffect { layer_id: String, effect_id: String },
     ReorderEffect { layer_id: String, effect_id: String, index: usize },
     AddFilter { entry: FilterEntry },
-    UpdateFilter { filter_id: String, patch: Value, scope: Option<Option<MaskSpec>> },
+    UpdateFilter { filter_id: String, patch: ObjectPatch, scope: Option<Option<MaskSpec>> },
     RemoveFilter { filter_id: String },
     ReorderFilter { filter_id: String, index: usize },
     Undo,
@@ -269,7 +292,7 @@ impl Session {
                         "effect_update cannot change effect type; add a new effect instead".to_string(),
                     ));
                 }
-                merge_object(&mut value, &patch)?;
+                merge_object(&mut value, &patch.as_value())?;
                 let next: ude_core::LayerEffect = serde_json::from_value(value)
                     .map_err(|error| UdeError::InvalidDocument(format!("invalid effect: {error}")))?;
                 next.validate()?;
@@ -335,7 +358,7 @@ impl Session {
                         "filter_update cannot change filter type; add a new filter instead".to_string(),
                     ));
                 }
-                merge_object(&mut value, &patch)?;
+                merge_object(&mut value, &patch.as_value())?;
                 let next: ude_core::CanvasFilter = serde_json::from_value(value)
                     .map_err(|error| UdeError::InvalidDocument(format!("invalid filter: {error}")))?;
                 next.validate()?;

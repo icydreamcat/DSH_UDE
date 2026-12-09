@@ -39,7 +39,7 @@ pub(crate) fn tool_filter_add(session: &mut EngineService, args: &Value) -> Resu
 pub(crate) fn tool_effect_update(session: &mut EngineService, args: &Value) -> Result<Value> {
     let layer_id = string_arg(args, "layer_id", "effect_update")?;
     let effect_id = string_arg(args, "effect_id", "effect_update")?;
-    let patch = args.get("patch").cloned().unwrap_or_else(|| json!({}));
+    let patch = ude_service::ObjectPatch::from_value(args.get("patch").cloned().unwrap_or_else(|| json!({})))?;
     let scope_update = if args.get("scope").is_some() {
         Some(scope_arg(args)?)
     } else {
@@ -91,7 +91,7 @@ pub(crate) fn tool_effect_reorder(session: &mut EngineService, args: &Value) -> 
 
 pub(crate) fn tool_filter_update(session: &mut EngineService, args: &Value) -> Result<Value> {
     let filter_id = string_arg(args, "filter_id", "filter_update")?;
-    let patch = args.get("patch").cloned().unwrap_or_else(|| json!({}));
+    let patch = ude_service::ObjectPatch::from_value(args.get("patch").cloned().unwrap_or_else(|| json!({})))?;
     let scope_update = if args.get("scope").is_some() {
         Some(scope_arg(args)?)
     } else {
