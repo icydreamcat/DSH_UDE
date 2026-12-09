@@ -2540,3 +2540,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：CI 增加 pinned Rust 1.99.1 + `cargo check --workspace --locked`；repo-hygiene 仍是第一道门禁。
 
 - 2026-12-09：workspace 缓存目录创建失败不再静默；color_seed 未用循环变量清理；CI 门禁已绿。
+
+- 2026-12-09：proxy manifest / frame cache cleanup 不再静默；trace 与 GPU 循环占位清理；进程 kill/wait 与测试清理保持有意忽略。

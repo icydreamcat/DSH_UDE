@@ -600,12 +600,20 @@ pub(crate) fn tool_video_export(session: &mut EngineService, args: &Value) -> Re
                     "cacheKey": proxy_key,
                     "bytes": bytes
                 });
-                if let Ok(text) = serde_json::to_string_pretty(&manifest) {
-                    let _ = std::fs::write(path.with_extension("proxy.json"), text);
+                match serde_json::to_string_pretty(&manifest) {
+                    Ok(text) => {
+                        let manifest_path = path.with_extension("proxy.json");
+                        if let Err(error) = std::fs::write(&manifest_path, text) {
+                            eprintln!("ude-mcp: proxy manifest {} failed: {error}", manifest_path.display());
+                        }
+                    }
+                    Err(error) => eprintln!("ude-mcp: proxy manifest serialize failed: {error}"),
                 }
             }
-            if !cache_enabled {
-                let _ = std::fs::remove_dir_all(&frames_dir);
+            if !cache_enabled
+                && let Err(error) = std::fs::remove_dir_all(&frames_dir)
+            {
+                eprintln!("ude-mcp: frame cache cleanup {} failed: {error}", frames_dir.display());
             }
             Ok(bytes)
         })();

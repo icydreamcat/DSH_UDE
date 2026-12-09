@@ -381,7 +381,7 @@ impl GpuRenderer {
         let third = ((*radius / 3.0).round() as u32).max(1);
         let mut current = source.create_view(&Default::default());
         let mut textures = Vec::new();
-        for iteration in 0..3 {
+        for _ in 0..3 {
             for dir in 0..2 {
                 let output = self.attachment_texture("ude-blur-output", width, height);
                 let output_view = output.create_view(&Default::default());
@@ -411,7 +411,6 @@ impl GpuRenderer {
                 }
                         textures.push(output);
                 current = textures.last().unwrap().create_view(&Default::default());
-                let _ = iteration;
             }
         }
         let final_texture = textures.pop().expect("blur output");

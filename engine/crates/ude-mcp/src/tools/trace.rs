@@ -817,11 +817,10 @@ pub(crate) fn tool_trace_component(session: &mut EngineService, args: &Value) ->
                         }
                         previous = Some(to);
                     }
-                    if path.closed {
-                        if let (Some(from), Some(first)) = (previous, points.first().copied()) {
-                            points.push(first);
-                            let _ = from;
-                        }
+                    if path.closed
+                        && let (Some(_), Some(first)) = (previous, points.first().copied())
+                    {
+                        points.push(first);
                     }
                     let length = points.windows(2).map(|pair| {
                         let dx = pair[1][0] - pair[0][0];
