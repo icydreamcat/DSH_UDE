@@ -402,12 +402,17 @@ impl GpuRenderer {
         let tiles = compiled.tiles;
         let bvh = compiled.bvh;
         let base_dir = std::env::current_dir().unwrap_or_default();
-        let material_atlas = ude_scene3d::bake_scene_atlas(
+        let material_atlas = match ude_scene3d::bake_scene_atlas(
             &scene,
             ude_scene3d::atlas_tile_for_quality(&scene.render.quality),
             &base_dir,
-        )
-        .ok();
+        ) {
+            Ok(atlas) => Some(atlas),
+            Err(error) => {
+                eprintln!("ude-gpu: material atlas unavailable: {error}");
+                None
+            }
+        };
         let mut uniform = scene3d_ray_uniform(&scene, &tiles, target_w, target_h);
         uniform.counts[1] = material_atlas.as_ref().map(|atlas| atlas.size).unwrap_or(0);
         let current_view_proj = scene3d_uniform(&scene, target_w, target_h).view_proj;

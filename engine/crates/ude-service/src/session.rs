@@ -228,6 +228,16 @@ impl Default for Session {
     }
 }
 
+fn autosave_warn(step: &str, path: &Path, error: &dyn std::fmt::Display) {
+    eprintln!("ude-service: autosave {step} {} failed: {error}", path.display());
+}
+
+fn autosave_discard(path: &Path) {
+    if let Err(error) = std::fs::remove_file(path) {
+        autosave_warn("cleanup", path, &error);
+    }
+}
+
 impl Session {
     pub fn design_mode(&self) -> &str { &self.design_mode }
     pub fn set_design_mode(&mut self, mode: String) { self.design_mode = mode; }
@@ -499,18 +509,45 @@ impl Session {
             return;
         };
         let path = root.join("cache").join("autosave.json");
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if let Some(parent) = path.parent()
+            && let Err(error) = std::fs::create_dir_all(parent)
+        {
+            autosave_warn("mkdir", parent, &error);
+            return;
         }
-        if let Ok(text) = serde_json::to_string_pretty(doc) {
-            let tmp = path.with_extension("json.tmp");
-            if std::fs::write(&tmp, text).is_ok() {
-                if path.exists() {
-                    let backup = path.with_extension("json.bak");
-                    let _ = std::fs::copy(&path, backup);
-                    let _ = std::fs::remove_file(&path);
+        let text = match serde_json::to_string_pretty(doc) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("ude-service: autosave serialize failed: {error}");
+                return;
+            }
+        };
+        let tmp = path.with_extension("json.tmp");
+        if let Err(error) = std::fs::write(&tmp, text) {
+            autosave_warn("write", &tmp, &error);
+            return;
+        }
+        let backup = path.with_extension("json.bak");
+        if path.exists()
+            && let Err(error) = std::fs::copy(&path, &backup)
+        {
+            autosave_warn("backup", &backup, &error);
+            autosave_discard(&tmp);
+            return;
+        }
+        if path.exists()
+            && let Err(error) = std::fs::remove_file(&path)
+        {
+            autosave_warn("replace", &path, &error);
+            autosave_discard(&tmp);
+            return;
+        }
+        if let Err(error) = std::fs::rename(&tmp, &path) {
+            autosave_warn("rename", &path, &error);
+            if !path.exists() && backup.exists() {
+                if let Err(restore) = std::fs::copy(&backup, &path) {
+                    autosave_warn("restore", &path, &restore);
                 }
-                let _ = std::fs::rename(tmp, path);
             }
         }
     }

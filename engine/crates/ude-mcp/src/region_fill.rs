@@ -173,7 +173,7 @@ fn average_color(source: &RgbaImage, width: u32, component: &[usize]) -> (u8, u8
     ((sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8)
 }
 
-fn boundary_loops(component: &[usize], labels: &[usize], label: usize, width: u32, height: u32) -> Vec<Vec<[f32; 2]>> {
+fn boundary_loops(component: &[usize], _labels: &[usize], _label: usize, width: u32, _height: u32) -> Vec<Vec<[f32; 2]>> {
     let set: std::collections::HashSet<(i32, i32)> = component.iter().map(|index| ((*index as u32 % width) as i32, (*index as u32 / width) as i32)).collect();
     let mut edges: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
     for (x, y) in &set {
@@ -183,7 +183,6 @@ fn boundary_loops(component: &[usize], labels: &[usize], label: usize, width: u3
         if !set.contains(&(*x, *y + 1)) { add((*x + 1, *y + 1), (*x, *y + 1)); }
         if !set.contains(&(*x - 1, *y)) { add((*x, *y + 1), (*x, *y)); }
     }
-    let _ = (labels, label, height);
     let mut loops = Vec::new();
     while let Some(start) = edges.keys().next().copied() {
         let mut loop_points = Vec::new();

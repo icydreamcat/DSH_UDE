@@ -7,7 +7,7 @@
 ```text
 scope=prod, window=6
 before: redundant 1287 / unique 859 / windows 2146
-after:  redundant 1099 / unique 801 / windows 1900
+after:  redundant 1101 / unique 803 / windows 1904
 ```
 
 ## Top 块分类

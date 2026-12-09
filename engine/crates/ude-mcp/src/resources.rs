@@ -300,8 +300,7 @@ pub(crate) fn read_resource(session: &mut EngineService, params: &Value) -> Resu
             }]
         }));
     }
-    if let Some(revision) = uri.strip_prefix("ude://diagnostics/") {
-        let _ = revision;
+    if uri.strip_prefix("ude://diagnostics/").is_some() {
         let document = session.require_doc()?;
         let qa = collect_doc_qa(&document, session.workspace().ok().as_deref());
         return Ok(json!({

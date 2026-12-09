@@ -116,7 +116,7 @@ pub(crate) use design_support::{...}
 
 ## 5. 未完成卫生问题（按风险）
 
-### H1 静默吞错 / 文件状态失败（P0）
+### H1 静默吞错 / 文件状态失败（P0，已处理主路径）
 
 当前非测试候选 42 处。不能一律当缺陷：kill/wait/send/临时目录清理多为有意忽略；但以下属于真实风险：
 
@@ -134,6 +134,8 @@ ude-mcp/src/resources.rs:304       let _ = revision（未使用）
 ```
 
 风险最高的是 `session.rs` 的 autosave/rename 路径：失败不可见会直接造成丢失或半写入。`content.rs` 的 atlas 失败会导致材质退化但无日志。
+
+**2026-12-09 处理：** autosave 的 mkdir/serialize/write/backup/remove/rename 全部输出错误；rename 失败且目标缺失时从 `.bak` 恢复。atlas 失败输出 stderr。MCP 的 `let _ = session/labels/revision` 占位删除。剩余 35 处 `let _ =`/`.ok()` 逐条判定，不批量改。
 
 ### H2 长函数（P1）
 

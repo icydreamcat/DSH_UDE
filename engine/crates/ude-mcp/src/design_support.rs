@@ -148,7 +148,7 @@ pub(crate) fn manifest_hash(value: &Value) -> String {
     format!("{hash:016x}")
 }
 
-pub(crate) fn design_project(session: &EngineService, args: &Value) -> Result<String> {
+pub(crate) fn design_project(_session: &EngineService, args: &Value) -> Result<String> {
     let project = args
         .get("project")
         .and_then(Value::as_str)
@@ -162,7 +162,6 @@ pub(crate) fn design_project(session: &EngineService, args: &Value) -> Result<St
             "invalid artifact project id".to_string(),
         ));
     }
-    let _ = session;
     Ok(project.to_string())
 }
 
