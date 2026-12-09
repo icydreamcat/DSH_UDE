@@ -2536,3 +2536,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：明确 ude-mcp/lib.rs 为索引层：共享命令 `pub(crate)` 直出，模块命令按 `[block: ...]` 分组 re-export；`dispatch_tool` 仍是唯一 MCP 路由，不加二次索引。
 
 - 2026-12-09：P0 数据安全卫生：autosave 失败可见并在 rename 失败时恢复 .bak；atlas 失败输出 stderr；清理 MCP 占位参数吞错。
+
+- 2026-12-09：CI 增加 pinned Rust 1.99.1 + `cargo check --workspace --locked`；repo-hygiene 仍是第一道门禁。

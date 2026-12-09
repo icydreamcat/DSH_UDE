@@ -12,3 +12,10 @@ jobs:
       - name: Check repo hygiene
         shell: pwsh
         run: ./tools/dev/check-repo-hygiene.ps1
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - name: Cargo check workspace
+        working-directory: engine
+        run: cargo check --workspace --locked
