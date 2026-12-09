@@ -135,7 +135,7 @@ ude-mcp/src/resources.rs:304       let _ = revision（未使用）
 
 风险最高的是 `session.rs` 的 autosave/rename 路径：失败不可见会直接造成丢失或半写入。`content.rs` 的 atlas 失败会导致材质退化但无日志。
 
-**2026-12-09 处理：** autosave 的 mkdir/serialize/write/backup/remove/rename 全部输出错误；rename 失败且目标缺失时从 `.bak` 恢复。atlas 失败输出 stderr。MCP 的 `let _ = session/labels/revision` 占位删除。剩余 35 处 `let _ =`/`.ok()` 逐条判定，不批量改。
+**2026-12-09 处理：** autosave 的 mkdir/serialize/write/backup/remove/rename 全部输出错误；rename 失败且目标缺失时从 `.bak` 恢复。atlas 失败输出 stderr。MCP 的 `let _ = session/labels/revision` 占位删除。workspace 缓存目录失败也已改为显式错误；剩余 `let _ =`/`.ok()` 逐条判定，不批量改。
 
 ### H2 长函数（P1）
 

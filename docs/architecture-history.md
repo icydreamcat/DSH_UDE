@@ -2538,3 +2538,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：P0 数据安全卫生：autosave 失败可见并在 rename 失败时恢复 .bak；atlas 失败输出 stderr；清理 MCP 占位参数吞错。
 
 - 2026-12-09：CI 增加 pinned Rust 1.99.1 + `cargo check --workspace --locked`；repo-hygiene 仍是第一道门禁。
+
+- 2026-12-09：workspace 缓存目录创建失败不再静默；color_seed 未用循环变量清理；CI 门禁已绿。

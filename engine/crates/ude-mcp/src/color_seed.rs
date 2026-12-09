@@ -79,7 +79,7 @@ pub fn extract(
     }
 
     let mut layers = Vec::new();
-    for (region, component) in components.iter().enumerate() {
+    for (_region, component) in components.iter().enumerate() {
         let loops = loops_for(component, width);
         for points in loops {
             let points = simplify_closed(&points, simplify);
@@ -123,7 +123,6 @@ pub fn extract(
             });
             layers.push(spec);
         }
-        let _ = region;
     }
     layers.sort_by(|a, b| {
         let length = |spec: &LayerSpec| {

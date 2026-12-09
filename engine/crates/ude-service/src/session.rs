@@ -567,7 +567,10 @@ impl Session {
                     if ancestor.join("engine").join("Cargo.toml").is_file() {
                         let workspace = ancestor.parent().unwrap_or(ancestor);
                         let output = workspace.join("output");
-                        let _ = std::fs::create_dir_all(output.join("cache"));
+                        if let Err(error) = std::fs::create_dir_all(output.join("cache")) {
+                            eprintln!("ude-service: workspace cache {} failed: {error}", output.display());
+                            return Err(UdeError::WorkspaceNotSet);
+                        }
                         return Ok(output);
                     }
                 }
