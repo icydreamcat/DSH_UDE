@@ -2522,3 +2522,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：删除 ude-mcp 拆分后的 dead helpers（merge_object/layer_mut/image_metrics/recipe_tool_known/pool_path/trace simplify/pool draw/region dilate）；lib.rs 674 行。
 
 - 开发线 0.8.462+：`EngineCommand::UpdateLayer` 改为 typed `LayerUpdate`（常用字段 + extra 过渡），MCP 工具入口不再传原始 args。
+
+- 开发线 0.8.462+：ude-gpu 单附件 RenderPass 统一走 color_attachment helper；重复块 1155 → 1099，门禁收紧到 1100。

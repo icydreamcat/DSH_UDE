@@ -289,12 +289,7 @@ impl GpuRenderer {
                         let encoder = frame_encoder.as_mut().expect("frame encoder");
                         let mut blend_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                             label: Some("ude-blend-pass"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view: &views[next],
-                                depth_slice: None,
-                                resolve_target: None,
-                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                            })],
+                            color_attachments: &[Some(color_attachment(&views[next], None, wgpu::LoadOp::Clear(wgpu::Color::BLACK), wgpu::StoreOp::Store))],
                             depth_stencil_attachment: None,
                             timestamp_writes: None,
                             occlusion_query_set: None,
