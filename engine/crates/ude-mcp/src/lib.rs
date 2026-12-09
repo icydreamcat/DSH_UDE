@@ -3,6 +3,12 @@
 //! Protocol: newline-delimited JSON-RPC 2.0. stdout carries protocol messages
 //! only; diagnostics go to stderr. The engine owns the document in memory and
 //! writes previews/saves into `UDE_WORKSPACE`.
+//!
+//! # Index surface
+//! This file is the MCP index: shared commands live here as `pub(crate)`
+//! helpers, while domain blocks are re-exported below under `[block: ...]`
+//! markers. `dispatch_tool` remains the only MCP tool-name route; modules do
+//! not register or dispatch themselves.
 
 #![recursion_limit = "512"]
 
@@ -38,20 +44,32 @@ use ude_service::{CommandApplied, EngineCommand, LayerPlacement};
 pub use ude_service::RenderToolRequest;
 pub(crate) use ude_service::EngineService;
 pub use server::serve_stdio;
+// ── [block: resources] MCP resources ────────────────────────────────────────
 pub(crate) use resources::{read_resource, resources_list};
+
+// ── [block: catalog] tool catalog / manifest ───────────────────────────────
 pub use catalog::tool_manifest;
 pub(crate) use catalog::{active_toolset, toolset_names, tools_list};
+
+// ── [block: geometry] shape / text / path geometry ─────────────────────────
 pub(crate) use geometry::{add_shape_layer, styled_text_spec, remap_line_runs, text_path_polyline, sample_polyline};
+
+// ── [block: trace_support] trace artifacts / render helpers ───────────────
 pub(crate) use trace_support::{trace_dir, read_trace_file, write_trace_file, now_millis, trace_line_options, path_spec_from_absolute, find_layer, component_bbox, render_base_for_trace};
+
+// ── [block: plan] design plan compile / export ─────────────────────────────
 pub(crate) use plan::{compile_design_plan, document_to_plan, project_result, sync_project_asset_paths};
+
+// ── [block: design_support] manifest / block / recipe ──────────────────────
 pub(crate) use design_support::{summarize_doc, validate_design_assets, collect_doc_qa, manifest_hash, design_project, design_artifact_path, persist_design_artifacts, load_design_artifacts, validate_manifest_node, bind_design_manifest_to_document, rebuild_manifest, block_dir, block_file, ensure_block_scope, recipe_path, normalize_recipe_steps};
 pub(crate) use ude_service::session::CachedFrame;
 pub(crate) use server::MODERN_PROTOCOL_VERSION;
 #[cfg(test)]
 pub(crate) use server::handle_message;
 
+// ── shared commands (lib-owned; exposed crate-wide) ────────────────────────
 /// Run the stdio MCP server until EOF.
-fn result_receipt(value: &Value) -> Option<Value> {
+pub(crate) fn result_receipt(value: &Value) -> Option<Value> {
     let text = value
         .get("content")?
         .as_array()?
@@ -66,14 +84,14 @@ fn result_receipt(value: &Value) -> Option<Value> {
     }))
 }
 
-fn skill_approval_path(session: &EngineService) -> Result<PathBuf> {
+pub(crate) fn skill_approval_path(session: &EngineService) -> Result<PathBuf> {
     Ok(session
         .workspace()?
         .join("cache")
         .join("skill-approvals.json"))
 }
 
-fn load_skill_approvals(session: &EngineService) -> Result<Vec<Value>> {
+pub(crate) fn load_skill_approvals(session: &EngineService) -> Result<Vec<Value>> {
     let path = skill_approval_path(session)?;
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(Vec::new());
@@ -86,7 +104,7 @@ fn load_skill_approvals(session: &EngineService) -> Result<Vec<Value>> {
         .unwrap_or_default())
 }
 
-fn save_skill_approvals(session: &EngineService, approvals: &[Value]) -> Result<()> {
+pub(crate) fn save_skill_approvals(session: &EngineService, approvals: &[Value]) -> Result<()> {
     let path = skill_approval_path(session)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -98,7 +116,7 @@ fn save_skill_approvals(session: &EngineService, approvals: &[Value]) -> Result<
     Ok(())
 }
 
-fn skill_is_approved(session: &EngineService, id: &str, version: &str, hash: &str) -> Result<bool> {
+pub(crate) fn skill_is_approved(session: &EngineService, id: &str, version: &str, hash: &str) -> Result<bool> {
     Ok(load_skill_approvals(session)?.iter().any(|entry| {
         entry.get("id").and_then(Value::as_str) == Some(id)
             && entry.get("version").and_then(Value::as_str) == Some(version)
@@ -106,7 +124,7 @@ fn skill_is_approved(session: &EngineService, id: &str, version: &str, hash: &st
     }))
 }
 
-fn effect_template_map(document: &Document) -> serde_json::Map<String, Value> {
+pub(crate) fn effect_template_map(document: &Document) -> serde_json::Map<String, Value> {
     document
         .extensions
         .get("ude.effect_templates")
@@ -115,7 +133,7 @@ fn effect_template_map(document: &Document) -> serde_json::Map<String, Value> {
         .unwrap_or_default()
 }
 
-fn is_edit_tool(name: &str) -> bool {
+pub(crate) fn is_edit_tool(name: &str) -> bool {
     matches!(
         name,
         "layer_add"
@@ -174,7 +192,7 @@ fn is_edit_tool(name: &str) -> bool {
 
 /// Stable facade between adapters (MCP / CLI / future DSH panel) and the engine.
 /// It owns the session state; adapters only translate JSON.
-fn execute_on_session(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
+pub(crate) fn execute_on_session(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
         && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw" | "trace_curve_fit");
     let before = if edit { session.snapshot() } else { None };
@@ -185,7 +203,7 @@ fn execute_on_session(session: &mut EngineService, name: &str, args: &Value) -> 
     result
 }
 
-fn call_tool(session: &mut EngineService, params: &Value) -> Value {
+pub(crate) fn call_tool(session: &mut EngineService, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params
         .get("arguments")
@@ -198,19 +216,20 @@ fn call_tool(session: &mut EngineService, params: &Value) -> Value {
     }
 }
 
-fn is_protected_mutation(name: &str) -> bool {
+pub(crate) fn is_protected_mutation(name: &str) -> bool {
     is_edit_tool(name) || matches!(name, "undo" | "redo" | "doc_load" | "doc_recover")
 }
 
-fn is_actor_mutation(name: &str) -> bool {
+pub(crate) fn is_actor_mutation(name: &str) -> bool {
     is_protected_mutation(name) || name == "doc_create"
 }
 
-fn is_executor_mutation(name: &str) -> bool {
+pub(crate) fn is_executor_mutation(name: &str) -> bool {
     is_actor_mutation(name)
 }
 
-fn dispatch_tool(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
+// ── [index: MCP tool routing] only MCP tool-name → module route ────────────
+pub(crate) fn dispatch_tool(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
     if session.actor_role() == "executor" {
         let approved_trace = name == "reference_trace"
             && args.get("planId").and_then(Value::as_str).is_some();
@@ -375,7 +394,7 @@ fn dispatch_tool(session: &mut EngineService, name: &str, args: &Value) -> Resul
     result
 }
 
-fn text_result(value: Value) -> Value {
+pub(crate) fn text_result(value: Value) -> Value {
     let text =
         serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{\"ok\":false}".to_string());
     json!({
@@ -384,14 +403,14 @@ fn text_result(value: Value) -> Value {
     })
 }
 
-fn tool_error(error: &UdeError) -> Value {
+pub(crate) fn tool_error(error: &UdeError) -> Value {
     json!({
         "content": [{ "type": "text", "text": format!("{}: {}", error.code(), error) }],
         "isError": true
     })
 }
 
-fn capabilities_result(session: &EngineService) -> Value {
+pub(crate) fn capabilities_result(session: &EngineService) -> Value {
     text_result(json!({
         "name": "ude",
         "version": env!("CARGO_PKG_VERSION"),
@@ -422,24 +441,24 @@ fn capabilities_result(session: &EngineService) -> Value {
     }))
 }
 
-fn plan_arg<'a>(args: &'a Value, tool: &str) -> Result<&'a Value> {
+pub(crate) fn plan_arg<'a>(args: &'a Value, tool: &str) -> Result<&'a Value> {
     args.get("plan")
         .filter(|value| value.is_object())
         .ok_or_else(|| UdeError::InvalidDocument(format!("{tool}: missing object `plan`")))
 }
 
-fn plan_f64(value: &Value, key: &str, context: &str) -> Result<f64> {
+pub(crate) fn plan_f64(value: &Value, key: &str, context: &str) -> Result<f64> {
     value
         .get(key)
         .and_then(Value::as_f64)
         .ok_or_else(|| UdeError::InvalidDocument(format!("{context}: `{key}` must be a number")))
 }
 
-fn plan_opt_f64(value: &Value, key: &str) -> Option<f64> {
+pub(crate) fn plan_opt_f64(value: &Value, key: &str) -> Option<f64> {
     value.get(key).and_then(Value::as_f64)
 }
 
-fn plan_u32(value: &Value, key: &str, context: &str) -> Result<u32> {
+pub(crate) fn plan_u32(value: &Value, key: &str, context: &str) -> Result<u32> {
     let number = plan_f64(value, key, context)?;
     if !number.is_finite() || number < 0.0 || number.fract() != 0.0 || number > u32::MAX as f64 {
         return Err(UdeError::InvalidDocument(format!(
@@ -449,11 +468,11 @@ fn plan_u32(value: &Value, key: &str, context: &str) -> Result<u32> {
     Ok(number as u32)
 }
 
-fn plan_opt_str(value: &Value, key: &str) -> Option<String> {
+pub(crate) fn plan_opt_str(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
-fn parse_layer_kind(kind: &str, context: &str) -> Result<LayerKind> {
+pub(crate) fn parse_layer_kind(kind: &str, context: &str) -> Result<LayerKind> {
     match kind {
         "rect" => Ok(LayerKind::Rect),
         "ellipse" => Ok(LayerKind::Ellipse),
@@ -466,7 +485,7 @@ fn parse_layer_kind(kind: &str, context: &str) -> Result<LayerKind> {
     }
 }
 
-fn parse_text_align(value: &Value) -> TextAlign {
+pub(crate) fn parse_text_align(value: &Value) -> TextAlign {
     match value.get("align").and_then(Value::as_str).unwrap_or("left") {
         "center" => TextAlign::Center,
         "right" => TextAlign::Right,
@@ -474,7 +493,7 @@ fn parse_text_align(value: &Value) -> TextAlign {
     }
 }
 
-fn parse_image_fit(value: &Value) -> ImageFit {
+pub(crate) fn parse_image_fit(value: &Value) -> ImageFit {
     match value.get("fit").and_then(Value::as_str).unwrap_or("cover") {
         "contain" => ImageFit::Contain,
         "stretch" => ImageFit::Stretch,
@@ -482,7 +501,7 @@ fn parse_image_fit(value: &Value) -> ImageFit {
     }
 }
 
-fn parse_easing(value: Option<&Value>) -> Easing {
+pub(crate) fn parse_easing(value: Option<&Value>) -> Easing {
     match value.and_then(Value::as_str).unwrap_or("linear") {
         "hold" => Easing::Hold,
         "easeIn" => Easing::EaseIn,
@@ -492,7 +511,7 @@ fn parse_easing(value: Option<&Value>) -> Easing {
     }
 }
 
-fn scope_arg(args: &Value) -> Result<Option<MaskSpec>> {
+pub(crate) fn scope_arg(args: &Value) -> Result<Option<MaskSpec>> {
     match args.get("scope") {
         None | Some(Value::Null) => Ok(None),
         Some(value) => serde_json::from_value(value.clone())
@@ -501,14 +520,14 @@ fn scope_arg(args: &Value) -> Result<Option<MaskSpec>> {
     }
 }
 
-fn numeric_arg(args: &Value, key: &str, tool: &str) -> Result<f32> {
+pub(crate) fn numeric_arg(args: &Value, key: &str, tool: &str) -> Result<f32> {
     args.get(key)
         .and_then(Value::as_f64)
         .map(|value| value as f32)
         .ok_or_else(|| UdeError::InvalidDocument(format!("{tool} needs numeric {key}")))
 }
 
-fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
+pub(crate) fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
     Ok((
         numeric_arg(args, "x", tool)?,
         numeric_arg(args, "y", tool)?,
@@ -517,21 +536,21 @@ fn bounds_arg(args: &Value, tool: &str) -> Result<(f32, f32, f32, f32)> {
     ))
 }
 
-fn add_layer_command(session: &mut EngineService, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
+pub(crate) fn add_layer_command(session: &mut EngineService, spec: LayerSpec) -> Result<(ude_core::Layer, usize)> {
     match session.apply_command(EngineCommand::AddLayer { spec })? {
         CommandApplied::Layer { layer, layer_count } => Ok((layer, layer_count)),
         _ => unreachable!("add layer command result"),
     }
 }
 
-fn add_layers_command(session: &mut EngineService, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
+pub(crate) fn add_layers_command(session: &mut EngineService, specs: Vec<LayerSpec>, front: bool) -> Result<(Vec<ude_core::Layer>, usize)> {
     match session.apply_command(EngineCommand::AddLayers { specs, front })? {
         CommandApplied::LayersAdded { layers, layer_count } => Ok((layers, layer_count)),
         _ => unreachable!("add layers command result"),
     }
 }
 
-fn add_layer_result(session: &mut EngineService, spec: LayerSpec) -> Result<Value> {
+pub(crate) fn add_layer_result(session: &mut EngineService, spec: LayerSpec) -> Result<Value> {
     let (layer, layer_count) = add_layer_command(session, spec)?;
     Ok(text_result(json!({
         "ok": true,
@@ -540,24 +559,24 @@ fn add_layer_result(session: &mut EngineService, spec: LayerSpec) -> Result<Valu
     })))
 }
 
-fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {
+pub(crate) fn string_arg(args: &Value, key: &str, tool: &str) -> Result<String> {
     args.get(key)
         .and_then(Value::as_str)
         .map(ToString::to_string)
         .ok_or_else(|| UdeError::InvalidDocument(format!("{tool} needs string {key}")))
 }
 
-fn optional_string(args: &Value, key: &str) -> Option<String> {
+pub(crate) fn optional_string(args: &Value, key: &str) -> Option<String> {
     args.get(key)
         .and_then(Value::as_str)
         .map(ToString::to_string)
 }
 
-fn opacity_arg(args: &Value) -> Result<f32> {
+pub(crate) fn opacity_arg(args: &Value) -> Result<f32> {
     Ok(args.get("opacity").and_then(Value::as_f64).unwrap_or(1.0) as f32)
 }
 
-fn blend_arg(args: &Value) -> Result<BlendMode> {
+pub(crate) fn blend_arg(args: &Value) -> Result<BlendMode> {
     match args.get("blend") {
         None => Ok(BlendMode::Normal),
         Some(value) => serde_json::from_value(value.clone())
@@ -565,7 +584,7 @@ fn blend_arg(args: &Value) -> Result<BlendMode> {
     }
 }
 
-fn tool_result_bytes(value: &Value) -> usize {
+pub(crate) fn tool_result_bytes(value: &Value) -> usize {
     let Some(text) = value
         .get("content")
         .and_then(Value::as_array)
@@ -581,7 +600,7 @@ fn tool_result_bytes(value: &Value) -> usize {
     report.get("bytes").and_then(Value::as_u64).unwrap_or(0) as usize
 }
 
-fn audio_inputs(document: &Document, workspace: &Path, fps: f32) -> Result<Vec<AudioInput>> {
+pub(crate) fn audio_inputs(document: &Document, workspace: &Path, fps: f32) -> Result<Vec<AudioInput>> {
     let mut inputs = Vec::new();
     for audio in document.all_audio_tracks() {
         let relative = Path::new(&audio.src);
@@ -611,7 +630,7 @@ fn audio_inputs(document: &Document, workspace: &Path, fps: f32) -> Result<Vec<A
     Ok(inputs)
 }
 
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
     for byte in bytes {
         hash ^= u64::from(*byte);
@@ -620,13 +639,13 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     hash
 }
 
-fn frame_cache_key(document: &Document, scale: f32) -> Result<String> {
+pub(crate) fn frame_cache_key(document: &Document, scale: f32) -> Result<String> {
     let mut bytes = serde_json::to_vec(document)?;
     bytes.extend_from_slice(&scale.to_bits().to_le_bytes());
     Ok(format!("{:016x}", fnv1a(&bytes)))
 }
 
-fn fps_to_f32(fps: &str) -> Result<f32> {
+pub(crate) fn fps_to_f32(fps: &str) -> Result<f32> {
     let (numerator, denominator) = fps
         .split_once('/')
         .ok_or_else(|| UdeError::InvalidDocument("fps must look like \"30/1\"".to_string()))?;

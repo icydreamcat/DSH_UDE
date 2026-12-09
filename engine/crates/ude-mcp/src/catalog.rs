@@ -1,4 +1,4 @@
-//! Tool catalog, toolset/role filtering and the machine manifest.
+//! [block: catalog] Tool catalog, toolset/role filtering and the machine manifest.
 
 use serde_json::{Value, json};
 

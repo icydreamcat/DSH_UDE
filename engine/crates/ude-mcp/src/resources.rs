@@ -1,4 +1,4 @@
-//! MCP resources: listing, reading, frame crops and manifests.
+//! [block: resources] MCP resources: listing, reading, frame crops and manifests.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ude_encode::{ImageFormat, encode_image};

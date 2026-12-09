@@ -1,4 +1,4 @@
-//! Trace artifact paths and trace-specific helpers.
+//! [block: trace_support] Trace artifact paths and trace-specific helpers.
 
 use std::path::PathBuf;
 

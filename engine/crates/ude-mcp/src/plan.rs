@@ -1,4 +1,4 @@
-//! Design plan compilation and document-to-plan export.
+//! [block: plan] Design plan compilation and document-to-plan export.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

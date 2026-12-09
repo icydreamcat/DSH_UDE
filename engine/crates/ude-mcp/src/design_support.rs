@@ -1,4 +1,4 @@
-//! Design plan/manifest, block scopes and recipe support.
+//! [block: design_support] Design plan/manifest, block scopes and recipe support.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};

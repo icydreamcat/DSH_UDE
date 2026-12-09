@@ -2532,3 +2532,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：校正 §12 active 统计：明细为 OPEN 6 / PARTIAL 8 / DEFERRED 1；14 active 不计 D-02。
 
 - 2026-12-09：新增 `docs/code-quality-audit-current.md`，校正“文件拆分=质量”口径；结论为边界/门禁已完成，重复/吞错/长函数仍未治理，文件拆分中等过度。
+
+- 2026-12-09：明确 ude-mcp/lib.rs 为索引层：共享命令 `pub(crate)` 直出，模块命令按 `[block: ...]` 分组 re-export；`dispatch_tool` 仍是唯一 MCP 路由，不加二次索引。

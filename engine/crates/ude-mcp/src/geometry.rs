@@ -1,4 +1,4 @@
-//! Geometry, text layout and image metric helpers.
+//! [block: geometry] Geometry, text layout and image metric helpers.
 
 use serde_json::Value;
 
