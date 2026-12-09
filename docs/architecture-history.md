@@ -2528,3 +2528,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 开发线 0.8.462+：`UpdateEffect` / `UpdateFilter` 的 patch 从裸 `Value` 收为 `ObjectPatch`，命令层保证 object；effect/filter 字段仍由 schema merge。
 
 - 开发线 0.8.462+：清理 workspace 剩余 21 条 warning：unused imports/vars、dead helpers、RayBackend 保留 API allow、Scene3dHistory 存活字段重命名；`cargo check --workspace` 警告 0，全 workspace 测试通过。
+
+- 2026-12-09：校正 §12 active 统计：明细为 OPEN 6 / PARTIAL 8 / DEFERRED 1；14 active 不计 D-02。

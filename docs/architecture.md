@@ -581,10 +581,10 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 统计：
 
 ```text
-14 active
+14 active + 1 deferred
   OPEN       6
-  PARTIAL    7
-  DEFERRED   1
+  PARTIAL    8
+  DEFERRED   1（D-02，不计入 active）
   BLOCKED    0
 + BLD-1 构建已恢复稳定（历史不稳定记录见 build-stability）
 ```
