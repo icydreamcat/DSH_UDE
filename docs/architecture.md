@@ -104,6 +104,15 @@ EngineService 当前只承担会话/持久化；不再回调 MCP。
 - `design_manifest accept` 绑定版本/hash；未接受不进入执行。
 - 工具数量与分类见 [tool-inventory.md](tool-inventory.md)。
 
+会话侧状态规则：
+
+```text
+JobQueue 预算只统计 queued/running；终态历史超过 budget*4 时按 job 序号淘汰最旧项
+undo/redo 保持 revision 严格单调递增，并清空 frames 缓存
+is_edit_tool 覆盖 text_on_path / scene3d_*add / material_layer_add
+tool_in_toolset：engine_batch/engine_apply → design+session；material_preview/material_layer_add/material_compare → scene3d；material_layer_add → design；trace_soft_edges → design
+```
+
 ### 4.2 渲染
 
 ```text
@@ -133,7 +142,8 @@ GPU-only 帧：一次 queue submit
 ```
 
 `FrameExecutor` 拥有 pending 队列和 submit 计数；  
-设备 `queue.submit` 仍由持有 device/queue 的 renderer 执行。
+设备 `queue.submit` 仍由持有 device/queue 的 renderer 执行。  
+主帧 `begin` 由 RAII `ExecutorGuard` 保护，错误/取消等早退路径也会 `end`，不会污染下一帧。
 
 纹理预算：
 
@@ -146,6 +156,8 @@ staging buffer 帧末回收池化
 全画布 transient 纹理帧末回收，1GB 池上限；下一帧复用
 无 effect/mask 的 rect/ellipse/path/image/video/text/particle 使用 layer-local target：
   按层 AABB 建局部纹理，blend 用 rect 映射
+  local_doc 使用未缩放文档尺寸；目标纹理按 scale 缩放
+  scale != 1.0（含 Review 0.5×）不改变局部坐标语义
 ```
 
 ### 4.3 Review / Final
@@ -155,7 +167,8 @@ RenderStage::Review   scale ≤ 0.5，看结构/构图/遮挡
 RenderStage::Final    同一条路径，全分辨率
 ```
 
-Review 不是交付物；Final 必须经过审阅门。
+Review 不是交付物；Final 必须经过审阅门。  
+PSD 导出与 MaterialService::compare_cpu_wgpu 使用 Final/全分辨率，不再误用 Review 0.5×。
 
 ## 5. 2D 执行
 
@@ -176,9 +189,16 @@ layer pass
 覆盖：image / video / text / scene3d CPU /
       CPU effect / CPU mask / CPU canvas filter
 
+path fill 将外轮廓与 holes 合并为同一组 contours 一次 tessellate：
+  evenodd 任意绕序可挖空
+  nonzero 依赖反向绕序洞口
+
 单层 render_layer 与主帧共用同一套 record_*：
   local encoder + FrameKeep
-  → record_* → effects → mask → readback/crop
+  → record_*
+  → 逐条 effect（单条走 GPU 快速路径；每步显式 flush）
+  → mask
+  → readback/crop
   旧 *_layer wrapper 已移除
 ```
 

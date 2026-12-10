@@ -48,7 +48,7 @@ Panel scope clarified：**DSH Settings 配置页**，不是 live studio；无画
 
 Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canvas 预设、录制=独立 OBS 类工具且 AI 可调用、skill 分官方 curator/用户自担；无独立 SuperAgent 模式。设计见 recording.md、skill-governance.md。
 
-116 tools（design toolset 74）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 在 ude-service，仅承担会话/持久化，mcp 不再导出，且无 session_mut；反向 `CommandHandler` 已删除。MCP 工具层仍持有 Session，执行权迁移未完成。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
+116 tools（design toolset 82）≠ 完整引擎。当前 active 缺口见 [architecture.md](architecture.md) §12。`EngineService` 在 ude-service，拥有 Session 与命令/渲染/导出/作业执行；MCP 只接 EngineService，无裸 Session、无 Deref、无 `session_mut`。渲染侧已删掉 `RenderGraph` 包装型，统一为 `RenderPlan → FrameGraph`；仍未做到 one command encoder。见 [architecture.md](architecture.md) 与 [render-pipeline.md](render-pipeline.md)。
 
 ## 还没完成（active）
 
@@ -59,6 +59,7 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 active 14：OPEN 6 / PARTIAL 8；DEFERRED 1（D-02）
 构建状态 BLD-1（已恢复稳定）
 R11 规划 5（PLANNED）
+Phase 0：B-01/B-02/B-03/B-04/B-05/B-07/B-08 + MCP 门禁/toolset 已完成
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -88,8 +89,8 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             116
-tests:             88 targeted (ude-mcp 48 / ude-gpu 40)
-toolsets:          all 116 / design 74 / session 28 / project 19 / audio 6 / output 8 / scene3d 3
+tests:             128 targeted (ude-gpu 66 / ude-mcp 53 + 6 ignored / ude-service 9)
+toolsets:          all 116 / design 82 / session 31 / project 19 / audio 6 / output 8 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）
 published:         1（logic/plan-before-mutate）

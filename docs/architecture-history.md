@@ -2544,3 +2544,9 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：proxy manifest / frame cache cleanup 不再静默；trace 与 GPU 循环占位清理；进程 kill/wait 与测试清理保持有意忽略。
 
 - 2026-12-10：新增 `docs/color-pipeline-contract.md`（PROPOSED/P0）：2D 固定 sRGB gamma 工作空间、中间纹理 premultiplied、3D linear 在边界转 sRGB；记录当前 Rgba8UnormSrgb/CPU effects/hex 常量语义不一致。
+
+- 2026-12-10：Phase 0 缺陷收口，对应 `deep-source-audit-gemini-neon.md` 的 B-01/B-02/B-03/B-04/B-05/B-07/B-08 与 MCP 写门禁/toolset 漏配。
+  - `ff9157d` B-02：`path_fill_vertices` 将外轮廓与 holes 合并为同一 `contours` 一次 tessellate；删除逐 hole 实心重绘；新增 nonzero 反向洞口 GPU 用例。
+  - `a30aefd` B-01/B-03/B-04：layer-local `local_doc` 改用未缩放文档尺寸，目标纹理按 scale 缩放，`target_rect` 用 doc_w/doc_h；局部 bounds 超 `MAX_CANVAS` 回退整画布；PSD 导出改 `Export/Final` 并加固负坐标 fallback；`MaterialService::compare_cpu_wgpu` 改 `Final`，新增 CPU/wgpu 全尺寸断言。
+  - `7606bbe` B-05/B-07/B-08 + MCP：JobQueue 仅计 `queued`/`running`，历史超 `budget*4` 淘汰最旧终态；undo/redo revision 严格递增并清空 frames；`ExecutorGuard` 保护 `render_inner` 早退，`render_layer` 逐条 effect + 显式 flush；`is_edit_tool` 补 `text_on_path`/`scene3d_*add`/`material_layer_add`，清理幽灵名，`capabilities` 补 `scene3d`；toolset 补 `engine_batch`/`engine_apply`/`material_*`/`trace_soft_edges`；删除 `tools/engine.rs` 重复 `"ok"` 键。
+  - 验收：ude-gpu 66/66（42 unit + 24 integration，含 ignored）；ude-mcp 53 passed + 6 ignored；ude-service 9 passed；`cargo check --workspace` 0 warning；architecture guard OK。
