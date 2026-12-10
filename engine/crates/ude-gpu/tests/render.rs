@@ -134,6 +134,35 @@ fn renders_path_with_hole() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn renders_path_with_hole_nonzero_reverse() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("path-hole-nonzero");
+    let mut doc = Document::new(120, 120, "#000000").unwrap();
+    let mut ring = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 120.0, 120.0);
+    ring.id = Some("ring-nonzero".into());
+    ring.path = Some(PathSpec {
+        points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        subpaths: Vec::new(),
+        fill: Some("#C83232".into()),
+        // Reverse the outer contour winding so nonzero subtracts the hole.
+        holes: vec![vec![[0.35, 0.35], [0.35, 0.65], [0.65, 0.65], [0.65, 0.35]]],
+        fill_rule: "nonzero".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(ring).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 120, 60, 60), [0, 0, 0, 255], 3);
+    assert_near(pixel(&output.rgba, 120, 20, 60), [200, 50, 50, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn group_preserves_backdrop_alpha() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("group-alpha");

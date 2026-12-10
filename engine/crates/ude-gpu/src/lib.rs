@@ -986,7 +986,13 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
     let mut vertices = Vec::new();
     let top = path_doc_points(layer, path);
     if let Some(fill) = path.fill.as_ref() {
-        vertices.extend(tessellate_contours(&[top], fill, nonzero, cw, ch)?);
+        let mut contours = vec![top];
+        for hole in &path.holes {
+            if hole.len() >= 3 {
+                contours.push(to_contour(hole));
+            }
+        }
+        vertices.extend(tessellate_contours(&contours, fill, nonzero, cw, ch)?);
     }
     // Paint subpaths in authored order.  Grouping by colour would let a later
     // colour group cover an earlier one, unlike PS compound-shape semantics.
@@ -995,12 +1001,6 @@ fn path_fill_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>>
         let fill = subpath.fill.as_ref().or(path.fill.as_ref());
         if let Some(fill) = fill {
             vertices.extend(tessellate_contours(&[to_contour(&subpath.points)], fill, nonzero, cw, ch)?);
-        }
-    }
-    for hole in &path.holes {
-        if hole.len() < 3 { continue; }
-        if let Some(fill) = path.fill.as_ref() {
-            vertices.extend(tessellate_contours(&[to_contour(hole)], fill, nonzero, cw, ch)?);
         }
     }
     Ok(vertices)
