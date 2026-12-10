@@ -20,7 +20,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let base = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let cb = linear_to_srgb(base.rgb);
+    let cb = base.rgb;
     let da = base.a;
     let sa = da * uniforms.color.a;
     let ao = sa + da - sa * da;
@@ -36,5 +36,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     else if (mode > 3.5 && mode < 4.5) { mixed = min(cb, cs); }
     else if (mode > 4.5 && mode < 5.5) { mixed = max(cb, cs); }
     let out = (sa * cs + da * cb * (1.0 - sa) + sa * da * (mixed - cs)) / ao;
-    return vec4<f32>(srgb_to_linear(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0))), ao);
+    return vec4<f32>(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)), ao);
 }

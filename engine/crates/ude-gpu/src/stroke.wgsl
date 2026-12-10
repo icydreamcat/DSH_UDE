@@ -40,8 +40,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let da = base.a;
     let ao = sa + da - sa * da;
     if (ao <= 0.0001) { return vec4<f32>(0.0,0.0,0.0,0.0); }
-    let cb = linear_to_srgb(base.rgb);
+    let cb = base.rgb;
     let cs = uniforms.color.rgb;
     let out = (sa * cs + da * cb * (1.0 - sa)) / ao;
-    return vec4<f32>(srgb_to_linear(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0))), ao);
+    return vec4<f32>(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)), ao);
 }

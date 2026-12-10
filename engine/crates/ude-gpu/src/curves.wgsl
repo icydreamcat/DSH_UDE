@@ -43,7 +43,7 @@ fn curve(x: f32) -> f32 {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let c = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let srgb = linear_to_srgb(c.rgb);
+    let srgb = c.rgb;
     let mapped = vec3<f32>(curve(srgb.r), curve(srgb.g), curve(srgb.b));
-    return vec4<f32>(srgb_to_linear(mapped), c.a);
+    return vec4<f32>(mapped, c.a);
 }

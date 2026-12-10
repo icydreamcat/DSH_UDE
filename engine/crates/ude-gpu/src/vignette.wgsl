@@ -20,7 +20,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let c = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let srgb = linear_to_srgb(c.rgb);
+    let srgb = c.rgb;
     let px = in.uv.x * uniforms.width;
     let py = in.uv.y * uniforms.height;
     let cx = uniforms.width * 0.5;
@@ -29,5 +29,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let dist = sqrt((px-cx)*(px-cx) + (py-cy)*(py-cy)) / max(maxd, 0.0001);
     let edge = clamp((dist - uniforms.radius) / max(1.0 - uniforms.radius, 0.0001), 0.0, 1.0);
     let factor = 1.0 - uniforms.amount * edge * edge;
-    return vec4<f32>(srgb_to_linear(srgb * factor), c.a);
+    return vec4<f32>(srgb * factor, c.a);
 }

@@ -10,7 +10,7 @@ pub mod mask;
 pub mod render_plan;
 
 pub use blend::BlendMode;
-pub use color::{hex_to_linear_rgba, parse_hex, srgb_to_linear};
+pub use color::{hex_to_linear_rgba, hex_to_srgb_rgba, parse_hex, srgb_to_linear};
 pub use document::{
     Asset, AudioKeyframe, AudioTrack, Canvas, Composition, Document, Duration, Easing, ImageFit,
     ImageSpec, Keyframe, Layer, LayerKind, LayerSpec, LayerTiming, MAX_CANVAS, MAX_LAYERS, Meta,

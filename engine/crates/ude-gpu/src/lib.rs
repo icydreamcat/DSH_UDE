@@ -119,6 +119,10 @@ use bytemuck::{Pod, Zeroable};
 use image::imageops::{self, FilterType};
 use serde::Serialize;
 
+/// 2D working format: sRGB-encoded values in a non-sRGB texture, so shaders
+/// and blend formulas operate on gamma-encoded colour explicitly.
+pub const WORKING_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
 /// Explicit runtime choices passed from the engine boundary.
 ///
 /// `None` means "use the process environment fallback" for compatibility.
@@ -131,7 +135,7 @@ pub struct RuntimeConfig {
 
 use ude_core::{
     CanvasFilter, Document, FilterEntry, ImageFit, Layer, LayerKind, MAX_CANVAS, MaskSpec,
-    ParticleSpec, Result, UdeError, hex_to_linear_rgba, parse_hex,
+    ParticleSpec, Result, UdeError, hex_to_srgb_rgba, parse_hex,
 };
 
 use text::TextEngine;
@@ -605,9 +609,8 @@ impl GpuRenderer {
 
     fn tracked_texture(&self, descriptor: &wgpu::TextureDescriptor<'_>) -> wgpu::Texture {
         let bytes_per_pixel = match descriptor.format {
-            wgpu::TextureFormat::Rgba8UnormSrgb
+            WORKING_FORMAT
             | wgpu::TextureFormat::Bgra8UnormSrgb
-            | wgpu::TextureFormat::Rgba8Unorm
             | wgpu::TextureFormat::Bgra8Unorm => 4u64,
             wgpu::TextureFormat::Rgba32Float => 16u64,
             wgpu::TextureFormat::Depth32Float => 4u64,
@@ -667,7 +670,7 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: WORKING_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
@@ -691,7 +694,7 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: WORKING_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
@@ -717,7 +720,7 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 4,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: WORKING_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
@@ -774,7 +777,7 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: WORKING_FORMAT,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
@@ -846,7 +849,7 @@ fn shader_module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::Shad
 
 fn color_target() -> wgpu::ColorTargetState {
     wgpu::ColorTargetState {
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format: WORKING_FORMAT,
         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
         write_mask: wgpu::ColorWrites::ALL,
     }
@@ -1047,7 +1050,7 @@ fn tessellate_contours(contours: &[Vec<(f32, f32)>], fill: &str, nonzero: bool, 
     }
     ys.sort_by(|a, b| a.total_cmp(b));
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-    let color = hex_to_linear_rgba(fill)?;
+    let color = hex_to_srgb_rgba(fill)?;
     let mut vertices = Vec::new();
     for band in ys.windows(2) {
         let y0 = band[0];
@@ -1104,7 +1107,7 @@ fn path_vertices(doc: &Document, layer: &Layer) -> Result<Vec<SolidVertex>> {
         .path
         .as_ref()
         .ok_or_else(|| UdeError::InvalidDocument("path layer has no path".to_string()))?;
-    let color = hex_to_linear_rgba(&path.stroke)?;
+    let color = hex_to_srgb_rgba(&path.stroke)?;
     let cw = doc.canvas().width as f32;
     let ch = doc.canvas().height as f32;
     let points = path_doc_points(layer, path);
@@ -1270,7 +1273,7 @@ fn particle_vertices(
     let colors = spec
         .colors
         .iter()
-        .map(|color| hex_to_linear_rgba(color))
+        .map(|color| hex_to_srgb_rgba(color))
         .collect::<Result<Vec<_>>>()?;
     let mut state = spec.seed ^ ((layer.x as u64) << 32) ^ (layer.y as u64);
     let mut vertices = Vec::with_capacity(spec.count as usize * 6);
@@ -1439,12 +1442,22 @@ fn local_layer_bounds(layer: &Layer) -> Option<[f32; 4]> {
     Some([x, y, w, h])
 }
 
+pub(crate) fn unpremultiply_rgba_in_place(rgba: &mut [u8]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let a = pixel[3] as u32;
+        if a == 0 || a == 255 { continue; }
+        for channel in 0..3 {
+            pixel[channel] = ((pixel[channel] as u32 * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
+}
+
 fn solid_vertices(doc: &Document, layer: &Layer, width: u32, height: u32) -> Result<Vec<SolidVertex>> {
     let fill = layer
         .fill
         .as_deref()
         .ok_or_else(|| UdeError::InvalidDocument("shape layer has no fill".to_string()))?;
-    let color = hex_to_linear_rgba(fill)?;
+    let color = hex_to_srgb_rgba(fill)?;
     let cw = doc.canvas().width as f32;
     let ch = doc.canvas().height as f32;
     let mut vertices = Vec::new();

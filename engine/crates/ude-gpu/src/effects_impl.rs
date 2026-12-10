@@ -452,7 +452,8 @@ impl GpuRenderer {
             self.executor.push(encoder.finish());
         }
         self.flush_pending();
-        let rgba = self.read_texture_rgba(&texture, width, height)?;
+        let mut rgba = self.read_texture_rgba(&texture, width, height)?;
+        unpremultiply_rgba_in_place(&mut rgba);
         let processed = effects::apply_layer_effects(rgba, width, height, &ordered)?;
         let mut image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
             UdeError::InvalidDocument("effect output does not match the canvas".to_string())

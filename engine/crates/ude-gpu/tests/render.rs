@@ -36,6 +36,140 @@ fn assert_near(actual: [u8; 4], expected: [u8; 4], tolerance: u8) {
     }
 }
 
+fn blend_channel(cb: f32, cs: f32, mode: BlendMode) -> f32 {
+    match mode {
+        BlendMode::Normal => cs,
+        BlendMode::Multiply => cb * cs,
+        BlendMode::Screen => cb + cs - cb * cs,
+        BlendMode::Overlay => {
+            if cb <= 0.5 { 2.0 * cb * cs } else { 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs) }
+        }
+        BlendMode::SoftLight => {
+            if cs <= 0.5 {
+                cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
+            } else {
+                let d = if cb <= 0.25 {
+                    ((16.0 * cb - 12.0) * cb + 4.0) * cb
+                } else {
+                    cb.sqrt()
+                };
+                cb + (2.0 * cs - 1.0) * (d - cb)
+            }
+        }
+        _ => cs,
+    }
+}
+
+fn blend_expected(backdrop: [f32; 3], source: [f32; 3], mode: BlendMode) -> [u8; 3] {
+    let mut out = [0u8; 3];
+    for channel in 0..3 {
+        out[channel] = (blend_channel(backdrop[channel], source[channel], mode) * 255.0).round() as u8;
+    }
+    out
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn renders_srgb_contract_values() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("srgb-contract");
+
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut gray = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    gray.fill = Some("#808080".into());
+    doc.add_layer(gray).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render gray");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [128, 128, 128, 255], 1);
+
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut black = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    black.fill = Some("#000000".into());
+    doc.add_layer(black).unwrap();
+    let mut white = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    white.fill = Some("#FFFFFF".into());
+    white.opacity = 0.5;
+    doc.add_layer(white).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render alpha");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [128, 128, 128, 255], 1);
+
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut gray = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    gray.fill = Some("#808080".into());
+    doc.add_layer(gray).unwrap();
+    doc.add_filter(FilterEntry::Plain(CanvasFilter::Levels {
+        black: 0.0,
+        white: 1.0,
+        gamma: 1.0,
+    }))
+    .expect("filter");
+    let output = renderer.render(&doc, 1.0, &base).expect("render levels");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [128, 128, 128, 255], 1);
+
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut gray = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    gray.fill = Some("#808080".into());
+    gray.effects.push(EffectEntry::Plain(LayerEffect::ColorOverlay {
+        color: "#808080".into(),
+        opacity: 1.0,
+        blend: BlendMode::Normal,
+    }));
+    doc.add_layer(gray).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render overlay");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [128, 128, 128, 255], 1);
+
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut under = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    under.fill = Some("#808080".into());
+    doc.add_layer(under).unwrap();
+    let mut over = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    over.fill = Some("#808080".into());
+    over.blend = BlendMode::Multiply;
+    doc.add_layer(over).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render multiply");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [64, 64, 64, 255], 1);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn blend_modes_match_srgb_reference() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("srgb-blend-modes");
+    let backdrop = [128.0 / 255.0; 3];
+    let source = [200.0 / 255.0, 50.0 / 255.0, 50.0 / 255.0];
+    for mode in [BlendMode::Normal, BlendMode::Multiply, BlendMode::Screen, BlendMode::Overlay, BlendMode::SoftLight] {
+        let mut doc = Document::new(20, 20, "#000000").unwrap();
+        let mut under = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+        under.fill = Some("#808080".into());
+        doc.add_layer(under).unwrap();
+        let mut over = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+        over.fill = Some("#C83232".into());
+        over.blend = mode;
+        doc.add_layer(over).unwrap();
+        let output = renderer.render(&doc, 1.0, &base).expect("render mode");
+        let expected = blend_expected(backdrop, source, mode);
+        let actual = pixel(&output.rgba, 20, 10, 10);
+        assert_near(actual, [expected[0], expected[1], expected[2], 255], 1);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn semi_transparent_group_keeps_backdrop_visible() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("group-srgb-alpha");
+    let mut doc = Document::new(100, 100, "#0000FF").unwrap();
+    let mut white = LayerSpec::new(LayerKind::Rect, 20.0, 20.0, 60.0, 60.0);
+    white.id = Some("white".into());
+    white.fill = Some("#FFFFFF".into());
+    doc.add_layer(white).unwrap();
+    doc.group_layers(&["white".to_string()], Some("g".into()), Some("group".into()))
+        .expect("group");
+    doc.layers_mut().last_mut().expect("group layer").opacity = 0.5;
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_near(pixel(&output.rgba, 100, 50, 50), [128, 128, 255, 255], 3);
+    assert_near(pixel(&output.rgba, 100, 5, 50), [0, 0, 255, 255], 3);
+}
+
 #[test]
 #[ignore = "requires a GPU"]
 fn renders_rect_and_ellipse_with_blend() {
@@ -349,7 +483,7 @@ fn renders_add_blend_lifts_background() {
     doc.add_layer(over).unwrap();
     let output = renderer.render(&doc, 1.0, &base).expect("render");
     let lit = pixel(&output.rgba, 100, 50, 50);
-    assert_near(lit, [132, 73, 47, 255], 2);
+    assert_near(lit, [160, 96, 64, 255], 2);
 }
 
 #[test]
@@ -694,6 +828,18 @@ fn psd_export_reads_back_with_layers() {
     assert!(names.contains(&"plate"));
     assert!(names.contains(&"caption"));
     assert!(names.contains(&"dot"));
+    let psd_composite = psd.rgba();
+    assert_eq!(psd_composite.len(), composite.rgba.len());
+    for (index, (psd_pixel, png_pixel)) in psd_composite.chunks(4).zip(composite.rgba.chunks(4)).enumerate() {
+        for channel in 0..4 {
+            assert!(
+                psd_pixel[channel].abs_diff(png_pixel[channel]) <= 1,
+                "pixel {index} channel {channel}: psd {:?} png {:?}",
+                psd_pixel,
+                png_pixel
+            );
+        }
+    }
 }
 
 #[test]

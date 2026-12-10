@@ -174,6 +174,24 @@ RenderService::with_config / GpuRenderer::with_config 接收显式配置
 ensure_renderer 使用 session.runtime_config()
 ```
 
+色彩与 Alpha：
+
+```text
+2D 工作格式 WORKING_FORMAT = Rgba8Unorm
+  目标 / MSAA / 图层 / 上传纹理 / 2D pipeline target 统一使用
+  2D 色值使用 sRGB 编码；不再走 Rgba8UnormSrgb 隐式转换
+blend.wgsl
+  backdrop/src 先反预乘为 sRGB straight
+  Adobe/W3C 公式在 sRGB 上计算
+  输出 W3C premultiplied + alpha_out
+公开 readback
+  render_inner / render_layer 反预乘为 straight alpha
+3D
+  光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
+```
+
+契约与机械测试见 [color-pipeline-contract.md](color-pipeline-contract.md) §7。
+
 ### 4.3 Review / Final
 
 ```text

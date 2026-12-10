@@ -64,6 +64,17 @@ pub fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
+/// Parse a hex colour into sRGB-encoded RGBA (0..=1), for 2D sRGB working space.
+pub fn hex_to_srgb_rgba(input: &str) -> Result<[f32; 4]> {
+    let [r, g, b, a] = parse_hex(input)?;
+    Ok([
+        r as f32 / 255.0,
+        g as f32 / 255.0,
+        b as f32 / 255.0,
+        a as f32 / 255.0,
+    ])
+}
+
 /// Parse a hex colour into linear RGBA, which is what wgpu expects.
 pub fn hex_to_linear_rgba(input: &str) -> Result<[f32; 4]> {
     let [r, g, b, a] = parse_hex(input)?;

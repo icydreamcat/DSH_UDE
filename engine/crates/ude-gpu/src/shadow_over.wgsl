@@ -24,8 +24,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let d = layer.a;
     let ao = s + d - s * d;
     if (ao <= 0.0001) { return vec4<f32>(0.0,0.0,0.0,0.0); }
-    let cs = linear_to_srgb(shadow.rgb);
-    let cd = linear_to_srgb(layer.rgb);
+    let cs = shadow.rgb;
+    let cd = layer.rgb;
     let out = d * cd + s * cs * (1.0 - d);
-    return vec4<f32>(srgb_to_linear(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0))), ao);
+    return vec4<f32>(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)), ao);
 }

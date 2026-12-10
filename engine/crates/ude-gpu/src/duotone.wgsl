@@ -25,7 +25,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let c = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let srgb = linear_to_srgb(c.rgb);
+    let srgb = c.rgb;
     let luma = dot(srgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     var mapped: vec3<f32>;
     if (luma < 0.5) {
@@ -34,5 +34,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         mapped = mix(uniforms.midtones.rgb, uniforms.highlights.rgb, (luma - 0.5) * 2.0);
     }
     let out_srgb = mix(srgb, mapped, clamp(uniforms.params.x, 0.0, 1.0));
-    return vec4<f32>(srgb_to_linear(clamp(out_srgb, vec3<f32>(0.0), vec3<f32>(1.0))), c.a);
+    return vec4<f32>(clamp(out_srgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a);
 }

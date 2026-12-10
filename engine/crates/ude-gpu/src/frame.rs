@@ -100,7 +100,7 @@ impl GpuRenderer {
         let render_plan = ude_core::RenderPlanner::plan(doc);
         let frame_graph = FrameGraph::from_plan(doc, &render_plan, width, height);
 
-        let background = hex_to_linear_rgba(&doc.canvas().background)?;
+        let background = hex_to_srgb_rgba(&doc.canvas().background)?;
         let tex_a = self.attachment_texture("ude-accum-a", width, height);
         let tex_b = self.attachment_texture("ude-accum-b", width, height);
         let view_a = tex_a.create_view(&Default::default());
@@ -127,9 +127,9 @@ impl GpuRenderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: background[0] as f64,
-                            g: background[1] as f64,
-                            b: background[2] as f64,
+                            r: (background[0] * background[3]) as f64,
+                            g: (background[1] * background[3]) as f64,
+                            b: (background[2] * background[3]) as f64,
                             a: background[3] as f64,
                         }),
                         store: wgpu::StoreOp::Store,
@@ -522,6 +522,7 @@ impl GpuRenderer {
         }
         drop(data);
         readback.unmap();
+        unpremultiply_rgba_in_place(&mut rgba);
 
         let report = RenderReport {
             width,
@@ -610,7 +611,8 @@ impl GpuRenderer {
             self.executor.push(encoder.finish());
         }
         self.flush_pending();
-        let rgba = self.read_texture_rgba(&texture, width, height)?;
+        let mut rgba = self.read_texture_rgba(&texture, width, height)?;
+        unpremultiply_rgba_in_place(&mut rgba);
         Ok(crop_alpha(&rgba, width, height))
     }
 }

@@ -2563,3 +2563,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 帧缓存：Session 增加 `frame_order: VecDeque`；EngineService insert/remove/clear 与 Session undo/redo 同步维护；`oldest_frame()` 严格 FIFO，重复插入移到队尾。
   - 清理 `ude-matte` examples 与 `ude-mcp` tests 的 warning；`cargo check --offline --workspace --all-targets` 0 warning。
   - 验收：ude-service 11 passed；ude-mcp 53 + 6 ignored；ude-gpu 66/66（含 ignored）；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：P0-B 落地 `docs/color-pipeline-contract.md`（2D sRGB + premultiplied 合成）。
+  - 2D 工作格式统一 `WORKING_FORMAT = Rgba8Unorm`；目标、MSAA、图层、上传纹理与 2D pipeline target 全部切换，禁止硬件 sRGB 隐式转换。
+  - 2D 色值改用 `hex_to_srgb_rgba`；背景 clear 使用 premultiplied；`blend.wgsl` 按 W3C/Adobe 公式在 sRGB 空间计算，输出 premultiplied；`render_inner` / `render_layer` readback 反预乘为 straight。
+  - 2D effects/filters 移除旧的 `linear_to_srgb`/`srgb_to_linear` 补偿；3D `scene3d`/ray shader 在输出边界显式 `linear_to_srgb`。
+  - 新增 `renders_srgb_contract_values`、`blend_modes_match_srgb_reference`、`semi_transparent_group_keeps_backdrop_visible`；PSD 测试补 composite 逐像素 ≤1 校验；`renders_add_blend_lifts_background` 期望从 linear 修正为 sRGB。
+  - 验收：ude-gpu 69/69（42 unit + 27 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 11；`cargo check --workspace --all-targets` 0 warning。

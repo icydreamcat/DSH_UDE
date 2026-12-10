@@ -82,7 +82,7 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> FragmentOut {
         }
     }
     var out: FragmentOut;
-    out.color = vec4<f32>(aces(sum * 0.25), 1.0);
+    out.color = vec4<f32>(linear_to_srgb(aces(sum * 0.25)), 1.0);
     out.world = vec4<f32>(world_sum * 0.25, select(0.0, 1.0, hit_count > 0u));
     return out;
 }

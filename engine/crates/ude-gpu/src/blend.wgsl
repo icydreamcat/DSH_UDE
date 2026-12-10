@@ -189,19 +189,25 @@ fn blend(cb: vec3<f32>, cs: vec3<f32>, mode: u32) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let backdrop_sample = textureSample(backdrop, samp, in.uv);
-    let cb = backdrop_sample.rgb;
-    let ca = backdrop_sample.a;
+    let ca = clamp(backdrop_sample.a, 0.0, 1.0);
+    var cb = vec3<f32>(0.0);
+    if (ca > 0.0001) {
+        cb = backdrop_sample.rgb / ca;
+    }
     let local_uv = (in.uv - uniforms.rect.xy) / max(uniforms.rect.zw, vec2<f32>(0.0001));
     var src = vec4<f32>(0.0);
     if (all(local_uv >= vec2<f32>(0.0)) && all(local_uv <= vec2<f32>(1.0))) {
         src = textureSample(source_tex, samp, local_uv);
     }
-    let straight = src.rgb / max(src.a, 0.0001);
     let alpha_s = clamp(src.a * uniforms.opacity, 0.0, 1.0);
-    let b = blend(cb, straight, uniforms.mode);
-    let co = clamp(mix(cb, b, alpha_s), vec3<f32>(0.0), vec3<f32>(1.0));
-    // Preserve backdrop alpha. The old constant 1.0 made every group/precomp
-    // texture opaque and hid layers below a group.
+    var cs = vec3<f32>(0.0);
+    if (src.a > 0.0001) {
+        cs = src.rgb / src.a;
+    }
+    let b = blend(cb, cs, uniforms.mode);
+    let co = (1.0 - ca) * alpha_s * cs
+        + (1.0 - alpha_s) * ca * cb
+        + alpha_s * ca * b;
     let alpha_out = alpha_s + ca * (1.0 - alpha_s);
-    return vec4<f32>(co, alpha_out);
+    return vec4<f32>(clamp(co, vec3<f32>(0.0), vec3<f32>(1.0)), clamp(alpha_out, 0.0, 1.0));
 }

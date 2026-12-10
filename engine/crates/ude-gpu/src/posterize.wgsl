@@ -44,7 +44,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let c = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
     let levels = max(uniforms.levels, 2.0) - 1.0;
-    let srgb = linear_to_srgb(c.rgb);
+    let srgb = c.rgb;
     let quantized = clamp(round(srgb * levels) / levels, vec3<f32>(0.0), vec3<f32>(1.0));
-    return vec4<f32>(srgb_to_linear(quantized), c.a);
+    return vec4<f32>(quantized, c.a);
 }

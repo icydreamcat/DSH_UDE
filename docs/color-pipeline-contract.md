@@ -1,8 +1,8 @@
-# UDE 色彩与 Alpha 契约（提案）
+# UDE 色彩与 Alpha 契约（已实施）
 
-> status: PROPOSED / P0（2026-12-10）  
+> status: IMPLEMENTED / P0（2026-12-10）  
 > 目标：让 2D 合成、效果、滤镜、预览、PNG/PSD 导出使用同一套色彩与 Alpha 语义，行为可对齐 Photoshop/Adobe，而不是“每个 shader 各自正确”。  
-> 本文不改当前行为；实施需独立需求单。
+> 本文已按 §2–§4 落地；实现与实测见 §7。
 
 ## 0. 一句话
 
@@ -203,9 +203,41 @@ job 连续 32 次导出不 budget 死锁
 
 每一项都必须先有失败测试，再改实现；禁止同时改格式、alpha 和导出。
 
-## 6. 待确认
+## 6. 已确认
 
-1. 是否接受 2D 固定 sRGB，不做 linear 工作空间？
-2. 是否允许中间纹理统一 premultiplied，公开 API 仍 straight？
-3. 3D 输出是否统一在 shader 里 linear→sRGB，而不是依赖 target 格式？
-4. PSD 是否要求与 PNG 逐像素一致，还是允许图层独立重采样？
+2026-12-10 Gemini-Neon 回签：
+
+1. 接受 2D 固定 sRGB，不做 linear 2D 工作空间。
+2. 中间纹理统一 premultiplied，公开 API 与最终 readback 保持 straight。
+3. 3D 输出统一在 shader 边界显式 `linear_to_srgb`，不依赖 `Rgba8UnormSrgb`。
+4. PNG 与 PSD composite 逐像素一致（容差 ≤ 1/255）。
+
+## 7. 实现与实测（2026-12-10）
+
+```text
+WORKING_FORMAT = Rgba8Unorm
+2D 目标/MSAA/图层/上传纹理/pipeline target 全部使用 WORKING_FORMAT
+blend.wgsl 使用 W3C/Adobe sRGB premultiplied 公式
+render_inner / render_layer readback 反预乘为 straight
+2D 色值使用 hex_to_srgb_rgba；3D shader 边界 linear_to_srgb
+```
+
+机械测试：
+
+```text
+renders_srgb_contract_values
+  #808080 → 128
+  #FFFFFF 50% over #000000 → 128
+  identity Levels → 128
+  colorOverlay #808080 → 128
+  #808080 multiply #808080 → 64
+
+blend_modes_match_srgb_reference
+  normal/multiply/screen/overlay/soft-light 与 CPU 参考每通道 ≤1/255
+
+semi_transparent_group_keeps_backdrop_visible
+  半透明 group 下层背景可见，边缘无黑边
+
+psd_export_reads_back_with_layers
+  PSD composite 与 PNG/render composite 逐像素 ≤1
+```

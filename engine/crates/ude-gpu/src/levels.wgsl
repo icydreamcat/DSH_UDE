@@ -43,9 +43,9 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let c = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let srgb = linear_to_srgb(c.rgb);
+    let srgb = c.rgb;
     let range = max(uniforms.white - uniforms.black, 0.0001);
     let normalized = clamp((srgb - uniforms.black) / range, vec3<f32>(0.0), vec3<f32>(1.0));
     let mapped = pow(normalized, vec3<f32>(1.0 / max(uniforms.gamma, 0.0001)));
-    return vec4<f32>(srgb_to_linear(mapped), c.a);
+    return vec4<f32>(mapped, c.a);
 }

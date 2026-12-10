@@ -30,10 +30,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         if (uniforms.dir < 0.5) { p.x = p.x + i; } else { p.y = p.y + i; }
         p = clamp(p, vec2<i32>(0), size - vec2<i32>(1));
         let texel = textureLoad(source_tex, p, 0);
-        sum = sum + linear_to_srgb(texel.rgb);
+        sum = sum + texel.rgb;
         sum_a = sum_a + texel.a;
         count = count + 1.0;
     }
     let avg = sum / max(count, 1.0);
-    return vec4<f32>(srgb_to_linear(avg), sum_a / max(count, 1.0));
+    return vec4<f32>(avg, sum_a / max(count, 1.0));
 }
