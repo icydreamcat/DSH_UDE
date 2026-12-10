@@ -276,7 +276,7 @@ pub(crate) fn dispatch_tool(session: &mut EngineService, name: &str, args: &Valu
     let result: Result<Value> = match name {
         "capabilities" => Ok(capabilities_result(session)),
         "doc_create" => tools::doc::tool_doc_create(session, &args),
-        "doc_get" => tools::doc::tool_doc_get(session),
+        "doc_get" => tools::doc::tool_doc_get(session, &args),
         "doc_save" => tools::doc::tool_doc_save(session, &args),
         "doc_load" => tools::doc::tool_doc_load(session, &args),
         "doc_recover" => tools::doc::tool_doc_recover(session),
@@ -292,6 +292,8 @@ pub(crate) fn dispatch_tool(session: &mut EngineService, name: &str, args: &Valu
         "skill_read" => tools::skill::tool_skill_read(session, &args),
         "skill_assign" => tools::skill::tool_skill_assign(session, &args),
         "skill_validate" => tools::skill::tool_skill_validate(session, &args),
+        "tools_index" => tools::misc::tool_tools_index(session, &args),
+        "tools_schema" => tools::misc::tool_tools_schema(session, &args),
         "design_mode" => tools::design::tool_design_mode(session, &args),
         "design_manifest" => tools::design::tool_design_manifest(session, &args),
         "design_block" => tools::design::tool_design_block(session, &args),

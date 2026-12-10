@@ -69,6 +69,8 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "skill_read"
             | "skill_assign"
             | "skill_validate"
+            | "tools_index"
+            | "tools_schema"
     );
     let content = matches!(
         name,
@@ -142,6 +144,16 @@ pub(crate) fn tools_list(session: &EngineService) -> Value {
                     tool_in_toolset(name, &active) && role_tool_visible(&session.actor_role(), name)
                 })
         });
+    }
+    if std::env::var("UDE_MCP_TOOL_SURFACE").is_ok_and(|value| value.eq_ignore_ascii_case("compact"))
+        && let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut)
+    {
+        const CORE: &[&str] = &[
+            "capabilities", "tools_index", "tools_schema", "engine_batch", "doc_create",
+            "doc_get", "render_preview", "render_export", "skill_search", "skill_read",
+            "skill_assign", "skill_validate",
+        ];
+        tools.retain(|tool| tool.get("name").and_then(Value::as_str).is_some_and(|name| CORE.contains(&name)));
     }
     value
 }

@@ -190,6 +190,16 @@ blend.wgsl
   光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
 ```
 
+MCP 减负（P2-2）：
+
+```text
+tools_index：从 schemas::all_tools 自动派生 name/group/brief/mode
+tools_schema：按 names 仅返回选中 schema，缺失名进 unknown
+UDE_MCP_TOOL_SURFACE=compact：tools/list 只保留 12 个核心入口，tools/call 仍全量路由
+doc_get mode=inline|summary|file；file 写 cache/doc-r<revision>.json
+render_preview/render_export inline_image=false：content 只保留文本块
+```
+
 Skill Runtime（P2-1）：
 
 ```text

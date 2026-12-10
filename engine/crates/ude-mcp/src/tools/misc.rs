@@ -106,3 +106,68 @@ pub(crate) fn tool_selection_set(session: &mut EngineService, args: &Value) -> R
         "selection": session.selection()
     })))
 }
+
+fn skill_group(name: &str) -> &'static str {
+    if name.starts_with("skill_") || name.starts_with("tools_") { "skill" }
+    else if name.starts_with("project_") { "project" }
+    else if name.starts_with("trace_") || name.starts_with("reference_trace") { "trace" }
+    else if name.starts_with("scene3d_") || name.starts_with("material_") { "scene3d" }
+    else if name.starts_with("render_") || name.starts_with("video_") || name.starts_with("proxy_") || name.starts_with("job_") { "render" }
+    else if name.starts_with("layer_") || name.starts_with("path_") || name.starts_with("text_") { "layer" }
+    else { "document" }
+}
+
+fn skill_mode(name: &str) -> &'static str {
+    if matches!(name, "render_export" | "video_export" | "proxy_export") { "async" }
+    else if name == "doc_get" { "file" }
+    else { "inline" }
+}
+
+fn first_brief(description: &str) -> String {
+    let sentence = description.split_once(". ").map(|(head, _)| head).unwrap_or(description);
+    let mut brief: String = sentence.chars().take(60).collect();
+    if brief.len() < sentence.len() { brief.push('…'); }
+    brief
+}
+
+pub(crate) fn tool_tools_index(_session: &mut EngineService, args: &Value) -> Result<Value> {
+    let group = args.get("group").and_then(Value::as_str);
+    let query = args.get("query").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+    let all = crate::schemas::all_tools();
+    let mut tools = Vec::new();
+    let mut total = 0usize;
+    for tool in all["tools"].as_array().into_iter().flatten() {
+        let name = tool["name"].as_str().unwrap_or("");
+        if name.is_empty() { continue; }
+        total += 1;
+        if let Some(group) = group && skill_group(name) != group { continue; }
+        if !query.is_empty() && !name.to_ascii_lowercase().contains(&query) { continue; }
+        tools.push(json!({
+            "name": name,
+            "group": skill_group(name),
+            "brief": first_brief(tool["description"].as_str().unwrap_or("")),
+            "mode": skill_mode(name),
+        }));
+    }
+    Ok(text_result(json!({
+        "ok": true,
+        "tools": tools,
+        "totalCount": total,
+        "returnedCount": tools.len(),
+    })))
+}
+
+pub(crate) fn tool_tools_schema(_session: &mut EngineService, args: &Value) -> Result<Value> {
+    let mut names: Vec<String> = args.get("names").and_then(Value::as_array)
+        .map(|values| values.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    if let Some(name) = args.get("name").and_then(Value::as_str) { names.push(name.to_string()); }
+    let all = crate::schemas::all_tools();
+    let tools: Vec<Value> = all["tools"].as_array().into_iter().flatten()
+        .filter(|tool| tool["name"].as_str().is_some_and(|name| names.iter().any(|wanted| wanted == name)))
+        .cloned().collect();
+    let unknown: Vec<String> = names.into_iter().filter(|name| {
+        !tools.iter().any(|tool| tool["name"].as_str() == Some(name.as_str()))
+    }).collect();
+    Ok(text_result(json!({ "ok": true, "tools": tools, "unknown": unknown })))
+}

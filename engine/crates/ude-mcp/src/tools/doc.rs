@@ -2,7 +2,7 @@
 
 use crate::EngineService;
 use serde_json::{Value, json};
-use ude_core::{Result, UdeError};
+use ude_core::{Document, Result, UdeError};
 use crate::{CommandApplied, EngineCommand, string_arg, text_result};
 
 pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Result<Value> {
@@ -44,16 +44,55 @@ pub(crate) fn tool_doc_create(session: &mut EngineService, args: &Value) -> Resu
     }
 }
 
-pub(crate) fn tool_doc_get(session: &EngineService) -> Result<Value> {
-    let document = session.require_doc()?;
-    Ok(text_result(json!({
-        "document": serde_json::to_value(document)?,
+fn document_summary(document: &Document, session: &EngineService) -> Value {
+    let layers: Vec<Value> = document.layers().iter().map(|layer| json!({
+        "id": layer.id,
+        "kind": format!("{:?}", layer.kind).to_lowercase(),
+        "name": layer.name,
+        "visible": layer.visible,
+        "bounds": { "x": layer.x, "y": layer.y, "w": layer.w, "h": layer.h }
+    })).collect();
+    json!({
+        "canvas": document.canvas(),
         "revision": session.revision(),
-        "canUndo": session.undo_depth() > 0,
-        "canRedo": session.redo_depth() > 0,
-        "undoDepth": session.undo_depth(),
-        "redoDepth": session.redo_depth()
-    })))
+        "layerCount": layers.len(),
+        "layers": layers,
+        "effectCount": document.layers().iter().map(|layer| layer.effects.len()).sum::<usize>(),
+        "filterCount": document.filters().len()
+    })
+}
+
+pub(crate) fn tool_doc_get(session: &EngineService, args: &Value) -> Result<Value> {
+    let document = session.require_doc()?;
+    let mode = args.get("mode").and_then(Value::as_str).unwrap_or("inline");
+    let summary = document_summary(document, session);
+    match mode {
+        "inline" => Ok(text_result(json!({
+            "ok": true,
+            "mode": "inline",
+            "document": serde_json::to_value(document)?,
+            "revision": session.revision(),
+            "canUndo": session.undo_depth() > 0,
+            "canRedo": session.redo_depth() > 0,
+            "undoDepth": session.undo_depth(),
+            "redoDepth": session.redo_depth()
+        }))),
+        "summary" => Ok(text_result(json!({ "ok": true, "mode": "summary", "summary": summary }))),
+        "file" => {
+            let workspace = session.workspace()?;
+            let revision = session.revision();
+            let path = workspace.join("cache").join(format!("doc-r{revision}.json"));
+            if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+            let bytes = serde_json::to_vec_pretty(document)?;
+            std::fs::write(&path, &bytes)?;
+            Ok(text_result(json!({
+                "ok": true, "mode": "file", "path": path.display().to_string(),
+                "bytes": bytes.len(), "revision": revision,
+                "layerCount": document.layers().len(), "summary": summary
+            })))
+        }
+        other => Err(UdeError::InvalidDocument(format!("unsupported doc_get mode: {other}"))),
+    }
 }
 
 pub(crate) fn tool_doc_save(session: &mut EngineService, args: &Value) -> Result<Value> {

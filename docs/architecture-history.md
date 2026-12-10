@@ -2606,3 +2606,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 单测：真实 `knowledge/index.json` + `plan-before-mutate` 读取；内存图 requires/excludes/enhances/超预算/PM 三步；MCP 四工具端到端。
   - 验收：ude-gpu 74/74；ude-mcp 54 + 6 ignored；ude-service 17；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
   - S-01 标 PARTIAL：运行时与入口已落地，但 192 份 drafts 未批量审批，真实 published 索引仍仅 1 项。
+
+- 2026-12-10：P2-2 MCP 按需索引/Schema 懒加载与大返回落盘。
+  - 新增 `tools_index`（从 schemas 自动派生 name/group/brief/mode，支持 group/query）与 `tools_schema`（names/name、unknown）。
+  - `UDE_MCP_TOOL_SURFACE=compact` 时 tools/list 只保留 12 个核心入口，tools/call 仍全量路由；默认 full 向后兼容。
+  - `doc_get` 支持 inline/summary/file；file 写 `cache/doc-r<revision>.json`。`render_preview/render_export` 支持 `inline_image=false`，不返回 base64 图片块。
+  - 新增 `tools_index_and_schema_are_derived_from_registry`、`doc_get_summary_and_file_modes`、`render_preview_can_omit_inline_base64`。
+  - 验收：ude-gpu 74/74；ude-mcp 58 + 6 ignored；ude-service 17；工具总数 122；all-targets 0 warning；architecture guard OK；repo hygiene 通过。

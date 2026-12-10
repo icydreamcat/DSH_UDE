@@ -80,8 +80,10 @@ pub(crate) fn all_tools() -> Value {
             ),
             tool(
                 "doc_get",
-                "Return the current document as JSON.",
-                json!({}),
+                "Return the current document; supports inline, summary, or file-backed JSON.",
+                json!({
+                    "mode": { "type": "string", "enum": ["inline", "summary", "file"], "default": "inline" }
+                }),
                 vec![]
             ),
             tool(
@@ -798,6 +800,24 @@ pub(crate) fn all_tools() -> Value {
                 vec!["role", "assigned"]
             ),
             tool(
+                "tools_index",
+                "Return a compact index of every registered MCP tool, derived from the schema at runtime.",
+                json!({
+                    "group": { "type": "string" },
+                    "query": { "type": "string", "default": "" }
+                }),
+                vec![]
+            ),
+            tool(
+                "tools_schema",
+                "Return full schemas for selected tool names only.",
+                json!({
+                    "names": { "type": "array", "items": { "type": "string" } },
+                    "name": { "type": "string" }
+                }),
+                vec![]
+            ),
+            tool(
                 "skill_approval",
                 "List, approve, revoke or check local skill approvals bound to id + version + hash.",
                 json!({
@@ -1455,7 +1475,8 @@ pub(crate) fn all_tools() -> Value {
                     "format": { "type": "string", "enum": ["png", "jpeg", "webp"], "default": "png" },
                     "quality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "JPEG quality; ignored for PNG/WebP" },
                     "path": { "type": "string", "description": "Relative output path inside UDE_WORKSPACE" },
-                    "frame": { "type": "integer", "minimum": 0, "description": "Evaluate keyframes at this frame" }
+                    "frame": { "type": "integer", "minimum": 0, "description": "Evaluate keyframes at this frame" },
+                    "inline_image": { "type": "boolean", "default": true, "description": "Omit the base64 image block when false" }
                 }),
                 vec![]
             ),
@@ -1469,6 +1490,7 @@ pub(crate) fn all_tools() -> Value {
                     "path": { "type": "string", "description": "Relative output path inside UDE_WORKSPACE" },
                     "include_hidden": { "type": "boolean", "default": false, "description": "PSD only: include hidden layers" },
                     "async": { "type": "boolean", "default": false, "description": "Return a job id and run export in a worker thread" },
+                    "inline_image": { "type": "boolean", "default": true, "description": "Omit the base64 image block when false" },
                     "frame": { "type": "integer", "minimum": 0, "description": "Evaluate keyframes at this frame" }
                 }),
                 vec!["format"]

@@ -77,7 +77,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 120);
+        assert_eq!(tools.len(), 122);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2900,8 +2900,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 120, "schema count");
-        assert_eq!(dispatch.len(), 120, "dispatch count");
+        assert_eq!(schema_names.len(), 122, "schema count");
+        assert_eq!(dispatch.len(), 122, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
@@ -2944,5 +2944,67 @@ mod engine_service_session_tests {
             "role": "pm", "assigned": [], "requiredIds": ["plan-before-mutate"]
         }));
         assert_eq!(validate["validation"]["correctedAssignment"][0], "plan-before-mutate");
+    }
+
+    #[test]
+    fn tools_index_and_schema_are_derived_from_registry() {
+        let mut session = engine_service();
+        let index = call_json(&mut session, 1, "tools_index", json!({}));
+        assert_eq!(index["totalCount"], 122);
+        let tools = index["tools"].as_array().expect("tools");
+        assert_eq!(tools.len(), 122);
+        assert!(tools.iter().all(|tool| tool["brief"].as_str().is_some_and(|brief| brief.chars().count() <= 61)));
+        let filtered = call_json(&mut session, 2, "tools_index", json!({ "query": "doc_get" }));
+        assert_eq!(filtered["returnedCount"], 1);
+        let schema = call_json(&mut session, 3, "tools_schema", json!({ "names": ["doc_get", "missing_tool"] }));
+        assert_eq!(schema["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(schema["unknown"][0], "missing_tool");
+    }
+
+    #[test]
+    fn doc_get_summary_and_file_modes() {
+        let workspace = temp_workspace("doc-get-modes");
+        let mut session = EngineService::with_workspace(&workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 32, "height": 24, "background": "#000000" }));
+        let summary = call_json(&mut session, 2, "doc_get", json!({ "mode": "summary" }));
+        assert_eq!(summary["summary"]["layerCount"], 0);
+        let file = call_json(&mut session, 3, "doc_get", json!({ "mode": "file" }));
+        let path = file["path"].as_str().expect("path");
+        let text = std::fs::read_to_string(path).expect("doc file");
+        let parsed: Value = serde_json::from_str(&text).expect("valid json");
+        assert!(parsed["composition"]["layers"].is_array());
+        let _ = std::fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn render_preview_can_omit_inline_base64() {
+        let workspace = temp_workspace("inline-off");
+        let mut session = EngineService::with_workspace(&workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 16, "height": 16, "background": "#808080" }));
+        let response = handle_message(
+            &mut session,
+            request(2, "tools/call", json!({
+                "name": "render_preview",
+                "arguments": { "inline_image": false }
+            })),
+        )
+        .expect("response");
+        assert_eq!(response["result"]["isError"], false);
+        assert_eq!(response["result"]["content"].as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn compact_tool_surface_keeps_core_only() {
+        unsafe { std::env::set_var("UDE_MCP_TOOL_SURFACE", "compact"); }
+        let session = engine_service();
+        let list = crate::catalog::tools_list(&session);
+        let names: Vec<&str> = list["tools"].as_array().unwrap().iter()
+            .filter_map(|tool| tool["name"].as_str()).collect();
+        unsafe { std::env::remove_var("UDE_MCP_TOOL_SURFACE"); }
+        assert_eq!(names.len(), 12);
+        assert!(names.contains(&"tools_index"));
+        assert!(names.contains(&"render_export"));
+        assert!(!names.contains(&"video_export"));
     }
 }

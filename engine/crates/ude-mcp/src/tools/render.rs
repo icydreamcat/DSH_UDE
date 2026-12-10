@@ -36,6 +36,24 @@ fn finish_async_export(
     }
 }
 
+fn inline_images(args: &Value) -> bool {
+    args.get("inline_image").and_then(Value::as_bool).unwrap_or_else(|| {
+        !matches!(std::env::var("UDE_MCP_INLINE_IMAGE").ok().as_deref(), Some("0") | Some("false"))
+    })
+}
+
+fn content_with_image(text: String, bytes: &[u8], mime: &str, inline: bool) -> Value {
+    let content = if inline {
+        json!([
+            { "type": "text", "text": text },
+            { "type": "image", "data": STANDARD.encode(bytes), "mimeType": mime }
+        ])
+    } else {
+        json!([{ "type": "text", "text": text }])
+    };
+    json!({ "content": content, "isError": false })
+}
+
 pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
@@ -88,13 +106,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
             "report": cached.report
         }))
         .unwrap_or_else(|_| "{}".to_string());
-        return Ok(json!({
-            "content": [
-                { "type": "text", "text": text },
-                { "type": "image", "data": STANDARD.encode(&cached.bytes), "mimeType": cached.mime_type }
-            ],
-            "isError": false
-        }));
+        return Ok(content_with_image(text, &cached.bytes, &cached.mime_type, inline_images(args)));
     }
 
     let output = session.render_document(
@@ -145,13 +157,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
     }))
     .unwrap_or_else(|_| "{}".to_string());
 
-    Ok(json!({
-        "content": [
-            { "type": "text", "text": text },
-            { "type": "image", "data": STANDARD.encode(&bytes), "mimeType": format.mime() }
-        ],
-        "isError": false
-    }))
+    Ok(content_with_image(text, &bytes, format.mime(), inline_images(args)))
 }
 
 pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> Result<Value> {
@@ -397,13 +403,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
         "report": report
     }))
     .unwrap_or_else(|_| "{}".to_string());
-    Ok(json!({
-        "content": [
-            { "type": "text", "text": text },
-            { "type": "image", "data": STANDARD.encode(&bytes), "mimeType": format.mime() }
-        ],
-        "isError": false
-    }))
+    Ok(content_with_image(text, &bytes, format.mime(), inline_images(args)))
 }
 
 pub(crate) fn tool_proxy_export(session: &mut EngineService, args: &Value) -> Result<Value> {
