@@ -34,6 +34,18 @@ function logDir() {
   return process.env.DSH_RELAY_LOG_DIR || join(relayRoot(), 'logs')
 }
 
+function dshVersion() {
+  if (process.env.DSH_VERSION) return process.env.DSH_VERSION
+  const dir = process.env.DSH_INSTALL_DIR
+  if (!dir) return null
+  try {
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    return typeof manifest.version === 'string' ? manifest.version : null
+  } catch {
+    return null
+  }
+}
+
 function defaultTokenPath() {
   return process.env.DSH_RELAY_TOKEN_FILE || join(relayRoot(), 'token')
 }
@@ -206,7 +218,7 @@ class RelayBridge {
       transport: 'pipe',
       endpoint: this.pipeName,
       startedAt: isoNow(),
-      dshVersion: process.env.DSH_VERSION || null,
+      dshVersion: dshVersion(),
       bridgeVersion: BRIDGE_VERSION,
       capabilities: ['sessions', 'send', 'status', 'abort', 'wait', 'log'],
       auth: token.source === 'file' ? { kind: 'file', path: token.path } : { kind: 'env', name: 'DSH_RELAY_TOKEN' },
@@ -301,7 +313,7 @@ class RelayBridge {
       ok: true,
       protocol: PROTOCOL,
       bridgeVersion: BRIDGE_VERSION,
-      dshVersion: process.env.DSH_VERSION || null,
+      dshVersion: dshVersion(),
       instanceId: this.instanceId,
       capabilities: ['sessions', 'send', 'status', 'abort', 'wait', 'log'],
     }
