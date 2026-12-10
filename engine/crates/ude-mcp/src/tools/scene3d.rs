@@ -415,8 +415,7 @@ pub(crate) fn tool_scene3d_preview(session: &mut EngineService, args: &Value) ->
             }
             let workspace = session.workspace()?;
             let document = scene3d_document(&scene, width, height)?;
-            let output = ude_service::render_runtime::render_document(
-                session,
+            let output = session.render_document(
                 &document,
                 &ServiceRenderRequest { kind: RenderKind::Preview, scale: 1.0, stage: RenderStage::Final },
                 &workspace,

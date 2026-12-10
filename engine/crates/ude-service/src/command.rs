@@ -605,6 +605,16 @@ impl EngineService {
     pub fn apply_command(&mut self, command: EngineCommand) -> Result<CommandApplied> { self.session.apply_command(command) }
     pub(crate) fn session_mut(&mut self) -> &mut Session { &mut self.session }
     pub fn vulkan_bridge(&self) -> Option<&crate::vulkan_bridge::VulkanBridge> { self.session.vulkan.as_ref() }
+    pub fn render_document(&mut self, document: &Document, request: &crate::RenderRequest, base_dir: &Path) -> Result<ude_gpu::RenderOutput> {
+        crate::render_runtime::render_document(self, document, request, base_dir)
+    }
+    pub fn render_layer(&mut self, document: &Document, layer: &ude_core::Layer, base_dir: &Path) -> Result<Option<ude_gpu::LayerRender>> {
+        crate::render_runtime::render_layer(self, document, layer, base_dir)
+    }
+    pub fn render_with_cancel(&mut self, document: &Document, request: &crate::RenderRequest, base_dir: &Path, cancel: &std::sync::atomic::AtomicBool) -> Result<ude_gpu::RenderOutput> {
+        crate::render_runtime::render_with_cancel(self, document, request, base_dir, cancel)
+    }
+    pub fn renderer_ready(&self) -> bool { crate::render_runtime::renderer_ready(self) }
     pub fn renderer_ref(&self) -> Option<&crate::RenderService> { self.session.renderer.as_ref() }
     pub fn ensure_vulkan(&mut self, width: u32, height: u32) -> Result<()> { crate::vulkan_runtime::ensure_vulkan(&mut self.session, width, height) }
     pub fn vulkan_render(&mut self, scene: &ude_scene3d::Scene3d, width: u32, height: u32) -> Result<Vec<u8>> { crate::vulkan_runtime::vulkan_render(&mut self.session, scene, width, height) }

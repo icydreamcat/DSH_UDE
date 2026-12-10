@@ -12,6 +12,30 @@ use ude_service::render_frames::render_hard_frames;
 use ude_service::{RenderKind, RenderRequest as ServiceRenderRequest};
 use crate::{CachedFrame, audio_inputs, fps_to_f32, frame_cache_key, run_ffmpeg, text_result, tool_result_bytes};
 
+fn finish_async_export(
+    queue: &ude_service::session::JobQueue,
+    id: &str,
+    cancelled: &std::sync::atomic::AtomicBool,
+    result: Result<usize>,
+) {
+    match result {
+        Ok(bytes) => {
+            if cancelled.load(Ordering::SeqCst) {
+                queue.update(id, "cancelled", 0.0, 0, None);
+            } else {
+                queue.update(id, "succeeded", 1.0, bytes, None);
+            }
+        }
+        Err(error) => {
+            if cancelled.load(Ordering::SeqCst) {
+                queue.update(id, "cancelled", 0.0, 0, None);
+            } else {
+                queue.update(id, "failed", 0.0, 0, Some(error.to_string()));
+            }
+        }
+    }
+}
+
 pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> Result<Value> {
     let document = session.require_doc()?.clone();
     let frame = args.get("frame").and_then(Value::as_u64).map(|v| v as u32);
@@ -73,8 +97,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         }));
     }
 
-    let output = ude_service::render_runtime::render_document(
-        session,
+    let output = session.render_document(
         &document,
         &ServiceRenderRequest {
             kind: RenderKind::Preview,
@@ -171,10 +194,41 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
         let (id, cancelled, _children) = queue.create(format_name, &path.display().to_string())?;
         let job_id = id.clone();
         let format_owned = format_name.to_string();
+        let path_return = path.display().to_string();
+        let format_return = format_owned.clone();
         std::thread::spawn(move || {
             queue.update(&id, "running", 0.05, 0, None);
             if cancelled.load(Ordering::SeqCst) {
                 queue.update(&id, "cancelled", 0.0, 0, None);
+                return;
+            }
+            if !is_psd {
+                let result = (|| -> Result<Vec<u8>> {
+                    let format = ImageFormat::parse(&format_owned).ok_or_else(|| {
+                        UdeError::Unsupported(format!("unsupported export format \"{format_owned}\""))
+                    })?;
+                    let request = ServiceRenderRequest {
+                        kind: RenderKind::Export,
+                        scale: 1.0,
+                        stage: ude_service::RenderStage::Final,
+                    };
+                    let output = ude_service::render_runtime::export_with_cancel(
+                        &document,
+                        &request,
+                        &workspace,
+                        &cancelled,
+                    )?;
+                    if cancelled.load(Ordering::SeqCst) {
+                        return Err(UdeError::Unsupported("cancelled".into()));
+                    }
+                    let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, &bytes)?;
+                    Ok(bytes)
+                })();
+                finish_async_export(&queue, &id, &cancelled, result.map(|bytes| bytes.len()));
                 return;
             }
             let result = (|| -> Result<Value> {
@@ -183,31 +237,15 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
                 ude_service::render_runtime::ensure_renderer(&mut worker)?;
                 tool_render_export(&mut worker, &worker_args)
             })();
-            match result {
-                Ok(value) => {
-                    if cancelled.load(Ordering::SeqCst) {
-                        queue.update(&id, "cancelled", 0.0, 0, None);
-                    } else {
-                        let bytes = tool_result_bytes(&value);
-                        queue.update(&id, "succeeded", 1.0, bytes, None);
-                    }
-                }
-                Err(error) => {
-                    if cancelled.load(Ordering::SeqCst) {
-                        queue.update(&id, "cancelled", 0.0, 0, None);
-                    } else {
-                        queue.update(&id, "failed", 0.0, 0, Some(error.to_string()));
-                    }
-                }
-            }
+            finish_async_export(&queue, &id, &cancelled, result.map(|value| tool_result_bytes(&value)));
         });
         return Ok(text_result(json!({
             "ok": true,
             "async": true,
             "jobId": job_id,
             "state": "queued",
-            "format": format_owned,
-            "path": path.display().to_string()
+            "format": format_return,
+            "path": path_return
         })));
     }
     let workspace = session.workspace()?;
@@ -231,8 +269,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
                 "PSD export uses document scale 1.0; pass scale 1".to_string(),
             ));
         }
-        let composite = ude_service::render_runtime::render_document(
-            session,
+        let composite = session.render_document(
             &document,
             &ServiceRenderRequest {
                 kind: RenderKind::Export,
@@ -249,7 +286,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
                 skipped_hidden += 1;
                 continue;
             }
-            let Some(rendered) = ude_service::render_runtime::render_layer(session, &document, layer, &workspace)? else {
+            let Some(rendered) = session.render_layer(&document, layer, &workspace)? else {
                 skipped_empty += 1;
                 continue;
             };
@@ -337,8 +374,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             "unsupported export format \"{format_name}\"; use png, jpeg, webp or psd"
         ))
     })?;
-    let output = ude_service::render_runtime::render_document(
-        session,
+    let output = session.render_document(
         &document,
         &ServiceRenderRequest {
             kind: RenderKind::Preview,

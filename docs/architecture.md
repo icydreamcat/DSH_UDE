@@ -200,6 +200,16 @@ Path：保留 GPU 蒙版纹理上传 + mask.wgsl 采样
 mask_only: src * coverage；scope_mix: mix(before, after, coverage)
 ```
 
+渲染/导出边界（P1-3A）：
+
+```text
+EngineService::render_document / render_layer / render_with_cancel / renderer_ready
+  MCP 渲染调用统一收口到 EngineService，不再散落 render_runtime::
+持久化异步导出 Worker
+  单线程、懒启动、复用同一 RenderService；render_with_cancel 真正响应 cancelled
+ude-mcp 已移除未使用的 libloading 依赖
+```
+
 性能底座：
 
 ```text

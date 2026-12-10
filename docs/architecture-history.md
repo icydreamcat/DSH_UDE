@@ -2585,3 +2585,11 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 实测 R5 1920×1080：mean 49.08ms，p95 64.06ms，peak_texture_bytes 119,382,160，submit_count 1。
   - 验收：ude-gpu 74/74（43 unit + 31 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 12；all-targets 0 warning。
   - 未完成：持久化异步导出 Worker 与真正取消传递仍沿用每次新建 RenderService 的旧路径。
+
+- 2026-12-10：P1-3A 持久化异步导出 Worker + EngineService 统一渲染入口。
+  - `render_runtime` 新增单线程懒启动导出 Worker，复用同一 `RenderService`；导出走 `render_with_cancel`，取消标志在入队/渲染前生效。
+  - `EngineService` 新增 `render_document/render_layer/render_with_cancel/renderer_ready`；MCP render/scene3d 调用统一收口。
+  - `ude-mcp` 移除未使用的 `libloading`。
+  - 新增 `export_worker_reuses_one_renderer_and_honours_cancel`。
+  - 未完成：`doc_mut/require_doc_mut/set_doc` 仍未删除，`design_support` / `job` / 部分测试仍直写；因此架构门禁未加入“禁止裸写口”规则。
+  - 验收：ude-gpu 74/74；ude-mcp 53 + 6 ignored；ude-service 13；all-targets 0 warning。

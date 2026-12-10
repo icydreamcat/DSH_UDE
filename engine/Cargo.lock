@@ -1522,7 +1522,6 @@ version = "0.8.462"
 dependencies = [
  "base64",
  "image",
- "libloading",
  "serde",
  "serde_json",
  "ude-core",
