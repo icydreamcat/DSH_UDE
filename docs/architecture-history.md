@@ -2556,3 +2556,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - CI：`core.quotepath=false` 前置，新增 architecture guard、`cargo test --workspace`、Python factory 单测、Node guard 单测。
   - 清理：删除 `engine/` 根目录 19 个误追踪实验 SVG/PNG；移除 `ude-gpu/examples/clean_frame.rs` 未使用 `std::path::Path`。
   - 验收：ude-service 10 passed；ude-mcp 53 passed + 6 ignored；ude-gpu 66/66（含 ignored）；`cargo check --workspace` 0 warning；Python factory 26 tests + Node plan guard OK；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：P0-A 收口（B-09 / 资源回收时机 / 帧缓存 FIFO / all-targets warning）。
+  - B-09：`record_scene3d_layer` / `record_scene3d_gpu_ray_layer` 接收 `base_dir`，材质烘焙不再读进程 cwd；RenderService 保存可选 `base_dir`，ScenePort 使用注入工作区，`ensure_renderer` 从 session workspace 注入。
+  - 资源回收：帧末 `recycle_staging`/`recycle_textures` 延后到 `device.poll` 成功之后；分块预算 flush 后先 poll 再复用 staging。
+  - 帧缓存：Session 增加 `frame_order: VecDeque`；EngineService insert/remove/clear 与 Session undo/redo 同步维护；`oldest_frame()` 严格 FIFO，重复插入移到队尾。
+  - 清理 `ude-matte` examples 与 `ude-mcp` tests 的 warning；`cargo check --offline --workspace --all-targets` 0 warning。
+  - 验收：ude-service 11 passed；ude-mcp 53 + 6 ignored；ude-gpu 66/66（含 ignored）；architecture guard OK；repo hygiene 通过。

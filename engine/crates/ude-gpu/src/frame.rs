@@ -215,7 +215,7 @@ impl GpuRenderer {
                             LayerKind::Text => self.record_text_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
                             LayerKind::Particle => self.record_particle_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
                             LayerKind::Path => self.record_path_layer(doc, layer, width, height, &shared_msaa_view, encoder, &mut content_keep)?,
-                            LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, width, height, encoder, &mut content_keep)?,
+                            LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                             LayerKind::Group => self.record_group_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                             LayerKind::Precomp => self.record_precomp_layer(doc, layer, scale, base_dir, width, height, encoder, &mut content_keep)?,
                         };
@@ -308,6 +308,7 @@ impl GpuRenderer {
                             self.executor.push(encoder.finish());
                         }
                         self.flush_pending();
+                        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
                         frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
                         self.chunk_texture_bytes.set(0);
                         layer_textures.clear();
@@ -488,16 +489,7 @@ impl GpuRenderer {
         );
         self.executor.push(filter_encoder.finish());
         self.flush_pending();
-        self.recycle_staging();
-        self.recycle_textures(layer_textures.drain(..));
-        self.recycle_textures(self.effect_textures.borrow_mut().drain(..));
-        self.recycle_textures(content_keep.textures.drain(..));
-        self.recycle_textures(textures);
-        if let Some(texture) = glass_texture.take() {
-            self.recycle_texture(texture);
-        }
         drop(blend_keep);
-        drop(content_keep);
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -507,6 +499,15 @@ impl GpuRenderer {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| UdeError::Gpu(format!("device poll failed: {error}")))?;
+        self.recycle_staging();
+        self.recycle_textures(layer_textures.drain(..));
+        self.recycle_textures(self.effect_textures.borrow_mut().drain(..));
+        self.recycle_textures(content_keep.textures.drain(..));
+        self.recycle_textures(textures);
+        if let Some(texture) = glass_texture.take() {
+            self.recycle_texture(texture);
+        }
+        drop(content_keep);
         rx.recv()
             .map_err(|error| UdeError::Gpu(format!("readback channel failed: {error}")))?
             .map_err(|error| UdeError::Gpu(format!("readback map failed: {error}")))?;
@@ -581,7 +582,7 @@ impl GpuRenderer {
             LayerKind::Text => self.record_text_layer(doc, layer, 1.0, width, height, &mut encoder, &mut keep)?,
             LayerKind::Particle => self.record_particle_layer(doc, layer, 1.0, width, height, &mut encoder, &mut keep)?,
             LayerKind::Path => self.record_path_layer(doc, layer, width, height, &msaa_view, &mut encoder, &mut keep)?,
-            LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, 1.0, width, height, &mut encoder, &mut keep)?,
+            LayerKind::Scene3d => self.record_scene3d_layer(doc, layer, 1.0, base_dir, width, height, &mut encoder, &mut keep)?,
             LayerKind::Group => self.record_group_layer(doc, layer, 1.0, base_dir, width, height, &mut encoder, &mut keep)?,
             LayerKind::Precomp => self.record_precomp_layer(doc, layer, 1.0, base_dir, width, height, &mut encoder, &mut keep)?,
         };

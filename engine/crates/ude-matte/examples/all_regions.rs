@@ -46,24 +46,6 @@ fn quantize(image: &RgbaImage, k: usize) -> (Vec<usize>, Vec<[u8; 3]>) {
     (labels, colors)
 }
 
-fn face_points(graph: &Graph, face: &Face) -> Vec<Vec<[f32; 2]>> {
-    let mut out = Vec::new();
-    for contour in &face.contours {
-        let mut points = Vec::new();
-        for reference in contour {
-            let segment = &graph.segments[reference.seg];
-            let ordered: Vec<[f32; 2]> = if reference.forward {
-                segment.points.iter().map(|(x,y)| [*x as f32, *y as f32]).collect()
-            } else {
-                segment.points.iter().rev().map(|(x,y)| [*x as f32, *y as f32]).collect()
-            };
-            for p in ordered { if points.last() != Some(&p) { points.push(p); } }
-        }
-        if points.len() >= 3 { out.push(points); }
-    }
-    out
-}
-
 fn face_area(graph: &Graph, face: &Face) -> f32 {
     let mut area = 0.0f32;
     for contour in &face.contours {

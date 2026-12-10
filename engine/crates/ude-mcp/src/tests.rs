@@ -2861,7 +2861,7 @@ mod engine_service_session_tests {
 
     #[test]
     fn session_restores_jobs_as_interrupted() {
-        let mut service = engine_service();
+        let service = engine_service();
         let queue = service.jobs().clone();
         let (_id, _cancelled, _children) = queue.create("png", "cache/job.png").expect("job");
         let path = std::env::temp_dir().join(format!("ude-jobs-{}.json", std::process::id()));

@@ -1,6 +1,6 @@
 //! Session state, undo history, frame cache, and jobs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
@@ -224,6 +224,7 @@ pub struct Session {
     pub vulkan: Option<crate::vulkan_bridge::VulkanBridge>,
     pub(crate) selection: Value,
     pub frames: HashMap<String, CachedFrame>,
+    pub(crate) frame_order: VecDeque<String>,
     pub last_render_revision: u64,
     pub recorder: Option<crate::recorder::RecorderService>,
     pub(crate) design_mode: String,
@@ -332,6 +333,7 @@ impl Session {
             vulkan: None,
             selection: json!({ "kind": "none", "ids": [] }),
             frames: HashMap::new(),
+            frame_order: VecDeque::new(),
             last_render_revision: 0,
             recorder: None,
             design_mode: "free".to_string(),
@@ -372,6 +374,7 @@ impl Session {
             vulkan: None,
             selection: json!({ "kind": "none", "ids": [] }),
             frames: HashMap::new(),
+            frame_order: VecDeque::new(),
             last_render_revision: 0,
             recorder: None,
             design_mode: "free".to_string(),
@@ -501,6 +504,7 @@ impl Session {
         self.doc = Some(entry.doc);
         self.revision = self.revision.saturating_add(1);
         self.frames.clear();
+        self.frame_order.clear();
         self.design_plan = None;
         self.autosave();
         Ok(())
@@ -522,6 +526,7 @@ impl Session {
         self.doc = Some(entry.doc);
         self.revision = self.revision.saturating_add(1);
         self.frames.clear();
+        self.frame_order.clear();
         self.design_plan = None;
         self.autosave();
         Ok(())
@@ -692,11 +697,29 @@ mod history_tests {
         session.undo().expect("undo");
         assert_eq!(session.revision, 6);
         assert!(session.frames.is_empty());
+        assert!(session.frame_order.is_empty());
 
         session.frames.insert("undo".to_string(), frame());
+        session.frame_order.push_back("undo".to_string());
         session.redo().expect("redo");
         assert_eq!(session.revision, 7);
         assert!(session.frames.is_empty());
+        assert!(session.frame_order.is_empty());
+    }
+
+    #[test]
+    fn frame_cache_evicts_in_insertion_order() {
+        let mut service = crate::EngineService::new();
+        service.insert_frame("a".to_string(), frame());
+        service.insert_frame("b".to_string(), frame());
+        service.insert_frame("c".to_string(), frame());
+        assert_eq!(service.oldest_frame().as_deref(), Some("a"));
+        service.insert_frame("a".to_string(), frame());
+        assert_eq!(service.oldest_frame().as_deref(), Some("b"));
+        service.remove_frame("b");
+        assert_eq!(service.oldest_frame().as_deref(), Some("c"));
+        service.clear_frames();
+        assert_eq!(service.oldest_frame(), None);
     }
 }
 

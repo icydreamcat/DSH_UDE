@@ -108,7 +108,8 @@ EngineService 当前只承担会话/持久化；不再回调 MCP。
 
 ```text
 JobQueue 预算只统计 queued/running；终态历史超过 budget*4 时按 job 序号淘汰最旧项
-undo/redo 保持 revision 严格单调递增，并清空 frames 缓存
+undo/redo 保持 revision 严格单调递增，并清空 frames 与 frame_order
+帧缓存按 frame_order 确定性 FIFO 淘汰；重复插入移到队尾
 is_edit_tool 覆盖 text_on_path / scene3d_*add / material_layer_add
 tool_in_toolset：engine_batch/engine_apply → design+session；material_preview/material_layer_add/material_compare → scene3d；material_layer_add → design；trace_soft_edges → design
 ```
@@ -158,6 +159,8 @@ staging buffer 帧末回收池化
   按层 AABB 建局部纹理，blend 用 rect 映射
   local_doc 使用未缩放文档尺寸；目标纹理按 scale 缩放
   scale != 1.0（含 Review 0.5×）不改变局部坐标语义
+  3D scene3d 记录接收 base_dir，材质烘焙不再读进程 cwd
+  帧末资源在 device.poll 成功后再回收；分块 flush 后也先 poll 再复用 staging
 ```
 
 运行时配置：
@@ -179,7 +182,8 @@ RenderStage::Final    同一条路径，全分辨率
 ```
 
 Review 不是交付物；Final 必须经过审阅门。  
-PSD 导出与 MaterialService::compare_cpu_wgpu 使用 Final/全分辨率，不再误用 Review 0.5×。
+PSD 导出与 MaterialService::compare_cpu_wgpu 使用 Final/全分辨率，不再误用 Review 0.5×。  
+ScenePort 的 base_dir 由 RenderService 注入，缺省回退当前目录；3D 材质烘焙与场景渲染共享同一工作区。
 
 ## 5. 2D 执行
 
@@ -584,6 +588,7 @@ current-state 只做运行摘要，master-backlog 只做索引/R11
 ```text
 BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通过
        CI 已覆盖 repo hygiene、architecture guard、cargo check/test、Python factory、Node guard
+`cargo check --workspace --all-targets` warning 为 0
        ude-mcp 的 opt2/codegen-units=1 临时补丁已撤销
        仍属开发构建，未发布；构建成功 ≠ 发布
 ```

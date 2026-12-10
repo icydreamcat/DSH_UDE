@@ -15,7 +15,11 @@ pub fn ensure_renderer(engine: &mut EngineService) -> Result<()> {
         return Ok(());
     }
     let config = engine.session().runtime_config().clone();
-    let renderer = RenderService::with_config(&config)?;
+    let base_dir = engine.session().workspace().ok();
+    let mut renderer = RenderService::with_config(&config)?;
+    if let Some(base_dir) = base_dir {
+        renderer = renderer.with_base_dir(base_dir);
+    }
     engine.session_mut().renderer = Some(renderer);
     Ok(())
 }

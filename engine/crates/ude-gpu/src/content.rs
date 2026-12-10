@@ -332,6 +332,7 @@ impl GpuRenderer {
         doc: &Document,
         layer: &Layer,
         scale: f32,
+        base_dir: &Path,
         width: u32,
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
@@ -349,7 +350,7 @@ impl GpuRenderer {
             && scene.render.scope != "selected"
             && scene.objects.len() <= 64
         {
-            return self.record_scene3d_gpu_ray_layer(doc, layer, &scene, scale, width, height, encoder, keep);
+            return self.record_scene3d_gpu_ray_layer(doc, layer, &scene, scale, base_dir, width, height, encoder, keep);
         }
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
@@ -390,6 +391,7 @@ impl GpuRenderer {
         layer: &Layer,
         scene: &ude_scene3d::Scene3d,
         scale: f32,
+        base_dir: &Path,
         width: u32,
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
@@ -401,11 +403,10 @@ impl GpuRenderer {
         let scene = compiled.scene;
         let tiles = compiled.tiles;
         let bvh = compiled.bvh;
-        let base_dir = std::env::current_dir().unwrap_or_default();
         let material_atlas = match ude_scene3d::bake_scene_atlas(
             &scene,
             ude_scene3d::atlas_tile_for_quality(&scene.render.quality),
-            &base_dir,
+            base_dir,
         ) {
             Ok(atlas) => Some(atlas),
             Err(error) => {

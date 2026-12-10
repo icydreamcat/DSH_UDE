@@ -2,7 +2,6 @@
 //!
 //! matte -> BoundaryGraph -> pen -> PathFunction -> function-domain merge -> SVG.
 
-use image::RgbaImage;
 use ude_matte::boundary::build_boundary_graph;
 use ude_matte::boundary_denoise::{denoise_boundary, BoundaryDenoiseOptions};
 use ude_matte::curve::PathFunction;

@@ -617,12 +617,20 @@ impl EngineService {
     pub fn recording_status(&mut self, args: &Value) -> Result<Value> { crate::recording::status(&mut self.session, args) }
     pub fn recording_stop(&mut self, args: &Value) -> Result<Value> { crate::recording::stop(&mut self.session, args) }
     pub fn frame_cached(&self, id: &str) -> Option<crate::session::CachedFrame> { self.session.frames.get(id).cloned() }
-    pub fn insert_frame(&mut self, id: String, frame: crate::session::CachedFrame) { self.session.frames.insert(id, frame); }
+    pub fn insert_frame(&mut self, id: String, frame: crate::session::CachedFrame) {
+        if self.session.frames.insert(id.clone(), frame).is_some() {
+            self.session.frame_order.retain(|key| key != &id);
+        }
+        self.session.frame_order.push_back(id);
+    }
     pub fn frame_count(&self) -> usize { self.session.frames.len() }
-    pub fn frame_keys(&self) -> Vec<String> { self.session.frames.keys().cloned().collect() }
+    pub fn frame_keys(&self) -> Vec<String> { self.session.frame_order.iter().cloned().collect() }
     pub fn recorder_status(&mut self) -> Option<Value> { self.session.recorder.as_mut().map(|recorder| recorder.status()) }
-    pub fn oldest_frame(&self) -> Option<String> { self.session.frames.keys().next().cloned() }
-    pub fn remove_frame(&mut self, id: &str) { self.session.frames.remove(id); }
+    pub fn oldest_frame(&self) -> Option<String> { self.session.frame_order.front().cloned() }
+    pub fn remove_frame(&mut self, id: &str) {
+        self.session.frames.remove(id);
+        self.session.frame_order.retain(|key| key != id);
+    }
     pub fn require_doc(&self) -> Result<&Document> { self.session.require_doc() }
     pub fn require_doc_mut(&mut self) -> Result<&mut Document> { self.session.require_doc_mut() }
     pub fn revision(&self) -> u64 { self.session.revision() }
@@ -675,7 +683,10 @@ impl EngineService {
     pub fn last_render_revision(&self) -> u64 { self.session.last_render_revision }
     pub fn set_last_render_revision(&mut self, revision: u64) { self.session.last_render_revision = revision; }
     pub fn frames(&self) -> &std::collections::HashMap<String, crate::session::CachedFrame> { &self.session.frames }
-    pub fn clear_frames(&mut self) { self.session.frames.clear(); }
+    pub fn clear_frames(&mut self) {
+        self.session.frames.clear();
+        self.session.frame_order.clear();
+    }
     pub fn jobs(&self) -> &crate::session::JobQueue { &self.session.jobs }
     pub fn jobs_status(&self, id: &str) -> Result<Value> { crate::jobs::status(&self.session, id) }
     pub fn jobs_cancel(&self, id: &str) -> Result<Value> { crate::jobs::cancel(&self.session, id) }

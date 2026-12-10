@@ -67,6 +67,7 @@ impl Default for RenderRequest {
 /// Service owning the GPU renderer. Adapters only pass documents/requests.
 pub struct RenderService {
     renderer: GpuRenderer,
+    base_dir: Option<std::path::PathBuf>,
 }
 
 impl RenderService {
@@ -77,7 +78,17 @@ impl RenderService {
     pub fn with_config(config: &RuntimeConfig) -> ude_core::Result<Self> {
         Ok(Self {
             renderer: GpuRenderer::with_config(config)?,
+            base_dir: None,
         })
+    }
+
+    pub fn with_base_dir(mut self, base_dir: impl Into<std::path::PathBuf>) -> Self {
+        self.base_dir = Some(base_dir.into());
+        self
+    }
+
+    pub fn set_base_dir(&mut self, base_dir: Option<std::path::PathBuf>) {
+        self.base_dir = base_dir;
     }
 
     pub fn render_document(
@@ -195,8 +206,12 @@ impl ude_scene3d::ScenePort for RenderService {
             scale: 1.0,
             stage: RenderStage::Final,
         };
-        self.render_document(&document, &render_request, Path::new("."))
-            .map(|output| output.rgba)
+        self.render_document(
+            &document,
+            &render_request,
+            self.base_dir.as_deref().unwrap_or(Path::new(".")),
+        )
+        .map(|output| output.rgba)
             .map_err(|error| error.to_string())
     }
 }
