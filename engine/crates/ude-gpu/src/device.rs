@@ -4,8 +4,16 @@ use crate::*;
 
 impl GpuRenderer {
     pub fn new() -> Result<Self> {
+        Self::with_config(&RuntimeConfig::default())
+    }
+
+    /// Construct with explicit engine settings; unset fields fall back to the
+    /// process environment for compatibility with standalone examples.
+    pub fn with_config(config: &RuntimeConfig) -> Result<Self> {
         let instance = wgpu::Instance::default();
-        let power_preference = if std::env::var("UDE_GPU_MODE")
+        let gpu_mode = config.gpu_mode.clone().or_else(|| std::env::var("UDE_GPU_MODE").ok());
+        let power_preference = if gpu_mode
+            .as_deref()
             .map(|mode| mode.eq_ignore_ascii_case("integrated") || mode.eq_ignore_ascii_case("low"))
             .unwrap_or(false)
         {
@@ -13,6 +21,11 @@ impl GpuRenderer {
         } else {
             wgpu::PowerPreference::HighPerformance
         };
+        let texture_budget_mb = config
+            .gpu_memory_mb
+            .or_else(|| std::env::var("UDE_GPU_TEXTURE_BUDGET_MB").ok().and_then(|value| value.parse().ok()))
+            .filter(|value| (64..=65536).contains(value))
+            .unwrap_or(4096);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference,
             compatible_surface: None,
@@ -909,6 +922,7 @@ impl GpuRenderer {
             texture_pool_bytes: Cell::new(0),
             chunk_texture_bytes: Cell::new(0),
             peak_texture_bytes: Cell::new(0),
+            texture_budget_mb,
         })
     }
 }

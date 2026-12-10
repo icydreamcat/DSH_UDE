@@ -160,6 +160,17 @@ staging buffer 帧末回收池化
   scale != 1.0（含 Review 0.5×）不改变局部坐标语义
 ```
 
+运行时配置：
+
+```text
+RuntimeConfig { cpu_cores, gpu_mode, gpu_memory_mb }
+Session 从 workspace ude-settings.json 解析并保存；不再写进程环境变量
+RenderService::with_config / GpuRenderer::with_config 接收显式配置
+  gpu_mode: 未设置时回退 UDE_GPU_MODE
+  gpu_memory_mb: 未设置时回退 UDE_GPU_TEXTURE_BUDGET_MB，默认 4096
+ensure_renderer 使用 session.runtime_config()
+```
+
 ### 4.3 Review / Final
 
 ```text
@@ -572,6 +583,7 @@ current-state 只做运行摘要，master-backlog 只做索引/R11
 
 ```text
 BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通过
+       CI 已覆盖 repo hygiene、architecture guard、cargo check/test、Python factory、Node guard
        ude-mcp 的 opt2/codegen-units=1 临时补丁已撤销
        仍属开发构建，未发布；构建成功 ≠ 发布
 ```
@@ -587,7 +599,7 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 | E-05 | Mask 生产层 | OPEN | 无 mask editor、add/subtract/intersect、track matte、adjustment layer、mask tracking、matte export |
 | E-06 | AI image/video provider | OPEN | 无 provider 配置、任务、导入、预算/凭证 |
 | E-07 | Recording UI / loopback | PARTIAL | FFmpeg/recorder 后端与面板开始/停止已有；独立进程/系统 loopback/完整 UI 未做 |
-| E-08 | Engine residual | OPEN | GPU denoise、native per-frame Vulkan、audio automation、`.udep` hardening、CI |
+| E-08 | Engine residual | OPEN | GPU denoise、native per-frame Vulkan、audio automation、`.udep` hardening；基础 CI 已落地 |
 | E-09 | Native data / extension API | PARTIAL | `AssetSource` 覆盖 image/video；`FrameExtension` post-frame 已执行；text/scene3d 仍直读，per-layer/graph insertion 未做。见 [render-extension.md](render-extension.md) |
 | V-01 | 矢量函数化原型 | PARTIAL | `ude-vectorize/src/geometric.rs` 已有自研 contour/arc/cubic fit；技术验证，未接冻结生产路径，论文化/泛化未做 |
 | D-02 | Live studio / 画布时间线 UI | DEFERRED | 后端 timeline/keyframe/audio/jobs 已有；无 canvas/timeline 面板；产品曾定 Settings-only |

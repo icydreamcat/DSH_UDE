@@ -58,8 +58,9 @@ Panel requirements clarified：RT intensity=光追/光栅混合、1080p/4K=canva
 ```text
 active 14：OPEN 6 / PARTIAL 8；DEFERRED 1（D-02）
 构建状态 BLD-1（已恢复稳定）
+CI：hygiene + architecture + cargo check/test + Python factory + Node guard
 R11 规划 5（PLANNED）
-Phase 0：B-01/B-02/B-03/B-04/B-05/B-07/B-08 + MCP 门禁/toolset 已完成
+Phase 0：B-01/B-02/B-03/B-04/B-05/B-06/B-07/B-08 + MCP 门禁/toolset + CI 已完成
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -73,7 +74,7 @@ AI/录制：image/video provider、独立录制 UI/loopback
 Skill：runtime、192 draft triage、审批 UI
 矢量：自研函数化原型（技术验证）
 面板/工作室：live studio UI DEFERRED、live mode 切换 PARTIAL
-引擎：GPU denoise、Vulkan native layer、audio automation、CI
+引擎：GPU denoise、Vulkan native layer、audio automation、.udep hardening
 ```
 
 ## 渲染
@@ -89,7 +90,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             116
-tests:             128 targeted (ude-gpu 66 / ude-mcp 53 + 6 ignored / ude-service 9)
+tests:             129 targeted (ude-gpu 66 / ude-mcp 53 + 6 ignored / ude-service 10)
 toolsets:          all 116 / design 82 / session 31 / project 19 / audio 6 / output 8 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）

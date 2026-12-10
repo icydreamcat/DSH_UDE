@@ -626,6 +626,7 @@ impl EngineService {
     pub fn require_doc(&self) -> Result<&Document> { self.session.require_doc() }
     pub fn require_doc_mut(&mut self) -> Result<&mut Document> { self.session.require_doc_mut() }
     pub fn revision(&self) -> u64 { self.session.revision() }
+    pub fn runtime_config(&self) -> &crate::RuntimeConfig { self.session.runtime_config() }
     pub fn bump_revision(&mut self) { self.session.bump_revision(); }
     pub fn workspace(&self) -> Result<PathBuf> { self.session.workspace() }
     pub fn resolve_workspace_path(&self, requested: Option<&str>, default: &str) -> Result<PathBuf> { self.session.resolve_workspace_path(requested, default) }

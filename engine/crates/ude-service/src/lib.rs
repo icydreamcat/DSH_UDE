@@ -71,8 +71,12 @@ pub struct RenderService {
 
 impl RenderService {
     pub fn new() -> ude_core::Result<Self> {
+        Self::with_config(&RuntimeConfig::default())
+    }
+
+    pub fn with_config(config: &RuntimeConfig) -> ude_core::Result<Self> {
         Ok(Self {
-            renderer: GpuRenderer::new()?,
+            renderer: GpuRenderer::with_config(config)?,
         })
     }
 
@@ -198,7 +202,7 @@ impl ude_scene3d::ScenePort for RenderService {
 }
 
 pub use session::{JobQueue, JobView, Session};
-pub use ude_gpu::{FontFace, FontFamily, FontSummary, has_font_family, measure_text_advances, system_font_families, system_font_summary};
+pub use ude_gpu::{FontFace, FontFamily, FontSummary, RuntimeConfig, has_font_family, measure_text_advances, system_font_families, system_font_summary};
 pub use command::{CommandApplied, EngineCommand, EngineService, LayerPlacement, LayerUpdate, ObjectPatch, RenderToolRequest};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 

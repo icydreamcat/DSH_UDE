@@ -11,10 +11,12 @@ use crate::{RenderRequest, RenderService};
 pub fn new_renderer() -> Result<RenderService> { RenderService::new() }
 
 pub fn ensure_renderer(engine: &mut EngineService) -> Result<()> {
-    let session = engine.session_mut();
-    if session.renderer.is_none() {
-        session.renderer = Some(RenderService::new()?);
+    if engine.session().renderer.is_some() {
+        return Ok(());
     }
+    let config = engine.session().runtime_config().clone();
+    let renderer = RenderService::with_config(&config)?;
+    engine.session_mut().renderer = Some(renderer);
     Ok(())
 }
 

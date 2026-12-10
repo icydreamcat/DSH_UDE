@@ -2550,3 +2550,9 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `a30aefd` B-01/B-03/B-04：layer-local `local_doc` 改用未缩放文档尺寸，目标纹理按 scale 缩放，`target_rect` 用 doc_w/doc_h；局部 bounds 超 `MAX_CANVAS` 回退整画布；PSD 导出改 `Export/Final` 并加固负坐标 fallback；`MaterialService::compare_cpu_wgpu` 改 `Final`，新增 CPU/wgpu 全尺寸断言。
   - `7606bbe` B-05/B-07/B-08 + MCP：JobQueue 仅计 `queued`/`running`，历史超 `budget*4` 淘汰最旧终态；undo/redo revision 严格递增并清空 frames；`ExecutorGuard` 保护 `render_inner` 早退，`render_layer` 逐条 effect + 显式 flush；`is_edit_tool` 补 `text_on_path`/`scene3d_*add`/`material_layer_add`，清理幽灵名，`capabilities` 补 `scene3d`；toolset 补 `engine_batch`/`engine_apply`/`material_*`/`trace_soft_edges`；删除 `tools/engine.rs` 重复 `"ok"` 键。
   - 验收：ude-gpu 66/66（42 unit + 24 integration，含 ignored）；ude-mcp 53 passed + 6 ignored；ude-service 9 passed；`cargo check --workspace` 0 warning；architecture guard OK。
+
+- 2026-12-10：Phase 0 Batch 4 收尾（B-06 RuntimeConfig、CI、仓库残留、文档同步）。
+  - B-06：新增 `RuntimeConfig { cpu_cores, gpu_mode, gpu_memory_mb }`，Session 从 `ude-settings.json` 解析并保存；删除 `unsafe { std::env::set_var }`；`RenderService::with_config` / `GpuRenderer::with_config` 显式接收配置，未设置时回退环境变量；`render_runtime::ensure_renderer` 透传 session 配置。
+  - CI：`core.quotepath=false` 前置，新增 architecture guard、`cargo test --workspace`、Python factory 单测、Node guard 单测。
+  - 清理：删除 `engine/` 根目录 19 个误追踪实验 SVG/PNG；移除 `ude-gpu/examples/clean_frame.rs` 未使用 `std::path::Path`。
+  - 验收：ude-service 10 passed；ude-mcp 53 passed + 6 ignored；ude-gpu 66/66（含 ignored）；`cargo check --workspace` 0 warning；Python factory 26 tests + Node plan guard OK；architecture guard OK；repo hygiene 通过。

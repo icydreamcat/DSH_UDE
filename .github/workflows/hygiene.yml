@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
 
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.quotepath
+  GIT_CONFIG_VALUE_0: 'false'
+
 jobs:
   hygiene:
     runs-on: windows-latest
@@ -12,6 +17,9 @@ jobs:
       - name: Check repo hygiene
         shell: pwsh
         run: ./tools/dev/check-repo-hygiene.ps1
+      - name: Check architecture boundaries
+        shell: pwsh
+        run: ./tools/dev/check-architecture.ps1
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -19,3 +27,10 @@ jobs:
       - name: Cargo check workspace
         working-directory: engine
         run: cargo check --workspace --locked
+      - name: Cargo test workspace
+        working-directory: engine
+        run: cargo test --workspace --locked
+      - name: Python factory tests
+        run: python -m unittest discover -s tools/factory/tests
+      - name: Node plan guard test
+        run: node agent/guard/test-plan-guard.mjs

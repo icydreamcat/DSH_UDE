@@ -110,12 +110,7 @@ impl GpuRenderer {
         let mut current = 0usize;
 
         let mut visible_layer_count = 0usize;
-        let texture_budget = std::env::var("UDE_GPU_TEXTURE_BUDGET_MB")
-            .ok()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(4096)
-            * 1024
-            * 1024;
+        let texture_budget = self.texture_budget_mb * 1024 * 1024;
         let mut layer_textures: Vec<wgpu::Texture> = Vec::new();
         let mut blend_keep: Vec<(wgpu::Buffer, wgpu::BindGroup)> = Vec::new();
         let mut content_keep = FrameKeep::default();

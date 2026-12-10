@@ -1,4 +1,3 @@
-use std::path::Path;
 use ude_core::{
     CanvasFilter, Document, FilterEntry, ImageFit, ImageSpec, LayerKind, LayerSpec, PathSpec,
     TextSpec,

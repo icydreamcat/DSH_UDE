@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use ude_core::{Document, Result, UdeError};
+use ude_gpu::RuntimeConfig;
 use crate::RenderService;
 
 pub struct CommandRecord {
@@ -211,6 +212,7 @@ pub struct Session {
     pub doc: Option<Document>,
     pub renderer: Option<RenderService>,
     pub workspace: Option<PathBuf>,
+    runtime_config: RuntimeConfig,
     pub revision: u64,
     pub undo: Vec<CommandRecord>,
     pub redo: Vec<CommandRecord>,
@@ -299,6 +301,8 @@ impl Session {
         self.plan_lock = lock;
         self.architecture_required = lock;
     }
+    pub fn runtime_config(&self) -> &RuntimeConfig { &self.runtime_config }
+
     pub fn revision(&self) -> u64 { self.revision }
     pub fn bump_revision(&mut self) { self.revision += 1; }
     pub fn actor_role(&self) -> &str { &self.actor_role }
@@ -318,6 +322,7 @@ impl Session {
             doc: None,
             renderer: None,
             workspace: None,
+            runtime_config: RuntimeConfig::default(),
             revision: 0,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -357,6 +362,7 @@ impl Session {
             doc: None,
             renderer: None,
             workspace: Some(path.into()),
+            runtime_config: RuntimeConfig::default(),
             revision: 0,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -427,26 +433,21 @@ impl Session {
         if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {
             self.canvas_preset = preset.to_string();
         }
-        if let Some(cores) = value.get("cpuCores").and_then(Value::as_u64) {
-            if (1..=256).contains(&cores) {
-                // Set before the first Rayon pool is initialized.
-                unsafe {
-                    std::env::set_var("RAYON_NUM_THREADS", cores.to_string());
-                }
-            }
+        let mut runtime = self.runtime_config.clone();
+        if let Some(cores) = value.get("cpuCores").and_then(Value::as_u64)
+            && (1..=256).contains(&cores)
+        {
+            runtime.cpu_cores = Some(cores as usize);
         }
         if let Some(gpu) = value.get("gpuMode").and_then(Value::as_str) {
-            unsafe {
-                std::env::set_var("UDE_GPU_MODE", gpu);
-            }
+            runtime.gpu_mode = Some(gpu.to_string());
         }
-        if let Some(mb) = value.get("gpuMemoryMb").and_then(Value::as_u64) {
-            if (64..=65536).contains(&mb) {
-                unsafe {
-                    std::env::set_var("UDE_GPU_TEXTURE_BUDGET_MB", mb.to_string());
-                }
-            }
+        if let Some(mb) = value.get("gpuMemoryMb").and_then(Value::as_u64)
+            && (64..=65536).contains(&mb)
+        {
+            runtime.gpu_memory_mb = Some(mb);
         }
+        self.runtime_config = runtime;
         self.settings_source = Some(path.display().to_string());
     }
 
@@ -646,6 +647,35 @@ mod history_tests {
             width: 1,
             height: 1,
         }
+    }
+
+    #[test]
+    fn workspace_settings_populate_runtime_config_without_env_writes() {
+        let root = std::env::temp_dir().join(format!("ude-runtime-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cache")).expect("cache");
+        std::fs::write(
+            root.join("cache").join("ude-settings.json"),
+            r#"{"cpuCores":6,"gpuMode":"integrated","gpuMemoryMb":2048}"#,
+        )
+        .expect("settings");
+        let before = (
+            std::env::var("RAYON_NUM_THREADS").ok(),
+            std::env::var("UDE_GPU_MODE").ok(),
+            std::env::var("UDE_GPU_TEXTURE_BUDGET_MB").ok(),
+        );
+        let session = Session::with_workspace(&root);
+        let config = session.runtime_config();
+        assert_eq!(config.cpu_cores, Some(6));
+        assert_eq!(config.gpu_mode.as_deref(), Some("integrated"));
+        assert_eq!(config.gpu_memory_mb, Some(2048));
+        let after = (
+            std::env::var("RAYON_NUM_THREADS").ok(),
+            std::env::var("UDE_GPU_MODE").ok(),
+            std::env::var("UDE_GPU_TEXTURE_BUDGET_MB").ok(),
+        );
+        assert_eq!(before, after);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

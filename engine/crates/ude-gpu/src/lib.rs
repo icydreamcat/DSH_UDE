@@ -119,6 +119,16 @@ use bytemuck::{Pod, Zeroable};
 use image::imageops::{self, FilterType};
 use serde::Serialize;
 
+/// Explicit runtime choices passed from the engine boundary.
+///
+/// `None` means "use the process environment fallback" for compatibility.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeConfig {
+    pub cpu_cores: Option<usize>,
+    pub gpu_mode: Option<String>,
+    pub gpu_memory_mb: Option<u64>,
+}
+
 use ude_core::{
     CanvasFilter, Document, FilterEntry, ImageFit, Layer, LayerKind, MAX_CANVAS, MaskSpec,
     ParticleSpec, Result, UdeError, hex_to_linear_rgba, parse_hex,
@@ -503,6 +513,7 @@ pub struct GpuRenderer {
     texture_pool_bytes: Cell<u64>,
     chunk_texture_bytes: Cell<u64>,
     peak_texture_bytes: Cell<u64>,
+    texture_budget_mb: u64,
 }
 
 impl GpuRenderer {
