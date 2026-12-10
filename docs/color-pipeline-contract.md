@@ -37,12 +37,13 @@ export：
 后果：
 
 ```text
-1. hex 色进 sRGB target 会被再次编码，50% 灰可能变成 ~188 而不是 128
-2. 图片与纯色在 shader 里处于不同空间，混色不可比
-3. GPU blend 在 linear，CPU effects 在 sRGB，同一效果两条路径不一致
-4. 半透明组/预合成没有统一的预乘/反预乘边界，边缘会发黑/发亮
-5. 3D 结果进入 2D 合成时没有明确的 linear→sRGB 转换点
-6. PSD 导出 composite/图层各自走不同路径，无法保证与 PNG 一致
+1. 纯色路径 `hex_to_linear_rgba` + sRGB target 基本正确；
+   但 effect uniform 多用 raw `parse_hex`，是否 linear→sRGB 取决于各 shader
+2. blend.wgsl 在 linear 空间做 Adobe blend，而 Photoshop/CSS 定义在 sRGB
+3. CPU effects 在 sRGB 字节上算，GPU effects 有的显式 linear→sRGB，有的没有
+4. 半透明组/预合成没有统一的预乘/反预乘边界，边缘可能发黑/发亮
+5. 3D 结果进入 2D 合成时依赖 target 格式隐式转换，没有显式边界
+6. PSD composite 走 Review 0.5× 回退，与 PNG/最终合成不一致
 ```
 
 ## 2. 目标契约
@@ -152,9 +153,10 @@ PSD：composite 与图层来自同一最终合成；不因 scale 回退 CPU
 ### 4.1 色彩
 
 ```text
-#808080 填充 → 8-bit 128（不是 188）
-#808080 叠加 #808080 multiply → 64
+#808080 纯色填充 → 8-bit 128
+#808080 multiply #808080 → 64（sRGB 语义）
 #FFFFFF 50% alpha over #000000 → 128
+同一 #808080 经纯色 / colorOverlay / filter 三条路径 → 每通道差 ≤1/255
 ```
 
 ### 4.2 Alpha
