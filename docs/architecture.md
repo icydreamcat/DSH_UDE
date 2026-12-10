@@ -190,6 +190,17 @@ blend.wgsl
   光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
 ```
 
+Skill v2 与 Studio（S2-A）：
+
+```text
+layer 扩展为 logic/profile/style/technique/specialty（specialty 为平级独立包）
+manifest 可选 schema_version/code/code_label/name_zh/stage/block_types/enhances/
+  soft_tensions/alternatives/profile_hub/style_contract/technique_spec/specialty_contract
+skill_search 返回 code/codeLabel/nameZh/schemaVersion 等兼容字段
+Skill Review Studio 支持 code 排序、五段完整性、5 层筛选、Markdown 反馈导出
+Rust 索引继续 load 任意 knowledge 相对 path（含 specialties/）
+```
+
 人机轻协同（P2-4）：
 
 ```text

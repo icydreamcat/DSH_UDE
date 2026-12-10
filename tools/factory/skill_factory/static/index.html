@@ -78,6 +78,21 @@
     .pill.rejected { background: var(--bad-soft); color: var(--bad); }
     .pill.published { background: #e4e1f2; color: #4f4780; }
     .pill.hold { background: #e8e6e0; color: #555; }
+    .code-pill { background: #1d2628; color: #fff; border-radius: 5px; padding: 2px 7px; font: 600 11px/1.4 ui-monospace, monospace; }
+    .layer-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 4px 0 10px; }
+    .layer-tab { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
+    .layer-tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .layer-tab.specialty { border-left: 3px solid var(--accent); }
+    .v2bar { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 0; }
+    .v2bar span { border-radius: 999px; padding: 2px 8px; font-size: 11px; background: var(--ok-soft); color: var(--ok); }
+    .v2bar span.missing { background: var(--bad-soft); color: var(--bad); }
+    .chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; font-size: 11px; color: var(--muted); }
+    .shortcut { font-size: 11px; color: var(--muted); }
+    .md h1, .md h2, .md h3, .md h4 { margin: 14px 0 6px; }
+    .md table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .md td, .md th { border: 1px solid var(--line); padding: 4px 6px; }
+    .md pre { background: #f7f4ec; padding: 10px; border-radius: 8px; overflow: auto; }
+    .md code { background: #f0ece2; padding: 1px 4px; border-radius: 4px; }
     .score { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
     .detail { padding: 26px 34px 60px; max-width: 1120px; }
     .empty { color: var(--muted); text-align: center; padding: 90px 20px; }
@@ -142,6 +157,7 @@
   <header class="topbar">
     <div class="brand"><h1>UDE 技能评审台</h1><span>AI 初筛 · 人工终审</span></div>
     <div class="stats" id="stats"></div>
+    <button class="btn" id="export-feedback">导出评审意见</button>
     <button class="btn" id="merge-open">库内合并</button>
     <button class="btn primary" id="ingest-open">＋ 抓取提炼</button>
   </header>
@@ -150,12 +166,14 @@
     <aside class="sidebar">
       <input class="search" id="search" placeholder="搜索名称、标签、摘要、来源…">
       <div class="tabs" id="status-tabs"></div>
+      <div class="layer-tabs" id="layer-tabs"></div>
       <div class="filter-row">
         <select id="layer-filter"><option value="">全部层级</option></select>
       </div>
       <div class="filter-row">
         <select id="category-filter"><option value="">全部细分</option></select>
       </div>
+      <div class="shortcut">j/k 切换 · a 通过 · h 搁置 · r 拒绝 · n 备注 · Ctrl+Enter 保存</div>
       <div class="list" id="list"></div>
     </aside>
 
@@ -205,9 +223,10 @@
   <script>
     const FALLBACK_LAYERS = [
       { id: "logic", name: "Logic", nameZh: "逻辑" },
-      { id: "profile", name: "Profile", nameZh: "画像" },
+      { id: "profile", name: "Profile", nameZh: "体裁" },
       { id: "style", name: "Style", nameZh: "风格" },
       { id: "technique", name: "Technique", nameZh: "技法" },
+      { id: "specialty", name: "Specialty", nameZh: "专项" },
     ];
     const state = {
       skills: [], categories: [], layers: [], counts: {},
@@ -327,9 +346,10 @@
 
     function renderStats() {
       const c = state.counts;
-      $("stats").innerHTML = [
-        ["待审", c.pending || 0], ["已批准", c.approved || 0], ["已发布", c.published || 0], ["全部", state.skills.length],
-      ].map(([label, value]) => `<span class="stat">${label} <b>${value}</b></span>`).join("");
+      const reviewed = (c.approved || 0) + (c.hold || 0) + (c.rejected || 0);
+      $("stats").innerHTML = `<span class="stat">已审 <b>${reviewed}</b> / ${state.skills.length}</span>` +
+        [["通过", c.approved || 0], ["搁置", c.hold || 0], ["拒绝", c.rejected || 0], ["待审", c.pending || 0]]
+          .map(([label, value]) => `<span class="stat">${label} <b>${value}</b></span>`).join("");
     }
 
     function renderFilters() {
@@ -337,6 +357,13 @@
         .map(([id, label]) => `<button class="tab ${state.filter.status === id ? "active" : ""}" data-status="${id}">${label}</button>`).join("");
       $("status-tabs").querySelectorAll("button").forEach((button) => {
         button.onclick = () => { state.filter.status = button.dataset.status; renderFilters(); renderList(); };
+      });
+      const layerCounts = {};
+      state.skills.forEach((skill) => { layerCounts[skill.layer] = (layerCounts[skill.layer] || 0) + 1; });
+      $("layer-tabs").innerHTML = [["", "全部", state.skills.length], ...layers().map((layer) => [layer.id, layer.nameZh || layer.name, layerCounts[layer.id] || 0])]
+        .map(([id, label, count]) => `<button class="layer-tab ${state.filter.layer === id ? "active" : ""} ${id === "specialty" ? "specialty" : ""}" data-layer="${esc(id)}">${esc(label)} ${count}</button>`).join("");
+      $("layer-tabs").querySelectorAll("button").forEach((button) => {
+        button.onclick = () => { state.filter.layer = button.dataset.layer; renderFilters(); renderList(); };
       });
       const layerFilter = $("layer-filter");
       layerFilter.innerHTML = `<option value="">全部层级</option>` + layerOptions(state.filter.layer);
@@ -357,7 +384,7 @@
         if (state.filter.category && `${skill.layer}/${skill.category}` !== state.filter.category) return false;
         if (state.filter.layer && skill.layer !== state.filter.layer) return false;
         if (!q) return true;
-        const haystack = [skill.id, skill.name, skill.summary, skill.category, categoryLabel(skill.layer, skill.category), layerLabel(skill.layer), ...(skill.tags || []), ...(skill.tags || []).map(tagLabel), ...(skill.sourceUrls || [])].join(" ").toLowerCase();
+        const haystack = [skill.id, skill.code, skill.codeLabel, skill.name, skill.nameZh, skill.summary, skill.thesis, skill.category, categoryLabel(skill.layer, skill.category), layerLabel(skill.layer), ...(skill.tags || []), ...(skill.tags || []).map(tagLabel), ...(skill.sourceUrls || [])].join(" ").toLowerCase();
         return haystack.includes(q);
       });
     }
@@ -374,8 +401,8 @@
             <span class="pill ${esc(skill.status)}">${statusLabel(skill.status)}</span>
             <span class="score">${skill.score == null ? "—" : Number(skill.score).toFixed(2)}</span>
           </div>
-          <h3>${esc(skill.name)}</h3>
-          <p>${esc(skill.summary || skill.thesis || "暂无摘要")}</p>
+          <h3>${skill.code ? `<span class="code-pill">${esc(skill.code)}</span> ` : ""}${esc(skill.nameZh || skill.name)}</h3>
+          <p>${skill.nameZh ? esc(skill.name) + " · " : ""}${esc(skill.summary || skill.thesis || "暂无摘要")}</p>
           <div class="meta">
             <span class="pill">${esc(categoryLabel(skill.layer, skill.category))}</span>
             <span>${esc(layerLabel(skill.layer))}</span>
@@ -458,8 +485,11 @@
         <div class="detail-head">
           <div>
             <div class="meta"><span class="pill ${esc(detail.status)}">${statusLabel(detail.status)}</span><span>${esc(layerLabel(detail.layer))}</span><span>${esc(categoryLabel(detail.layer, detail.category))}</span>${langToggle}</div>
-            <h2>${esc(detail.name)}</h2>
+            <h2>${detail.code ? `<span class="code-pill">${esc(detail.code)}</span> ` : ""}${esc(detail.nameZh || detail.name)}</h2>
+            ${detail.nameZh ? `<div class="meta">${esc(detail.name)}</div>` : ""}
             <p>${esc(translatedThesis || detail.thesis)}</p>
+            ${detail.v2Sections ? `<div class="v2bar">${(detail.v2Sections.required || []).map((section) => `<span class="${detail.v2Sections.present.includes(section) ? "" : "missing"}">${esc(section)}</span>`).join("")}</div>` : ""}
+            <div class="meta" style="margin-top:8px">${[...(detail.stage || []), ...(detail.blockTypes || []), ...(detail.requires || []), ...(detail.enhances || [])].map((item) => `<span class="chip">${esc(item)}</span>`).join("")}</div>
           </div>
           <div class="detail-actions">${reviewButtons(detail)}</div>
         </div>
@@ -525,9 +555,10 @@
               <h4 style="margin-top:16px">风险</h4>
               ${(ai.risks || []).map((risk) => `<div class="notice warn">${esc(risk)}</div>`).join("") || `<div style="color:var(--muted)">—</div>`}
             </div>
+            ${(({profile: detail.profileHub, style: detail.styleContract, technique: detail.techniqueSpec, specialty: detail.specialtyContract})[detail.layer]) ? `<div class="panel" style="margin-top:16px"><h4>${esc(detail.layer)} contract</h4><pre class="excerpt">${esc(JSON.stringify((({profile: detail.profileHub, style: detail.styleContract, technique: detail.techniqueSpec, specialty: detail.specialtyContract})[detail.layer]), null, 2))}</pre></div>` : ""}
             <div class="panel" style="margin-top:16px">
-              <h4>SKILL.md 摘要</h4>
-              <div class="excerpt">${esc(detail.skillExcerpt || "")}</div>
+              <h4>SKILL.md 正文 <button class="btn ghost" id="md-toggle" style="float:right;padding:2px 7px">源码</button></h4>
+              <div class="excerpt md" id="skill-md" data-rendered="1">${mdToHtml(detail.skillExcerpt || "")}</div>
             </div>
           </div>
         </div>`;
@@ -547,6 +578,15 @@
       $("rescreen").onclick = rescreenCurrent;
       const retranslate = $("retranslate");
       if (retranslate) retranslate.onclick = () => ensureTranslation(true);
+      const mdToggle = $("md-toggle");
+      if (mdToggle) mdToggle.onclick = () => {
+        const box = $("skill-md");
+        if (box.dataset.rendered === "1") {
+          box.classList.remove("md"); box.textContent = state.detail?.skillExcerpt || ""; box.dataset.rendered = "0"; mdToggle.textContent = "渲染";
+        } else {
+          box.classList.add("md"); box.innerHTML = mdToHtml(state.detail?.skillExcerpt || ""); box.dataset.rendered = "1"; mdToggle.textContent = "源码";
+        }
+      };
     }
 
     function updateReviewLayer() {
@@ -667,6 +707,30 @@
       $("ingest-category").innerHTML = categoryOptions(layer, "", "由 AI 建议（可稍后调整）");
     }
 
+    function escMd(value) { return esc(value); }
+    function mdToHtml(markdown) {
+      let text = esc(markdown || "").replace(/\r\n?/g, "\n");
+      const blocks = [];
+      text = text.replace(/```([\s\S]*?)```/g, (_, code) => { blocks.push(`<pre><code>${code.trim()}</code></pre>`); return `@@BLOCK${blocks.length - 1}@@`; });
+      text = text.replace(/^#### (.*)$/gm, "<h4>$1</h4>").replace(/^### (.*)$/gm, "<h3>$1</h3>").replace(/^## (.*)$/gm, "<h2>$1</h2>").replace(/^# (.*)$/gm, "<h1>$1</h1>");
+      text = text.replace(/^&gt; (.*)$/gm, "<blockquote>$1</blockquote>");
+      text = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
+      text = text.replace(/^- \[ \] (.*)$/gm, "<li>☐ $1</li>").replace(/^- \[x\] (.*)$/gmi, "<li>☑ $1</li>");
+      text = text.replace(/^\s*[-*] (.*)$/gm, "<li>$1</li>").replace(/^\s*\d+\. (.*)$/gm, "<li>$1</li>");
+      text = text.replace(/((?:<li>.*<\/li>\n?)+)/g, (m) => `<ul>${m.replace(/\n/g, "")}</ul>`);
+      text = text.replace(/\n{2,}/g, "</p><p>").replace(/\n/g, "<br>");
+      text = "<p>" + text + "</p>";
+      text = text.replace(/<p>(<\/?(?:h[1-4]|ul|blockquote|pre)[^>]*>)/g, "$1").replace(/(<\/(?:h[1-4]|ul|blockquote|pre)>)<\/p>/g, "$1");
+      blocks.forEach((block, index) => { text = text.replace(`@@BLOCK${index}@@`, block); });
+      return text;
+    }
+
+    async function exportFeedback(scope) {
+      const data = await api(`/api/export-feedback?scope=${encodeURIComponent(scope)}`);
+      try { await navigator.clipboard.writeText(data.markdown); toast("评审意见已复制"); }
+      catch { window.prompt("复制评审意见", data.markdown); }
+    }
+
     async function refresh() {
       const data = await api("/api/state");
       state.skills = data.skills;
@@ -686,6 +750,22 @@
     $("category-filter").onchange = (event) => { state.filter.category = event.target.value; renderList(); };
     $("layer-filter").onchange = (event) => { state.filter.layer = event.target.value; renderList(); };
     $("ingest-layer").onchange = renderIngestCategories;
+    $("export-feedback").onclick = () => exportFeedback("all");
+    document.addEventListener("keydown", (event) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")) {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && document.activeElement?.id === "review-notes") {
+          event.preventDefault();
+          saveReview(state.detail?.status || "pending");
+        }
+        return;
+      }
+      const list = filtered();
+      const index = list.findIndex((item) => item.id === state.selected);
+      if (event.key === "j" || event.key === "ArrowDown") { event.preventDefault(); if (list[index + 1]) selectSkill(list[index + 1].id); }
+      if (event.key === "k" || event.key === "ArrowUp") { event.preventDefault(); if (index > 0) selectSkill(list[index - 1].id); }
+      if (["a", "h", "r"].includes(event.key) && state.detail && !state.detail.published) saveReview({a: "approved", h: "hold", r: "rejected"}[event.key]);
+      if (event.key === "n") { event.preventDefault(); $("review-notes")?.focus(); }
+    });
     $("merge-open").onclick = openMerge;
     $("merge-close").onclick = () => $("merge-modal").classList.remove("open");
     $("merge-modal").onclick = (event) => { if (event.target === $("merge-modal")) $("merge-modal").classList.remove("open"); };

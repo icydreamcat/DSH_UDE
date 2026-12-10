@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import re
 import os
 import subprocess
 import sys
@@ -26,6 +27,14 @@ from .translation import translate_package, translation_status
 from .yaml_lite import loads_flow_map
 
 STATIC = Path(__file__).resolve().parent / "static"
+V2_SECTIONS = ["决策提问", "核心判断与原理", "技法与相对比例配方", "反偷懒黑名单", "视觉自检清单"]
+
+
+def _v2_sections(text: str) -> dict[str, Any]:
+    headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+    present = [heading for heading in V2_SECTIONS if heading in headings]
+    missing = [heading for heading in V2_SECTIONS if heading not in headings]
+    return {"required": V2_SECTIONS, "present": present, "missing": missing, "complete": not missing}
 MAX_BODY = 1_000_000
 
 
@@ -159,6 +168,8 @@ class SkillStore:
         review = load_review(package)
         ai = _read_json(package / "ai_review.json", {})
         validation = _read_json(package / "validation.json", {})
+        if not validation:
+            validation = validate_package(package, repo_root=self.repo_root)
         references = _read_json(package / "references.json", [])
         dedupe = _read_json(package / "dedupe.json", {"maxScore": 0.0, "matches": []})
         translation = _read_json(package / "translations.zh.json", None)
@@ -205,6 +216,27 @@ class SkillStore:
             "reviewedBy": review.get("reviewedBy", ""),
             "notes": review.get("notes", ""),
             "library": library,
+            "schemaVersion": int(manifest.get("schema_version") or 1),
+            "code": manifest.get("code", ""),
+            "codeLabel": manifest.get("code_label", ""),
+            "nameZh": manifest.get("name_zh", ""),
+            "stage": manifest.get("stage", []),
+            "blockTypes": manifest.get("block_types", []),
+            "requires": manifest.get("requires", []),
+            "conflicts": manifest.get("conflicts", []),
+            "enhances": manifest.get("enhances", []),
+            "softTensions": manifest.get("soft_tensions", []),
+            "alternatives": manifest.get("alternatives", []),
+            "logic": manifest.get("logic", []),
+            "profileHub": manifest.get("profile_hub", {}),
+            "styleContract": manifest.get("style_contract", {}),
+            "techniqueSpec": manifest.get("technique_spec", {}),
+            "specialtyContract": manifest.get("specialty_contract", {}),
+            "when": manifest.get("when", []),
+            "whenNot": manifest.get("when_not", []),
+            "checks": manifest.get("checks", []),
+            "source": manifest.get("source", {}),
+            "v2Sections": _v2_sections(skill_text) if int(manifest.get("schema_version") or 1) == 2 else None,
         }
         return record
 
@@ -218,16 +250,22 @@ class SkillStore:
             record = self._record(path, True)
             if record:
                 records.append(record)
+        for path in sorted((self.repo_root / "knowledge" / "specialties").glob("*")):
+            if path.is_dir():
+                record = self._record(path, True)
+                if record:
+                    records.append(record)
         unique: dict[str, dict[str, Any]] = {}
         for record in records:
             existing = unique.get(record["id"])
             if existing is None or record["published"] or not existing["published"]:
                 unique[record["id"]] = record
-        ordered = sorted(
-            unique.values(),
-            key=lambda item: (item["status"] != "pending", -(item.get("score") or 0), item["name"] or ""),
-        )
-        return ordered
+        layer_order = {layer: index for index, layer in enumerate(LAYER_ORDER)}
+        def sort_key(item: dict[str, Any]):
+            code = str(item.get("code") or "")
+            parts = tuple(int(part) if part.isdigit() else part for part in re.split(r"(\d+)", code) if part)
+            return (layer_order.get(item.get("layer"), 99), 0 if code else 1, parts, item.get("id", ""))
+        return sorted(unique.values(), key=sort_key)
 
     def find(self, skill_id: str) -> dict[str, Any] | None:
         return next((item for item in self.all() if item["id"] == skill_id), None)
@@ -266,11 +304,60 @@ class SkillStore:
             "translation": translation if isinstance(translation, dict) else None,
             "translationStatus": translation_status(package, translation if isinstance(translation, dict) else None),
             "recipe": recipe,
-            "skillExcerpt": skil[:6000],
+            "skillExcerpt": skil[:14000],
             "sourceExcerpt": source_text,
             "categories": load_categories(self.repo_root / "knowledge"),
             "layers": load_taxonomy(self.repo_root / "knowledge"),
         }
+
+    def export_feedback(self, scope: str = "all") -> dict[str, Any]:
+        records = self.all()
+        selected = []
+        for item in records:
+            status = item.get("status")
+            if scope == "commented" and not (item.get("notes") or "").strip():
+                continue
+            if scope == "non-pending" and status == "pending":
+                continue
+            selected.append(item)
+        lines = ["# UDE Skill Review Feedback", ""]
+        counts = {"approved": 0, "hold": 0, "rejected": 0, "pending": 0, "published": 0}
+        for layer in LAYER_ORDER:
+            group = [item for item in selected if item.get("layer") == layer]
+            if not group:
+                continue
+            lines.append(f"## {layer}")
+            for item in group:
+                status = str(item.get("status") or "pending")
+                counts[status] = counts.get(status, 0) + 1
+                label = item.get("codeLabel") or item.get("code") or item.get("id")
+                lines.append(f"- `{label}` **{item.get('name')}** — {status}")
+                notes = str(item.get("notes") or "").strip()
+                if notes:
+                    lines.extend(f"  - {line}" for line in notes.splitlines())
+            lines.append("")
+        return {"ok": True, "markdown": "\n".join(lines).strip() + "\n", "counts": counts, "count": len(selected)}
+
+    def batch_review(self, ids: list[str], status: str, reviewed_by: str) -> dict[str, Any]:
+        results = []
+        for skill_id in ids:
+            record = self.find(str(skill_id))
+            if record is None:
+                results.append({"id": skill_id, "ok": False, "error": "unknown"})
+                continue
+            try:
+                self.review(
+                    str(skill_id), status=status,
+                    tags=list(record.get("tags") or []),
+                    category=str(record.get("category") or "other"),
+                    notes=str(record.get("notes") or ""),
+                    reviewed_by=reviewed_by,
+                    layer=str(record.get("layer") or ""),
+                )
+                results.append({"id": skill_id, "ok": True, "status": status})
+            except (ValueError, OSError) as error:
+                results.append({"id": skill_id, "ok": False, "error": str(error)})
+        return {"ok": True, "results": results, "count": len(results)}
 
     def review(
         self,
@@ -464,6 +551,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json(HTTPStatus.OK, {"ok": True, "skill": detail})
             return
+        if parsed.path == "/api/export-feedback":
+            scope = urllib.parse.parse_qs(parsed.query).get("scope", ["all"])[0]
+            self._json(HTTPStatus.OK, self.store.export_feedback(scope))
+            return
         if parsed.path == "/preview":
             skill_id = urllib.parse.parse_qs(parsed.query).get("id", [""])[0]
             record = self.store.find(skill_id)
@@ -482,7 +573,13 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         body = self._body()
         try:
-            if parsed.path == "/api/review":
+            if parsed.path == "/api/batch-review":
+                result = self.store.batch_review(
+                    [str(item) for item in body.get("ids", []) if isinstance(item, str)],
+                    str(body.get("status") or "pending"),
+                    str(body.get("reviewedBy") or ""),
+                )
+            elif parsed.path == "/api/review":
                 result = self.store.review(
                     str(body.get("id") or ""),
                     status=str(body.get("status") or "pending"),

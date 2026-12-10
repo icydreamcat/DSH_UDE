@@ -67,7 +67,7 @@
     {
       "id": "profile",
       "name": "Profile",
-      "nameZh": "画像",
+      "nameZh": "体裁",
       "description": "Audience, project and channel profiles. Extensible.",
       "categories": [
         {
@@ -173,6 +173,24 @@
           "name": "Other",
           "nameZh": "其他",
           "description": "Unsorted profile material."
+        },
+        {
+          "id": "compositing",
+          "name": "Compositing",
+          "nameZh": "商业合成",
+          "description": ""
+        },
+        {
+          "id": "cinema",
+          "name": "Cinema",
+          "nameZh": "电影构图",
+          "description": ""
+        },
+        {
+          "id": "scene3d",
+          "name": "Scene3D",
+          "nameZh": "3D 空间",
+          "description": ""
         }
       ]
     },
@@ -299,6 +317,48 @@
           "name": "Other",
           "nameZh": "其他",
           "description": "Unsorted style material. Add a custom style if needed."
+        },
+        {
+          "id": "east-asian",
+          "name": "east-asian",
+          "nameZh": "东方美学 / 侘寂",
+          "description": ""
+        },
+        {
+          "id": "editorial-luxury",
+          "name": "editorial-luxury",
+          "nameZh": "编辑部 / 静奢",
+          "description": ""
+        },
+        {
+          "id": "cinematic-noir",
+          "name": "cinematic-noir",
+          "nameZh": "电影感 / 戏剧布光",
+          "description": ""
+        },
+        {
+          "id": "optical-futurism",
+          "name": "optical-futurism",
+          "nameZh": "精密未来 / 光学科技",
+          "description": ""
+        },
+        {
+          "id": "retro-pop",
+          "name": "retro-pop",
+          "nameZh": "波普 / 复古印刷",
+          "description": ""
+        },
+        {
+          "id": "organic-tactile",
+          "name": "organic-tactile",
+          "nameZh": "有机自然 / 手工触感",
+          "description": ""
+        },
+        {
+          "id": "cyberpunk-neon",
+          "name": "cyberpunk-neon",
+          "nameZh": "赛博霓虹 / 夜景",
+          "description": ""
         }
       ]
     },
@@ -415,6 +475,86 @@
           "name": "Other",
           "nameZh": "其他",
           "description": "Unsorted technique material."
+        },
+        {
+          "id": "compositing",
+          "name": "compositing",
+          "nameZh": "平面合成",
+          "description": ""
+        },
+        {
+          "id": "material",
+          "name": "material",
+          "nameZh": "材质光学",
+          "description": ""
+        },
+        {
+          "id": "cinematography",
+          "name": "cinematography",
+          "nameZh": "电影摄影",
+          "description": ""
+        },
+        {
+          "id": "grading",
+          "name": "grading",
+          "nameZh": "分区调色",
+          "description": ""
+        },
+        {
+          "id": "vector",
+          "name": "vector",
+          "nameZh": "矢量构成",
+          "description": ""
+        },
+        {
+          "id": "layout-system",
+          "name": "layout-system",
+          "nameZh": "模块容器",
+          "description": ""
+        },
+        {
+          "id": "scene3d",
+          "name": "scene3d",
+          "nameZh": "3D 融合",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": "specialty",
+      "name": "Specialty",
+      "nameZh": "专项",
+      "description": "Flat peer specialty packs mounted alongside the four universal design layers.",
+      "categories": [
+        {
+          "id": "copywriting",
+          "name": "Copywriting",
+          "nameZh": "文案逻辑",
+          "description": ""
+        },
+        {
+          "id": "video-ta",
+          "name": "Video / storyboard",
+          "nameZh": "视频与分镜",
+          "description": ""
+        },
+        {
+          "id": "audio",
+          "name": "Audio",
+          "nameZh": "音频与声场",
+          "description": ""
+        },
+        {
+          "id": "web-interaction",
+          "name": "Web interaction",
+          "nameZh": "现代 Web 交互",
+          "description": ""
+        },
+        {
+          "id": "other",
+          "name": "Other",
+          "nameZh": "其他",
+          "description": ""
         }
       ]
     }

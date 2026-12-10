@@ -11,6 +11,16 @@ from .schema import load_schema, validate as validate_schema
 from .yaml_lite import loads_flow_map
 
 
+V2_SECTIONS = ["决策提问", "核心判断与原理", "技法与相对比例配方", "反偷懒黑名单", "视觉自检清单"]
+
+
+def _v2_sections(text: str) -> dict[str, Any]:
+    headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+    present = [heading for heading in V2_SECTIONS if heading in headings]
+    missing = [heading for heading in V2_SECTIONS if heading not in headings]
+    return {"required": V2_SECTIONS, "present": present, "missing": missing, "complete": not missing}
+
+
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
@@ -159,6 +169,7 @@ def validate_package(
         except (OSError, json.JSONDecodeError) as error:
             errors.append(f"dedupe.json: {error}")
 
+    v2_sections = _v2_sections("")
     if not skill_path.exists():
         errors.append("SKILL.md is missing")
     else:
@@ -167,11 +178,18 @@ def validate_package(
             errors.append("SKILL.md is too short to carry judgement")
         if len(text) > 12000:
             errors.append("SKILL.md exceeds the 12k character budget")
+        v2_sections = _v2_sections(text)
+        if int(manifest.get("schema_version") or 1) == 2:
+            errors.extend(f"SKILL.md missing v2 section: {heading}" for heading in v2_sections["missing"])
 
     http_refs = [item for item in references if str(item.get("url", "")).startswith(("http://", "https://"))]
     if layer == "style" and len(http_refs) < 3:
+        source_kind = (manifest.get("source") or {}).get("kind") if isinstance(manifest.get("source"), dict) else None
         message = f"style needs at least 3 independent URL references, found {len(http_refs)}"
-        (errors if for_publish else warnings).append(message)
+        if source_kind == "curated-v2" and references:
+            warnings.append(message + " (curated-v2 warning)")
+        else:
+            (errors if for_publish else warnings).append(message)
     if layer == "technique" and not references:
         errors.append("technique needs at least one evidence reference")
     if for_publish and status not in {"draft", "agent-reviewed", "human-approved"}:
@@ -204,6 +222,9 @@ def validate_package(
         "references": len(references),
         "httpReferences": len(http_refs),
         "skillCharacters": len(skill_path.read_text(encoding="utf-8")) if skill_path.exists() else 0,
+        "code": manifest.get("code", ""),
+        "schemaVersion": int(manifest.get("schema_version") or 1),
+        "v2Sections": v2_sections,
     }
     return {
         "ok": not errors,

@@ -2627,3 +2627,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 新增 `brand_kit`：set/get/save/load/list/validate；palette/allowed_colors/fonts 校验；持久化 brand-kits/<id>.json。
   - 新增 service 单测 overlay/contact sheet/brand kit 与 MCP 端到端测试。
   - 验收：ude-gpu 74/74；ude-mcp 60 + 6 ignored；ude-service 21；ude-cli 1；工具总数 124；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：S2-A Skill v2 schema、Studio、specialty 平级层与 legacy 归档。
+  - schema 增加 specialty layer 与 v2 可选字段；categories 增加 5th specialty 层、profile 改“体裁”、补 trunk categories。
+  - Python factory：specialty 发布目标 `knowledge/specialties/<id>`、index v2 字段、五段 H2 校验、curated-v2 style 仅 warning、Studio 五层筛选/code 排序/schema v2 卡片/Markdown feedback/batch-review。
+  - Rust skills 支持 specialty path 与 v2 可选索引字段（code/codeLabel/nameZh/schemaVersion/stage/blockTypes/enhances/softTensions/alternatives）。
+  - legacy：`output/research` 目录 0；backup 193；taxonomy 表 193 行（含表头/分隔共 195 行），无绝对 Windows 路径。
+  - 验收：Python 30 tests（1 skipped）；Rust ude-gpu 74 / ude-mcp 60 + 6 ignored / ude-service 21 / ude-cli 1；all-targets 0 warning；architecture guard OK；repo hygiene 通过。

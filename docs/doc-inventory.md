@@ -38,6 +38,8 @@
 | 文档 | 作用 | 状态 |
 |---|---|---|
 | [technical-explainer.md](technical-explainer.md) | why / trade-off 叙事 | 可能落后于 v4，待复核 |
+| [skill-v2-architecture.md](skill-v2-architecture.md) | Skill v2 路由/短码/五段正文/Studio 规范 | ACTIVE SPEC |
+| [legacy-code-anim-taxonomy.md](../knowledge/references/legacy-code-anim-taxonomy.md) | 193 条旧代码动画草稿纯目录 | 历史归档 |
 | [mcp-tools.md](mcp-tools.md) | MCP 工具面 | 工具数/参数需复核 |
 | [tool-inventory.md](tool-inventory.md) | 工具清单 | 生成物，需重跑 |
 | [render-pipeline.md](render-pipeline.md) | 渲染链 | 当前主链参考 |

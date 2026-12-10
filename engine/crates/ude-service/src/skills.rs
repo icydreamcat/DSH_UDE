@@ -53,8 +53,32 @@ pub struct SkillIndexEntry {
     pub enhances: Vec<String>,
     #[serde(default, alias = "blockTypes")]
     pub block_types: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_stage")]
+    pub stage: Vec<String>,
+    #[serde(default, alias = "schemaVersion")]
+    pub schema_version: u32,
     #[serde(default)]
-    pub stage: Option<String>,
+    pub code: String,
+    #[serde(default, alias = "codeLabel")]
+    pub code_label: String,
+    #[serde(default, alias = "nameZh")]
+    pub name_zh: String,
+    #[serde(default, alias = "softTensions")]
+    pub soft_tensions: Vec<String>,
+    #[serde(default)]
+    pub alternatives: Vec<String>,
+}
+
+fn deserialize_stage<'de, D>(deserializer: D) -> std::result::Result<Vec<String>, D::Error>
+where D: serde::Deserializer<'de> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StageValue { One(String), Many(Vec<String>) }
+    Ok(match Option::<StageValue>::deserialize(deserializer)? {
+        Some(StageValue::One(value)) => vec![value],
+        Some(StageValue::Many(values)) => values,
+        None => Vec::new(),
+    })
 }
 
 impl SkillIndexEntry {
@@ -75,6 +99,8 @@ impl SkillIndexEntry {
             "executable": self.executable, "tokenEstimate": self.token_estimate,
             "conflicts": self.conflicts, "excludes": self.excludes,
             "enhances": self.enhances, "blockTypes": self.block_types, "stage": self.stage,
+            "schemaVersion": self.schema_version, "code": self.code, "codeLabel": self.code_label,
+            "nameZh": self.name_zh, "softTensions": self.soft_tensions, "alternatives": self.alternatives,
         })
     }
 }

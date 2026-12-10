@@ -31,7 +31,8 @@
             "logic",
             "profile",
             "style",
-            "technique"
+            "technique",
+            "specialty"
           ]
         },
         "name": {
@@ -184,6 +185,65 @@
               }
             }
           }
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^(L|P|S|T)[0-9]{2,3}$|^X-[A-Z]{2}[0-9]{2,3}$"
+        },
+        "code_label": {
+          "type": "string"
+        },
+        "name_zh": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "pm",
+              "lead",
+              "block",
+              "execute",
+              "specialty"
+            ]
+          }
+        },
+        "block_types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enhances": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "soft_tensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "profile_hub": {
+          "type": "object"
+        },
+        "technique_spec": {
+          "type": "object"
+        },
+        "specialty_contract": {
+          "type": "object"
         }
       },
       "additionalProperties": true

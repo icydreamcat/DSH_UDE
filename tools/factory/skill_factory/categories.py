@@ -18,7 +18,7 @@ from typing import Any
 
 _SLUG = re.compile(r"[^a-z0-9\-\u4e00-\u9fff]+")
 
-LAYER_ORDER = ["logic", "profile", "style", "technique"]
+LAYER_ORDER = ["logic", "profile", "style", "technique", "specialty"]
 
 DEFAULT_TAXONOMY: list[dict[str, Any]] = [
     {
@@ -86,7 +86,7 @@ DEFAULT_TAXONOMY: list[dict[str, Any]] = [
     {
         "id": "profile",
         "name": "Profile",
-        "nameZh": "画像",
+        "nameZh": "体裁",
         "description": "Audience, project and channel profiles. Extensible.",
         "categories": [
             {
@@ -435,6 +435,19 @@ DEFAULT_TAXONOMY: list[dict[str, Any]] = [
                 "nameZh": "其他",
                 "description": "Unsorted technique material."
             }
+        ]
+    },
+    {
+        "id": "specialty",
+        "name": "Specialty",
+        "nameZh": "专项",
+        "description": "Flat peer specialty packs mounted alongside the four universal design layers.",
+        "categories": [
+            {"id": "copywriting", "name": "Copywriting", "nameZh": "文案逻辑", "description": ""},
+            {"id": "video-ta", "name": "Video / storyboard", "nameZh": "视频与分镜", "description": ""},
+            {"id": "audio", "name": "Audio", "nameZh": "音频与声场", "description": ""},
+            {"id": "web-interaction", "name": "Web interaction", "nameZh": "现代 Web 交互", "description": ""},
+            {"id": "other", "name": "Other", "nameZh": "其他", "description": ""}
         ]
     }
 ]

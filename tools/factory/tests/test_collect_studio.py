@@ -268,6 +268,21 @@ class CollectorStudioTests(unittest.TestCase):
             )
             with urllib.request.urlopen(request, timeout=10) as response:
                 reviewed = json.loads(response.read())
+            with urllib.request.urlopen(f"{base}/api/export-feedback?scope=commented", timeout=10) as response:
+                feedback = json.loads(response.read())
+            self.assertTrue(feedback["ok"])
+            self.assertIn("modernism-grid", feedback["markdown"])
+            self.assertIn("check", feedback["markdown"])
+            request = urllib.request.Request(
+                f"{base}/api/batch-review",
+                data=json.dumps({"ids": ["modernism-grid"], "status": "hold", "reviewedBy": "Reviewer"}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                batch = json.loads(response.read())
+            self.assertEqual(batch["count"], 1)
+
             self.assertEqual(reviewed["review"]["status"], "hold")
             self.assertEqual(reviewed["review"]["category"], "curated-poster")
         finally:
@@ -277,3 +292,35 @@ class CollectorStudioTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkillV2StudioTests(unittest.TestCase):
+    def test_export_feedback_markdown_and_scope(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        try:
+            root = Path(temp.name)
+            repo = root / "repo"
+            (repo / "schemas").mkdir(parents=True)
+            shutil.copy(REPO / "schemas" / "skill.schema.json", repo / "schemas" / "skill.schema.json")
+            package = root / "workspace" / "research" / "demo" / "draft"
+            package.mkdir(parents=True, exist_ok=True)
+            (package / "manifest.yaml").write_text(dumps_flow_map({"id": "demo", "layer": "style", "name": "Demo", "version": "0.1.0", "status": "draft", "thesis": "t", "when": [], "when_not": [], "requires": [], "conflicts": [], "category": "other", "code": "S01", "code_label": "S01·Demo", "name_zh": "演示", "schema_version": 2}), encoding="utf-8")
+            (package / "SKILL.md").write_text("# Demo\n\n## 决策提问\n\n" + "x" * 120, encoding="utf-8")
+            (package / "review.json").write_text(json.dumps({"status": "approved", "notes": "重点意见", "reviewedBy": "Reviewer", "tags": [], "category": "other"}, ensure_ascii=False), encoding="utf-8")
+            (package / "references.json").write_text("[]", encoding="utf-8")
+            store = SkillStore(repo, root / "workspace")
+            result = store.export_feedback("all")
+            self.assertIn("S01·Demo", result["markdown"])
+            self.assertIn("重点意见", result["markdown"])
+            self.assertEqual(store.export_feedback("commented")["count"], 1)
+            self.assertEqual(store.all()[0]["code"], "S01")
+            second = root / "workspace" / "research" / "demo2" / "draft"
+            second.mkdir(parents=True)
+            (second / "manifest.yaml").write_text(dumps_flow_map({"id": "demo2", "layer": "style", "name": "Demo 2", "version": "0.1.0", "status": "draft", "thesis": "t", "when": [], "when_not": [], "requires": [], "conflicts": [], "category": "other", "code": "S02", "code_label": "S02·Demo2", "name_zh": "演示2", "schema_version": 2}), encoding="utf-8")
+            (second / "SKILL.md").write_text("# Demo 2\n\n## 决策提问\n\n" + "x" * 120, encoding="utf-8")
+            (second / "review.json").write_text(json.dumps({"status": "pending", "tags": [], "category": "other"}), encoding="utf-8")
+            (second / "references.json").write_text("[]", encoding="utf-8")
+            store = SkillStore(repo, root / "workspace")
+            self.assertEqual([item["code"] for item in store.all()[:2]], ["S01", "S02"])
+        finally:
+            temp.cleanup()

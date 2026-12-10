@@ -191,3 +191,53 @@ class SkillFactoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class SkillV2Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.design = self.root / "design.json"
+        self.design.write_text(json.dumps(fixture_document()), encoding="utf-8")
+        self.draft = self.root / "research" / "v2" / "draft"
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def make(self, **overrides) -> dict:
+        values = dict(repo_root=REPO, out_dir=self.draft, design_path=self.design,
+                      skill_id="v2-skill", name="V2 skill", layer="technique", brief_path=None, force=True)
+        values.update(overrides)
+        return distill(**values)
+
+    def test_v2_sections_and_stats(self) -> None:
+        self.make()
+        manifest = loads_flow_map((self.draft / "manifest.yaml").read_text(encoding="utf-8"))
+        manifest["schema_version"] = 2
+        (self.draft / "manifest.yaml").write_text(dumps_flow_map(manifest), encoding="utf-8")
+        report = validate_package(self.draft, repo_root=REPO)
+        self.assertFalse(report["ok"])
+        body = "# V2\n\n" + "\n\n".join(f"## {heading}\n\n内容 " + "x" * 40 for heading in ["决策提问", "核心判断与原理", "技法与相对比例配方", "反偷懒黑名单", "视觉自检清单"])
+        (self.draft / "SKILL.md").write_text(body, encoding="utf-8")
+        report = validate_package(self.draft, repo_root=REPO)
+        self.assertTrue(report["ok"], report)
+        self.assertTrue(report["stats"]["v2Sections"]["complete"])
+
+    def test_curated_v2_style_warns_not_fails(self) -> None:
+        self.make(layer="style", skill_id="curated-style", urls=["https://example.com/one"])
+        manifest = loads_flow_map((self.draft / "manifest.yaml").read_text(encoding="utf-8"))
+        manifest["source"] = {"kind": "curated-v2"}
+        (self.draft / "manifest.yaml").write_text(dumps_flow_map(manifest), encoding="utf-8")
+        report = validate_package(self.draft, repo_root=REPO, for_publish=True)
+        self.assertTrue(report["ok"], report)
+        self.assertTrue(any("curated-v2" in warning for warning in report["warnings"]))
+
+    def test_specialty_publish_target(self) -> None:
+        self.make(skill_id="v2-specialty")
+        manifest = loads_flow_map((self.draft / "manifest.yaml").read_text(encoding="utf-8"))
+        manifest["layer"] = "specialty"
+        (self.draft / "manifest.yaml").write_text(dumps_flow_map(manifest), encoding="utf-8")
+        result = publish(self.draft, repo_root=REPO, knowledge_root=self.root / "knowledge", approved_by="Reviewer")
+        self.assertTrue(result["ok"], result)
+        self.assertTrue((self.root / "knowledge" / "specialties" / "v2-specialty" / "manifest.yaml").exists())
+        index = json.loads((self.root / "knowledge" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["skills"][0]["path"], "specialties/v2-specialty")

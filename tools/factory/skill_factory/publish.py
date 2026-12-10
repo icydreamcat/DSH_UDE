@@ -46,7 +46,7 @@ def publish(
     layer = manifest["layer"]
     skill_id = manifest["id"]
     knowledge = knowledge_root or (repo_root / "knowledge")
-    target = knowledge / "skills" / LAYER_DIRS.get(layer, layer) / skill_id
+    target = (knowledge / "specialties" / skill_id) if layer == "specialty" else (knowledge / "skills" / LAYER_DIRS.get(layer, layer) / skill_id)
     if target.exists() and not replace:
         return {"ok": False, "errors": [f"target exists: {target}"], "warnings": [], "stats": report["stats"]}
 
@@ -91,7 +91,7 @@ def publish(
             "name": manifest.get("name", skill_id),
             "version": manifest.get("version", "0.1.0"),
             "status": "published",
-            "path": f"skills/{LAYER_DIRS.get(layer, layer)}/{skill_id}",
+            "path": f"specialties/{skill_id}" if layer == "specialty" else f"skills/{LAYER_DIRS.get(layer, layer)}/{skill_id}",
             "summary": manifest.get("summary", ""),
             "thesis": manifest.get("thesis", ""),
             "when": manifest.get("when", []),
@@ -104,6 +104,16 @@ def publish(
             "executable": bool(manifest.get("executable", False)),
             "tokenEstimate": token_estimate,
             "updatedAt": date.today().isoformat(),
+            "schemaVersion": manifest.get("schema_version", 1),
+            "code": manifest.get("code", ""),
+            "codeLabel": manifest.get("code_label", ""),
+            "nameZh": manifest.get("name_zh", ""),
+            "stage": manifest.get("stage", []),
+            "blockTypes": manifest.get("block_types", []),
+            "enhances": manifest.get("enhances", []),
+            "softTensions": manifest.get("soft_tensions", []),
+            "conflicts": manifest.get("conflicts", []),
+            "alternatives": manifest.get("alternatives", []),
         }
     )
     skills.sort(key=lambda item: (item.get("layer", ""), item.get("id", "")))
