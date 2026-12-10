@@ -70,6 +70,7 @@ P1-1：Mask / effect scope / filter scope GPU 化，submit_count == 1
 P1-2：Rect/Ellipse SDF、图片/Path 缓存、R5 benchmark 已完成
 P1-3A：持久化导出 Worker + EngineService 统一渲染入口 已完成
 P1-3B：EngineService 零裸写口 + trace_algo 归位 ude-service，P1 收官
+P2-1：Rust Skill Runtime + skill_search/read/assign/validate；S-01 PARTIAL
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -98,9 +99,9 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 
 ```text
 version:           v0.8.462
-tools:             116
-tests:             140 targeted (ude-gpu 74 / ude-mcp 53 + 6 ignored / ude-service 13)
-toolsets:          all 116 / design 82 / session 31 / project 19 / audio 6 / output 8 / scene3d 6
+tools:             120
+tests:             145 targeted (ude-gpu 74 / ude-mcp 54 + 6 ignored / ude-service 17)
+toolsets:          all 120 / design 86 / session 35 / project 19 / audio 6 / output 8 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）
 published:         1（logic/plan-before-mutate）

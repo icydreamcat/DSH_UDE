@@ -77,7 +77,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 116);
+        assert_eq!(tools.len(), 120);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2900,8 +2900,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 116, "schema count");
-        assert_eq!(dispatch.len(), 116, "dispatch count");
+        assert_eq!(schema_names.len(), 120, "schema count");
+        assert_eq!(dispatch.len(), 120, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
@@ -2930,4 +2930,19 @@ mod engine_service_session_tests {
         }
     }
 
+
+    #[test]
+    fn skill_runtime_tools_end_to_end() {
+        let mut session = engine_service();
+        let search = call_json(&mut session, 1, "skill_search", json!({ "query": "plan" }));
+        assert!(search["skills"].as_array().is_some_and(|skills| !skills.is_empty()));
+        let read = call_json(&mut session, 2, "skill_read", json!({ "id": "plan-before-mutate" }));
+        assert!(read["skillMd"].as_str().is_some_and(|value| !value.is_empty()));
+        let assign = call_json(&mut session, 3, "skill_assign", json!({ "role": "pm", "requiredIds": ["plan-before-mutate"] }));
+        assert_eq!(assign["assignment"]["required"][0], "plan-before-mutate");
+        let validate = call_json(&mut session, 4, "skill_validate", json!({
+            "role": "pm", "assigned": [], "requiredIds": ["plan-before-mutate"]
+        }));
+        assert_eq!(validate["validation"]["correctedAssignment"][0], "plan-before-mutate");
+    }
 }

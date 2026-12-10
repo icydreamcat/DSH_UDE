@@ -747,6 +747,57 @@ pub(crate) fn all_tools() -> Value {
                 vec!["scene"]
             ),
             tool(
+                "skill_search",
+                "Search the skill routing index without loading skill bodies.",
+                json!({
+                    "query": { "type": "string", "default": "" },
+                    "layer": { "type": "string", "enum": ["logic", "profile", "style", "technique"] },
+                    "category": { "type": "string" },
+                    "tag": { "type": "string" },
+                    "includeDrafts": { "type": "boolean", "default": false }
+                }),
+                vec![]
+            ),
+            tool(
+                "skill_read",
+                "Read one skill's SKILL.md and optional recipe.yaml on demand.",
+                json!({ "id": { "type": "string" } }),
+                vec!["id"]
+            ),
+            tool(
+                "skill_assign",
+                "Deterministically assign required and enhanced skills for a role and block budget.",
+                json!({
+                    "role": { "type": "string", "enum": ["pm", "design-lead", "block-designer", "executor"] },
+                    "blockType": { "type": "string" },
+                    "requiredTags": { "type": "array", "items": { "type": "string" } },
+                    "requiredIds": { "type": "array", "items": { "type": "string" } },
+                    "enhanceTags": { "type": "array", "items": { "type": "string" } },
+                    "excludedTags": { "type": "array", "items": { "type": "string" } },
+                    "excludedIds": { "type": "array", "items": { "type": "string" } },
+                    "budgetOverride": { "type": "object", "properties": { "base": { "type": "integer", "minimum": 0 }, "enhance": { "type": "integer", "minimum": 0 } }, "required": ["base", "enhance"] },
+                    "includeDrafts": { "type": "boolean", "default": false }
+                }),
+                vec!["role"]
+            ),
+            tool(
+                "skill_validate",
+                "Validate a proposed assignment with PM exclusion, completion, and yield in that order.",
+                json!({
+                    "role": { "type": "string", "enum": ["pm", "design-lead", "block-designer", "executor"] },
+                    "blockType": { "type": "string" },
+                    "requiredIds": { "type": "array", "items": { "type": "string" } },
+                    "requiredTags": { "type": "array", "items": { "type": "string" } },
+                    "assigned": { "type": "array", "items": { "type": "string" } },
+                    "enhanceTags": { "type": "array", "items": { "type": "string" } },
+                    "excludedTags": { "type": "array", "items": { "type": "string" } },
+                    "excludedIds": { "type": "array", "items": { "type": "string" } },
+                    "budgetOverride": { "type": "object", "properties": { "base": { "type": "integer", "minimum": 0 }, "enhance": { "type": "integer", "minimum": 0 } }, "required": ["base", "enhance"] },
+                    "includeDrafts": { "type": "boolean", "default": false }
+                }),
+                vec!["role", "assigned"]
+            ),
+            tool(
                 "skill_approval",
                 "List, approve, revoke or check local skill approvals bound to id + version + hash.",
                 json!({

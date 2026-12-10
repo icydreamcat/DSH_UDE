@@ -65,6 +65,10 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "engine_apply"
             | "execution_recipe"
             | "skill_approval"
+            | "skill_search"
+            | "skill_read"
+            | "skill_assign"
+            | "skill_validate"
     );
     let content = matches!(
         name,

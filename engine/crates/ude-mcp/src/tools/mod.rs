@@ -13,6 +13,7 @@ pub(crate) mod project;
 pub(crate) mod recording;
 pub(crate) mod render;
 pub(crate) mod scene3d;
+pub(crate) mod skill;
 pub(crate) mod text;
 pub(crate) mod timeline;
 pub(crate) mod trace;

@@ -190,6 +190,16 @@ blend.wgsl
   光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
 ```
 
+Skill Runtime（P2-1）：
+
+```text
+ude-service::skills
+  knowledge/index.json 索引加载 + SKILL.md/recipe.yaml 按需读取
+  requires 闭包、conflicts/excludes、enhances 预算、block 预算表
+  assign_skills / validate_assignment（排除 → 补全 → 让位）
+ude-mcp 只做协议适配：skill_search / skill_read / skill_assign / skill_validate
+```
+
 契约与机械测试见 [color-pipeline-contract.md](color-pipeline-contract.md) §7。
 
 Mask / Scope（P1-2）：
@@ -675,7 +685,7 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 | V-01 | 矢量函数化原型 | PARTIAL | `ude-vectorize/src/geometric.rs` 已有自研 contour/arc/cubic fit；技术验证，未接冻结生产路径，论文化/泛化未做 |
 | D-02 | Live studio / 画布时间线 UI | DEFERRED | 后端 timeline/keyframe/audio/jobs 已有；无 canvas/timeline 面板；产品曾定 Settings-only |
 | D-03 | Panel live 切换 rules/free | PARTIAL | EngineService `design_mode` 可运行态切换；面板只有默认配置，无 live 控件 |
-| S-01 | Skill runtime | OPEN | 无 `skill.search/read/compile/categories`、Rust selector/resolver/compiler |
+| S-01 | Skill runtime | PARTIAL | `skill_search/read/assign/validate` + Rust 索引/路由/PM 校验已落地；192 drafts 未批量审批，真实 published 索引仍仅 1 项 |
 | S-02 | Skill draft triage | OPEN | Factory staging 192 drafts 未 triage；1 published + 7 draft |
 | D-01 | Panel skill approval UI | OPEN | 当前 Settings 面板只有配置；无 skill 审批界面 |
 | G-01 | 文档去重 | PARTIAL | 历史 gap 文档多份重复；以 §12 为准 |

@@ -2599,3 +2599,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `check-architecture.ps1` 新增：禁止 service 重新暴露裸写方法、禁止 `ude-mcp/src` 使用 `.doc_mut/.set_doc/.require_doc_mut`。
   - 将 `trace/lineart/pool/color_seed/region_fill/soft_edges` 迁入 `ude-service/src/trace_algo/`，ude-mcp 通过 `ude_service::trace_algo::*` 调用；工具行为与测试保持不变。
   - 验收：ude-gpu 74/74；ude-mcp 53 + 6 ignored；ude-service 13；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：P2-1 Rust Skill Runtime（S-01）。
+  - 新增 `ude-service::skills`：knowledge 索引加载、SKILL.md/recipe.yaml 按需读取、requires 闭包、conflicts/excludes、enhances 预算填充、block 预算表、assign_skills、PM validate（排除→补全→让位）。
+  - MCP 新增 `skill_search/skill_read/skill_assign/skill_validate`，加入 design/session toolset；工具总数 116→120。
+  - 单测：真实 `knowledge/index.json` + `plan-before-mutate` 读取；内存图 requires/excludes/enhances/超预算/PM 三步；MCP 四工具端到端。
+  - 验收：ude-gpu 74/74；ude-mcp 54 + 6 ignored；ude-service 17；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+  - S-01 标 PARTIAL：运行时与入口已落地，但 192 份 drafts 未批量审批，真实 published 索引仍仅 1 项。

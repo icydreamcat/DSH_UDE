@@ -18,6 +18,7 @@ pub mod recorder;
 pub mod session;
 pub mod vector;
 pub mod trace_algo;
+pub mod skills;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;
