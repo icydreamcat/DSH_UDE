@@ -34,3 +34,32 @@ def load_tool_names(repo_root: Path) -> set[str]:
         if len(names) >= 20:
             return names
     return set(_FALLBACK)
+
+
+def _enum_variants(path: Path, enum_name: str, fallback: list[str]) -> list[str]:
+    if not path.exists():
+        return fallback
+    text = path.read_text(encoding="utf-8")
+    match = re.search(rf"pub enum {re.escape(enum_name)}\s*\{{(.*?)\n\}}", text, re.S)
+    if not match:
+        return fallback
+    names = re.findall(r"^\s{4}([A-Z][A-Za-z0-9]*)", match.group(1), re.M)
+    return names or fallback
+
+
+def load_blend_modes(repo_root: Path) -> set[str]:
+    path = repo_root / "engine" / "crates" / "ude-core" / "src" / "blend.rs"
+    names = _enum_variants(path, "BlendMode", ["Normal", "Multiply", "Screen", "Add"])
+    return {re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower() for name in names}
+
+
+def load_effect_types(repo_root: Path) -> set[str]:
+    path = repo_root / "engine" / "crates" / "ude-core" / "src" / "effect.rs"
+    names = _enum_variants(path, "LayerEffect", ["DropShadow", "ColorOverlay", "Stroke", "Bevel"])
+    return {name[0].lower() + name[1:] for name in names}
+
+
+def load_filter_types(repo_root: Path) -> set[str]:
+    path = repo_root / "engine" / "crates" / "ude-core" / "src" / "filter.rs"
+    names = _enum_variants(path, "CanvasFilter", ["Blur", "Posterize", "Glass"])
+    return {name[0].lower() + name[1:] for name in names}

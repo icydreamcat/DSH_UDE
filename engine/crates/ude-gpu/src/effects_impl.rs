@@ -384,6 +384,80 @@ impl GpuRenderer {
         slot.as_mut().expect("effect encoder")
     }
 
+    fn combine_fill_opacity(
+        &self,
+        base: &wgpu::Texture,
+        effected: &wgpu::Texture,
+        effected_view: wgpu::TextureView,
+        width: u32,
+        height: u32,
+        fill_opacity: f32,
+        encoder: &mut Option<wgpu::CommandEncoder>,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        if let Some(pending) = encoder.take() {
+            self.executor.push(pending.finish());
+        }
+        self.flush_pending();
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let base_rgba = self.read_texture_rgba(base, width, height)?;
+        let effected_rgba = if std::ptr::eq(base, effected) {
+            base_rgba.clone()
+        } else {
+            self.read_texture_rgba(effected, width, height)?
+        };
+        let mut out = vec![0u8; base_rgba.len()];
+        for (index, pixel) in out.chunks_exact_mut(4).enumerate() {
+            let offset = index * 4;
+            let ba = base_rgba[offset + 3] as f32 / 255.0;
+            let ea = effected_rgba[offset + 3] as f32 / 255.0;
+            if ba <= 0.004 {
+                // Outside original shape (e.g. dropShadow / outerGlow): keep full effect.
+                pixel.copy_from_slice(&effected_rgba[offset..offset + 4]);
+                continue;
+            }
+            let max_rgb_delta = (0..3)
+                .map(|c| (effected_rgba[offset + c] as f32 - base_rgba[offset + c] as f32).abs())
+                .fold(0.0f32, f32::max) / 255.0;
+            let alpha_delta = (ea - ba).abs();
+            let effect_cov = max_rgb_delta.max(alpha_delta).clamp(0.0, 1.0);
+            let out_a = (ba * fill_opacity + (1.0 - ba * fill_opacity) * effect_cov * ea.max(effect_cov)).clamp(0.0, 1.0);
+            if out_a <= 0.002 {
+                pixel.copy_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            for c in 0..3 {
+                let b = base_rgba[offset + c] as f32;
+                let e = effected_rgba[offset + c] as f32;
+                let isolated = if max_rgb_delta > 0.004 && e >= b { 255.0_f32.min(b + (e - b) / max_rgb_delta) }
+                    else if max_rgb_delta > 0.004 { 0.0_f32.max(b + (e - b) / max_rgb_delta) }
+                    else { e };
+                let fill_w = ba * fill_opacity;
+                let eff_w = (out_a - fill_w).max(0.0);
+                let rgb = if fill_w + eff_w > 0.0001 { (b * fill_w + isolated * eff_w) / (fill_w + eff_w) } else { e };
+                pixel[c] = rgb.round().clamp(0.0, 255.0) as u8;
+            }
+            pixel[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+        let image = RgbaImage::from_raw(width, height, out).ok_or_else(|| UdeError::InvalidDocument("fill opacity output mismatch".into()))?;
+        let encoder = encoder.get_or_insert_with(|| self.device.create_command_encoder(&Default::default()));
+        let (texture, view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
+        let _ = effected_view;
+        Ok((texture, view))
+    }
+
+    pub(crate) fn apply_fill_opacity_only(
+        &self,
+        layer: &Layer,
+        texture: wgpu::Texture,
+        view: wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut Option<wgpu::CommandEncoder>,
+    ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
+        let base = texture.clone();
+        self.combine_fill_opacity(&base, &texture, view, width, height, layer.fill_opacity, encoder)
+    }
+
     pub(crate) fn apply_effects_if_needed(
         &self,
         layer: &Layer,
@@ -396,6 +470,15 @@ impl GpuRenderer {
         effect_encoder: &mut Option<wgpu::CommandEncoder>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
+        if layer.fill_opacity < 0.999 {
+            let base = texture.clone();
+            let mut full = layer.clone();
+            full.fill_opacity = 1.0;
+            let (effected, effect_view) = self.apply_effects_if_needed(
+                &full, texture, view, width, height, effect_indices, scale, effect_encoder,
+            )?;
+            return self.combine_fill_opacity(&base, &effected, effect_view, width, height, layer.fill_opacity, effect_encoder);
+        }
         if ordered.is_empty() {
             return Ok((texture, view));
         }

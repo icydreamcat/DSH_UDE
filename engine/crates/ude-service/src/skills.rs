@@ -165,13 +165,12 @@ pub struct SkillContent {
     pub entry: SkillIndexEntry,
     pub skill_md: String,
     pub recipe_yaml: Option<String>,
+    pub files: Vec<String>,
 }
 
-/// Read one skill body on demand, rejecting path escape.
-pub fn read_skill(index: &SkillIndex, id: &str) -> Result<SkillContent> {
+fn skill_directory(index: &SkillIndex, id: &str) -> Result<(PathBuf, PathBuf)> {
     let entry = index.entry(id)
-        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown skill: {id}")))?
-        .clone();
+        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown skill: {id}")))?;
     let root = index.root.canonicalize()
         .map_err(|error| UdeError::InvalidDocument(format!("knowledge root: {error}")))?;
     let directory = root.join(&entry.path).canonicalize()
@@ -179,11 +178,78 @@ pub fn read_skill(index: &SkillIndex, id: &str) -> Result<SkillContent> {
     if !directory.starts_with(&root) {
         return Err(UdeError::PathEscape(format!("skill path escapes knowledge root: {}", entry.path)));
     }
+    Ok((root, directory))
+}
+
+fn list_subfiles(directory: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    for folder in ["cards", "examples"] {
+        let base = directory.join(folder);
+        if !base.is_dir() { continue; }
+        let mut stack = vec![base];
+        while let Some(current) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&current) else { continue; };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() { stack.push(path); continue; }
+                if !path.is_file() { continue; }
+                if let Ok(relative) = path.strip_prefix(directory) {
+                    files.push(relative.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Read one skill body on demand, rejecting path escape.
+pub fn read_skill(index: &SkillIndex, id: &str) -> Result<SkillContent> {
+    let entry = index.entry(id)
+        .ok_or_else(|| UdeError::InvalidDocument(format!("unknown skill: {id}")))?
+        .clone();
+    let (_root, directory) = skill_directory(index, id)?;
     let skill_md = std::fs::read_to_string(directory.join("SKILL.md"))
         .map_err(|error| UdeError::InvalidDocument(format!("skill {id} SKILL.md: {error}")))?;
     let recipe = directory.join("recipe.yaml");
     let recipe_yaml = if recipe.is_file() { Some(std::fs::read_to_string(recipe)?) } else { None };
-    Ok(SkillContent { entry, skill_md, recipe_yaml })
+    Ok(SkillContent { entry, skill_md, recipe_yaml, files: list_subfiles(&directory) })
+}
+
+fn slice_section(text: &str, section: &str) -> Option<String> {
+    let wanted = section.trim().trim_start_matches('#').trim();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut level = 0usize;
+    let mut start = None;
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        let hashes = trimmed.chars().take_while(|ch| *ch == '#').count();
+        if hashes == 0 || !trimmed[hashes..].starts_with(' ') { continue; }
+        let title = trimmed[hashes..].trim();
+        if start.is_none() && title == wanted { start = Some(index); level = hashes; }
+        else if let Some(start) = start && index > start && hashes <= level {
+            return Some(lines[start..index].join("\n"));
+        }
+    }
+    start.map(|start| lines[start..].join("\n"))
+}
+
+/// Read one sub-file and/or a heading slice from it.
+pub fn read_skill_file(index: &SkillIndex, id: &str, file: &str, section: Option<&str>) -> Result<String> {
+    if file.is_empty() || file.contains('\0') || file.contains(':') || file.starts_with('/') || file.starts_with('\\') {
+        return Err(UdeError::PathEscape(format!("invalid skill file path: {file}")));
+    }
+    if file.split(['/', '\\']).any(|part| part == "..") {
+        return Err(UdeError::PathEscape(format!("skill file path escapes package: {file}")));
+    }
+    let (_root, directory) = skill_directory(index, id)?;
+    let resolved = directory.join(file).canonicalize()
+        .map_err(|error| UdeError::PathEscape(format!("skill file {file}: {error}")))?;
+    if !resolved.starts_with(&directory) {
+        return Err(UdeError::PathEscape(format!("skill file escapes package: {file}")));
+    }
+    let text = std::fs::read_to_string(&resolved)?;
+    Ok(match section { Some(section) => slice_section(&text, section).ok_or_else(|| UdeError::InvalidDocument(format!("section not found: {section}")))?, None => text })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -516,6 +582,26 @@ mod tests {
     }
     fn req() -> AssignRequest {
         AssignRequest { role: "pm".into(), block_type: Some("hero-title".into()), required_tags: vec![], required_ids: vec![], enhance_tags: vec![], excluded_tags: vec![], excluded_ids: vec![], budget_override: None, include_drafts: false }
+    }
+
+    #[test]
+    fn subfiles_and_section_slices_are_bounded() {
+        let root = std::env::temp_dir().join(format!("ude-skill-files-{}", std::process::id()));
+        let package = root.join("skills/logic/demo");
+        std::fs::create_dir_all(package.join("cards")).unwrap();
+        std::fs::create_dir_all(package.join("examples")).unwrap();
+        std::fs::write(package.join("SKILL.md"), "# Demo\n\n## A1\nbody\n\n## A2\nmore").unwrap();
+        std::fs::write(package.join("cards/a1.md"), "## A1\ncard body\n\n## A2\ntail").unwrap();
+        std::fs::write(package.join("examples/demo.html"), "<p>demo</p>").unwrap();
+        let index = SkillIndex { root: root.clone(), entries: vec![SkillIndexEntry { id: "demo".into(), path: "skills/logic/demo".into(), ..Default::default() }] };
+        let content = read_skill(&index, "demo").unwrap();
+        assert!(content.files.contains(&"cards/a1.md".to_string()));
+        assert!(content.files.contains(&"examples/demo.html".to_string()));
+        let section = read_skill_file(&index, "demo", "cards/a1.md", Some("A1")).unwrap();
+        assert!(section.contains("card body"));
+        assert!(!section.contains("tail"));
+        assert!(read_skill_file(&index, "demo", "../escape.md", None).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

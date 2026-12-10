@@ -143,6 +143,7 @@ impl GpuRenderer {
         }
 
         let mut layer_targets: HashMap<String, LayerTargetState> = HashMap::new();
+        let mut fill_effects_done: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut filter_encoder: Option<wgpu::CommandEncoder> = None;
         let mut glass_texture: Option<wgpu::Texture> = None;
         let mut blur_keep: Vec<wgpu::Texture> = Vec::new();
@@ -221,22 +222,39 @@ impl GpuRenderer {
                         };
                         (texture, view, width, height)
                     };
-                    layer_targets.insert(layer.id.clone(), LayerTargetState { texture, view, width: target_width, height: target_height, rect: target_rect });
+                    let (mut texture, mut view, tw, th) = (texture, view, target_width, target_height);
+                    if layer.effects.is_empty() && layer.fill_opacity < 0.999 {
+                        let (next_texture, next_view) = self.apply_fill_opacity_only(
+                            layer, texture, view, tw, th, &mut frame_encoder,
+                        )?;
+                        texture = next_texture;
+                        view = next_view;
+                    }
+                    layer_targets.insert(layer.id.clone(), LayerTargetState { texture, view, width: tw, height: th, rect: target_rect });
                 }
                 FramePassKind::LayerEffect => {
                     let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else { continue; };
                     let Some(index) = pass.index else { continue; };
+                    if layer.fill_opacity < 0.999 && fill_effects_done.contains(&layer.id) { continue; }
                     let Some(mut target) = layer_targets.remove(&layer.id) else { continue; };
+                    let indices = if layer.fill_opacity < 0.999 {
+                        (0..layer.effects.len()).collect::<Vec<_>>()
+                    } else {
+                        vec![index]
+                    };
                     let (texture, view) = self.apply_effects_if_needed(
                         layer,
                         target.texture,
                         target.view,
                         target.width,
                         target.height,
-                        std::slice::from_ref(&index),
+                        &indices,
                         scale,
                         &mut frame_encoder,
                     )?;
+                    if layer.fill_opacity < 0.999 {
+                        fill_effects_done.insert(layer.id.clone());
+                    }
                     target.texture = texture;
                     target.view = view;
                     layer_targets.insert(layer.id.clone(), target);

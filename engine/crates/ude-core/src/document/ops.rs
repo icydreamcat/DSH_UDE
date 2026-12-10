@@ -111,6 +111,7 @@ impl Document {
             corner_radius: 0.0,
             fill: None,
             opacity: 1.0,
+            fill_opacity: 1.0,
             blend: BlendMode::Normal,
             transform: Transform::default(),
             timing: LayerTiming::default(),
@@ -366,6 +367,12 @@ impl Document {
                 spec.opacity
             )));
         }
+        if !spec.fill_opacity.is_finite() || !(0.0..=1.0).contains(&spec.fill_opacity) {
+            return Err(UdeError::InvalidDocument(format!(
+                "layer fill_opacity must be in [0, 1], got {}",
+                spec.fill_opacity
+            )));
+        }
         spec.transform.validate()?;
 
         validate_content(
@@ -410,6 +417,7 @@ impl Document {
             corner_radius: spec.corner_radius,
             fill,
             opacity,
+            fill_opacity: spec.fill_opacity,
             blend: spec.blend,
             transform: spec.transform,
             timing: spec.timing,
@@ -947,6 +955,12 @@ impl Document {
             if !layer.opacity.is_finite() || !(0.0..=1.0).contains(&layer.opacity) {
                 return Err(UdeError::InvalidDocument(format!(
                     "layer \"{}\" opacity must be in [0, 1]",
+                    layer.id
+                )));
+            }
+            if !layer.fill_opacity.is_finite() || !(0.0..=1.0).contains(&layer.fill_opacity) {
+                return Err(UdeError::InvalidDocument(format!(
+                    "layer \"{}\" fill_opacity must be in [0, 1]",
                     layer.id
                 )));
             }

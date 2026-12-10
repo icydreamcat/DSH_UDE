@@ -787,6 +787,8 @@ pub struct Layer {
     pub fill: Option<String>,
     #[serde(default = "default_opacity")]
     pub opacity: f32,
+    #[serde(default = "default_one")]
+    pub fill_opacity: f32,
     #[serde(default)]
     pub blend: BlendMode,
     #[serde(default)]
@@ -838,6 +840,7 @@ pub struct LayerSpec {
     pub corner_radius: f32,
     pub fill: Option<String>,
     pub opacity: f32,
+    pub fill_opacity: f32,
     pub blend: BlendMode,
     pub transform: Transform,
     pub timing: LayerTiming,
@@ -870,6 +873,7 @@ impl LayerSpec {
             corner_radius: 0.0,
             fill: None,
             opacity: 1.0,
+            fill_opacity: 1.0,
             blend: BlendMode::Normal,
             transform: Transform::default(),
             timing: LayerTiming::default(),
@@ -922,6 +926,8 @@ impl RectSpec {
 fn default_visible() -> bool {
     true
 }
+
+fn default_one() -> f32 { 1.0 }
 
 fn default_opacity() -> f32 {
     1.0

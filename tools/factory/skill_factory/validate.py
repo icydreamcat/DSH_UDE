@@ -6,25 +6,93 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .capabilities import load_tool_names
+from .capabilities import load_blend_modes, load_effect_types, load_filter_types, load_tool_names
 from .schema import load_schema, validate as validate_schema
 from .yaml_lite import loads_flow_map
 
 
 V2_SECTIONS = ["决策提问", "核心判断与原理", "技法与相对比例配方", "反偷懒黑名单", "视觉自检清单"]
+LAYER_V2_SECTIONS: dict[str, list[str]] = {
+    "logic": ["感知与物理机制", "可执行检验方法", "症状诊断表", "跨媒介表现对照"],
+    "profile": ["物理边界与硬指标", "视觉域与槽位词典", "结构原型小库", "选型决策表", "体裁专属参考子库", "下游 BlockBrief 模板"],
+    "style": ["美学内核与谱系", "八大视觉原语转译表", "真风骨与刻板模仿对照", "技法路由授权区间", "混血权重让渡规则"],
+    "technique": ["输入前提与前置条件", "图层树与通道拓扑", "分步施工流程", "强度档位参数表", "渲染排错表", "引擎能力边界与降级"],
+    "specialty": ["管线顺位与硬契约", "专业操作方法库", "差稿与成稿对照", "交接与验收门"],
+}
 
 
-def _v2_sections(text: str) -> dict[str, Any]:
+def required_v2_sections(layer: str | None = None, section_schema: str | None = None) -> list[str]:
+    if section_schema == "layer-native" and layer in LAYER_V2_SECTIONS:
+        return LAYER_V2_SECTIONS[layer]
+    return V2_SECTIONS
+
+
+def _v2_sections(text: str, layer: str | None = None, section_schema: str | None = None) -> dict[str, Any]:
+    required = required_v2_sections(layer, section_schema)
     headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
-    present = [heading for heading in V2_SECTIONS if heading in headings]
-    missing = [heading for heading in V2_SECTIONS if heading not in headings]
-    return {"required": V2_SECTIONS, "present": present, "missing": missing, "complete": not missing}
+    present = [heading for heading in required if heading in headings]
+    missing = [heading for heading in required if heading not in headings]
+    return {"required": required, "present": present, "missing": missing, "complete": not missing, "schema": section_schema or "uniform-v2"}
 
 
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
 
+
+_RECIPE_REQUIRED = {
+    "layer_add": ("x", "y", "w", "h", "fill"),
+    "ellipse_add": ("x", "y", "w", "h", "fill"),
+    "image_add": ("src",),
+    "path_add": ("x", "y", "w", "h"),
+    "text_add": ("x", "y", "w", "h", "text", "size", "color"),
+    "effect_add": ("layer_id", "type"),
+    "filter_add": ("type",),
+    "render_export": ("path",),
+    "mask_set": ("layer_id",),
+}
+
+def _validate_recipe_params(recipe: dict[str, Any], repo_root: Path, tool_names: set[str]) -> list[str]:
+    errors: list[str] = []
+    blends = load_blend_modes(repo_root)
+    effects = load_effect_types(repo_root)
+    filters = load_filter_types(repo_root)
+    for index, step in enumerate(recipe.get("steps", [])):
+        if not isinstance(step, dict):
+            errors.append(f"recipe.steps[{index}]: step must be an object")
+            continue
+        tool = step.get("tool")
+        if tool not in tool_names:
+            errors.append(f"recipe.steps[{index}]: unknown engine tool {tool!r}")
+            continue
+        params = step.get("params") or {}
+        if not isinstance(params, dict):
+            errors.append(f"recipe.steps[{index}]: params must be an object")
+            continue
+        if "blend" in params and params["blend"] not in blends:
+            errors.append(f"recipe.steps[{index}]: invalid blend {params['blend']!r}")
+        for key in _RECIPE_REQUIRED.get(tool, ()):
+            if key not in params:
+                errors.append(f"recipe.steps[{index}] ({tool}): missing required key {key!r}")
+        if tool == "doc_create" and (("width" in params) != ("height" in params)):
+            errors.append(f"recipe.steps[{index}] (doc_create): width and height must be provided together")
+        if tool == "image_add" and "path" in params:
+            errors.append(f"recipe.steps[{index}] (image_add): use 'src', not 'path'")
+        if tool == "effect_add" and params.get("type") not in effects:
+            errors.append(f"recipe.steps[{index}] (effect_add): invalid type {params.get('type')!r}")
+        if tool == "filter_add" and params.get("type") not in filters:
+            errors.append(f"recipe.steps[{index}] (filter_add): invalid type {params.get('type')!r}")
+        scope = params.get("scope")
+        if scope is not None:
+            if not isinstance(scope, dict) or scope.get("shape") not in {"rect", "ellipse", "path"}:
+                errors.append(f"recipe.steps[{index}]: scope needs shape rect/ellipse/path")
+            elif scope.get("shape") == "path":
+                points = scope.get("points")
+                if not isinstance(points, list) or len(points) < 3:
+                    errors.append(f"recipe.steps[{index}]: path scope needs >=3 points")
+            elif any(key not in scope for key in ("x", "y", "w", "h")):
+                errors.append(f"recipe.steps[{index}]: rect/ellipse scope needs x,y,w,h")
+    return errors
 
 def validate_package(
     package: Path,
@@ -71,10 +139,7 @@ def validate_package(
 
     tool_names = load_tool_names(repo_root)
     if recipe:
-        for index, step in enumerate(recipe.get("steps", [])):
-            tool = step.get("tool") if isinstance(step, dict) else None
-            if tool not in tool_names:
-                errors.append(f"recipe.steps[{index}]: unknown engine tool {tool!r}")
+        errors.extend(_validate_recipe_params(recipe, repo_root, tool_names))
 
     variants_path = package / "variants.yaml"
     if manifest.get("canonical") and not variants_path.exists():
@@ -169,16 +234,18 @@ def validate_package(
         except (OSError, json.JSONDecodeError) as error:
             errors.append(f"dedupe.json: {error}")
 
-    v2_sections = _v2_sections("")
+    section_schema = manifest.get("section_schema") if isinstance(manifest.get("section_schema"), str) else None
+    v2_sections = _v2_sections("", layer, section_schema)
+    max_chars = 24000 if int(manifest.get("schema_version") or 1) >= 2 else 12000
     if not skill_path.exists():
         errors.append("SKILL.md is missing")
     else:
         text = skill_path.read_text(encoding="utf-8")
         if len(text.strip()) < 120:
             errors.append("SKILL.md is too short to carry judgement")
-        if len(text) > 12000:
-            errors.append("SKILL.md exceeds the 12k character budget")
-        v2_sections = _v2_sections(text)
+        if len(text) > max_chars:
+            errors.append(f"SKILL.md exceeds the {max_chars // 1000}k character budget")
+        v2_sections = _v2_sections(text, layer, section_schema)
         if int(manifest.get("schema_version") or 1) == 2:
             errors.extend(f"SKILL.md missing v2 section: {heading}" for heading in v2_sections["missing"])
 

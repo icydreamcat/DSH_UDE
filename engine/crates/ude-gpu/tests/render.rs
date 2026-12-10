@@ -426,6 +426,20 @@ fn mask_variants_scale_with_review() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn fill_opacity_zero_clears_un_effected_interior() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("fill-opacity");
+    let mut doc = Document::new(100, 100, "#00000000").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 20.0, 20.0, 60.0, 60.0);
+    rect.fill = Some("#FFFFFF".into());
+    rect.fill_opacity = 0.0;
+    doc.add_layer(rect).unwrap();
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(pixel(&output.rgba, 100, 50, 50)[3], 0);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn invalid_scale_does_not_poison_the_next_render() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("invalid-scale");

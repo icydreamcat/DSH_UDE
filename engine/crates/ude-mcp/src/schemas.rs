@@ -339,6 +339,7 @@ pub(crate) fn all_tools() -> Value {
                     "fill": { "type": "string", "description": "#RRGGBB or #RRGGBBAA" },
                     "material": { "type": "object", "description": "MaterialSpec P0: base_color/roughness/metalness/emissive/opacity", "additionalProperties": true },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "fill"]
@@ -351,6 +352,7 @@ pub(crate) fn all_tools() -> Value {
                     "name": { "type": "string" },
                     "visible": { "type": "boolean" },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum() },
                     "x": { "type": "number" },
                     "y": { "type": "number" },
@@ -491,6 +493,7 @@ pub(crate) fn all_tools() -> Value {
                     "fill": { "type": "string", "description": "#RRGGBB or #RRGGBBAA" },
                     "material": { "type": "object", "description": "MaterialSpec P0: base_color/roughness/metalness/emissive/opacity", "additionalProperties": true },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "fill"]
@@ -517,6 +520,7 @@ pub(crate) fn all_tools() -> Value {
                     "alpha_max": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
                     "wrap": { "type": "boolean", "default": true },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h"]
@@ -543,6 +547,7 @@ pub(crate) fn all_tools() -> Value {
                     "closed": { "type": "boolean", "default": false },
                     "progress": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "points"]
@@ -560,6 +565,7 @@ pub(crate) fn all_tools() -> Value {
                     "src": { "type": "string", "description": "Relative asset path inside UDE_WORKSPACE" },
                     "fit": { "type": "string", "enum": ["cover", "contain", "stretch"], "default": "cover" },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "src"]
@@ -579,6 +585,7 @@ pub(crate) fn all_tools() -> Value {
                     "start_frame": { "type": "integer", "minimum": 0, "default": 0 },
                     "fps": { "type": "string", "description": "optional rational source fps" },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "src"]
@@ -619,6 +626,7 @@ pub(crate) fn all_tools() -> Value {
                         }
                     },
                     "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+                    "fill_opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "Photoshop fill opacity; effects remain visible" },
                     "blend": { "type": "string", "enum": blend_enum(), "default": "normal" }
                 }),
                 vec!["x", "y", "w", "h", "text", "size", "color"]
@@ -762,8 +770,12 @@ pub(crate) fn all_tools() -> Value {
             ),
             tool(
                 "skill_read",
-                "Read one skill's SKILL.md and optional recipe.yaml on demand.",
-                json!({ "id": { "type": "string" } }),
+                "Read one skill's SKILL.md, optional recipe.yaml, or a cards/examples sub-file.",
+                json!({
+                    "id": { "type": "string" },
+                    "file": { "type": "string", "description": "Relative POSIX path inside the skill package" },
+                    "section": { "type": "string", "description": "Optional heading slice" }
+                }),
                 vec!["id"]
             ),
             tool(

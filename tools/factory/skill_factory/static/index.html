@@ -88,11 +88,18 @@
     .v2bar span.missing { background: var(--bad-soft); color: var(--bad); }
     .chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; font-size: 11px; color: var(--muted); }
     .shortcut { font-size: 11px; color: var(--muted); }
-    .md h1, .md h2, .md h3, .md h4 { margin: 14px 0 6px; }
-    .md table { border-collapse: collapse; width: 100%; font-size: 12px; }
-    .md td, .md th { border: 1px solid var(--line); padding: 4px 6px; }
-    .md pre { background: #f7f4ec; padding: 10px; border-radius: 8px; overflow: auto; }
-    .md code { background: #f0ece2; padding: 1px 4px; border-radius: 4px; }
+    .md h1, .md h2, .md h3, .md h4 { margin: 16px 0 6px; line-height: 1.35; }
+    .md h2 { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+    .md table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 10px 0; display: block; overflow-x: auto; }
+    .md td, .md th { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+    .md th { background: #f3efe6; font-weight: 600; white-space: nowrap; }
+    .md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--accent); background: #f8f5ee; color: #3a352c; }
+    .md pre { background: #1e2227; color: #eef2f6; padding: 12px 14px; border-radius: 8px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; margin: 10px 0; }
+    .md pre code { background: transparent; color: inherit; padding: 0; }
+    .md code { background: #f0ece2; padding: 1px 4px; border-radius: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
+    .md ul { margin: 6px 0 10px 20px; padding: 0; }
+    .md li { margin: 3px 0; line-height: 1.55; }
+    .md p { margin: 6px 0; line-height: 1.65; }
     .score { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
     .detail { padding: 26px 34px 60px; max-width: 1120px; }
     .empty { color: var(--muted); text-align: center; padding: 90px 20px; }
@@ -458,6 +465,8 @@
       const issues = [...(validation.errors || []).map((item) => `<div class="notice bad">${esc(item)}</div>`), ...(validation.warnings || []).map((item) => `<div class="notice warn">${esc(item)}</div>`)].join("") || `<div class="notice ok">静态校验通过</div>`;
       const aiName = ai.provider ? `${esc(ai.provider)} / ${esc(ai.model || "")}` : "AI 未配置（启发式或尚未筛选）";
       const preview = detail.preview ? `<img src="/preview?id=${encodeURIComponent(detail.id)}" alt="预览" style="width:100%;border-radius:10px;border:1px solid var(--line)">` : "";
+      const subfiles = Array.isArray(detail.subfiles) ? detail.subfiles : [];
+      const subfileTabs = subfiles.length ? `<div class="meta" id="subfile-tabs" style="margin:8px 0"><span class="chip">SKILL.md</span>${subfiles.map((file) => `<button class="layer-tab" data-subfile="${esc(file.path)}">${esc(file.path)}</button>`).join("")}</div>` : "";
       const library = detail.library || null;
       const libraryIssues = library ? [
         ...(library.missingSections || []).map((item) => `<div class="notice warn">缺少 section：${esc(item)}</div>`),
@@ -578,6 +587,18 @@
       $("rescreen").onclick = rescreenCurrent;
       const retranslate = $("retranslate");
       if (retranslate) retranslate.onclick = () => ensureTranslation(true);
+      document.querySelectorAll("[data-subfile]").forEach((button) => {
+        button.onclick = () => {
+          const file = subfiles.find((item) => item.path === button.dataset.subfile);
+          const box = $("skill-md");
+          if (!file || !box) return;
+          box.dataset.rendered = "0";
+          box.classList.remove("md");
+          box.textContent = /\.md$/i.test(file.path) ? mdToHtml(file.content) : file.content;
+          if (/\.md$/i.test(file.path)) { box.classList.add("md"); box.dataset.rendered = "1"; }
+          box.scrollIntoView({ block: "nearest" });
+        };
+      });
       const mdToggle = $("md-toggle");
       if (mdToggle) mdToggle.onclick = () => {
         const box = $("skill-md");
@@ -711,18 +732,57 @@
     function mdToHtml(markdown) {
       let text = esc(markdown || "").replace(/\r\n?/g, "\n");
       const blocks = [];
-      text = text.replace(/```([\s\S]*?)```/g, (_, code) => { blocks.push(`<pre><code>${code.trim()}</code></pre>`); return `@@BLOCK${blocks.length - 1}@@`; });
-      text = text.replace(/^#### (.*)$/gm, "<h4>$1</h4>").replace(/^### (.*)$/gm, "<h3>$1</h3>").replace(/^## (.*)$/gm, "<h2>$1</h2>").replace(/^# (.*)$/gm, "<h1>$1</h1>");
-      text = text.replace(/^&gt; (.*)$/gm, "<blockquote>$1</blockquote>");
-      text = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
-      text = text.replace(/^- \[ \] (.*)$/gm, "<li>☐ $1</li>").replace(/^- \[x\] (.*)$/gmi, "<li>☑ $1</li>");
-      text = text.replace(/^\s*[-*] (.*)$/gm, "<li>$1</li>").replace(/^\s*\d+\. (.*)$/gm, "<li>$1</li>");
-      text = text.replace(/((?:<li>.*<\/li>\n?)+)/g, (m) => `<ul>${m.replace(/\n/g, "")}</ul>`);
-      text = text.replace(/\n{2,}/g, "</p><p>").replace(/\n/g, "<br>");
-      text = "<p>" + text + "</p>";
-      text = text.replace(/<p>(<\/?(?:h[1-4]|ul|blockquote|pre)[^>]*>)/g, "$1").replace(/(<\/(?:h[1-4]|ul|blockquote|pre)>)<\/p>/g, "$1");
-      blocks.forEach((block, index) => { text = text.replace(`@@BLOCK${index}@@`, block); });
-      return text;
+      const stash = (html) => { blocks.push(html); return `\n@@BLOCK${blocks.length - 1}@@\n`; };
+      text = text.replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g, (_, code) => stash(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`));
+      text = text.replace(/```([\s\S]*?)```/g, (_, code) => stash(`<pre><code>${code.trim()}</code></pre>`));
+      const inline = (s) => s
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+        .replace(/\*(.+?)\*/g, "<i>$1</i>");
+      const lines = text.split("\n");
+      const out = [];
+      for (let i = 0; i < lines.length; ) {
+        const line = lines[i];
+        if (!line.trim()) { i++; continue; }
+        if (/^@@BLOCK\d+@@$/.test(line.trim())) { out.push(line.trim()); i++; continue; }
+        if (/^\|.+\|\s*$/.test(line) && i + 1 < lines.length && /^\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+          const splitRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").replace(/\\\|/g, "&#124;").split("|").map((c) => c.trim());
+          const heads = splitRow(line);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && /^\|.+\|\s*$/.test(lines[i])) { rows.push(splitRow(lines[i])); i++; }
+          out.push(`<table><thead><tr>${heads.map((h) => `<th>${inline(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+          continue;
+        }
+        const h = line.match(/^(#{1,4}) (.*)$/);
+        if (h) { out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+        if (/^&gt; /.test(line)) {
+          const q = [];
+          while (i < lines.length && /^&gt; /.test(lines[i])) { q.push(inline(lines[i].replace(/^&gt; /, ""))); i++; }
+          out.push(`<blockquote>${q.join("<br>")}</blockquote>`);
+          continue;
+        }
+        if (/^\s*(?:[-*] |\d+\. )/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*(?:[-*] |\d+\. )/.test(lines[i])) {
+            let item = lines[i].replace(/^\s*(?:[-*] |\d+\. )/, "");
+            item = item.replace(/^\[ \] /, "☐ ").replace(/^\[x\] /i, "☑ ");
+            items.push(`<li>${inline(item)}</li>`);
+            i++;
+          }
+          out.push(`<ul>${items.join("")}</ul>`);
+          continue;
+        }
+        const para = [];
+        while (i < lines.length && lines[i].trim() && !/^(?:#{1,4} |&gt; |@@BLOCK\d+@@|\|.+|\s*(?:[-*] |\d+\. ))/.test(lines[i])) {
+          para.push(inline(lines[i]));
+          i++;
+        }
+        out.push(`<p>${para.join("<br>")}</p>`);
+      }
+      let html = out.join("\n");
+      blocks.forEach((block, index) => { html = html.replace(`@@BLOCK${index}@@`, block); });
+      return html;
     }
 
     async function exportFeedback(scope) {

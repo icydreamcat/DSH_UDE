@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use ude_core::{Result, UdeError};
 use ude_service::skills::{
     AssignRequest, SkillSearchRequest, ValidateRequest, assign_skills, index_json, load_index,
-    read_skill, validate_assignment,
+    read_skill, read_skill_file, validate_assignment,
 };
 
 fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T> {
@@ -23,12 +23,20 @@ pub(crate) fn tool_skill_read(_session: &mut EngineService, args: &Value) -> Res
     let index = load_index(None)?;
     let id = args.get("id").and_then(Value::as_str)
         .ok_or_else(|| UdeError::InvalidDocument("skill_read needs id".to_string()))?;
+    if let Some(file) = args.get("file").and_then(Value::as_str) {
+        let section = args.get("section").and_then(Value::as_str);
+        let text = read_skill_file(&index, id, file, section)?;
+        return Ok(crate::text_result(json!({
+            "ok": true, "id": id, "file": file, "section": section, "content": text
+        })));
+    }
     let content = read_skill(&index, id)?;
     Ok(crate::text_result(json!({
         "ok": true,
         "entry": content.entry,
         "skillMd": content.skill_md,
         "recipeYaml": content.recipe_yaml,
+        "files": content.files,
     })))
 }
 

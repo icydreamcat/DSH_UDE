@@ -42,6 +42,8 @@ pub struct LayerUpdate {
     #[serde(default)]
     pub opacity: Option<f32>,
     #[serde(default)]
+    pub fill_opacity: Option<f32>,
+    #[serde(default)]
     pub blend: Option<ude_core::BlendMode>,
     #[serde(default)]
     pub x: Option<f32>,
@@ -93,6 +95,7 @@ impl LayerUpdate {
         if let Some(value) = &self.name { map.insert("name".into(), json!(value)); }
         if let Some(value) = self.visible { map.insert("visible".into(), json!(value)); }
         if let Some(value) = self.opacity { map.insert("opacity".into(), json!(value)); }
+        if let Some(value) = self.fill_opacity { map.insert("fill_opacity".into(), json!(value)); }
         if let Some(value) = &self.blend { map.insert("blend".into(), serde_json::to_value(value).unwrap_or(Value::Null)); }
         for (key, value) in [("x", self.x), ("y", self.y), ("w", self.w), ("h", self.h), ("corner_radius", self.corner_radius)] {
             if let Some(value) = value { map.insert(key.into(), json!(value)); }
@@ -891,6 +894,9 @@ impl Session {
     }
     if let Some(opacity) = args.get("opacity").and_then(Value::as_f64) {
         next.opacity = opacity as f32;
+    }
+    if let Some(opacity) = args.get("fill_opacity").and_then(Value::as_f64) {
+        next.fill_opacity = opacity as f32;
     }
     if let Some(blend) = args.get("blend") {
         next.blend = serde_json::from_value(blend.clone())

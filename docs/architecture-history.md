@@ -2634,3 +2634,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - Rust skills 支持 specialty path 与 v2 可选索引字段（code/codeLabel/nameZh/schemaVersion/stage/blockTypes/enhances/softTensions/alternatives）。
   - legacy：`output/research` 目录 0；backup 193；taxonomy 表 193 行（含表头/分隔共 195 行），无绝对 Windows 路径。
   - 验收：Python 30 tests（1 skipped）；Rust ude-gpu 74 / ude-mcp 60 + 6 ignored / ude-service 21 / ude-cli 1；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：S2-C `fill_opacity`、角度标定、Skill 子文件与 recipe 参数校验。
+  - `LayerSpec/Layer.fill_opacity` 支持 Photoshop Fill%/Opacity% 分离；GPU 图层在 effects 前保留全轮廓，fill_opacity=0 时效果仍可见；MCP add/path/update/schema 已接入。
+  - `light_offset` 8 向标定：0 光上/影下，45 光右上/影左下，90 光右/影左，135 光右下/影左上，180 光下/影上，225 光左下/影右上，270 光左/影右，315 光左上/影右下；bevel 亮边在光对侧，`depth_px=depth*size`，玻璃建议 0.5–2.0。
+  - `skill_read` 支持 `file`（cards/examples）与 `section`，默认返回 `files[]`；Studio detail 返回 subfiles 并支持 tabs。
+  - `validate.py` 增加 recipe required keys、blend/effect/filter 类型、scope 结构校验；`image_add.path` 明确报错改用 `src`。
+  - 验收：GPU 77/77；MCP 60 + 6 ignored；service 22；CLI 1；Python factory 31（1 skipped）；all-targets 0 warning；architecture guard OK；repo hygiene 通过。

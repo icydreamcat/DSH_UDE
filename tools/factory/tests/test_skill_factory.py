@@ -231,6 +231,20 @@ class SkillV2Tests(unittest.TestCase):
         self.assertTrue(report["ok"], report)
         self.assertTrue(any("curated-v2" in warning for warning in report["warnings"]))
 
+    def test_recipe_parameter_validation(self) -> None:
+        self.make()
+        recipe = loads_flow_map((self.draft / "recipe.yaml").read_text(encoding="utf-8"))
+        recipe.setdefault("steps", []).append({"tool": "image_add", "params": {"path": "x.png"}})
+        (self.draft / "recipe.yaml").write_text(dumps_flow_map(recipe), encoding="utf-8")
+        report = validate_package(self.draft, repo_root=REPO)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("src" in error and "path" in error for error in report["errors"]))
+        recipe["steps"][-1] = {"tool": "image_add", "params": {"src": "x.png"}}
+        recipe["steps"].append({"tool": "layer_add", "params": {"x": 0, "y": 0, "w": 1, "h": 1, "fill": "#fff", "blend": "Plus"}})
+        (self.draft / "recipe.yaml").write_text(dumps_flow_map(recipe), encoding="utf-8")
+        report = validate_package(self.draft, repo_root=REPO)
+        self.assertTrue(any("invalid blend" in error for error in report["errors"]))
+
     def test_specialty_publish_target(self) -> None:
         self.make(skill_id="v2-specialty")
         manifest = loads_flow_map((self.draft / "manifest.yaml").read_text(encoding="utf-8"))

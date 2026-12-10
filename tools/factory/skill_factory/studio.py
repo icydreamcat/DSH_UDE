@@ -21,20 +21,12 @@ from .merge import apply_merge, scan_library
 from .pipeline import ingest, screen_package
 from .publish import publish
 from .review import load_review, save_review
-from .validate import validate_package
+from .validate import _v2_sections, validate_package
 from .tags import tag_labels
 from .translation import translate_package, translation_status
 from .yaml_lite import loads_flow_map
 
 STATIC = Path(__file__).resolve().parent / "static"
-V2_SECTIONS = ["决策提问", "核心判断与原理", "技法与相对比例配方", "反偷懒黑名单", "视觉自检清单"]
-
-
-def _v2_sections(text: str) -> dict[str, Any]:
-    headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
-    present = [heading for heading in V2_SECTIONS if heading in headings]
-    missing = [heading for heading in V2_SECTIONS if heading not in headings]
-    return {"required": V2_SECTIONS, "present": present, "missing": missing, "complete": not missing}
 MAX_BODY = 1_000_000
 
 
@@ -120,6 +112,23 @@ def _library_report(package: Path, skill_text: str) -> dict[str, Any] | None:
         "conflictingRoutes": conflicting,
         "organized": not missing and not duplicates and not duplicate_entries and not conflicting and all(item.get("present") for item in entries),
     }
+
+def _subfiles(package: Path) -> list[dict[str, Any]]:
+    files: list[dict[str, Any]] = []
+    for folder in ("cards", "examples"):
+        base = package / folder
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")[:24000]
+            except (OSError, UnicodeDecodeError):
+                continue
+            files.append({"path": path.relative_to(package).as_posix(), "name": path.name, "chars": len(text), "content": text})
+    return files
+
 
 def _manifest(path: Path) -> dict[str, Any]:
     if not path.exists():
@@ -236,7 +245,8 @@ class SkillStore:
             "whenNot": manifest.get("when_not", []),
             "checks": manifest.get("checks", []),
             "source": manifest.get("source", {}),
-            "v2Sections": _v2_sections(skill_text) if int(manifest.get("schema_version") or 1) == 2 else None,
+            "sectionSchema": manifest.get("section_schema", ""),
+            "v2Sections": _v2_sections(skill_text, layer, manifest.get("section_schema")) if int(manifest.get("schema_version") or 1) == 2 else None,
         }
         return record
 
@@ -304,10 +314,11 @@ class SkillStore:
             "translation": translation if isinstance(translation, dict) else None,
             "translationStatus": translation_status(package, translation if isinstance(translation, dict) else None),
             "recipe": recipe,
-            "skillExcerpt": skil[:14000],
+            "skillExcerpt": skil[:24000],
             "sourceExcerpt": source_text,
             "categories": load_categories(self.repo_root / "knowledge"),
             "layers": load_taxonomy(self.repo_root / "knowledge"),
+            "subfiles": _subfiles(package),
         }
 
     def export_feedback(self, scope: str = "all") -> dict[str, Any]:

@@ -75,6 +75,7 @@ P2-2：tools_index/tools_schema、compact tool surface、doc_get/render 大返�
 P2-3：ude serve loopback HTTP JSON-RPC + ude doctor 五项自检
 P2-4：Review 编号叠加、Explore 拼版、Brand Kit 资产化，P2 核心闭环收官
 S2-A：Skill v2 schema/Studio/specialty 平级层完成；193 legacy drafts 已归档
+S2-C：fill_opacity、8 向角度标定、skill_read 子文件、recipe 参数校验
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -104,8 +105,8 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             124
-tests:             156 targeted (ude-gpu 74 / ude-mcp 60 + 6 ignored / ude-service 21 / ude-cli 1)
-factory tests:     30 (1 skipped)
+tests:             160 targeted (ude-gpu 77 / ude-mcp 60 + 6 ignored / ude-service 22 / ude-cli 1)
+factory tests:     31 (1 skipped)
 toolsets:          all 124 / design 90 / session 38 / project 19 / audio 6 / output 9 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    40（output/research staging Skill v2 标杆草案；旧 193 条代码动画草稿已移出仓库外备份）

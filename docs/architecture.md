@@ -219,6 +219,19 @@ ude doctor：workspace/fonts/gpu/ffmpeg/vulkan 五项 JSON 自检，error 时退
 Node SDK 示例 examples/tool-mode-http.mjs（零依赖）
 ```
 
+图层 Fill 与角度（S2-C）：
+
+```text
+LayerSpec/Layer.fill_opacity（0..1，默认 1）
+  Photoshop Fill% 与 Opacity% 分离；fill_opacity=0 时保持 effect 轮廓
+light_offset 8 向：0=光上/影下，45=光右上/影左下，90=光右/影左，
+  135=光右下/影左上，180=光下/影上，225=光左下/影右上，
+  270=光左/影右，315=光左上/影右下
+bevel 亮边在光的对侧；bevel depth_px = depth * size
+skill_read file/section：cards/*、examples/* 按需读，files[] 自动发现
+recipe.yaml 校验 required keys + blend/effect/filter 类型 + scope
+```
+
 MCP 减负（P2-2）：
 
 ```text

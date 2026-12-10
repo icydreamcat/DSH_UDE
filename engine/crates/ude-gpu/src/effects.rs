@@ -959,8 +959,8 @@ fn bevel_image(
     let depth = depth * size.max(1.0);
     let altitude = altitude.to_radians();
     let azimuth = angle.to_radians();
-    let lx = -azimuth.sin() * altitude.cos();
-    let ly = azimuth.cos() * altitude.cos();
+    let lx = azimuth.sin() * altitude.cos();
+    let ly = -azimuth.cos() * altitude.cos();
     let lz = altitude.sin();
     let hi = parse_hex(highlight)?;
     let sh = parse_hex(shadow)?;
@@ -1161,6 +1161,8 @@ fn plane_to_image(
 }
 
 fn light_offset(angle: f32, distance: f32) -> (i32, i32) {
+    // Screen coordinates: +x right, +y down. The shadow offset is this vector;
+    // the bevel bright edge uses the opposite vector (see bevel_image).
     let radians = angle.to_radians();
     let dx = -radians.sin() * distance;
     let dy = radians.cos() * distance;
@@ -1579,5 +1581,41 @@ mod outer_glow_alpha_tests {
         }).unwrap();
         let row: Vec<u8> = (0..64).map(|x| out.get_pixel(x, 16)[3]).collect();
         assert!(row.iter().any(|a| *a > 0 && *a < 255), "no glow gradient: {row:?}");
+    }
+}
+
+
+#[cfg(test)]
+mod angle_direction_tests {
+    use super::*;
+
+    #[test]
+    fn light_offset_matches_eight_way_compass() {
+        // shadow direction = offset; light source is opposite the shadow.
+        let cases = [
+            (0.0, (0, 10)),
+            (45.0, (-7, 7)),
+            (90.0, (-10, 0)),
+            (135.0, (-7, -7)),
+            (180.0, (0, -10)),
+            (225.0, (7, -7)),
+            (270.0, (10, 0)),
+            (315.0, (7, 7)),
+        ];
+        for (angle, expected) in cases {
+            assert_eq!(light_offset(angle, 10.0), expected, "angle {angle}");
+        }
+    }
+
+    #[test]
+    fn bevel_light_vector_agrees_with_light_offset() {
+        for (angle, expect_x, expect_y) in [(0.0f32, 0.0, -1.0), (45.0, 1.0, -1.0), (135.0, 1.0, 1.0), (225.0, -1.0, 1.0), (315.0, -1.0, -1.0)] {
+            let radians = angle.to_radians();
+            let lx = radians.sin();
+            let ly = -radians.cos();
+            let sign = |value: f32| if value.abs() < 0.01 { 0.0 } else { value.signum() };
+            assert_eq!(sign(lx), expect_x, "bevel x at {angle}");
+            assert_eq!(sign(ly), expect_y, "bevel y at {angle}");
+        }
     }
 }

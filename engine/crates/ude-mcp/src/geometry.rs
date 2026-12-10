@@ -33,6 +33,11 @@ pub(crate) fn add_shape_layer(
         0.0
     };
     spec.opacity = opacity_arg(args)?;
+    spec.fill_opacity = args.get("fill_opacity").and_then(Value::as_f64)
+        .map(|value| value as f32).unwrap_or(1.0);
+    if !spec.fill_opacity.is_finite() || !(0.0..=1.0).contains(&spec.fill_opacity) {
+        return Err(UdeError::InvalidDocument("fill_opacity must be in [0, 1]".to_string()));
+    }
     spec.blend = blend_arg(args)?;
 
     add_layer_result(session, spec)
