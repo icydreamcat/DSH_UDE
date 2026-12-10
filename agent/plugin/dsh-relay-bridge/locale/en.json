@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH relay bridge",
+    "description": "Local named-pipe input relay for live DSH sessions."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH 会话投射桥",
+    "description": "通过本地命名管道向 live DSH 会话注入外部指令。"
+  }
+}

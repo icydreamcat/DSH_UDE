@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-relay-bridge
+      name: '@local/dsh-relay-bridge'
+      config: {}
