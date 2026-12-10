@@ -153,6 +153,11 @@ pub(crate) fn is_edit_tool(name: &str) -> bool {
             | "text_add"
             | "text_split"
             | "text_reflow"
+            | "text_on_path"
+            | "scene3d_add"
+            | "scene3d_layer_add"
+            | "scene3d_vulkan_add"
+            | "material_layer_add"
             | "effect_add"
             | "effect_update"
             | "effect_remove"
@@ -194,7 +199,7 @@ pub(crate) fn is_edit_tool(name: &str) -> bool {
 /// It owns the session state; adapters only translate JSON.
 pub(crate) fn execute_on_session(session: &mut EngineService, name: &str, args: &Value) -> Result<Value> {
     let edit = is_edit_tool(name)
-        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component" | "trace_draw" | "trace_curve_fit");
+        && !matches!(name, "engine_batch" | "engine_apply" | "reference_trace" | "trace_brush" | "trace_anchor" | "trace_refine" | "trace_region_fill" | "trace_line_from_regions" | "trace_component");
     let before = if edit { session.snapshot() } else { None };
     let result = dispatch_tool(session, name, args);
     if edit && result.is_ok() {
@@ -420,7 +425,7 @@ pub(crate) fn capabilities_result(session: &EngineService) -> Value {
         "toolsets": toolset_names(),
         "modes": ["rules", "free", "tool"],
         "canvas": { "max": MAX_CANVAS },
-        "layers": { "types": ["rect", "ellipse", "image", "text", "video", "particle", "path", "group", "precomp"], "max": MAX_LAYERS, "masks": ["rect", "ellipse", "path"] },
+        "layers": { "types": ["rect", "ellipse", "image", "text", "video", "particle", "path", "group", "precomp", "scene3d"], "max": MAX_LAYERS, "masks": ["rect", "ellipse", "path"] },
         "formats": { "image": ["png", "jpeg", "webp"], "video": ["mp4", "webm", "gif"], "psd": true },
         "blendModes": schemas::blend_enum(),
         "effects": ["dropShadow", "outerGlow", "innerShadow", "innerGlow", "colorOverlay", "stroke", "gradientOverlay", "patternOverlay", "bevel", "satin"],

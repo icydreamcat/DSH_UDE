@@ -1615,11 +1615,57 @@ fn engine_service() -> EngineService {
         assert!(count("project") > 0);
         assert!(count("audio") > 0);
         assert!(count("output") > 0);
-        assert_eq!(count("scene3d"), 3);
+        assert_eq!(count("scene3d"), 6);
         assert!(tool_in_toolset("layer_add", "design"));
         assert!(!tool_in_toolset("layer_add", "project"));
         assert!(tool_in_toolset("project_create", "project"));
         assert!(!tool_in_toolset("project_create", "design"));
+        assert!(tool_in_toolset("engine_batch", "design"));
+        assert!(tool_in_toolset("engine_batch", "session"));
+        assert!(tool_in_toolset("material_preview", "scene3d"));
+        assert!(tool_in_toolset("material_layer_add", "scene3d"));
+        assert!(tool_in_toolset("material_layer_add", "design"));
+        assert!(tool_in_toolset("trace_soft_edges", "design"));
+    }
+
+    #[test]
+    fn write_gate_blocks_new_scene_and_path_tools() {
+        let mut session = EngineService::new();
+        call_json(
+            &mut session,
+            1,
+            "doc_create",
+            json!({ "width": 100, "height": 100, "background": "#111" }),
+        );
+        session.set_plan_lock(true);
+        for (index, name) in ["text_on_path", "scene3d_add", "scene3d_layer_add", "scene3d_vulkan_add", "material_layer_add"]
+            .into_iter()
+            .enumerate()
+        {
+            let response = handle_message(
+                &mut session,
+                request(index as u64 + 2, "tools/call", json!({ "name": name, "arguments": {} })),
+            )
+            .expect("response");
+            assert_eq!(response["result"]["isError"], true, "{name}: {response}");
+        }
+    }
+
+    #[test]
+    fn subagent_role_blocks_new_scene_and_path_tools() {
+        let mut session = EngineService::new();
+        session.set_actor_role("subagent".to_string());
+        for (index, name) in ["text_on_path", "scene3d_add", "scene3d_layer_add", "scene3d_vulkan_add", "material_layer_add"]
+            .into_iter()
+            .enumerate()
+        {
+            let response = handle_message(
+                &mut session,
+                request(index as u64 + 1, "tools/call", json!({ "name": name, "arguments": {} })),
+            )
+            .expect("response");
+            assert_eq!(response["result"]["isError"], true, "{name}: {response}");
+        }
     }
 
     #[test]

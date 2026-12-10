@@ -206,6 +206,22 @@ fn renders_path_with_hole_nonzero_reverse() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn invalid_scale_does_not_poison_the_next_render() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("invalid-scale");
+    let mut doc = Document::new(20, 20, "#000000").unwrap();
+    let mut rect = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 20.0, 20.0);
+    rect.id = Some("rect".into());
+    rect.fill = Some("#C83232".into());
+    doc.add_layer(rect).unwrap();
+
+    assert!(renderer.render(&doc, 0.0, &base).is_err());
+    let output = renderer.render(&doc, 1.0, &base).expect("render after failed scale");
+    assert_near(pixel(&output.rgba, 20, 10, 10), [200, 50, 50, 255], 3);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn group_preserves_backdrop_alpha() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("group-alpha");

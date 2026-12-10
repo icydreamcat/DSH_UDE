@@ -2,6 +2,14 @@
 
 use crate::*;
 
+struct ExecutorGuard<'a>(&'a GpuRenderer);
+
+impl Drop for ExecutorGuard<'_> {
+    fn drop(&mut self) {
+        self.0.executor.end();
+    }
+}
+
 impl GpuRenderer {
     pub fn renderer_name(&self) -> String {
         format!("{:?}/{}", self.info.backend, self.info.name)
@@ -40,18 +48,6 @@ impl GpuRenderer {
         self.executor.mark_submit();
     }
 
-    pub(crate) fn submit_many(&self, buffers: Vec<wgpu::CommandBuffer>) {
-        if buffers.is_empty() {
-            return;
-        }
-        if self.executor.is_deferred() {
-            self.executor.extend(buffers);
-            return;
-        }
-        self.queue.submit(buffers);
-        self.executor.mark_submit();
-    }
-
     pub(crate) fn flush_pending(&self) {
         let buffers = self.executor.take();
         if buffers.is_empty() { return; }
@@ -68,8 +64,13 @@ impl GpuRenderer {
         readback: bool,
     ) -> Result<FrameOutput> {
         doc.validate()?;
-        if readback {
+        let _executor_guard = if readback {
             self.executor.begin();
+            Some(ExecutorGuard(self))
+        } else {
+            None
+        };
+        if readback {
             self.effect_textures.borrow_mut().clear();
             *self.upload_keep.borrow_mut() = FrameKeep::default();
             self.texture_count.set(0);
@@ -492,7 +493,6 @@ impl GpuRenderer {
         );
         self.executor.push(filter_encoder.finish());
         self.flush_pending();
-        self.executor.end();
         self.recycle_staging();
         self.recycle_textures(layer_textures.drain(..));
         self.recycle_textures(self.effect_textures.borrow_mut().drain(..));
@@ -591,24 +591,29 @@ impl GpuRenderer {
             LayerKind::Precomp => self.record_precomp_layer(doc, layer, 1.0, base_dir, width, height, &mut encoder, &mut keep)?,
         };
         let mut effect_encoder: Option<wgpu::CommandEncoder> = Some(encoder);
-        let (texture, view) = self.apply_effects_if_needed(
-            layer,
-            texture,
-            view,
-            width,
-            height,
-            &(0..layer.effects.len()).collect::<Vec<_>>(),
-            &mut effect_encoder,
-        )?;
+        let (mut texture, mut view) = (texture, view);
+        for index in 0..layer.effects.len() {
+            let (next_texture, next_view) = self.apply_effects_if_needed(
+                layer,
+                texture,
+                view,
+                width,
+                height,
+                &[index],
+                &mut effect_encoder,
+            )?;
+            texture = next_texture;
+            view = next_view;
+        }
         if let Some(encoder) = effect_encoder.take() {
             self.executor.push(encoder.finish());
         }
-        self.submit_many(Vec::new());
+        self.flush_pending();
         let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height, &mut effect_encoder)?;
         if let Some(encoder) = effect_encoder.take() {
             self.executor.push(encoder.finish());
         }
-        self.submit_many(Vec::new());
+        self.flush_pending();
         let rgba = self.read_texture_rgba(&texture, width, height)?;
         Ok(crop_alpha(&rgba, width, height))
     }

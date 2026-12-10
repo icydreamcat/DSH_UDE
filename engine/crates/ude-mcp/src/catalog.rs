@@ -23,7 +23,12 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
     if toolset == "scene3d" {
         return matches!(
             name,
-            "scene3d_preview" | "scene3d_vulkan_preview" | "scene3d_vulkan_add"
+            "scene3d_preview"
+                | "scene3d_vulkan_preview"
+                | "scene3d_vulkan_add"
+                | "material_preview"
+                | "material_layer_add"
+                | "material_compare"
         );
     }
     let project = name.starts_with("project_");
@@ -55,6 +60,9 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "trace_region_fill"
             | "trace_line_from_regions"
             | "trace_component"
+            | "trace_soft_edges"
+            | "engine_batch"
+            | "engine_apply"
             | "execution_recipe"
             | "skill_approval"
     );
@@ -69,6 +77,7 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "particle_add"
             | "path_add"
             | "scene3d_add"
+            | "material_layer_add"
             | "scene3d_layer_add"
             | "image_add"
             | "video_add"

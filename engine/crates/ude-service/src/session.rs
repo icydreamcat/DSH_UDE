@@ -13,7 +13,6 @@ use crate::RenderService;
 pub struct CommandRecord {
     pub label: String,
     pub doc: Document,
-    pub(crate) revision: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -63,16 +62,39 @@ impl Default for JobQueue {
     fn default() -> Self { Self { inner: Arc::new(Mutex::new(JobInner::default())), budget: 16 } }
 }
 
+fn job_is_active(job: &JobState) -> bool {
+    matches!(job.view.state.as_str(), "queued" | "running")
+}
+
 impl JobQueue {
+    fn trim_history(&self, inner: &mut JobInner) {
+        let limit = self.budget.saturating_mul(4);
+        if inner.jobs.len() <= limit { return; }
+        let mut terminal: Vec<(u64, String)> = inner.jobs.iter()
+            .filter(|(_, job)| !job_is_active(job))
+            .map(|(id, _)| {
+                let number = id.strip_prefix("job-").and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
+                (number, id.clone())
+            })
+            .collect();
+        terminal.sort_by_key(|(number, _)| *number);
+        for (_, id) in terminal {
+            if inner.jobs.len() <= limit { break; }
+            inner.jobs.remove(&id);
+        }
+    }
+
     pub fn create(
         &self,
         format: &str,
         path: &str,
     ) -> Result<(String, Arc<AtomicBool>, Arc<Mutex<Vec<Child>>>)> {
         let mut inner = self.inner.lock().expect("job queue lock");
-        if inner.jobs.len() >= self.budget {
+        self.trim_history(&mut inner);
+        let active = inner.jobs.values().filter(|job| job_is_active(job)).count();
+        if active >= self.budget {
             return Err(UdeError::Unsupported(format!(
-                "job budget exceeded: {} active of {}", inner.jobs.len(), self.budget
+                "job budget exceeded: {active} active of {}", self.budget
             )));
         }
         inner.next += 1;
@@ -95,6 +117,7 @@ impl JobQueue {
                 children: children.clone(),
             },
         );
+        self.trim_history(&mut inner);
         Ok((id, cancelled, children))
     }
 
@@ -445,7 +468,6 @@ impl Session {
         self.undo.push(CommandRecord {
             label: label.to_string(),
             doc: before,
-            revision: self.revision,
         });
         if self.undo.len() > HISTORY_LIMIT {
             self.undo.remove(0);
@@ -474,10 +496,10 @@ impl Session {
         self.redo.push(CommandRecord {
             label: entry.label.clone(),
             doc: current,
-            revision: self.revision,
         });
         self.doc = Some(entry.doc);
-        self.revision = entry.revision;
+        self.revision = self.revision.saturating_add(1);
+        self.frames.clear();
         self.design_plan = None;
         self.autosave();
         Ok(())
@@ -495,10 +517,10 @@ impl Session {
         self.undo.push(CommandRecord {
             label: entry.label.clone(),
             doc: current,
-            revision: self.revision,
         });
         self.doc = Some(entry.doc);
-        self.revision = entry.revision;
+        self.revision = self.revision.saturating_add(1);
+        self.frames.clear();
         self.design_plan = None;
         self.autosave();
         Ok(())
@@ -607,5 +629,85 @@ impl Session {
             return Err(UdeError::PathEscape(relative.to_string()));
         }
         Ok(root.join(path))
+    }
+}
+
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    fn frame() -> CachedFrame {
+        CachedFrame {
+            bytes: vec![0, 0, 0, 255],
+            mime_type: "image/png".to_string(),
+            report: json!({}),
+            rgba: vec![0, 0, 0, 255],
+            width: 1,
+            height: 1,
+        }
+    }
+
+    #[test]
+    fn undo_redo_keep_revision_monotonic_and_clear_frames() {
+        let mut session = Session::new();
+        session.doc = Some(Document::new(10, 10, "#000000").unwrap());
+        session.revision = 5;
+        session.frames.insert("old".to_string(), frame());
+        session.undo.push(CommandRecord {
+            label: "edit".to_string(),
+            doc: Document::new(10, 10, "#FFFFFF").unwrap(),
+        });
+
+        session.undo().expect("undo");
+        assert_eq!(session.revision, 6);
+        assert!(session.frames.is_empty());
+
+        session.frames.insert("undo".to_string(), frame());
+        session.redo().expect("redo");
+        assert_eq!(session.revision, 7);
+        assert!(session.frames.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod job_queue_tests {
+    use super::JobQueue;
+
+    fn complete(queue: &JobQueue, id: &str) {
+        queue.update(id, "completed", 1.0, 1, None);
+    }
+
+    #[test]
+    fn job_budget_counts_only_active_jobs() {
+        let queue = JobQueue::default();
+        for _ in 0..20 {
+            let (id, _, _) = queue.create("png", "out.png").expect("create");
+            complete(&queue, &id);
+        }
+        assert_eq!(queue.list().len(), 20);
+
+        for _ in 0..16 {
+            queue.create("png", "out.png").expect("active create");
+        }
+        assert!(queue.create("png", "out.png").is_err(), "17th active job must be rejected");
+
+        let active = queue
+            .list()
+            .into_iter()
+            .find(|job| job["state"] == "queued")
+            .expect("queued job");
+        complete(&queue, active["id"].as_str().expect("id"));
+        assert!(queue.create("png", "out.png").is_ok(), "terminal job frees a slot");
+    }
+
+    #[test]
+    fn job_history_is_trimmed() {
+        let queue = JobQueue::default();
+        for _ in 0..100 {
+            let (id, _, _) = queue.create("png", "out.png").expect("create");
+            complete(&queue, &id);
+        }
+        assert!(queue.list().len() <= 64, "history must be capped");
     }
 }

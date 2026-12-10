@@ -101,7 +101,6 @@ pub(crate) fn tool_engine_batch(session: &mut EngineService, args: &Value) -> Re
     }
     Ok(text_result(json!({
         "ok": !failed,
-        "ok": !failed,
         "atomic": atomic,
         "operations": results.len(),
         "revision": session.revision(),
