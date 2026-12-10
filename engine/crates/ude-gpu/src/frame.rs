@@ -234,6 +234,7 @@ impl GpuRenderer {
                         target.width,
                         target.height,
                         std::slice::from_ref(&index),
+                        scale,
                         &mut frame_encoder,
                     )?;
                     target.texture = texture;
@@ -246,14 +247,18 @@ impl GpuRenderer {
                 FramePassKind::Mask => {
                     let Some(layer) = doc.layers().iter().find(|layer| Some(layer.id.as_str()) == pass.layer_id.as_deref()) else { continue; };
                     if layer.mask.is_none() { continue; }
-                    if let Some(encoder) = frame_encoder.take() {
-                        self.executor.push(encoder.finish());
+                    if pass.backend == PassBackend::Cpu {
+                        if let Some(encoder) = frame_encoder.take() {
+                            self.executor.push(encoder.finish());
+                        }
+                        self.flush_pending();
+                        frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
+                    } else if frame_encoder.is_none() {
+                        frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
                     }
-                    self.flush_pending();
-                    frame_encoder = Some(self.device.create_command_encoder(&Default::default()));
                     let Some(mut target) = layer_targets.remove(&layer.id) else { continue; };
                     let (texture, view) = self.apply_mask_if_needed(
-                        layer, target.texture, target.view, target.width, target.height, &mut frame_encoder,
+                        layer, target.texture, target.view, target.width, target.height, scale, &mut frame_encoder,
                     )?;
                     target.texture = texture;
                     target.view = view;
@@ -341,63 +346,39 @@ impl GpuRenderer {
                         glass_texture = Some(output);
                         continue;
                     }
-                    let encoder = filter_encoder.as_mut().expect("filter encoder");
-                    if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some((output, keep)) = self.record_blur_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            blur_keep.extend(keep);
-                            continue;
+                    let before = glass_texture.clone().unwrap_or_else(|| textures[current].clone());
+                    let mut filtered: Option<wgpu::Texture> = None;
+                    {
+                        let encoder = filter_encoder.as_mut().expect("filter encoder");
+                        if matches!(entry.filter(), CanvasFilter::Blur { .. }) {
+                            if let Some((output, keep)) = self.record_blur_filter(&before, entry, width, height, encoder)? {
+                                blur_keep.extend(keep);
+                                filtered = Some(output);
+                            }
+                        } else if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
+                            filtered = self.apply_curves_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
+                            filtered = self.apply_duotone_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
+                            filtered = self.apply_vignette_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
+                            filtered = self.apply_hue_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
+                            filtered = self.apply_levels_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
+                            filtered = self.apply_posterize_filter(&before, entry, width, height, encoder)?;
+                        } else if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
+                            filtered = self.apply_glass_filter(&before, entry, width, height, encoder)?;
                         }
                     }
-                    if matches!(entry.filter(), CanvasFilter::Curves { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_curves_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::Duotone { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_duotone_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::Vignette { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_vignette_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::HueSaturation { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_hue_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::Levels { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_levels_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::Posterize { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_posterize_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
-                    }
-                    if matches!(entry.filter(), CanvasFilter::Glass { .. }) {
-                        let source = glass_texture.as_ref().unwrap_or(&textures[current]);
-                        if let Some(output) = self.apply_glass_filter(source, entry, width, height, encoder)? {
-                            glass_texture = Some(output);
-                            continue;
-                        }
+                    if let Some(output) = filtered {
+                        let output = if let Some(scope) = entry.scope() {
+                            self.apply_scope_mix(&before, &output, scope, width, height, scale, &mut filter_encoder)?
+                        } else {
+                            output
+                        };
+                        glass_texture = Some(output);
+                        continue;
                     }
                 }
                 FramePassKind::Composite | FramePassKind::Readback => {}
@@ -597,6 +578,7 @@ impl GpuRenderer {
                 width,
                 height,
                 &[index],
+                1.0,
                 &mut effect_encoder,
             )?;
             texture = next_texture;
@@ -606,7 +588,7 @@ impl GpuRenderer {
             self.executor.push(encoder.finish());
         }
         self.flush_pending();
-        let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height, &mut effect_encoder)?;
+        let (texture, _view) = self.apply_mask_if_needed(layer, texture, view, width, height, 1.0, &mut effect_encoder)?;
         if let Some(encoder) = effect_encoder.take() {
             self.executor.push(encoder.finish());
         }

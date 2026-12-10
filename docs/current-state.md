@@ -61,8 +61,10 @@ active 14：OPEN 6 / PARTIAL 8；DEFERRED 1（D-02）
 CI：hygiene + architecture + cargo check/test + Python factory + Node guard
 warnings：cargo check --workspace --all-targets = 0
 color：2D Rgba8Unorm sRGB + premultiplied 合成；readback straight
+mask：Rect / Ellipse / Path + scoped effect/filter GPU；默认单 submit
 R11 规划 5（PLANNED）
 Phase 0：B-01–B-09 + MCP 门禁/toolset + CI + color-pipeline-contract 已完成
+P1-1：Mask / effect scope / filter scope GPU 化，submit_count == 1
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -92,7 +94,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             116
-tests:             133 targeted (ude-gpu 69 / ude-mcp 53 + 6 ignored / ude-service 11)
+tests:             136 targeted (ude-gpu 72 / ude-mcp 53 + 6 ignored / ude-service 11)
 toolsets:          all 116 / design 82 / session 31 / project 19 / audio 6 / output 8 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）

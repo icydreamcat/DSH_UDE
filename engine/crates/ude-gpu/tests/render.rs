@@ -340,6 +340,92 @@ fn renders_path_with_hole_nonzero_reverse() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn gpu_mask_and_scopes_take_one_submit() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("gpu-mask-scope");
+    let mut doc = Document::new(64, 64, "#000000").unwrap();
+    let mut plate = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 64.0, 64.0);
+    plate.id = Some("plate".into());
+    plate.fill = Some("#808080".into());
+    plate.mask = Some(MaskSpec::Rect {
+        x: 8.0,
+        y: 8.0,
+        w: 48.0,
+        h: 48.0,
+        corner_radius: 4.0,
+        feather: 2.0,
+        invert: false,
+        opacity: 1.0,
+    });
+    plate.effects.push(EffectEntry::Scoped {
+        id: Some("overlay".into()),
+        effect: LayerEffect::ColorOverlay {
+            color: "#FF0000".into(),
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+        },
+        scope: Some(MaskSpec::Ellipse {
+            x: 16.0,
+            y: 16.0,
+            w: 32.0,
+            h: 32.0,
+            feather: 0.0,
+            invert: false,
+            opacity: 1.0,
+        }),
+    });
+    doc.add_layer(plate).unwrap();
+    doc.add_filter(FilterEntry::Scoped {
+        id: Some("posterize".into()),
+        filter: CanvasFilter::Posterize { levels: 2 },
+        scope: Some(MaskSpec::Rect {
+            x: 8.0,
+            y: 8.0,
+            w: 48.0,
+            h: 48.0,
+            corner_radius: 0.0,
+            feather: 0.0,
+            invert: false,
+            opacity: 1.0,
+        }),
+    })
+    .expect("filter");
+
+    let output = renderer.render(&doc, 1.0, &base).expect("render");
+    assert_eq!(output.report.submit_count, 1);
+    assert_eq!(pixel(&output.rgba, 64, 2, 2), [0, 0, 0, 255]);
+    let center = pixel(&output.rgba, 64, 32, 32);
+    assert_eq!(center[3], 255);
+    assert_ne!(center, [0, 0, 0, 255]);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn mask_variants_scale_with_review() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("mask-scale");
+    let variants = [
+        MaskSpec::Rect { x: 20.0, y: 20.0, w: 60.0, h: 60.0, corner_radius: 8.0, feather: 4.0, invert: false, opacity: 1.0 },
+        MaskSpec::Ellipse { x: 20.0, y: 20.0, w: 60.0, h: 60.0, feather: 4.0, invert: true, opacity: 0.8 },
+        MaskSpec::Path { points: vec![[20.0, 20.0], [80.0, 20.0], [50.0, 80.0]], feather: 2.0, invert: false, opacity: 1.0 },
+    ];
+    for (index, mask) in variants.into_iter().enumerate() {
+        let inverted = index == 1;
+        let mut doc = Document::new(100, 100, "#000000").unwrap();
+        let mut plate = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 100.0, 100.0);
+        plate.id = Some("plate".into());
+        plate.fill = Some("#FFFFFF".into());
+        plate.mask = Some(mask);
+        doc.add_layer(plate).unwrap();
+        let output = renderer.render(&doc, 0.5, &base).expect("render");
+        assert_eq!(output.report.submit_count, 1);
+        let outside = if inverted { [204, 204, 204, 255] } else { [0, 0, 0, 255] };
+        assert_near(pixel(&output.rgba, 50, 2, 2), outside, 2);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn invalid_scale_does_not_poison_the_next_render() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("invalid-scale");

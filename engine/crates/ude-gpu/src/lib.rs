@@ -164,6 +164,7 @@ const SCENE3D_RAY_LINEAR_SHADER: &str = concat!(
 const SCENE3D_DENOISE_SHADER: &str = include_str!("scene3d_denoise.wgsl");
 const SCENE3D_TEMPORAL_SHADER: &str = include_str!("scene3d_temporal.wgsl");
 const BLEND_SHADER: &str = include_str!("blend.wgsl");
+const MASK_SHADER: &str = include_str!("mask.wgsl");
 const PARTICLE_SHADER: &str = include_str!("particle.wgsl");
 const GLASS_SHADER: &str = include_str!("glass.wgsl");
 const POSTERIZE_SHADER: &str = include_str!("posterize.wgsl");
@@ -343,6 +344,13 @@ struct BlendUniform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct MaskUniform {
+    mode: u32,
+    pad: [u32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct GlassUniform {
     size: [f32; 2],
     pad: [f32; 2],
@@ -472,6 +480,8 @@ pub struct GpuRenderer {
     solid_pipeline_msaa: wgpu::RenderPipeline,
     texture_pipeline: wgpu::RenderPipeline,
     blend_pipeline: wgpu::RenderPipeline,
+    mask_layout: wgpu::BindGroupLayout,
+    mask_pipeline: wgpu::RenderPipeline,
     glass_pipeline: wgpu::RenderPipeline,
     posterize_pipeline: wgpu::RenderPipeline,
     levels_pipeline: wgpu::RenderPipeline,
@@ -2265,7 +2275,7 @@ mod gpu_scoped_filter_tests {
     use super::*;
 
     #[test]
-    fn scoped_filter_falls_back_to_cpu_mask() {
+    fn scoped_filter_runs_gpu_by_default() {
         let Ok(renderer) = GpuRenderer::new() else { return; };
         let mut doc = Document::new(8, 8, "#808080").expect("doc");
         doc.add_filter(FilterEntry::Scoped {
@@ -2279,7 +2289,7 @@ mod gpu_scoped_filter_tests {
         let right = &out.rgba[right_idx..right_idx + 4];
         assert_ne!(left[0], 128, "left should be filtered: {:?}", left);
         assert_eq!(right[0], 128, "right should stay unfiltered: {:?}", right);
-        assert!(out.report.submit_count >= 2, "CPU pass must be an explicit barrier");
+        assert_eq!(out.report.submit_count, 1, "GPU mask/scope must stay in one submit");
     }
 }
 

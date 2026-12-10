@@ -147,7 +147,13 @@ impl FrameGraph {
                     .and_then(|i| doc.filters().get(i))
                     .map(filter_backend)
                     .unwrap_or(PassBackend::Cpu),
-                RenderPassKind::Mask => PassBackend::Cpu,
+                RenderPassKind::Mask => {
+                    if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
+                        PassBackend::Cpu
+                    } else {
+                        PassBackend::Gpu
+                    }
+                }
                 RenderPassKind::Blend => PassBackend::Gpu,
                 RenderPassKind::Layer | RenderPassKind::Scene3d => PassBackend::Gpu,
             };
@@ -202,9 +208,6 @@ fn filter_backend(entry: &ude_core::FilterEntry) -> PassBackend {
     if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
         return PassBackend::Cpu;
     }
-    if entry.scope().is_some() {
-        return PassBackend::Cpu;
-    }
     match entry.filter() {
         ude_core::CanvasFilter::Blur { .. }
         | ude_core::CanvasFilter::Curves { .. }
@@ -220,9 +223,6 @@ fn filter_backend(entry: &ude_core::FilterEntry) -> PassBackend {
 
 fn effect_backend(entry: &ude_core::EffectEntry) -> PassBackend {
     if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
-        return PassBackend::Cpu;
-    }
-    if entry.scope().is_some() {
         return PassBackend::Cpu;
     }
     match entry.effect() {
@@ -298,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn scoped_filter_is_planned_cpu() {
+    fn scoped_filter_is_planned_gpu_by_default() {
         let mut doc = Document::new(16, 16, "#000000").unwrap();
         doc.add_filter(ude_core::FilterEntry::Plain(ude_core::CanvasFilter::Posterize { levels: 2 })).unwrap();
         doc.add_filter(ude_core::FilterEntry::Scoped {
@@ -309,7 +309,34 @@ mod tests {
         let graph = FrameGraph::build(&doc, 16, 16);
         let filters: Vec<_> = graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter).collect();
         assert_eq!(filters[0].backend, PassBackend::Gpu);
-        assert_eq!(filters[1].backend, PassBackend::Cpu);
+        assert_eq!(filters[1].backend, PassBackend::Gpu);
+        let masks: Vec<_> = graph.passes.iter().filter(|p| p.kind == FramePassKind::Mask).collect();
+        assert!(masks.iter().all(|pass| pass.backend == PassBackend::Gpu));
+    }
+
+    #[test]
+    fn cpu_oracle_forces_scoped_filter_and_mask_to_cpu() {
+        struct EnvGuard;
+        impl Drop for EnvGuard {
+            fn drop(&mut self) {
+                unsafe { std::env::remove_var("UDE_CPU_FILTER_ORACLE"); }
+            }
+        }
+        unsafe { std::env::set_var("UDE_CPU_FILTER_ORACLE", "1"); }
+        let _guard = EnvGuard;
+        let mut doc = Document::new(16, 16, "#000000").unwrap();
+        let mut layer = ude_core::LayerSpec::new(ude_core::LayerKind::Rect, 0.0, 0.0, 8.0, 8.0);
+        layer.fill = Some("#ffffff".into());
+        layer.mask = Some(ude_core::MaskSpec::Rect { x: 0.0, y: 0.0, w: 8.0, h: 8.0, corner_radius: 0.0, feather: 0.0, invert: false, opacity: 1.0 });
+        doc.add_layer(layer).unwrap();
+        doc.add_filter(ude_core::FilterEntry::Scoped {
+            id: None,
+            filter: ude_core::CanvasFilter::Posterize { levels: 2 },
+            scope: Some(ude_core::MaskSpec::Rect { x: 0.0, y: 0.0, w: 8.0, h: 8.0, corner_radius: 0.0, feather: 0.0, invert: false, opacity: 1.0 }),
+        }).unwrap();
+        let graph = FrameGraph::build(&doc, 16, 16);
+        assert!(graph.passes.iter().filter(|p| p.kind == FramePassKind::CanvasFilter).all(|p| p.backend == PassBackend::Cpu));
+        assert!(graph.passes.iter().filter(|p| p.kind == FramePassKind::Mask).all(|p| p.backend == PassBackend::Cpu));
     }
 
     #[test]

@@ -392,6 +392,7 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         effect_indices: &[usize],
+        scale: f32,
         effect_encoder: &mut Option<wgpu::CommandEncoder>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let ordered: Vec<_> = effect_indices.iter().filter_map(|i| layer.effects.get(*i).cloned()).collect();
@@ -399,53 +400,63 @@ impl GpuRenderer {
             return Ok((texture, view));
         }
         let force_cpu = std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some();
-        if !force_cpu && ordered.len() == 1 && ordered[0].scope().is_none() {
-            match ordered[0].effect() {
+        if !force_cpu && ordered.len() == 1 {
+            let entry = ordered[0].clone();
+            let before = texture.clone();
+            let gpu: Option<(wgpu::Texture, wgpu::TextureView)> = match entry.effect() {
                 ude_core::LayerEffect::DropShadow { color, opacity, angle, distance, spread, size, blend: ude_core::BlendMode::Normal } => {
                     if *size < 0.5 {
-                        return self.apply_drop_shadow_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
+                        Some(self.apply_drop_shadow_gpu(&texture, entry.effect(), width, height, self.effect_encoder(effect_encoder))?)
+                    } else {
+                        let radians = angle.to_radians();
+                        let dx = -radians.sin() * *distance;
+                        let dy = radians.cos() * *distance;
+                        let encoder = self.effect_encoder(effect_encoder);
+                        let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height, encoder)?;
+                        Some((out, view))
                     }
-                    let radians = angle.to_radians();
-                    let dx = -radians.sin() * *distance;
-                    let dy = radians.cos() * *distance;
-                    let encoder = self.effect_encoder(effect_encoder);
-                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, dx, dy, *spread, *size, width, height, encoder)?;
-                    return Ok((out, view));
                 }
-                ude_core::LayerEffect::GradientOverlay { gradient, opacity, blend: ude_core::BlendMode::Normal }
+                ude_core::LayerEffect::GradientOverlay { gradient, blend: ude_core::BlendMode::Normal, .. }
                     if gradient.stops.len() <= 16 =>
                 {
-                    if let Some(output) = self.apply_gradient_overlay_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder))? {
-                        let view = output.create_view(&Default::default());
-                        return Ok((output, view));
-                    }
+                    self.apply_gradient_overlay_gpu(&texture, entry.effect(), width, height, self.effect_encoder(effect_encoder))?
+                        .map(|output| { let view = output.create_view(&Default::default()); (output, view) })
                 }
                 ude_core::LayerEffect::InnerShadow { color, opacity, angle, distance, choke, size, blend: ude_core::BlendMode::Normal } => {
                     let radians = angle.to_radians();
                     let dx = -radians.sin() * *distance;
                     let dy = radians.cos() * *distance;
                     let encoder = self.effect_encoder(effect_encoder);
-                    return self.apply_inner_halo_gpu(&texture, color, *opacity, dx, dy, *choke, *size, width, height, encoder);
+                    Some(self.apply_inner_halo_gpu(&texture, color, *opacity, dx, dy, *choke, *size, width, height, encoder)?)
                 }
                 ude_core::LayerEffect::InnerGlow { color, opacity, choke, size, blend: ude_core::BlendMode::Normal } => {
                     let encoder = self.effect_encoder(effect_encoder);
-                    return self.apply_inner_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *choke, *size, width, height, encoder);
+                    Some(self.apply_inner_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *choke, *size, width, height, encoder)?)
                 }
                 ude_core::LayerEffect::OuterGlow { color, opacity, spread, size, blend: ude_core::BlendMode::Normal } => {
-                    if *size < 0.5 { return Err(UdeError::Unsupported("outer glow size0 not on GPU".into())); }
-                    let encoder = self.effect_encoder(effect_encoder);
-                    let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *spread, *size, width, height, encoder)?;
-                    return Ok((out, view));
+                    if *size < 0.5 { None } else {
+                        let encoder = self.effect_encoder(effect_encoder);
+                        let (out, view, _keep) = self.apply_blurred_halo_gpu(&texture, color, *opacity, 0.0, 0.0, *spread, *size, width, height, encoder)?;
+                        Some((out, view))
+                    }
                 }
                 ude_core::LayerEffect::Stroke { blend: ude_core::BlendMode::Normal, .. } => {
-                    return self.apply_stroke_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
+                    Some(self.apply_stroke_gpu(&texture, entry.effect(), width, height, self.effect_encoder(effect_encoder))?)
                 }
                 ude_core::LayerEffect::ColorOverlay { blend, .. }
                     if matches!(blend, ude_core::BlendMode::Normal | ude_core::BlendMode::Multiply | ude_core::BlendMode::Screen | ude_core::BlendMode::Overlay | ude_core::BlendMode::Darken | ude_core::BlendMode::Lighten) =>
                 {
-                    return self.apply_color_overlay_gpu(&texture, ordered[0].effect(), width, height, self.effect_encoder(effect_encoder));
+                    Some(self.apply_color_overlay_gpu(&texture, entry.effect(), width, height, self.effect_encoder(effect_encoder))?)
                 }
-                _ => {}
+                _ => None,
+            };
+            if let Some((output, output_view)) = gpu {
+                if let Some(scope) = entry.scope() {
+                    let output = self.apply_scope_mix(&before, &output, scope, width, height, scale, effect_encoder)?;
+                    let view = output.create_view(&Default::default());
+                    return Ok((output, view));
+                }
+                return Ok((output, output_view));
             }
         }
         if let Some(encoder) = effect_encoder.take() {
@@ -468,6 +479,129 @@ impl GpuRenderer {
         Ok((new_texture, new_view))
     }
 
+    fn scaled_mask(mask: &MaskSpec, scale: f32) -> MaskSpec {
+        if (scale - 1.0).abs() < 0.0001 {
+            return mask.clone();
+        }
+        match mask {
+            MaskSpec::Rect { x, y, w, h, corner_radius, feather, invert, opacity } => MaskSpec::Rect {
+                x: x * scale, y: y * scale, w: w * scale, h: h * scale,
+                corner_radius: corner_radius * scale, feather: feather * scale,
+                invert: *invert, opacity: *opacity,
+            },
+            MaskSpec::Ellipse { x, y, w, h, feather, invert, opacity } => MaskSpec::Ellipse {
+                x: x * scale, y: y * scale, w: w * scale, h: h * scale,
+                feather: feather * scale, invert: *invert, opacity: *opacity,
+            },
+            MaskSpec::Path { points, feather, invert, opacity } => MaskSpec::Path {
+                points: points.iter().map(|p| [p[0] * scale, p[1] * scale]).collect(),
+                feather: feather * scale, invert: *invert, opacity: *opacity,
+            },
+        }
+    }
+
+    fn mask_coverage_rgba(&self, mask: &MaskSpec, width: u32, height: u32, scale: f32) -> Vec<u8> {
+        let white = vec![255u8; width as usize * height as usize * 4];
+        effects::apply_mask(white, width, height, &Self::scaled_mask(mask, scale))
+            .expect("mask coverage dimensions")
+    }
+
+    fn mask_texture(
+        &self,
+        mask: &MaskSpec,
+        width: u32,
+        height: u32,
+        scale: f32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> wgpu::TextureView {
+        let rgba = self.mask_coverage_rgba(mask, width, height, scale);
+        let image = RgbaImage::from_raw(width, height, rgba).expect("mask plane dimensions");
+        let (texture, view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
+        self.effect_textures.borrow_mut().push(texture);
+        view
+    }
+
+    fn mask_bind_group(
+        &self,
+        before: &wgpu::TextureView,
+        after: &wgpu::TextureView,
+        mask: &wgpu::TextureView,
+        mode: u32,
+        width: u32,
+        height: u32,
+    ) -> wgpu::BindGroup {
+        let _ = (width, height);
+        let uniform = MaskUniform { mode, pad: [0; 3] };
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ude-mask-uniform"),
+            size: std::mem::size_of::<MaskUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&uniform));
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ude-mask-bind-group"),
+            layout: &self.mask_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(before) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(after) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Buffer(buffer.as_entire_buffer_binding()) },
+            ],
+        });
+        self.upload_keep.borrow_mut().buffers.push(buffer);
+        self.upload_keep.borrow_mut().bind_groups.push(bind_group.clone());
+        bind_group
+    }
+
+    fn masked_output(
+        &self,
+        before: &wgpu::TextureView,
+        after: &wgpu::TextureView,
+        mask: &MaskSpec,
+        mode: u32,
+        width: u32,
+        height: u32,
+        scale: f32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let mask_view = self.mask_texture(mask, width, height, scale, encoder);
+        let (texture, view) = self.layer_texture("ude-mask-output", width, height);
+        let bind_group = self.mask_bind_group(before, after, &mask_view, mode, width, height);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ude-mask-pass"),
+                color_attachments: &[Some(color_attachment(&view, None, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), wgpu::StoreOp::Store))],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.mask_pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        (texture, view)
+    }
+
+    pub(crate) fn apply_scope_mix(
+        &self,
+        before: &wgpu::Texture,
+        after: &wgpu::Texture,
+        scope: &MaskSpec,
+        width: u32,
+        height: u32,
+        scale: f32,
+        encoder: &mut Option<wgpu::CommandEncoder>,
+    ) -> Result<wgpu::Texture> {
+        let encoder = encoder.get_or_insert_with(|| self.device.create_command_encoder(&Default::default()));
+        let before_view = before.create_view(&Default::default());
+        let after_view = after.create_view(&Default::default());
+        let (texture, _view) = self.masked_output(&before_view, &after_view, scope, 1, width, height, scale, encoder);
+        Ok(texture)
+    }
+
     pub(crate) fn apply_mask_if_needed(
         &self,
         layer: &Layer,
@@ -475,18 +609,28 @@ impl GpuRenderer {
         view: wgpu::TextureView,
         width: u32,
         height: u32,
+        scale: f32,
         encoder: &mut Option<wgpu::CommandEncoder>,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
         let Some(mask) = &layer.mask else {
             return Ok((texture, view));
         };
-        let rgba = self.read_texture_rgba(&texture, width, height)?;
-        let processed = effects::apply_mask(rgba, width, height, mask)?;
-        let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
-            UdeError::InvalidDocument("mask output does not match the canvas".to_string())
-        })?;
+        if std::env::var_os("UDE_CPU_FILTER_ORACLE").is_some() {
+            let rgba = self.read_texture_rgba(&texture, width, height)?;
+            let processed = effects::apply_mask(rgba, width, height, &Self::scaled_mask(mask, scale))?;
+            let image = RgbaImage::from_raw(width, height, processed).ok_or_else(|| {
+                UdeError::InvalidDocument("mask output does not match the canvas".to_string())
+            })?;
+            let encoder = encoder.get_or_insert_with(|| self.device.create_command_encoder(&Default::default()));
+            let (new_texture, new_view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
+            return Ok((new_texture, new_view));
+        }
         let encoder = encoder.get_or_insert_with(|| self.device.create_command_encoder(&Default::default()));
-        let (new_texture, new_view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
-        Ok((new_texture, new_view))
+        // Reuse the source texture as both inputs; mode 0 multiplies by coverage.
+        let view_ref = texture.create_view(&Default::default());
+        let (output, output_view) = self.masked_output(&view_ref, &view_ref, mask, 0, width, height, scale, encoder);
+        self.effect_textures.borrow_mut().push(texture);
+        let _ = view;
+        Ok((output, output_view))
     }
 }

@@ -2570,3 +2570,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 2D effects/filters 移除旧的 `linear_to_srgb`/`srgb_to_linear` 补偿；3D `scene3d`/ray shader 在输出边界显式 `linear_to_srgb`。
   - 新增 `renders_srgb_contract_values`、`blend_modes_match_srgb_reference`、`semi_transparent_group_keeps_backdrop_visible`；PSD 测试补 composite 逐像素 ≤1 校验；`renders_add_blend_lifts_background` 期望从 linear 修正为 sRGB。
   - 验收：ude-gpu 69/69（42 unit + 27 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 11；`cargo check --workspace --all-targets` 0 warning。
+
+- 2026-12-10：P1-1 Mask 与 Effect/Filter Scope GPU 化。
+  - `FrameGraph::Mask` 默认 `PassBackend::Gpu`（仅 `UDE_CPU_FILTER_ORACLE` 回退 CPU）；带 scope 的 GPU effect/filter 不再强制 CPU。
+  - 新增 `mask.wgsl`：`mask_only` 做 premultiplied `src * coverage`，`scope_mix` 做 `mix(before, after, coverage)`；Rect/Ellipse/Path coverage、feather/invert/opacity 与 scale 对齐。
+  - `FramePassKind::Mask` GPU 分支不再 flush/submit；scoped effect/filter 在同一 encoder 内完成 scope mix。
+  - 新增 `gpu_mask_and_scopes_take_one_submit`、`mask_variants_scale_with_review`；旧 scoped filter 测试改为 GPU 默认 + CPU oracle 回退。
+  - 验收：ude-gpu 72/72（43 unit + 29 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 11；`cargo check --workspace --all-targets` 0 warning。

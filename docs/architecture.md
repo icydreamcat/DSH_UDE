@@ -192,6 +192,18 @@ blend.wgsl
 
 契约与机械测试见 [color-pipeline-contract.md](color-pipeline-contract.md) §7。
 
+Mask / Scope：
+
+```text
+FrameGraph::Mask 默认 PassBackend::Gpu；仅 UDE_CPU_FILTER_ORACLE 时回退 Cpu
+带 scope 的 GPU effect/filter 默认仍规划 Gpu，不因 scope 强制 CPU
+GPU mask pass（mask.wgsl）
+  mask_only: src * coverage（premultiplied）
+  scope_mix: mix(before, after, coverage)
+  Rect/Ellipse/Path coverage 与 scale 对齐，feather/invert/opacity 走同一 oracle
+带 mask/scope 的 GPU 帧保持单 CommandEncoder，report.submit_count == 1
+```
+
 ### 4.3 Review / Final
 
 ```text
