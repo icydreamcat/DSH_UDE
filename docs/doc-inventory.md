@@ -120,3 +120,5 @@ vector-reconstruction.md 与当前实现对齐
 - [master-backlog.md](master-backlog.md) — active 清单索引；状态以 architecture.md §12 为准
 
 - [render-extension.md](render-extension.md) — AssetSource / FrameExtension 原生接口
+
+- [color-pipeline-contract.md](color-pipeline-contract.md) — P0 提案：统一 2D 色彩/Alpha 契约。

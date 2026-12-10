@@ -2542,3 +2542,5 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
 - 2026-12-09：workspace 缓存目录创建失败不再静默；color_seed 未用循环变量清理；CI 门禁已绿。
 
 - 2026-12-09：proxy manifest / frame cache cleanup 不再静默；trace 与 GPU 循环占位清理；进程 kill/wait 与测试清理保持有意忽略。
+
+- 2026-12-10：新增 `docs/color-pipeline-contract.md`（PROPOSED/P0）：2D 固定 sRGB gamma 工作空间、中间纹理 premultiplied、3D linear 在边界转 sRGB；记录当前 Rgba8UnormSrgb/CPU effects/hex 常量语义不一致。
