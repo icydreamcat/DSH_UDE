@@ -235,9 +235,9 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             session,
             &document,
             &ServiceRenderRequest {
-                kind: RenderKind::Preview,
+                kind: RenderKind::Export,
                 scale: 1.0,
-                stage: ude_service::RenderStage::Review,
+                stage: ude_service::RenderStage::Final,
             },
             &workspace,
         )?;
@@ -278,13 +278,18 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             rebuilt = true;
             let mut merged = vec![0u8; expected];
             for layer in &layers {
-                for row in 0..layer.height as usize {
-                    let dy = layer.y as usize + row;
+                let x_start = i64::from(layer.x).max(0) as usize;
+                let y_start = i64::from(layer.y).max(0) as usize;
+                let src_x = (-i64::from(layer.x)).max(0) as usize;
+                let src_y = (-i64::from(layer.y)).max(0) as usize;
+                for row in src_y..layer.height as usize {
+                    let Some(dy) = y_start.checked_add(row - src_y) else { break };
                     if dy >= canvas_h as usize { break; }
-                    for col in 0..layer.width as usize {
-                        let dx = layer.x as usize + col;
+                    for col in src_x..layer.width as usize {
+                        let Some(dx) = x_start.checked_add(col - src_x) else { break };
                         if dx >= canvas_w as usize { break; }
                         let src = (row * layer.width as usize + col) * 4;
+                        if src + 3 >= layer.rgba.len() { break; }
                         let dst = (dy * canvas_w as usize + dx) * 4;
                         let a = layer.rgba[src + 3] as f32 / 255.0;
                         for c in 0..3 {

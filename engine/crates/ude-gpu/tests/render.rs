@@ -106,6 +106,49 @@ fn fills_self_intersection_by_rule() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn renders_local_layers_at_half_scale() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("local-half-scale");
+    let mut doc = Document::new(200, 100, "#000000").unwrap();
+
+    let mut rect = LayerSpec::new(LayerKind::Rect, 10.0, 10.0, 40.0, 30.0);
+    rect.id = Some("rect".into());
+    rect.fill = Some("#C83232".into());
+    doc.add_layer(rect).unwrap();
+
+    let mut ellipse = LayerSpec::new(LayerKind::Ellipse, 80.0, 10.0, 40.0, 30.0);
+    ellipse.id = Some("ellipse".into());
+    ellipse.fill = Some("#3264C8".into());
+    doc.add_layer(ellipse).unwrap();
+
+    let mut path = LayerSpec::new(LayerKind::Path, 10.0, 55.0, 180.0, 30.0);
+    path.id = Some("path".into());
+    path.path = Some(PathSpec {
+        points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        subpaths: Vec::new(),
+        fill: Some("#32A05A".into()),
+        holes: Vec::new(),
+        fill_rule: "evenodd".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(path).unwrap();
+
+    let output = renderer.render(&doc, 0.5, &base).expect("render");
+    assert_eq!((output.width, output.height), (100, 50));
+    assert_near(pixel(&output.rgba, 100, 22, 18), [200, 50, 50, 255], 4);
+    assert_near(pixel(&output.rgba, 100, 52, 18), [50, 100, 200, 255], 4);
+    assert_near(pixel(&output.rgba, 100, 50, 35), [50, 160, 90, 255], 4);
+    assert_near(pixel(&output.rgba, 100, 95, 48), [0, 0, 0, 255], 4);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn renders_path_with_hole() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("path-hole");

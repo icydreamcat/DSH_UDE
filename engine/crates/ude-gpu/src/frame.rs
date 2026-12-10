@@ -164,12 +164,17 @@ impl GpuRenderer {
                     }
                     visible_layer_count += 1;
                     let encoder = frame_encoder.as_mut().expect("frame encoder");
-                    let local = local_layer_bounds(layer);
+                    let local = local_layer_bounds(layer).filter(|[_, _, bw, bh]| {
+                        bw.ceil() <= ude_core::MAX_CANVAS as f32
+                            && bh.ceil() <= ude_core::MAX_CANVAS as f32
+                    });
                     let mut target_rect = [0.0f32, 0.0, 1.0, 1.0];
                     let (texture, view, target_width, target_height) = if let Some([bx, by, bw, bh]) = local {
-                        let lw = ((bw * scale).round() as u32).max(1);
-                        let lh = ((bh * scale).round() as u32).max(1);
-                        let local_doc = Document::new(lw, lh, "#00000000")
+                        let doc_w = bw.ceil().max(1.0) as u32;
+                        let doc_h = bh.ceil().max(1.0) as u32;
+                        let lw = ((doc_w as f32 * scale).round() as u32).max(1);
+                        let lh = ((doc_h as f32 * scale).round() as u32).max(1);
+                        let local_doc = Document::new(doc_w, doc_h, "#00000000")
                             .map_err(|error| UdeError::InvalidDocument(format!("local layer doc: {error}")))?;
                         let mut local_layer = layer.clone();
                         local_layer.x -= bx;
@@ -179,8 +184,8 @@ impl GpuRenderer {
                         target_rect = [
                             bx / doc.canvas().width as f32,
                             by / doc.canvas().height as f32,
-                            bw / doc.canvas().width as f32,
-                            bh / doc.canvas().height as f32,
+                            doc_w as f32 / doc.canvas().width as f32,
+                            doc_h as f32 / doc.canvas().height as f32,
                         ];
                         let (texture, view) = match layer.kind {
                             LayerKind::Rect | LayerKind::Ellipse => {

@@ -225,6 +225,41 @@ mod tests {
         assert_eq!(plan.passes[0].kind, RenderPassKind::Layer);
         assert_eq!(plan.passes[1].kind, RenderPassKind::Blend);
     }
+
+    #[test]
+    fn compare_cpu_wgpu_keeps_full_frame_size() {
+        let Ok(render) = RenderService::new() else { return };
+        let scene = ude_scene3d::Scene3d {
+            camera: ude_scene3d::Camera {
+                position: [3.0, 2.0, 4.0],
+                target: [0.0, 0.5, 0.0],
+                up: [0.0, 1.0, 0.0],
+                fov: 45.0,
+                near: 0.1,
+                far: 100.0,
+                keyframes: Vec::new(),
+            },
+            light: Default::default(),
+            objects: vec![ude_scene3d::Object {
+                shape: "box".into(),
+                position: [0.0, 0.0, 0.0],
+                rotation: [0.0, 0.0, 0.0],
+                size: [1.0, 1.0, 1.0],
+                color: "#C83232".into(),
+                reflectivity: 0.1,
+                emissive: 0.0,
+                material: None,
+                material_graph: None,
+            }],
+            background: "#000000".to_string(),
+            render: Default::default(),
+            environment: Default::default(),
+        };
+        let result = MaterialService::compare_cpu_wgpu(&scene, 64, 48, &render, Path::new("."))
+            .expect("compare");
+        assert_eq!(result.cpu.len(), 64 * 48 * 4);
+        assert_eq!(result.wgpu.len(), 64 * 48 * 4);
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -261,7 +296,7 @@ impl MaterialService {
                 &RenderRequest {
                     kind: RenderKind::Preview,
                     scale: 1.0,
-                    stage: RenderStage::Review,
+                    stage: RenderStage::Final,
                 },
                 base_dir,
             )?
