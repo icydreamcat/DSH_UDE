@@ -346,7 +346,16 @@ struct BlendUniform {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct MaskUniform {
     mode: u32,
-    pad: [u32; 3],
+    shape: u32,
+    invert: u32,
+    pad0: u32,
+    opacity: f32,
+    feather: f32,
+    radius: f32,
+    pad1: f32,
+    rect: [f32; 4],
+    size: [f32; 2],
+    pad2: [f32; 2],
 }
 
 #[repr(C)]
@@ -528,9 +537,20 @@ pub struct GpuRenderer {
     chunk_texture_bytes: Cell<u64>,
     peak_texture_bytes: Cell<u64>,
     texture_budget_mb: u64,
+    image_cache: RefCell<std::collections::HashMap<u64, (wgpu::Texture, wgpu::TextureView)>>,
+    image_cache_order: RefCell<std::collections::VecDeque<u64>>,
+    image_cache_hits: Cell<u64>,
+    path_cache: RefCell<std::collections::HashMap<u64, Vec<SolidVertex>>>,
+    path_cache_order: RefCell<std::collections::VecDeque<u64>>,
+    path_cache_hits: Cell<u64>,
+    mask_uploads: Cell<u64>,
 }
 
 impl GpuRenderer {
+    pub fn image_cache_hits(&self) -> u64 { self.image_cache_hits.get() }
+    pub fn path_cache_hits(&self) -> u64 { self.path_cache_hits.get() }
+    pub fn mask_uploads(&self) -> u64 { self.mask_uploads.get() }
+
     /// Register a post-frame extension. Extensions run after canvas filters and
     /// before readback; multiple extensions run in registration order.
     pub fn add_extension(&self, extension: Box<dyn FrameExtension>) {

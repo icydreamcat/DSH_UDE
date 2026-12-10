@@ -192,7 +192,23 @@ blend.wgsl
 
 契约与机械测试见 [color-pipeline-contract.md](color-pipeline-contract.md) §7。
 
-Mask / Scope：
+Mask / Scope（P1-2）：
+
+```text
+Rect/Ellipse：mask.wgsl 解析 SDF，零 CPU 像素遍历、零 stage_rgba 上传
+Path：保留 GPU 蒙版纹理上传 + mask.wgsl 采样
+mask_only: src * coverage；scope_mix: mix(before, after, coverage)
+```
+
+性能底座：
+
+```text
+静态图片 LRU/FIFO 缓存（64 张，按路径/大小/mtime/target/fit）
+Path CPU 顶点缓存（128 项，按文档/图层/transform/path hash）
+R5 BenchmarkReport: frames/mean/p95/peak_texture_bytes/submit_count
+异步图片导出仍每次新建 RenderService（持久化 Worker 未落地）
+```
+
 
 ```text
 FrameGraph::Mask 默认 PassBackend::Gpu；仅 UDE_CPU_FILTER_ORACLE 时回退 Cpu

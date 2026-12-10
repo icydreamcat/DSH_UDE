@@ -515,8 +515,25 @@ impl GpuRenderer {
         encoder: &mut wgpu::CommandEncoder,
     ) -> wgpu::TextureView {
         let rgba = self.mask_coverage_rgba(mask, width, height, scale);
+        self.mask_uploads.set(self.mask_uploads.get() + 1);
         let image = RgbaImage::from_raw(width, height, rgba).expect("mask plane dimensions");
         let (texture, view) = self.stage_rgba(&image, encoder, &mut self.upload_keep.borrow_mut());
+        self.effect_textures.borrow_mut().push(texture);
+        view
+    }
+
+    fn placeholder_mask(&self) -> wgpu::TextureView {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ude-mask-placeholder"),
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: WORKING_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
         self.effect_textures.borrow_mut().push(texture);
         view
     }
@@ -527,11 +544,18 @@ impl GpuRenderer {
         after: &wgpu::TextureView,
         mask: &wgpu::TextureView,
         mode: u32,
-        width: u32,
-        height: u32,
+        shape: u32,
+        invert: bool,
+        opacity: f32,
+        feather: f32,
+        radius: f32,
+        rect: [f32; 4],
+        size: [f32; 2],
     ) -> wgpu::BindGroup {
-        let _ = (width, height);
-        let uniform = MaskUniform { mode, pad: [0; 3] };
+        let uniform = MaskUniform {
+            mode, shape, invert: u32::from(invert), pad0: 0,
+            opacity, feather, radius, pad1: 0.0, rect, size, pad2: [0.0; 2],
+        };
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ude-mask-uniform"),
             size: std::mem::size_of::<MaskUniform>() as u64,
@@ -566,9 +590,25 @@ impl GpuRenderer {
         scale: f32,
         encoder: &mut wgpu::CommandEncoder,
     ) -> (wgpu::Texture, wgpu::TextureView) {
-        let mask_view = self.mask_texture(mask, width, height, scale, encoder);
+        let (shape, mask_view, invert, opacity, feather, radius, rect) = match mask {
+            MaskSpec::Rect { x, y, w, h, corner_radius, feather, invert, opacity } => (
+                1, self.placeholder_mask(), *invert, *opacity, feather * scale,
+                corner_radius * scale, [x * scale, y * scale, w * scale, h * scale],
+            ),
+            MaskSpec::Ellipse { x, y, w, h, feather, invert, opacity } => (
+                2, self.placeholder_mask(), *invert, *opacity, feather * scale,
+                0.0, [x * scale, y * scale, w * scale, h * scale],
+            ),
+            MaskSpec::Path { feather, invert, opacity, .. } => (
+                0, self.mask_texture(mask, width, height, scale, encoder), *invert, *opacity,
+                feather * scale, 0.0, [0.0, 0.0, width as f32, height as f32],
+            ),
+        };
         let (texture, view) = self.layer_texture("ude-mask-output", width, height);
-        let bind_group = self.mask_bind_group(before, after, &mask_view, mode, width, height);
+        let bind_group = self.mask_bind_group(
+            before, after, &mask_view, mode, shape, invert, opacity, feather, radius, rect,
+            [width as f32, height as f32],
+        );
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ude-mask-pass"),

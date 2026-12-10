@@ -2577,3 +2577,11 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `FramePassKind::Mask` GPU 分支不再 flush/submit；scoped effect/filter 在同一 encoder 内完成 scope mix。
   - 新增 `gpu_mask_and_scopes_take_one_submit`、`mask_variants_scale_with_review`；旧 scoped filter 测试改为 GPU 默认 + CPU oracle 回退。
   - 验收：ude-gpu 72/72（43 unit + 29 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 11；`cargo check --workspace --all-targets` 0 warning。
+
+- 2026-12-10：P1-2 GPU 性能底座（SDF / 缓存 / R5 benchmark）。
+  - `mask.wgsl` 扩展 Rect/Ellipse 解析 SDF，Path 保留蒙版纹理；Rect/Ellipse 零 CPU 像素遍历、零 `stage_rgba` 蒙版上传。
+  - GpuRenderer 增加静态图片缓存（最多 64，路径/len/mtime/target/fit）与 Path 顶点缓存（最多 128，doc/layer/transform/path hash）；新增 `image_and_path_caches_hit_on_second_frame`、`analytical_masks_do_not_upload_coverage`。
+  - `BenchmarkReport` 增加 `peak_texture_bytes` / `submit_count`；新增 1920×1080 多图层 + 图片 + Path + Mask + GPU Filter benchmark。
+  - 实测 R5 1920×1080：mean 49.08ms，p95 64.06ms，peak_texture_bytes 119,382,160，submit_count 1。
+  - 验收：ude-gpu 74/74（43 unit + 31 integration，含 ignored）；ude-mcp 53 + 6 ignored；ude-service 12；all-targets 0 warning。
+  - 未完成：持久化异步导出 Worker 与真正取消传递仍沿用每次新建 RenderService 的旧路径。

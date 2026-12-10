@@ -157,6 +157,16 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
+    fn path_cache_key(&self, doc: &Document, layer: &Layer, path: &ude_core::PathSpec) -> u64 {
+        let mut key = String::new();
+        key.push_str(&format!("{}x{}|{}|{}|{}|{}|{}|{}|{}|{}|", doc.canvas().width, doc.canvas().height,
+            layer.x.to_bits(), layer.y.to_bits(), layer.w.to_bits(), layer.h.to_bits(),
+            layer.transform.scale_x.to_bits(), layer.transform.scale_y.to_bits(),
+            layer.transform.rotation.to_bits(), layer.transform.skew_x.to_bits()));
+        if let Ok(bytes) = serde_json::to_vec(path) { key.push_str(&String::from_utf8_lossy(&bytes)); }
+        fnv1a(key.as_bytes())
+    }
+
     pub(crate) fn record_path_layer(
         &self,
         doc: &Document,
@@ -167,8 +177,23 @@ impl GpuRenderer {
         encoder: &mut wgpu::CommandEncoder,
         keep: &mut FrameKeep,
     ) -> Result<(wgpu::Texture, wgpu::TextureView)> {
-        let mut vertices = path_fill_vertices(doc, layer)?;
-        vertices.extend(path_vertices(doc, layer)?);
+        let path = layer.path.as_ref().ok_or_else(|| UdeError::InvalidDocument("path layer has no path".to_string()))?;
+        let key = self.path_cache_key(doc, layer, path);
+        let vertices = if let Some(cached) = self.path_cache.borrow().get(&key) {
+            self.path_cache_hits.set(self.path_cache_hits.get() + 1);
+            cached.clone()
+        } else {
+            let mut built = path_fill_vertices(doc, layer)?;
+            built.extend(path_vertices(doc, layer)?);
+            self.path_cache.borrow_mut().insert(key, built.clone());
+            self.path_cache_order.borrow_mut().push_back(key);
+            while self.path_cache_order.borrow().len() > 128 {
+                if let Some(old) = self.path_cache_order.borrow_mut().pop_front() {
+                    self.path_cache.borrow_mut().remove(&old);
+                }
+            }
+            built
+        };
         let (texture, view) = self.layer_texture("ude-layer-path", width, height);
         if vertices.is_empty() {
             let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -277,12 +302,34 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
+    fn decode_image(&self, image: &ude_core::ImageSpec, target_w: u32, target_h: u32) -> Result<RgbaImage> {
+        let decoded = self
+            .asset_source
+            .borrow()
+            .as_ref()
+            .ok_or_else(|| UdeError::Gpu("asset source is not prepared".to_string()))?
+            .image(&image.src)?;
+        Ok(fit_image(&decoded, target_w, target_h, image.fit))
+    }
+
+    fn image_cache_key(&self, base_dir: &Path, image: &ude_core::ImageSpec, target_w: u32, target_h: u32) -> Option<u64> {
+        if self.asset_custom.get() { return None; }
+        let path = base_dir.join(&image.src);
+        let metadata = std::fs::metadata(&path).ok()?;
+        let modified = metadata.modified().ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let key = format!("{}|{}|{}|{}|{}|{:?}", path.display(), metadata.len(), modified, target_w, target_h, image.fit);
+        Some(fnv1a(key.as_bytes()))
+    }
+
     pub(crate) fn record_image_layer(
         &self,
         doc: &Document,
         layer: &Layer,
         scale: f32,
-        _base_dir: &Path,
+        base_dir: &Path,
         width: u32,
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
@@ -292,20 +339,34 @@ impl GpuRenderer {
             .image
             .as_ref()
             .ok_or_else(|| UdeError::InvalidDocument("image layer has no image".to_string()))?;
-        let decoded = self
-            .asset_source
-            .borrow()
-            .as_ref()
-            .ok_or_else(|| UdeError::Gpu("asset source is not prepared".to_string()))?
-            .image(&image.src)?;
         let target_w = ((layer.w * scale).round() as u32).max(1);
         let target_h = ((layer.h * scale).round() as u32).max(1);
-        let fitted = fit_image(&decoded, target_w, target_h, image.fit);
-        let (image_texture, image_view) = self.stage_rgba(&fitted, encoder, keep);
+        let cache_key = self.image_cache_key(base_dir, image, target_w, target_h);
+        let image_view = if let Some(key) = cache_key {
+            if let Some((_, view)) = self.image_cache.borrow().get(&key) {
+                self.image_cache_hits.set(self.image_cache_hits.get() + 1);
+                view.clone()
+            } else {
+                let decoded = self.decode_image(image, target_w, target_h)?;
+                let (texture, view) = self.stage_rgba(&decoded, encoder, &mut self.upload_keep.borrow_mut());
+                self.image_cache.borrow_mut().insert(key, (texture, view.clone()));
+                self.image_cache_order.borrow_mut().push_back(key);
+                while self.image_cache_order.borrow().len() > 64 {
+                    if let Some(old) = self.image_cache_order.borrow_mut().pop_front() {
+                        self.image_cache.borrow_mut().remove(&old);
+                    }
+                }
+                view
+            }
+        } else {
+            let fitted = self.decode_image(image, target_w, target_h)?;
+            let (texture, view) = self.stage_rgba(&fitted, encoder, keep);
+            keep.textures.push(texture);
+            view
+        };
         let vertices = textured_vertices(doc, layer);
         let bind_group = self.texture_bind_group(&image_view);
         let buffer = self.vertex_buffer("ude-texture-vertices", &vertices);
-        keep.textures.push(image_texture);
         keep.bind_groups.push(bind_group);
         keep.buffers.push(buffer);
 

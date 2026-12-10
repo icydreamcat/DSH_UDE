@@ -852,6 +852,62 @@ fn renders_rotated_layer() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn image_and_path_caches_hit_on_second_frame() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("cache-hit");
+    let asset = base.join("asset.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 200, 40, 255]))
+        .save(&asset)
+        .expect("asset");
+    let mut doc = Document::new(64, 64, "#FFFFFF").unwrap();
+    let mut image_layer = LayerSpec::new(LayerKind::Image, 0.0, 0.0, 32.0, 32.0);
+    image_layer.image = Some(ImageSpec { src: "asset.png".into(), fit: ImageFit::Stretch });
+    doc.add_layer(image_layer).unwrap();
+    let mut path_layer = LayerSpec::new(LayerKind::Path, 0.0, 0.0, 64.0, 64.0);
+    path_layer.path = Some(PathSpec {
+        points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        subpaths: Vec::new(),
+        fill: Some("#C83232".into()),
+        holes: Vec::new(),
+        fill_rule: "evenodd".into(),
+        stroke: "#00000000".into(),
+        width: 0.0,
+        closed: true,
+        progress: 1.0,
+        curves: Vec::new(),
+        width_profile: Vec::new(),
+        dash: Vec::new(),
+    });
+    doc.add_layer(path_layer).unwrap();
+    let first = renderer.render(&doc, 1.0, &base).expect("first");
+    let second = renderer.render(&doc, 1.0, &base).expect("second");
+    assert_eq!(first.rgba, second.rgba);
+    assert!(renderer.image_cache_hits() > 0);
+    assert!(renderer.path_cache_hits() > 0);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
+fn analytical_masks_do_not_upload_coverage() {
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("sdf-no-upload");
+    for mask in [
+        MaskSpec::Rect { x: 8.0, y: 8.0, w: 40.0, h: 40.0, corner_radius: 6.0, feather: 2.0, invert: false, opacity: 1.0 },
+        MaskSpec::Ellipse { x: 8.0, y: 8.0, w: 40.0, h: 40.0, feather: 2.0, invert: true, opacity: 0.8 },
+    ] {
+        let mut doc = Document::new(64, 64, "#000000").unwrap();
+        let mut layer = LayerSpec::new(LayerKind::Rect, 0.0, 0.0, 64.0, 64.0);
+        layer.fill = Some("#FFFFFF".into());
+        layer.mask = Some(mask);
+        doc.add_layer(layer).unwrap();
+        let before = renderer.mask_uploads();
+        renderer.render(&doc, 0.5, &base).expect("render");
+        assert_eq!(renderer.mask_uploads(), before);
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn psd_export_reads_back_with_layers() {
     use ude_encode::psd::{PsdLayerInput, write_psd};
 

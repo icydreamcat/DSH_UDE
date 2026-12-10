@@ -953,6 +953,13 @@ impl GpuRenderer {
             chunk_texture_bytes: Cell::new(0),
             peak_texture_bytes: Cell::new(0),
             texture_budget_mb,
+            image_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            image_cache_order: std::cell::RefCell::new(std::collections::VecDeque::new()),
+            image_cache_hits: std::cell::Cell::new(0),
+            path_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            path_cache_order: std::cell::RefCell::new(std::collections::VecDeque::new()),
+            path_cache_hits: std::cell::Cell::new(0),
+            mask_uploads: std::cell::Cell::new(0),
         })
     }
 }
