@@ -68,6 +68,7 @@
 | [code-quality-audit.md](方向研究/code-quality-audit.md) | 代码质量审查（分层落地、结构债、顽固习惯、三步改造） | PLANNED，未实现 |
 | [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md) | 仓库整理清点（矛盾/多余/未登记/重叠，分步执行） | PLANNED，清点稿 |
 | [product-design-audit.md](方向研究/product-design-audit.md) | 产品定位、管线规划与设计工作流审计（[Gemini]：沙滩头场景 / Explore 发散 / Brand Kit / 门禁） | PLANNED，审计稿 |
+| [deep-source-audit-gemini-neon.md](方向研究/deep-source-audit-gemini-neon.md) | 源码级深度审查、管线评估与产品收口建议（[Gemini-Neon]：9 项实证缺陷 / MCP 门禁与 toolset 漏洞 / 管线反驳与分阶段路线） | PLANNED，审计稿 |
 | [code-refactor-plan.md](code-refactor-plan.md) | 代码结构 move-only 重构计划与迁移队列 | 进行中 |
 | [duplication-review.md](duplication-review.md) | 重复块逐类研判与可提取边界 | DONE |
 | [font-catalog.md](font-catalog.md) | 本机字体目录、样张与 AI 标注接口 | PARTIAL |
