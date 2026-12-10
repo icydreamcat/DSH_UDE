@@ -62,6 +62,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         None => document,
     };
     let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let overlay = args.get("overlay").and_then(Value::as_bool).unwrap_or(false);
     let format_name = args.get("format").and_then(Value::as_str).unwrap_or("png");
     let format = ImageFormat::parse(format_name).ok_or_else(|| {
         UdeError::Unsupported(format!(
@@ -86,6 +87,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         scale,
         format_name
     );
+    let frame_id = if overlay { format!("{frame_id}_ov") } else { frame_id };
 
     if let Some(cached) = session.frame_cached(&frame_id) {
         if let Some(parent) = path.parent() {
@@ -103,6 +105,8 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
             "frameId": frame_id,
             "revision": frame_revision,
             "cached": true,
+            "overlay": overlay,
+            "overlayLayers": [],
             "report": cached.report
         }))
         .unwrap_or_else(|_| "{}".to_string());
@@ -118,7 +122,13 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         },
         &workspace,
     )?;
-    let bytes = encode_image(format, output.width, output.height, &output.rgba, quality)?;
+    let mut rgba = output.rgba.clone();
+    let overlay_layers = if overlay {
+        ude_service::review_overlay::draw_review_overlay(&mut rgba, output.width, output.height, &document, scale)
+    } else {
+        Vec::new()
+    };
+    let bytes = encode_image(format, output.width, output.height, &rgba, quality)?;
 
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -132,7 +142,7 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
             bytes: bytes.clone(),
             mime_type: format.mime().to_string(),
             report: report.clone(),
-            rgba: output.rgba.clone(),
+            rgba: rgba.clone(),
             width: output.width,
             height: output.height,
         },
@@ -153,6 +163,8 @@ pub(crate) fn tool_render_preview(session: &mut EngineService, args: &Value) -> 
         "frameId": frame_id,
         "revision": frame_revision,
         "cached": false,
+        "overlay": overlay,
+        "overlayLayers": overlay_layers,
         "report": report
     }))
     .unwrap_or_else(|_| "{}".to_string());
@@ -692,4 +704,42 @@ pub(crate) fn tool_video_export(session: &mut EngineService, args: &Value) -> Re
         "audio": audio_label,
         "path": path_label
     })))
+}
+
+pub(crate) fn tool_review_contact_sheet(session: &mut EngineService, args: &Value) -> Result<Value> {
+    let images = args.get("images").and_then(Value::as_array)
+        .ok_or_else(|| UdeError::InvalidDocument("review_contact_sheet needs images[]".into()))?;
+    if !(2..=9).contains(&images.len()) {
+        return Err(UdeError::InvalidDocument("review_contact_sheet needs 2..=9 images".into()));
+    }
+    let mut cells = Vec::new();
+    let mut labels = Vec::new();
+    for (index, item) in images.iter().enumerate() {
+        let requested = item.get("path").and_then(Value::as_str)
+            .ok_or_else(|| UdeError::InvalidDocument("contact sheet image needs path".into()))?;
+        let path = session.resolve_workspace_path(Some(requested), requested)?;
+        let image = image::open(&path)
+            .map_err(|error| UdeError::InvalidDocument(format!("image {requested}: {error}")))?
+            .to_rgba8();
+        let label = item.get("label").and_then(Value::as_str).map(str::to_string)
+            .unwrap_or_else(|| format!("#{}", index + 1));
+        labels.push(label.clone());
+        cells.push((label, image));
+    }
+    let columns = args.get("columns").and_then(Value::as_u64).unwrap_or(2) as u32;
+    let padding = args.get("padding").and_then(Value::as_u64).unwrap_or(16) as u32;
+    let sheet_path = session.resolve_workspace_path(
+        args.get("path").and_then(Value::as_str),
+        "cache/contact-sheet.png",
+    )?;
+    let sheet = ude_service::review_overlay::build_contact_sheet(&cells, columns, padding);
+    if let Some(parent) = sheet_path.parent() { std::fs::create_dir_all(parent)?; }
+    sheet.save(&sheet_path).map_err(|error| UdeError::InvalidDocument(format!("contact sheet save: {error}")))?;
+    let text = serde_json::to_string_pretty(&json!({
+        "ok": true, "path": sheet_path.display().to_string(),
+        "width": sheet.width(), "height": sheet.height(),
+        "count": cells.len(), "cells": labels,
+    })).unwrap_or_else(|_| "{}".to_string());
+    let bytes = std::fs::read(&sheet_path)?;
+    Ok(content_with_image(text, &bytes, "image/png", inline_images(args)))
 }

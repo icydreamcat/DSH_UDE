@@ -728,3 +728,68 @@ pub(crate) fn tool_design_summary(session: &EngineService) -> Result<Value> {
         "revision": session.revision()
     })))
 }
+
+fn brand_kit_from_value(value: &Value) -> Result<ude_service::brand_kit::BrandKit> {
+    serde_json::from_value(value.clone())
+        .map_err(|error| UdeError::InvalidDocument(format!("invalid brand kit: {error}")))
+}
+
+fn bound_brand_kit(session: &EngineService) -> Option<ude_service::brand_kit::BrandKit> {
+    session.doc()
+        .and_then(|doc| doc.extensions.get("ude.brand_kit").cloned())
+        .and_then(|value| serde_json::from_value(value).ok())
+}
+
+pub(crate) fn tool_brand_kit(session: &mut EngineService, args: &Value) -> Result<Value> {
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("get");
+    match action {
+        "set" => {
+            let kit = brand_kit_from_value(args.get("kit").unwrap_or(args))?;
+            let before = session.snapshot();
+            session.apply_command(EngineCommand::SetExtension {
+                key: "ude.brand_kit".to_string(),
+                value: serde_json::to_value(&kit)?,
+            })?;
+            session.commit("brand_kit.set", before);
+            Ok(text_result(json!({ "ok": true, "action": "set", "kit": kit })))
+        }
+        "get" => Ok(text_result(json!({ "ok": true, "action": "get", "kit": bound_brand_kit(session) }))),
+        "save" => {
+            let kit = match args.get("kit") {
+                Some(value) => brand_kit_from_value(value)?,
+                None => bound_brand_kit(session).ok_or_else(|| UdeError::InvalidDocument("no bound brand kit".into()))?,
+            };
+            let path = ude_service::brand_kit::save_kit(&session.workspace()?, &kit)?;
+            Ok(text_result(json!({ "ok": true, "action": "save", "id": kit.id, "path": path.display().to_string(), "kit": kit })))
+        }
+        "load" => {
+            let id = args.get("id").and_then(Value::as_str)
+                .ok_or_else(|| UdeError::InvalidDocument("brand_kit load needs id".into()))?;
+            let kit = ude_service::brand_kit::load_kit(&session.workspace()?, id)?;
+            let before = session.snapshot();
+            session.apply_command(EngineCommand::SetExtension {
+                key: "ude.brand_kit".to_string(),
+                value: serde_json::to_value(&kit)?,
+            })?;
+            session.commit("brand_kit.load", before);
+            Ok(text_result(json!({ "ok": true, "action": "load", "kit": kit })))
+        }
+        "list" => {
+            let kits = ude_service::brand_kit::list_kits(&session.workspace()?);
+            Ok(text_result(json!({ "ok": true, "action": "list", "kits": kits, "count": kits.len() })))
+        }
+        "validate" => {
+            let kit = match args.get("kit") {
+                Some(value) => brand_kit_from_value(value)?,
+                None => bound_brand_kit(session).ok_or_else(|| UdeError::InvalidDocument("no bound brand kit".into()))?,
+            };
+            let document = session.require_doc()?;
+            let issues = ude_service::brand_kit::validate_document_against_kit(document, &kit);
+            Ok(text_result(json!({
+                "ok": true, "action": "validate", "compliant": issues.is_empty(),
+                "issueCount": issues.len(), "issues": issues
+            })))
+        }
+        other => Err(UdeError::InvalidDocument(format!("unknown brand_kit action: {other}"))),
+    }
+}

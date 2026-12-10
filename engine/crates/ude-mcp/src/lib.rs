@@ -294,6 +294,8 @@ pub(crate) fn dispatch_tool(session: &mut EngineService, name: &str, args: &Valu
         "skill_validate" => tools::skill::tool_skill_validate(session, &args),
         "tools_index" => tools::misc::tool_tools_index(session, &args),
         "tools_schema" => tools::misc::tool_tools_schema(session, &args),
+        "review_contact_sheet" => tools::render::tool_review_contact_sheet(session, &args),
+        "brand_kit" => tools::design::tool_brand_kit(session, &args),
         "design_mode" => tools::design::tool_design_mode(session, &args),
         "design_manifest" => tools::design::tool_design_manifest(session, &args),
         "design_block" => tools::design::tool_design_block(session, &args),

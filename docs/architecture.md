@@ -190,6 +190,14 @@ blend.wgsl
   光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
 ```
 
+人机轻协同（P2-4）：
+
+```text
+render_preview overlay=true：非破坏性 #L1/#L2 包围盒 + 5×7 点阵标签
+review_contact_sheet：2–9 张候选图拼版，顶部 #1/#2 编号条
+brand_kit：set/get/save/load/list/validate；校验 palette/allowed_colors/fonts
+```
+
 外部集成与自检（P2-3）：
 
 ```text

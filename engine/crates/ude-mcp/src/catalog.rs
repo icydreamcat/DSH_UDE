@@ -71,6 +71,7 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "skill_validate"
             | "tools_index"
             | "tools_schema"
+            | "brand_kit"
     );
     let content = matches!(
         name,
@@ -84,6 +85,7 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "path_add"
             | "scene3d_add"
             | "material_layer_add"
+            | "review_contact_sheet"
             | "scene3d_layer_add"
             | "image_add"
             | "video_add"
@@ -107,7 +109,7 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
     );
     let output = matches!(
         name,
-        "render_preview" | "render_export" | "video_export" | "proxy_export"
+        "render_preview" | "render_export" | "video_export" | "proxy_export" | "review_contact_sheet"
     ) || name.starts_with("job_");
     let audio = name.starts_with("audio_");
     match toolset {

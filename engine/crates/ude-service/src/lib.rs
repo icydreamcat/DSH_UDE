@@ -20,6 +20,8 @@ pub mod vector;
 pub mod trace_algo;
 pub mod skills;
 pub mod doctor;
+pub mod review_overlay;
+pub mod brand_kit;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;

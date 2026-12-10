@@ -77,7 +77,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 122);
+        assert_eq!(tools.len(), 124);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2900,8 +2900,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 122, "schema count");
-        assert_eq!(dispatch.len(), 122, "dispatch count");
+        assert_eq!(schema_names.len(), 124, "schema count");
+        assert_eq!(dispatch.len(), 124, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
@@ -2950,9 +2950,9 @@ mod engine_service_session_tests {
     fn tools_index_and_schema_are_derived_from_registry() {
         let mut session = engine_service();
         let index = call_json(&mut session, 1, "tools_index", json!({}));
-        assert_eq!(index["totalCount"], 122);
+        assert_eq!(index["totalCount"], 124);
         let tools = index["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 122);
+        assert_eq!(tools.len(), 124);
         assert!(tools.iter().all(|tool| tool["brief"].as_str().is_some_and(|brief| brief.chars().count() <= 61)));
         let filtered = call_json(&mut session, 2, "tools_index", json!({ "query": "doc_get" }));
         assert_eq!(filtered["returnedCount"], 1);
@@ -3006,5 +3006,48 @@ mod engine_service_session_tests {
         assert!(names.contains(&"tools_index"));
         assert!(names.contains(&"render_export"));
         assert!(!names.contains(&"video_export"));
+    }
+
+    #[test]
+    fn review_overlay_and_brand_kit_end_to_end() {
+        let workspace = temp_workspace("review-brand");
+        let mut session = EngineService::with_workspace(&workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 100, "height": 80, "background": "#000000" }));
+        call_json(&mut session, 2, "layer_add", json!({ "x": 10, "y": 10, "w": 40, "h": 30, "fill": "#112233" }));
+        let preview = handle_message(&mut session, request(3, "tools/call", json!({
+            "name": "render_preview", "arguments": { "overlay": true, "inline_image": false }
+        }))).expect("preview");
+        let text = preview["result"]["content"][0]["text"].as_str().expect("text");
+        let parsed: Value = serde_json::from_str(text).expect("json");
+        assert_eq!(parsed["overlay"], true);
+        assert_eq!(parsed["overlayLayers"].as_array().unwrap().len(), 1);
+
+        let kit = json!({"id":"acme","name":"Acme","allowed_colors":["#FFFFFF"],"fonts":["Arial"]});
+        call_json(&mut session, 4, "brand_kit", json!({ "action": "set", "kit": kit }));
+        let saved = call_json(&mut session, 5, "brand_kit", json!({ "action": "save" }));
+        assert!(saved["path"].as_str().is_some());
+        let listed = call_json(&mut session, 6, "brand_kit", json!({ "action": "list" }));
+        assert_eq!(listed["count"], 1);
+        let validated = call_json(&mut session, 7, "brand_kit", json!({ "action": "validate" }));
+        assert_eq!(validated["compliant"], false);
+        call_json(&mut session, 8, "brand_kit", json!({ "action": "load", "id": "acme" }));
+        let _ = std::fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn contact_sheet_tool_writes_grid() {
+        let workspace = temp_workspace("contact-sheet");
+        let mut session = EngineService::with_workspace(&workspace);
+        for index in 0..2usize {
+            let asset = workspace.join(format!("candidate-{index}.png"));
+            image::RgbaImage::from_pixel(20, 20, image::Rgba([index as u8 * 200, 50, 50, 255])).save(&asset).unwrap();
+        }
+        let result = call_json(&mut session, 1, "review_contact_sheet", json!({
+            "images": [{ "path": "candidate-0.png" }, { "path": "candidate-1.png" }],
+            "inline_image": false
+        }));
+        assert_eq!(result["count"], 2);
+        assert!(std::path::Path::new(result["path"].as_str().unwrap()).is_file());
+        let _ = std::fs::remove_dir_all(&workspace);
     }
 }

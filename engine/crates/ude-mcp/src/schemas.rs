@@ -818,6 +818,28 @@ pub(crate) fn all_tools() -> Value {
                 vec![]
             ),
             tool(
+                "review_contact_sheet",
+                "Compose 2-9 candidate renders into a labelled contact sheet.",
+                json!({
+                    "images": { "type": "array", "minItems": 2, "maxItems": 9, "items": { "type": "object", "properties": { "path": { "type": "string" }, "label": { "type": "string" } }, "required": ["path"] } },
+                    "columns": { "type": "integer", "minimum": 1, "default": 2 },
+                    "padding": { "type": "integer", "minimum": 0, "default": 16 },
+                    "path": { "type": "string", "default": "cache/contact-sheet.png" },
+                    "inline_image": { "type": "boolean", "default": true }
+                }),
+                vec!["images"]
+            ),
+            tool(
+                "brand_kit",
+                "Set/get/save/load/list/validate a brand kit bound to the document.",
+                json!({
+                    "action": { "type": "string", "enum": ["set", "get", "save", "load", "list", "validate"], "default": "get" },
+                    "id": { "type": "string" },
+                    "kit": { "type": "object", "additionalProperties": true }
+                }),
+                vec!["action"]
+            ),
+            tool(
                 "skill_approval",
                 "List, approve, revoke or check local skill approvals bound to id + version + hash.",
                 json!({

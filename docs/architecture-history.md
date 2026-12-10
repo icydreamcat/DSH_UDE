@@ -2620,3 +2620,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `ude-mcp::handle_jsonrpc` 复用 stdio server 路由；新增 examples/tool-mode-http.mjs 零依赖示例。
   - 新增 `doctor_reports_all_five_checks_with_valid_shape`、`health_manifest_and_stateful_sessions`。
   - 验收：ude-gpu 74/74；ude-mcp 58 + 6 ignored；ude-service 18；ude-cli 1；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：P2-4 人机轻协同闭环（P2 核心收官）。
+  - `review_preview overlay=true`：非破坏性 #L1/#L2 包围盒与内置 5×7 点阵标签；返回 overlayLayers。
+  - 新增 `review_contact_sheet`：2–9 张候选图拼版、#1/#2 编号条、inline_image 遵循环境变量。
+  - 新增 `brand_kit`：set/get/save/load/list/validate；palette/allowed_colors/fonts 校验；持久化 brand-kits/<id>.json。
+  - 新增 service 单测 overlay/contact sheet/brand kit 与 MCP 端到端测试。
+  - 验收：ude-gpu 74/74；ude-mcp 60 + 6 ignored；ude-service 21；ude-cli 1；工具总数 124；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
