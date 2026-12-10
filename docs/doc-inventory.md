@@ -39,6 +39,7 @@
 |---|---|---|
 | [technical-explainer.md](technical-explainer.md) | why / trade-off 叙事 | 可能落后于 v4，待复核 |
 | [skill-v2-architecture.md](skill-v2-architecture.md) | Skill v2 路由/短码/五段正文/Studio 规范 | ACTIVE SPEC |
+| [skill-v2-checklist.md](skill-v2-checklist.md) | Skill v2.2 核心工作守则、引擎已标定硬事实与 40 条主干推进清单 | ACTIVE TRACKER |
 | [legacy-code-anim-taxonomy.md](../knowledge/references/legacy-code-anim-taxonomy.md) | 193 条旧代码动画草稿纯目录 | 历史归档 |
 | [mcp-tools.md](mcp-tools.md) | MCP 工具面 | 工具数/参数需复核 |
 | [tool-inventory.md](tool-inventory.md) | 工具清单 | 生成物，需重跑 |

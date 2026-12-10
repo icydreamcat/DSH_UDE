@@ -1,0 +1,156 @@
+# Skill v2.2 工作守则与推进清单
+
+> **status: ACTIVE TRACKER（更新于 2026-12-11，基线 `4681e00`，维护者 `[Gemini-Neon]`）**
+> 权威规范：[skill-v2-architecture.md](skill-v2-architecture.md)（待随下批一起同步 `v2.2` 按层章节与微卡条款）
+> 当前架构与现状仍以 [architecture.md](architecture.md) 与 [current-state.md](current-state.md) 为准。
+
+---
+
+## 一、核心工作守则（Working Rules，不得回退）
+
+### 1. 产品与知识库底线
+- **原生高维中台定位**：所有成熟能力（2D / 3D / Effects / Filters / Masks / Video / Audio）统一嵌套在 `EngineService` + `FrameGraph` 中台内，不以低维纯代码/Web 绘形替代原生 GPU 引擎渲染。
+- **母本质量红线**：严禁用网页教程摘要或粗糙代码动画样板正文充当视觉 Skill；历史 193 条代码动画转译草稿已移出 staging 至仓库外备份，仅保留纯名称对照表 [legacy-code-anim-taxonomy.md](../knowledge/references/legacy-code-anim-taxonomy.md)，永不进 `knowledge/index.json`。
+- **平级专项分工**：通用设计四层（`logic / profile / style / technique`）与独立专项包（`specialty`：`copywriting / video-ta / audio / web-interaction`）严格平级；专项协作遵循“谁定框架谁先走，下游在框架内发挥，单向流转”。
+- **人机发布门禁**：新 Skill 一律先以 `draft / pending` 进入外部 `<workspace>/research/<slug>/draft/` 接受 Skill Review Studio 人工审阅，未经人工批准不得写入 `knowledge/index.json`（系统级流程守则除外）。
+
+### 2. 多代理编排与 Token 纪律
+- **严格角色分工**：
+  - 编排主模型（`[Gemini-Neon]`）：架构决策、**高质量 Skill 正文与 micro-card 主笔**、逐份 `git diff` 审查、`git commit` / `git push` 与真图视觉验收；
+  - DeepSeek（经 `dsh-relay`）：按严密任务包执行 Rust / Python / HTML 引擎与工具链改造、单测与**单角色消费端盲审**；**不负责撰写设计审美类 Skill 正文**，不擅自 `commit` / `push`。
+- **批量作业省 Token**：读写、生成、校验、重铸一律按层级/批次一次性执行，禁止为单条 Skill 反复扫全库或逐条多轮交互。
+- **跨层隔离 + 同层按需盲测**：验证 Skill 可执行性时，**严禁**把多层或多条同层 Skill 一次性灌进同一个代理上下文；每次必须按 **“单个真实任务 × 单个角色本次命中的极小包体”** 模拟（理想情况下每个角色使用干净上下文）。
+
+### 3. Skill v2.2 编写硬标准（冻结模具）
+- **零元话术**：`SKILL.md`、`thesis`、`summary` 与子卡正文严禁出现后训练策略、模型缺陷或系统控制意图等元话术（只使用设计心理学、光学、摄影、印刷、音频与 Web 平台本行语言）。
+- **先查证、后落笔**：外部标准（公式、安全区、焦段视场角、曝光分区、缓动 Token 等）与引擎参数必须查证一手权威资料与源码，禁止凭记忆凑数或伪造外部 URL；`curated-v2` 经典著作条目如实使用 `urn:book:` / `urn:standard:` / `urn:internal:` 并在有效时附官方规范链接。
+- **按层专属章节（禁止一刀切模板，`section_schema: "layer-native"`）**：
+  - `logic`：`感知与物理机制` / `可执行检验方法` / `症状诊断表` / `跨媒介表现对照`
+  - `profile`：`物理边界与硬指标` / `视觉域与槽位词典` / `结构原型小库` / `选型决策表` / `体裁专属参考子库` / `下游 BlockBrief 模板`
+  - `style`：`美学内核与谱系` / `八大视觉原语转译表` / `真风骨与刻板模仿对照` / `技法路由授权区间` / `混血权重让渡规则`
+  - `technique`：`输入前提与前置条件` / `图层树与通道拓扑` / `分步施工流程` / `强度档位参数表` / `渲染排错表` / `引擎能力边界与降级`
+  - `specialty`：`管线顺位与硬契约` / `专业操作方法库` / `差稿与成稿对照` / `交接与验收门`
+- **倒金字塔单文件体积预算**（单次读取确保 `profile 枢纽 < technique 施工单`）：
+  - `logic` `SKILL.md`：约 `2.0–3.2k` 字符
+  - `style` `SKILL.md`：约 `2.2–3.5k` 字符
+  - `profile` `SKILL.md`：约 `1.8–4.0k` 字符 + `cards/*.md` **6–8 张独立微卡**（每张 `0.6–1.3k` 字符，运行时仅 `skill_read` 命中的 1 张）
+  - `specialty` `SKILL.md`：约 `2.4–3.9k` 字符 + 可运行代码外置 `examples/*`（写代码时按需读）
+  - `technique` `SKILL.md`：约 `3.5–7.0k` 字符 + **全真实字段 `recipe.yaml`（零 `note` 占位）** + 实跑 `preview.png`
+- **域覆盖与块级互斥**：`Profile` 定义几何槽位、画幅适配与 `key_dir_deg`；权重 `>= 0.30` 的 `Style` 覆盖 `style_tokens`（光比/光质/色温剧本/雾色）；冲突与禁用均按 **Block 作用域**声明，跨块允许显式拆出顶层例外块。
+- **正文与配方一致**：`SKILL.md` 提及的步骤数、透明度、相对公式与 `recipe.yaml` 实例化分辨率须严格一致；相对参数表全部写相对 `S = min(W, H)` 公式，数值举例必须显式标注 `@900` / `@1080`。
+
+### 4. UDE 引擎已核实硬事实（写 `technique` 前必读）
+- **`fill_opacity` 分离**：隐藏图形主体而保留 `dropShadow / bevel / innerShadow / stroke` 满血可见，必须使用 `fill_opacity: 0.0`（不可用极低 `opacity`，否则 `bevel`/`stroke(inside)` 的 `alpha > 127` 阈值会跳过像素）；同时需要 `screen` 增亮与 `multiply` 压暗的叠加层载体底色应填 `#808080` 中灰（填 `#FFFFFF` 时 `screen` 无差值）。
+- **8 向角度标定表（屏幕 `+x` 右 / `+y` 下，`0°` 正顶顺时针）**：
+  `0°` 光上/影下 · **`45°` 光右上/影左下** · `90°` 光右/影左 · `135°` 光右下/影左上 · `180°` 光下/影上 · `225°` 光左下/影右上 · `270°` 光左/影右 · **`315°` 光左上/影右下**（`bevel` 光向量一致；**左上光是 `315°` 而非 `135°`**）。
+- **字段与公式**：
+  - `layer_add` / `ellipse_add`：`x, y, w, h, fill`（可选 `corner_radius`, `fill_opacity`, `opacity`, `blend`）；
+  - `image_add`：图片路径字段为 **`src`**（不是 `path`）；
+  - `text_add`：必填 `x, y, w, h, text, size, color`（可选 `font, weight, line_height, italic`）；
+  - `BlendMode`：17 种全为 `kebab-case`（加法是 `"add"`，非 `"Plus"`）；
+  - `bevel.depth`：`depth_px = depth * max(size, 1.0)`（系数语义，玻璃细边 `0.5–2.0`，非百分比）；
+  - `hueSaturation.saturation`：乘法增量 `s' = clamp(s * (1.0 + saturation), 0.0, 1.0)`；
+  - `CanvasFilter`（`filter_add`）：全在整张画布图层合成**之后**执行；含清晰前景字的 `glass` 必须走双 Pass（`render_export` → `image_add(src)`），且双 Pass 设 `glass.reflection: 0.0` 防与 Pass B `stroke(inside)` 叠出双细白线；大半径（`>30px`）拆前置 scoped SAT `blur` + `glass.blur = 20` 防 9×9 重影；
+  - `MaskSpec`：文档像素坐标 `rect / ellipse / path`（3–4096 点），当前**无**跨图层 `alpha matte / track matte`；
+  - `scene3d`：输出边界显式执行单次 `linear_to_srgb` 进入 2D 预乘 `Rgba8Unorm`。
+
+### 5. 仓库卫生、构建与双文档同步
+- **双文档强制同步**：每次代码/边界/行为变更必须同步更新 [architecture.md](architecture.md)（仅写当前真相）与 [architecture-history.md](architecture-history.md)（变更日志含 what/why/evidence）；测试数/工具数/状态变化同步更新 [current-state.md](current-state.md)。
+- **零本机路径泄漏**：git 跟踪文件内严禁出现绝对 Windows 路径、本机用户名、机器名或密钥；始终使用相对路径。
+- **离线构建与串行 GPU 测试**：不新增 crates.io 依赖（`cargo ... --offline`）；复用外置 `CARGO_TARGET_DIR` 避免在 `engine/target` 重复冷编；GPU 测试串行运行（`RUST_TEST_THREADS=1 ... -- --test-threads=1`）。
+- **高频原子提交推送**：每完成一个通过校验的原子批次立即审查 diff、Conventional Commits 提交（body 带 `[Gemini-Neon]`）并 `git push origin main`。
+- **中文路径守卫参数**：Windows 下跑 `check-repo-hygiene.ps1` 时需临时设 `core.quotepath=false`（`GIT_CONFIG_COUNT=1`）。
+
+---
+
+## 二、阶段性基线清单
+
+- [x] **P0 缺陷与色彩契约收官**（`ff9157d`..`d6854fc`）
+- [x] **P1 GPU Mask / 缓存 / 导出 Worker / 边界收口**（`a30b4b6`..`bae8a42`）
+- [x] **P2 Skill Runtime / MCP 减负 / `ude doctor` & `ude serve` / Review Overlay & Brand Kit**（`c08bd86`..`850b5dc`）
+- [x] **S2-A Skill v2 架构稿、平级 `specialty` 层、Studio 速审与 193 旧草稿归档**（`a3d8df2`）
+- [x] **S2-C `fill_opacity`、8 向角度标定、`skill_read` 子文件按需读、Studio 子文件 Tab 与 `recipe.yaml` 参数校验**（`4681e00`）
+- [x] **v2.2 单层校准样板闭环（5/40）**：`L02 / P04 / S04 / T04 (+preview.png) / X-WB01`，三角色单任务隔离测试通过
+- [ ] **同步 [skill-v2-architecture.md](skill-v2-architecture.md)**：补入 `v2.2` 按层专属章节、`cards/`/`examples/` 子文件目录与倒金字塔体积预算
+- [ ] **按 `v2.2` 冻结模具批量重铸剩余 35 条主干 Skill**（详见第三节）
+- [ ] **跨领域多任务单角色抽样盲测 + 剩余 `T01–T12` 实跑 `preview.png`**
+- [ ] **Skill Review Studio 人工终审 → 批准并发布至 `knowledge/index.json`**
+- [ ] **S2-Next 引擎路由完整升级**（Rust 侧 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions`、`budget_boost`）
+- [ ] **外部 MWG CLI/MCP 接线**（`GoogleChrome/modern-web-guidance` `search / retrieve / legacy-scan`）
+
+---
+
+## 三、40 条阶段一主干 Skill 状态（`5 / 40` 已完成 `v2.2`）
+
+> 状态标记：`[x] v2.2` = 已按一手资料 + 按层结构 + 体积预算重铸并校验；`[ ] v2.0` = 初版占位草案在 `<workspace>/research/`，待按 `v2.2` 重铸。
+
+### `logic` 通用设计规律与诊断（1 / 6）
+- [ ] `L01` `visual-flow-gestalt` — 视觉动线与格式塔分组 (`v2.0`)
+- [x] `L02` `value-architecture-thumbnail` — 明度架构与亮度诊断 (`v2.2` · `3.2k`)
+- [ ] `L03` `negative-space-subtraction` — 负空间、视线留白与认知减法 (`v2.0`)
+- [ ] `L04` `color-psychology-temperature` — 色彩心理学、色温关系与明度锚定 (`v2.0`)
+- [ ] `L05` `proportion-rhythm-equilibrium` — 比例系统、韵律节奏与视觉力学平衡 (`v2.0`)
+- [ ] `L06` `medium-physics-anti-slop` — 媒介物理约束与光学修正底线 (`v2.0`，重铸时去掉元话术并评估改 slug/名)
+
+### `profile` 体裁结构枢纽 + `cards/` 微卡小库（1 / 8）
+- [ ] `P01` `print-poster` — 平面海报与印刷视觉 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [ ] `P02` `brand-identity-system` — 品牌标识与视觉识别系统 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [ ] `P03` `commercial-compositing` — 商业静物与多图层合成 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [x] `P04` `cinematic-widescreen-frame` — 电影宽银幕构图枢纽 (`v2.2` · `4.0k` + 7 张 `cards/*.md`)
+- [ ] `P05` `motion-title-frame` — 动态图形与片头标题帧 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [ ] `P06` `editorial-infographic-spread` — 编辑部版面与高密信息图 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [ ] `P07` `interactive-ui-hero` — 数字产品与交互空间首屏 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+- [ ] `P08` `scene3d-spatial-showcase` — 3D 空间场景与材质陈列 (`v2.0` → 拆枢纽 + 6–8 张微卡)
+
+### `style` 风格语法与原语转译字典（1 / 10）
+- [ ] `S01` `swiss-international-grid` — 瑞士国际主义与功能网格 (`v2.0`)
+- [ ] `S02` `east-asian-wabi-sabi` — 东方留白与侘寂意境 (`v2.0`)
+- [ ] `S03` `classical-editorial-luxury` — 古典编辑部与人文静奢 (`v2.0`)
+- [x] `S04` `cinematic-chiaroscuro` — 暗调电影感与戏剧布光 (`v2.2` · `2.9k`)
+- [ ] `S05` `precision-optical-futurism` — 精密未来与光学科技 (`v2.0`)
+- [ ] `S06` `brutalist-collage` — 粗野主义与先锋实验拼贴 (`v2.0`)
+- [ ] `S07` `chromatic-pop-riso` — 高饱和波普与复古孔版印刷 (`v2.0`)
+- [ ] `S08` `organic-tactile-craft` — 有机自然与手工触感 (`v2.0`)
+- [ ] `S09` `cyberpunk-neon-night` — 赛博霓虹与高反差夜景 (`v2.0`)
+- [ ] `S10` `bauhaus-constructivism` — 包豪斯与几何构成主义 (`v2.0`)
+
+### `technique` UDE/Adobe 实操施工单 + 真跑 `recipe.yaml`（1 / 12）
+- [ ] `T01` `swiss-grid-optical-align` — 数学栅格与非对称光学对齐 (`v2.0`)
+- [ ] `T02` `typographic-scale-cjk` — 多级字阶、光学字距与中西混排 (`v2.0`)
+- [ ] `T03` `contact-shadow-light-wrap` — 合成接地投影与环境光包裹 (`v2.0`)
+- [x] `T04` `frosted-glass-rim` — 磨砂玻璃与定向内描边 (`v2.2` · `6.9k` · 21 步 `0 error` · `preview.png`)
+- [ ] `T05` `cinematic-depth-atmosphere` — 电影纵深三层构图与大气透视 (`v2.0`)
+- [ ] `T06` `split-tone-film-grain` — 明暗分区调色与保护性胶片颗粒 (`v2.0`)
+- [ ] `T07` `multi-radius-optical-bloom` — 多半径光学辉光与三点/轮廓布光 (`v2.0`)
+- [ ] `T08` `vector-knockout-overprint` — 矢量负形穿透与专色/半调叠印 (`v2.0`)
+- [ ] `T09` `organic-paper-ink-texture` — 有机纸感、墨韵边缘与自然肌理叠印 (`v2.0`)
+- [ ] `T10` `bento-modular-elevation` — Bento 模块容器与界面层级分离 (`v2.0`)
+- [ ] `T11` `motion-blur-kinetic-trail` — 动态模糊、速度动势与节奏残影 (`v2.0`)
+- [ ] `T12` `scene3d-2d-hybrid-integration` — 3D 材质光影映射与 2D/3D 混合融合 (`v2.0`)
+
+### `specialty` 平级独立专项作业手册（1 / 4）
+- [ ] `X-CP01` `specialty-copywriting` — 文案逻辑、重心链与信息层级 (`v2.0`)
+- [ ] `X-VD01` `specialty-video-beats` — 电影分镜节奏与时间轴 Beats 契约 (`v2.0`)
+- [ ] `X-AU01` `specialty-audio-graph` — 声场设计、Wwise 式音频图与节拍对齐 (`v2.0`)
+- [x] `X-WB01` `specialty-web-interaction` — 现代 Web 交互演出与平台转接手册 (`v2.2` · `3.9k` + `examples/native-patterns.html`)
+
+---
+
+## 四、明日推荐批次顺序 & 常用命令
+
+1. **Batch 1**：批量查证并重铸 **`logic` 余 5 条**（`L01, L03–L06`）+ **`specialty` 余 3 条**（`X-CP01, X-VD01, X-AU01` 含 `examples/`）；
+2. **Batch 2**：批量查证并重铸 **`style` 余 9 条**（`S01–S03, S05–S10`）；
+3. **Batch 3**：批量查证并重铸 **`profile` 余 7 座枢纽 + 各自 `cards/*.md` 微卡**（分 2 批：`P01/P02/P03/P05` 与 `P06/P07/P08`）；
+4. **Batch 4**：先一次查清 `path_add / mask_set / scene3d / keyframe_set` 剩余 MCP 参数，批量重铸 **`technique` 余 11 条** + 全部实跑 `recipe.yaml` 生成 `preview.png` 并抽检出图；
+5. **Batch 5**：抽取 3 个大跨度真实任务做**单任务 × 单角色**隔离盲测 → 同步更新 [skill-v2-architecture.md](skill-v2-architecture.md) 与本清单 → 提交推送 → 进入 Studio 人工终审发布。
+
+```powershell
+# 启动 Skill Review Studio（在仓库根目录执行）
+python tools/factory/ude_skill.py studio --workspace ../output --port 8765
+
+# 跑 factory 单测与守卫
+python -m unittest discover -s tools/factory/tests
+$env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='core.quotepath'; $env:GIT_CONFIG_VALUE_0='false'
+powershell -ExecutionPolicy Bypass -File tools/dev/check-architecture.ps1
+powershell -ExecutionPolicy Bypass -File tools/dev/check-repo-hygiene.ps1
+```
