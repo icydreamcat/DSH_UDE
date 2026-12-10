@@ -2663,7 +2663,7 @@ fn engine_service() -> EngineService {
 
         let mut executor = EngineService::with_workspace(workspace);
         executor.set_actor_role("executor".to_string());
-        executor.set_doc(main.doc().cloned());
+        executor.apply_command(crate::EngineCommand::ReplaceDocument { doc: main.doc().cloned() }).unwrap();
         let direct = handle_message(
             &mut executor,
             request(7, "tools/call", json!({

@@ -40,7 +40,7 @@ pub(crate) fn tool_job_resume(session: &mut EngineService, args: &Value) -> Resu
     let mut job_args = manifest.get("args").cloned().unwrap_or_else(|| json!({}));
     job_args["cache"] = Value::Bool(true);
     let mut worker = EngineService::with_workspace(&workspace);
-    worker.set_doc(Some(document));
+    worker.apply_command(crate::EngineCommand::ReplaceDocument { doc: Some(document) })?;
     worker.set_jobs(session.jobs().clone());
     let result = tool_video_export(&mut worker, &job_args)?;
     Ok(text_result(json!({

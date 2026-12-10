@@ -200,6 +200,16 @@ Path：保留 GPU 蒙版纹理上传 + mask.wgsl 采样
 mask_only: src * coverage；scope_mix: mix(before, after, coverage)
 ```
 
+引擎边界（P1-3B）：
+
+```text
+EngineService 不暴露 doc_mut / require_doc_mut / set_doc
+所有文档写操作走 EngineCommand（ReplaceDocument / SetExtension / RemoveExtension 等）
+ude-mcp/src 全目录不得出现裸文档写口；check-architecture.ps1 强制检查
+trace / lineart / pool / color_seed / region_fill / soft_edges
+  已迁入 ude-service::trace_algo；ude-mcp 仅保留协议与 artifact 适配
+```
+
 渲染/导出边界（P1-3A）：
 
 ```text

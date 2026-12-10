@@ -38,6 +38,15 @@ foreach ($file in $mcpSources) {
 }
 $serviceCommand = Get-Content -Raw (Join-Path $engine 'crates/ude-service/src/command.rs')
 if ($serviceCommand -match 'Deref for EngineService|DerefMut for EngineService') { $fail += 'EngineService exposes Deref to Session' }
+if ($serviceCommand -match 'pub\s+fn\s+(doc_mut|require_doc_mut|set_doc)\b') {
+    $fail += 'EngineService reintroduced a raw document write port'
+}
+foreach ($file in $mcpSources) {
+    $text = Get-Content -Raw $file.FullName
+    if ($text -match '\.(doc_mut|set_doc|require_doc_mut)\(') {
+        $fail += "mcp uses raw document write port: $($file.Name)"
+    }
+}
 
 # 5. Dependency direction: adapters must not depend on renderer crates.
 $mcpToml = Get-Content -Raw (Join-Path $engine 'crates/ude-mcp/Cargo.toml')

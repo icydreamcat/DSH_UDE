@@ -68,7 +68,8 @@ R11 规划 5（PLANNED）
 Phase 0：B-01–B-09 + MCP 门禁/toolset + CI + color-pipeline-contract 已完成
 P1-1：Mask / effect scope / filter scope GPU 化，submit_count == 1
 P1-2：Rect/Ellipse SDF、图片/Path 缓存、R5 benchmark 已完成
-P1-3A：持久化导出 Worker + EngineService 统一渲染入口；裸 doc_mut/set_doc 边界待收口
+P1-3A：持久化导出 Worker + EngineService 统一渲染入口 已完成
+P1-3B：EngineService 零裸写口 + trace_algo 归位 ude-service，P1 收官
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。

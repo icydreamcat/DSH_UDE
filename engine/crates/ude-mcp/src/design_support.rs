@@ -278,9 +278,9 @@ pub(crate) fn validate_manifest_node(
 }
 
 pub(crate) fn clear_design_manifest_binding(session: &mut EngineService) {
-    if let Some(doc) = session.doc_mut() {
-        doc.extensions.remove("ude.design_manifest");
-    }
+    let _ = session.apply_command(crate::EngineCommand::RemoveExtension {
+        key: "ude.design_manifest".to_string(),
+    });
 }
 
 pub(crate) fn bind_design_manifest_to_document(session: &mut EngineService) {
@@ -289,19 +289,16 @@ pub(crate) fn bind_design_manifest_to_document(session: &mut EngineService) {
     let recipe = session.execution_recipe().and_then(|recipe| recipe.get("recipeId")).cloned();
     let recipe_active = session.recipe_active();
     let regions: Vec<String> = session.manifest_regions().keys().cloned().collect();
-    let Some(doc) = session.doc_mut() else {
-        return;
-    };
-    doc.extensions.insert(
-        "ude.design_manifest".to_string(),
-        json!({
+    let _ = session.apply_command(crate::EngineCommand::SetExtension {
+        key: "ude.design_manifest".to_string(),
+        value: json!({
             "manifestHash": hash,
             "acceptedRevision": accepted_revision,
             "executionRecipe": recipe,
             "recipeActive": recipe_active,
             "regions": regions
         }),
-    );
+    });
 }
 
 pub(crate) fn rebuild_manifest(session: &mut EngineService) -> Result<()> {

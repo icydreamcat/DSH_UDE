@@ -2593,3 +2593,9 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - 新增 `export_worker_reuses_one_renderer_and_honours_cancel`。
   - 未完成：`doc_mut/require_doc_mut/set_doc` 仍未删除，`design_support` / `job` / 部分测试仍直写；因此架构门禁未加入“禁止裸写口”规则。
   - 验收：ude-gpu 74/74；ude-mcp 53 + 6 ignored；ude-service 13；all-targets 0 warning。
+
+- 2026-12-10：P1-3B 锁死 EngineService 写边界并迁出 ude-mcp 图像算法（P1 收官）。
+  - 删除 `EngineService::doc_mut/require_doc_mut/set_doc`；新增 `EngineCommand::RemoveExtension`；`design_support`、`job`、`render`、`tests` 全部改走 `EngineCommand`。
+  - `check-architecture.ps1` 新增：禁止 service 重新暴露裸写方法、禁止 `ude-mcp/src` 使用 `.doc_mut/.set_doc/.require_doc_mut`。
+  - 将 `trace/lineart/pool/color_seed/region_fill/soft_edges` 迁入 `ude-service/src/trace_algo/`，ude-mcp 通过 `ude_service::trace_algo::*` 调用；工具行为与测试保持不变。
+  - 验收：ude-gpu 74/74；ude-mcp 53 + 6 ignored；ude-service 13；all-targets 0 warning；architecture guard OK；repo hygiene 通过。

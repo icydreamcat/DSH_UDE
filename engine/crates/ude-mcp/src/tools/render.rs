@@ -233,7 +233,7 @@ pub(crate) fn tool_render_export(session: &mut EngineService, args: &Value) -> R
             }
             let result = (|| -> Result<Value> {
                 let mut worker = EngineService::with_workspace(workspace);
-                worker.set_doc(Some(document));
+                worker.apply_command(crate::EngineCommand::ReplaceDocument { doc: Some(document) })?;
                 ude_service::render_runtime::ensure_renderer(&mut worker)?;
                 tool_render_export(&mut worker, &worker_args)
             })();

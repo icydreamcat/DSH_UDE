@@ -144,6 +144,7 @@ pub enum EngineCommand {
     ReflowText { group_id: String, advance: f32 },
     PlaceLayers { placements: Vec<LayerPlacement> },
     SetExtension { key: String, value: Value },
+    RemoveExtension { key: String },
     ReplaceDocument { doc: Option<Document> },
     RestoreState { doc: Option<Document>, design_plan: Option<Value>, design_concept: Option<Value>, revision: u64 },
 }
@@ -513,6 +514,11 @@ impl Session {
                 document.extensions.insert(key, value);
                 Ok(CommandApplied::ExtensionSet)
             }
+            EngineCommand::RemoveExtension { key } => {
+                let document = self.require_doc_mut()?;
+                document.extensions.remove(&key);
+                Ok(CommandApplied::ExtensionSet)
+            }
             EngineCommand::PlaceLayers { placements } => {
                 let document = self.require_doc_mut()?;
                 let mut count = 0usize;
@@ -619,8 +625,6 @@ impl EngineService {
     pub fn ensure_vulkan(&mut self, width: u32, height: u32) -> Result<()> { crate::vulkan_runtime::ensure_vulkan(&mut self.session, width, height) }
     pub fn vulkan_render(&mut self, scene: &ude_scene3d::Scene3d, width: u32, height: u32) -> Result<Vec<u8>> { crate::vulkan_runtime::vulkan_render(&mut self.session, scene, width, height) }
     pub fn doc(&self) -> Option<&Document> { self.session.doc.as_ref() }
-    pub fn doc_mut(&mut self) -> Option<&mut Document> { self.session.doc.as_mut() }
-    pub fn set_doc(&mut self, doc: Option<Document>) { self.session.doc = doc; }
     pub fn set_jobs(&mut self, jobs: crate::session::JobQueue) { self.session.jobs = jobs; }
     pub fn recording_sources(&mut self, args: &Value) -> Result<Value> { crate::recording::sources(&mut self.session, args) }
     pub fn recording_start(&mut self, args: &Value) -> Result<Value> { crate::recording::start(&mut self.session, args) }
@@ -642,7 +646,6 @@ impl EngineService {
         self.session.frame_order.retain(|key| key != id);
     }
     pub fn require_doc(&self) -> Result<&Document> { self.session.require_doc() }
-    pub fn require_doc_mut(&mut self) -> Result<&mut Document> { self.session.require_doc_mut() }
     pub fn revision(&self) -> u64 { self.session.revision() }
     pub fn runtime_config(&self) -> &crate::RuntimeConfig { self.session.runtime_config() }
     pub fn bump_revision(&mut self) { self.session.bump_revision(); }

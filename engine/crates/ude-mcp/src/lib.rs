@@ -18,15 +18,10 @@ mod catalog;
 mod design_support;
 mod plan;
 mod trace_support;
+pub(crate) use ude_service::trace_algo::{color_seed, lineart, pool, region_fill, soft_edges, trace};
 mod geometry;
 mod schemas;
 mod tools;
-mod trace;
-mod lineart;
-mod pool;
-mod color_seed;
-mod region_fill;
-mod soft_edges;
 
 use std::path::{Component, Path, PathBuf};
 
