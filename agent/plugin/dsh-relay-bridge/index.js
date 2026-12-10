@@ -6,12 +6,12 @@
 
 import { createServer } from 'node:net'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const PROTOCOL = 1
-const BRIDGE_VERSION = '1.0.1'
+const BRIDGE_VERSION = '1.0.2'
 const MAX_BODY_BYTES = 4 * 1024 * 1024
 const MAX_TEXT_CHARS = 4 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 300_000
@@ -76,6 +76,33 @@ function tokenMatches(expected, actual) {
 
 function isoNow() {
   return new Date().toISOString()
+}
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code === 'EPERM'
+  }
+}
+
+function cleanupStaleDiscovery() {
+  let names = []
+  try { names = readdirSync(discoveryDir()) } catch { return }
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue
+    const path = join(discoveryDir(), name)
+    try {
+      const descriptor = JSON.parse(readFileSync(path, 'utf8'))
+      if (descriptor?.transport === 'pipe' && processAlive(Number(descriptor.pid))) continue
+      unlinkSync(path)
+      console.error(`dsh-relay-bridge: removed stale discovery ${name}`)
+    } catch {
+      try { unlinkSync(path) } catch { /* ignore */ }
+    }
+  }
 }
 
 function safeId(value, fallback = 'request') {
@@ -203,6 +230,7 @@ class RelayBridge {
     this.pipeName = `\\\\.\\pipe\\dsh-relay-${this.instanceId}`
     ensureDir(discoveryDir())
     ensureDir(logDir())
+    cleanupStaleDiscovery()
     this.writeDiscovery(token)
     this.server = createServer(socket => this.accept(socket))
     this.server.on('error', error => console.error('dsh-relay-bridge: pipe error:', error?.message || error))

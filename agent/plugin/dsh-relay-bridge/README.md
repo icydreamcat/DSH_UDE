@@ -131,8 +131,13 @@ node -e "const n=require('node:net'),f=require('node:fs'),p=require('node:os');c
 The expected response contains:
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"ok":true,"protocol":1,"bridgeVersion":"1.0.1","instanceId":"..."}}
+{"jsonrpc":"2.0","id":1,"result":{"ok":true,"protocol":1,"bridgeVersion":"1.0.2","instanceId":"..."}}
 ```
+
+## Discovery hygiene
+
+On startup the bridge removes stale `*.json` descriptors whose PID is no
+longer alive. A DSH restart must leave exactly one active instance descriptor.
 
 ## Scope
 
