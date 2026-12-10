@@ -2613,3 +2613,10 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `doc_get` 支持 inline/summary/file；file 写 `cache/doc-r<revision>.json`。`render_preview/render_export` 支持 `inline_image=false`，不返回 base64 图片块。
   - 新增 `tools_index_and_schema_are_derived_from_registry`、`doc_get_summary_and_file_modes`、`render_preview_can_omit_inline_base64`。
   - 验收：ude-gpu 74/74；ude-mcp 58 + 6 ignored；ude-service 17；工具总数 122；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-10：P2-3 工具模式 HTTP 服务与 doctor 自检。
+  - `ude serve`：仅绑定 127.0.0.1；GET /health、GET /manifest、POST /rpc；按 X-UDE-Session / params._session 隔离 EngineService；新会话 design_mode=tool、plan_lock=false；4 MiB 请求上限，非法 JSON 返回 -32700。
+  - `ude doctor`：workspace/fonts/gpu/ffmpeg/vulkan 五项检查；ok 为无 error；CLI JSON 输出，error 时退出码 1。
+  - `ude-mcp::handle_jsonrpc` 复用 stdio server 路由；新增 examples/tool-mode-http.mjs 零依赖示例。
+  - 新增 `doctor_reports_all_five_checks_with_valid_shape`、`health_manifest_and_stateful_sessions`。
+  - 验收：ude-gpu 74/74；ude-mcp 58 + 6 ignored；ude-service 18；ude-cli 1；all-targets 0 warning；architecture guard OK；repo hygiene 通过。

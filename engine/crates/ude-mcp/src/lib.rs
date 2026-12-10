@@ -672,3 +672,11 @@ pub(crate) fn fps_to_f32(fps: &str) -> Result<f32> {
 /// Stable capability manifest for external, tool-mode callers.
 #[cfg(test)]
 mod tests;
+
+/// HTTP/CLI-visible JSON-RPC entry. Reuses the stdio server's routing exactly.
+pub fn handle_jsonrpc(
+    service: &mut ude_service::EngineService,
+    message: serde_json::Value,
+) -> Option<serde_json::Value> {
+    crate::server::handle_message(service, message)
+}

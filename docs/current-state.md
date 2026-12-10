@@ -72,6 +72,7 @@ P1-3A：持久化导出 Worker + EngineService 统一渲染入口 已完成
 P1-3B：EngineService 零裸写口 + trace_algo 归位 ude-service，P1 收官
 P2-1：Rust Skill Runtime + skill_search/read/assign/validate；S-01 PARTIAL
 P2-2：tools_index/tools_schema、compact tool surface、doc_get/render 大返回落盘
+P2-3：ude serve loopback HTTP JSON-RPC + ude doctor 五项自检
 ```
 
 Native data：image/video 已走 `AssetSource`；`FrameExtension` 在 readback 前执行；text/scene3d 仍直读。见 [render-extension.md](render-extension.md)。
@@ -101,7 +102,7 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             122
-tests:             149 targeted (ude-gpu 74 / ude-mcp 58 + 6 ignored / ude-service 17)
+tests:             151 targeted (ude-gpu 74 / ude-mcp 58 + 6 ignored / ude-service 18 / ude-cli 1)
 toolsets:          all 122 / design 88 / session 37 / project 19 / audio 6 / output 8 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    192（output/research staging；未发布）

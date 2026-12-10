@@ -190,6 +190,16 @@ blend.wgsl
   光照保持 linear；scene3d / ray shader 输出边界显式 linear_to_srgb
 ```
 
+外部集成与自检（P2-3）：
+
+```text
+ude serve：仅 127.0.0.1，GET /health /manifest，POST /rpc
+  按 X-UDE-Session / params._session 隔离 EngineService
+  新会话 design_mode=tool、plan_lock=false
+ude doctor：workspace/fonts/gpu/ffmpeg/vulkan 五项 JSON 自检，error 时退出码 1
+Node SDK 示例 examples/tool-mode-http.mjs（零依赖）
+```
+
 MCP 减负（P2-2）：
 
 ```text
@@ -379,7 +389,7 @@ EngineService 仍是文档/事务/权限边界
 planLock=false；面板中 planLock 自动置灰
 capability manifest：ude://tool-manifest / ude tool-manifest
 外部集成 smoke：tools/dev/tool-mode-smoke.mjs
-HTTP-JSON-RPC / SDK 仍属 R11-4 后续
+HTTP-JSON-RPC / Node SDK 示例已落地（R11-4）
 ```
 
 `planLock` 是独立开关，不是 mode 的别名：
@@ -720,8 +730,8 @@ BLD-1  主机已修复稳定；full workspace test 与 opt3 release build 均通
 R11-1 矢量函数化（论文驱动）
 R11-2 内置机械合成 + 外置语音模型
 R11-3 图形学管线 / 风格化着色论文与 benchmark
-R11-4 工具模式（PARTIAL：mode + manifest/CLI + stdio smoke 已落地；HTTP/SDK 待做）
-R11-5 外部依赖自检 / 一键修复
+R11-4 工具模式（DONE：mode + manifest/CLI + loopback HTTP JSON-RPC + Node SDK 示例）
+R11-5 外部依赖自检 / 一键修复（PARTIAL：ude doctor 五项自检；自动修复未做）
 ```
 
 其余方向稿在 [docs/方向研究/](方向研究/)，共 18 篇，均为 `PLANNED / DRAFT`；不自动进入本 active 表，立项需单独需求单。方向稿之间的边界和冲突见 [code-quality-audit.md](方向研究/code-quality-audit.md) 与 [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md)。

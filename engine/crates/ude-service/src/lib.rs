@@ -19,6 +19,7 @@ pub mod session;
 pub mod vector;
 pub mod trace_algo;
 pub mod skills;
+pub mod doctor;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;
@@ -126,6 +127,8 @@ impl RenderService {
     pub fn is_ready(&self) -> bool {
         true
     }
+
+    pub fn renderer_name(&self) -> String { self.renderer.renderer_name() }
 }
 
 /// Material rendering is part of the same service boundary as scene rendering.

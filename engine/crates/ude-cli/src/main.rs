@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod http_server;
 mod recorder_server;
 
 use clap::{Parser, Subcommand};
@@ -73,6 +74,18 @@ enum Command {
         #[arg(long)] x: u32,
         #[arg(long)] y: u32,
         #[arg(long, default_value_t = 20.0)] tolerance: f32,
+    },
+    /// Run the loopback HTTP JSON-RPC server (tool mode).
+    Serve {
+        #[arg(long, default_value_t = 43120)]
+        port: u16,
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+    },
+    /// Run environment self-checks and print JSON.
+    Doctor {
+        #[arg(long)]
+        workspace: Option<PathBuf>,
     },
     /// Standalone recording control service for the DSH Settings panel.
     Recorder {
@@ -181,6 +194,22 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        Command::Serve { port, workspace } => {
+            let workspace = workspace.unwrap_or_else(|| {
+                std::env::var("UDE_WORKSPACE").ok().filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join("output"))
+            });
+            match http_server::serve(port, workspace) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => { eprintln!("ude serve: {error}"); ExitCode::FAILURE }
+            }
+        }
+        Command::Doctor { workspace } => {
+            let report = ude_service::doctor::run_doctor(workspace.as_deref());
+            println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+            if report.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Command::Recorder { action } => match action {
             RecorderCommand::Serve { port, workspace } => {
