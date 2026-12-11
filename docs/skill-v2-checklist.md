@@ -77,7 +77,7 @@
 - [x] **同步 [skill-v2-architecture.md](skill-v2-architecture.md)**：补入 `v2.2` 按层专属章节、`cards/`/`examples/` 子文件目录、零元话术与倒金字塔体积预算
 - [x] **按 `v2.2` 冻结模具批量重铸全部剩余 35 条主干 Skill**（`40 / 40` 通过 `draft` & `publish` 校验、零元话术、零悬空引用，共 `56` 张 `profile/cards/*.md` + `4` 份 `specialty/examples/*`）
 - [x] **全部 `T01–T12` 实跑 `preview.png`**：`12 / 12` 经 `ude.exe mcp --stdio` 零报错导出并目视验收
-- [ ] **跨领域多任务单角色 DeepSeek 抽样盲测**：3 份隔离任务包已就绪（待本机启动 DSH relay 后执行：`B5-1` 发布会混血 Lead、`B5-2` `T08` Riso 叠印 Block、`B5-3` `X-VD01→X-AU01` 广播响度交接）
+- [x] **跨领域多任务单角色 DeepSeek 抽样盲测**：`3 / 3` 完成且 `BLOCKERS: 0`（`B5-1` 发布会混血 Lead `40.6s`、`B5-2` `T08` Riso 叠印 Block `31.2s`、`B5-3` `X-VD01→X-AU01` ATSC A/85 交接 `35.1s`；*注：受 `dsh-relay` 限制复用同一既有会话并加头部隔离声明*；揪出的 `T08` 错位 `@900` 相对公式标注与 `X-AU01` `24/48fps` 帧毫秒换算、`AMB` 真空例外及 4 内容总线+Master 表述已当场修完复验）
 - [ ] **Skill Review Studio 人工终审 → 批准并发布至 `knowledge/index.json`**
 - [ ] **S2-Next 引擎路由完整升级**（Rust 侧 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions`、`budget_boost`）
 - [ ] **外部 MWG CLI/MCP 接线**（`GoogleChrome/modern-web-guidance` `search / retrieve / legacy-scan`）
@@ -142,11 +142,11 @@
 
 ## 四、下一步队列 & 常用命令
 
-1. **DeepSeek 隔离抽样盲测（可选，待启动 DSH 后执行）**：用编排侧 `dsh-relay/packets/b5-{1,2,3}-*.md` 跑完 3 场单任务 × 单角色隔离测试（推荐每角色新开会话防历史串味）；
-2. **Skill Review Studio 人工终审发布**：启动下方 Studio 逐条检视 40 条 `pending` 草案（含 `cards/`、`examples/` 与 12 张 `preview.png`），按意见返修或批量批准发布进 `knowledge/index.json`；
-3. **可选视觉微调项**：`T05` `far-haze-band` 顶缘（受 `gradientOverlay` 8 位色 alpha 忽略影响）与 `T09` `blind-frame` 压框透明度（调低图层 `opacity` 至 `~0.35`）；
-4. **S2-Next 引擎路由升级**：在 `ude-service::skills` 落地 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions` 与 `budget_boost`；
-5. **远端提交注意**：GitHub Actions 额度恢复前，本地跑完守卫后使用 `[skip ci]` 提交（或按需将 `.github/workflows/hygiene.yml` 改为 `workflow_dispatch` / 路径过滤）。
+1. **Skill Review Studio 人工终审发布**：启动下方 Studio 逐条检视 40 条 `pending` 草案（含 `cards/`、`examples/` 与 12 张 `preview.png`），按意见返修或批量批准发布进 `knowledge/index.json`；
+2. **可选视觉微调项**：`T05` `far-haze-band` 顶缘（受 `gradientOverlay` 8 位色 alpha 忽略影响）与 `T09` `blind-frame` 压框透明度（调低图层 `opacity` 至 `~0.35`）；
+3. **S2-Next 引擎路由升级**：在 `ude-service::skills` 落地 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions` 与 `budget_boost`；
+4. **远端提交注意**：GitHub Actions 额度恢复前，本地跑完守卫后使用 `[skip ci]` 提交（或按需将 `.github/workflows/hygiene.yml` 改为 `workflow_dispatch` / 路径过滤）。
+*(注：3 轮 DeepSeek 盲测已于 2026-12-11 通过；若后续 `dsh-relay` 支持创建全新空会话，可再复测一次零历史隔离基线。)*
 
 ```powershell
 # 启动 Skill Review Studio（在仓库根目录执行）
