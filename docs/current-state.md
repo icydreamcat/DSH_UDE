@@ -30,7 +30,7 @@
 - 2D/3D 材质：MaterialSpec P0；MaterialGraph CPU evaluator；2D bake；3D CPU；Vulkan atlas 采样。
 - Mask 后端：rect/ellipse/path + feather/invert/opacity + layer mask_keys + effect/filter scope。
 - 视频：1080p MP4/WebM/GIF、音频 mux、jobs；30 秒 motion proof。
-- Skill Factory + Review Studio；repo 发布索引 8 个 logic 包（1 published + 7 draft）；Factory staging `output/research` 另有 192 个 draft 包（121 technique / 28 profile / 23 style / 20 logic；177 pending + 14 approved + 1 缺 review）。
+- Skill Factory + Review Studio；repo 发布索引 8 个 logic 包（1 published + 7 draft）；外部 `output/research` 历史 193 条旧草稿已移出至仓库外备份，现存放 **40 条 Skill `v2.2` 阶段一主干 `pending` 草案**（`6 logic / 8 profile (+56 cards) / 10 style / 12 technique (+12 preview.png) / 4 specialty (+4 examples)`，详见 [skill-v2-checklist.md](skill-v2-checklist.md)）。
 
 ## 完整度
 
