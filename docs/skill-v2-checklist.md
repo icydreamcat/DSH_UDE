@@ -82,9 +82,29 @@
 - [x] **按 `v2.2` 冻结模具批量重铸全部剩余 35 条主干 Skill**（`40 / 40` 通过 `draft` & `publish` 校验、零元话术、零悬空引用，共 `56` 张 `profile/cards/*.md` + `4` 份 `specialty/examples/*`）
 - [x] **全部 `T01–T12` 实跑 `preview.png`**：`12 / 12` 经 `ude.exe mcp --stdio` 零报错导出并目视验收
 - [x] **跨领域多任务单角色 DeepSeek 抽样盲测**：`3 / 3` 完成且 `BLOCKERS: 0`（`B5-1` 发布会混血 Lead `40.6s`、`B5-2` `T08` Riso 叠印 Block `31.2s`、`B5-3` `X-VD01→X-AU01` ATSC A/85 交接 `35.1s`；*注：受 `dsh-relay` 限制复用同一既有会话并加头部隔离声明*；揪出的 `T08` 错位 `@900` 相对公式标注与 `X-AU01` `24/48fps` 帧毫秒换算、`AMB` 真空例外及 4 内容总线+Master 表述已当场修完复验）
-- [ ] **Skill Review Studio 人工终审 → 批准并发布至 `knowledge/index.json`**
-- [ ] **S2-Next 引擎路由完整升级**（Rust 侧 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions`、`budget_boost`）
-- [ ] **外部 MWG CLI/MCP 接线**（`GoogleChrome/modern-web-guidance` `search / retrieve / legacy-scan`）
+- [x] **`v1` 基线对照（`v1a` 模块拆分 vs `v1b` 5 新子代理全量重跑）**：证实渲染管线与技法可靠（`162/162 OK`），定位旧版表格感根因为 `Lead` 越权代笔 `61.5 kB` + 旧 `Profile` 盒线坐标模具 + 缺 `L07` 统一材料观；归档于 `output/showcase/ude-biotech-poster/05-baseline-v1-report.md`
+- [x] **P3-A 严格 Schema 校验 & `Water-Life` 水生命系统定稿与试点**（`144f595` / `f98c17c` / `e3c7b09`）：`ude-scene3d` 8 结构体与 `ude-core::MaskSpec` 启用 `deny_unknown_fields`、`image_add` 缺失源文件早校验、`tools/factory/waterlife_check.py` 上线；新增 `L07` 与 `T13`（含实跑 `preview.png`）、按 `section_schema: "water-life"` 重铸 `P01` 试点、热修 `T12 / T04` 并微调 `L03 / L05 / S01 / S05 / S10`（staging 共 `42` 草案 `ISSUES=0`）
+- [x] **`v2a-waterlife-raw` 首次水生命 + 固定三池实测回收**（`output/showcase/ude-biotech-v2-waterlife/poster-v2a-waterlife-raw.png`，`1,607,858 B`）：`Lead` 产出 `29.8 kB` 零像素 / 零 `Txx` / 零 hex 发包单（`validate-brief` 一次 `0 error / 0 warn`），固定三池（原生会话复用至 `lastTurn: 2..7`）与 8 份 `step-w*.json` 零跨源码越界跑通 4 波（对照图 `poster-compare-v1b-vs-v2a.png`、演化图 `waterlife-progression-w1-w4.png`）。验证水生命架构成立，同时暴露：① `Lead` 提前读入否定章节导致“防御性退让散文”压弱左半幅与信号色；② 通用编程代理逐波自查过慢（~45 min）；③ **`[ENV / HARNESS]`** `executor-w12` 误调了旧版 `tools/bin/ude.exe`（缺 `fill_opacity` 等更新），导致 `W4` 磨砂玻璃高光边缺失。
+- [ ] **【P0·夹具防呆】清理/同步旧 `tools/bin/ude.exe`**（避免后续代理误调旧版二进制，并在启动装配前校验 `ude.exe` mtime / 版本与 `fill_opacity` 支持）
+- [ ] **【P1·编排提速】工程化水生命调度（目标整图 `~35 min → ~5–8 min`）**：
+  - 波间装配彻底去 LLM 化（`z_plane` 排序、全局 `filmGrain` 后置、Pass A/B 烘焙、调 `ude.exe` 与 `plate-summary` 改由确定性代码自动跑，仅引擎报错时按需拉修复）；
+  - 关闭 `Block` 单块内“自写探针—试跑—复盘”循环（`Block` 单轮拿齐上下文 → 一次性产出 `step-*.json` 立即交卷，审阅统一收口到终局单次全图反向审阅）；
+  - 调度器内联打包投喂 + 固定三池真增量（`continuity` 与已读 `SKILL.md` 锁在首轮前缀吃缓存，后波仅传新 `subject` 与 `wave-summary` 增量，省去连发 `read_file`）；
+  - 中间 `Wave Plate` 复用上一波已烘焙底图并出低清 `draft` 供定位，终稿再走一次全精度 `1920×1080` `raytrace/pathtrace`；
+  - 收紧串行波次深度（默认 `2` 波，含跨界透射介质时 `3` 波）。
+- [ ] **【P1·创作质量】落回“正反分离按章节加载”并跑正反分离对比 + 防换皮验真**：
+  - 创作期经 `skill_read(section=...)` 仅向 `Lead` 投喂正向章节，把 `症状诊断表 / 刻板失真 / 塌陷警报 / when_not` 统一后置到终局单次目标锚定全图反向审阅；移除 `Wave 2+` 的 `overflow: "none"` 硬围栏与非正文主体间互排 `keep_clear_for`，清理 `PM brief` 过度重复的“克制”提示；
+  - 重跑正反分离版 `16:9` UDE 海报（并与 `v1b` / `v2a` 对照），达标后加测极端相反风格（如 `S02` 东方侘寂或 `S06` 粗野实验拼贴）去色验横向防换皮（灰度剪影 / 字体类别熵 / 技法原语差异）。
+- [ ] **【P2·体裁全量翻新】将 `P02–P08` 批量迁入 `water-life` 体裁模具**（沿用 `P01` 3 节精简枢纽 + 元素相对挂靠融合卡，废除 `+---+` 盒线图与竖版死坐标表；顺手统一 `Style` 路由授权表元化，不混入 `Lead` 正文）
+- [ ] **【P2·`[ENGINE]`】待排查渲染 bug 与小摩擦**：
+  - `MaskSpec::Ellipse` 大半径 `feather`（`200–240`、`invert: true/false`）叠 `multiply / screen` 出现过曝白晕+硬边弯曲斑与未羽化硬边圆，以及 `filmGrain(0.036, 0.017)` 8-bit 零像素变化（**须先用最新编译 `ude.exe` 复现核实**，因 `v2a` 实测误跑了旧版 `tools/bin/ude.exe`；复现用例：`output/showcase/ude-biotech-v2-waterlife/step-w1-ground-dual-domain-field.json` step `[04]`/`[14]`）；
+  - `text_on_path` 对开放归一化折线呈水平展开（待查 `text_path_polyline`）；
+  - `waterlife_check.py plate-summary --massing-out` 右侧 Notan 改对左侧 massing 块面做模糊（而非对占位图模糊）；
+  - 中长期创作原语（按需再扩）：`text_add` 原生 `letter_spacing`、`text_to_path`、跨图层 `alpha matte`、`scene3d` 透明底选项 / `cylinder` / 多灯轮廓光 / glTF+HDRI、RGB 曲线 / `.cube` LUT、AudioGraph / VST3。
+- [ ] **【P2·评审发布】Skill Review Studio 人工终审 → 批准并发布 42 条草案至 `knowledge/index.json`**
+- [ ] **【P3·引擎路由】S2-Next 引擎路由完整升级**（Rust 侧 `Profile` 枢纽展开、多风格加权 `owns`、跨块 `soft_tensions`、`pm_additions`、`budget_boost`、`Water-Life` 波次调度接线）
+- [ ] **【P3·外部接线】外部 MWG CLI/MCP 接线**（`GoogleChrome/modern-web-guidance` `search / retrieve / legacy-scan`）
+- [ ] **【可选·夹具】`dsh-relay` 增量优化**：补 `--new-session`、父会话 `abort` 级联子会话、按需调整 `.github/workflows/hygiene.yml` 路径过滤/手动触发（GitHub Actions 额度恢复前继续带 `[skip ci]`）
 
 ---
 
