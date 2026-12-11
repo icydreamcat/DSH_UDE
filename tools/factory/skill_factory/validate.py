@@ -21,7 +21,14 @@ LAYER_V2_SECTIONS: dict[str, list[str]] = {
 }
 
 
+WATER_LIFE_SECTIONS: dict[str, list[str]] = {
+    "profile": ["体裁使命与观看特性", "题材密度与基准锚点光谱", "空间手法倾向与融合选卡"],
+}
+
+
 def required_v2_sections(layer: str | None = None, section_schema: str | None = None) -> list[str]:
+    if section_schema == "water-life" and layer in WATER_LIFE_SECTIONS:
+        return WATER_LIFE_SECTIONS[layer]
     if section_schema == "layer-native" and layer in LAYER_V2_SECTIONS:
         return LAYER_V2_SECTIONS[layer]
     return V2_SECTIONS

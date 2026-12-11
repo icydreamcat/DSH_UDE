@@ -7,7 +7,7 @@ use crate::error::{Result, UdeError};
 
 /// A local mask in document pixel coordinates.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "shape", rename_all = "snake_case")]
+#[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MaskSpec {
     Rect {
         x: f32,
@@ -138,6 +138,25 @@ fn default_opacity() -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scope_rejects_unknown_fields() {
+        let value = serde_json::json!({
+            "shape": "rect", "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0,
+            "bogus": true
+        });
+        assert!(serde_json::from_value::<MaskSpec>(value).is_err());
+    }
+
+    #[test]
+    fn corner_radius_is_only_a_rect_field() {
+        let value = serde_json::json!({
+            "shape": "path",
+            "points": [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            "corner_radius": 4.0
+        });
+        assert!(serde_json::from_value::<MaskSpec>(value).is_err());
+    }
 
     #[test]
     fn path_mask_validates_points() {

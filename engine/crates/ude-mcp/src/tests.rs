@@ -72,6 +72,21 @@ fn engine_service() -> EngineService {
     }
 
     #[test]
+    fn image_add_rejects_missing_source_file() {
+        let workspace = temp_workspace("image-missing");
+        let mut session = EngineService::with_workspace(workspace.clone());
+        let error = crate::tools::layer::tool_image_add(
+            &mut session,
+            &json!({ "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0, "src": "missing.png" }),
+        )
+        .unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("missing.png"), "{message}");
+        assert!(message.contains("does not exist"), "{message}");
+        let _ = std::fs::remove_dir_all(workspace);
+    }
+
+    #[test]
     fn lists_m2_tools() {
         let mut session = EngineService::new();
         let response =
@@ -2996,12 +3011,10 @@ mod engine_service_session_tests {
 
     #[test]
     fn compact_tool_surface_keeps_core_only() {
-        unsafe { std::env::set_var("UDE_MCP_TOOL_SURFACE", "compact"); }
         let session = engine_service();
-        let list = crate::catalog::tools_list(&session);
+        let list = crate::catalog::tools_list_with_compact(&session, true);
         let names: Vec<&str> = list["tools"].as_array().unwrap().iter()
             .filter_map(|tool| tool["name"].as_str()).collect();
-        unsafe { std::env::remove_var("UDE_MCP_TOOL_SURFACE"); }
         assert_eq!(names.len(), 12);
         assert!(names.contains(&"tools_index"));
         assert!(names.contains(&"render_export"));

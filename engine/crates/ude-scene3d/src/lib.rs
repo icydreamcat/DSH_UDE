@@ -24,6 +24,7 @@ pub use material_graph::{
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scene3d {
     pub camera: Camera,
     #[serde(default)]
@@ -38,6 +39,7 @@ pub struct Scene3d {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Environment {
     /// Multiplier for the procedural studio environment / IBL contribution.
     #[serde(default = "default_env_intensity")]
@@ -83,6 +85,7 @@ impl Default for Environment {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RenderSettings {
     /// "raster" (default), "raytrace", or "pathtrace"/"gi" (one-bounce path tracing).
     #[serde(default = "default_render_mode")]
@@ -193,6 +196,7 @@ impl Default for RenderSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Camera {
     pub position: [f32; 3],
     pub target: [f32; 3],
@@ -210,6 +214,7 @@ pub struct Camera {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CameraKeyframe {
     pub frame: u32,
     pub position: [f32; 3],
@@ -217,6 +222,7 @@ pub struct CameraKeyframe {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Light {
     #[serde(default = "default_light_direction")]
     pub direction: [f32; 3],
@@ -248,6 +254,7 @@ impl Default for Light {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct MaterialSpec {
     #[serde(default)]
     pub base_color: Option<String>,
@@ -282,6 +289,7 @@ fn default_opacity() -> f32 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Object {
     #[serde(default = "default_shape")]
     pub shape: String,
@@ -583,3 +591,6 @@ mod material_tests {
         assert!((object.effective_opacity() - 0.75).abs() < f32::EPSILON);
     }
 }
+
+#[cfg(test)]
+mod strict_input_tests;

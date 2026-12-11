@@ -778,6 +778,20 @@ live studio UI                  DEFERRED（D-02）
 node editor / 正式材质库        PARTIAL（E-04）
 ```
 
+## 12.1 严格输入与 Water-Life 校验
+
+```text
+ude-scene3d: Scene3d / Environment / RenderSettings / Camera / CameraKeyframe /
+  Light / MaterialSpec / Object 启用 serde(deny_unknown_fields)
+  — camera.fov_deg、camera.pos/eye、object.center、rotation_deg、material.metallic 不再静默回退
+ude-core MaskSpec: deny_unknown_fields；Rect.corner_radius 仍是文档化字段，
+  Ellipse/Path 不接受 corner_radius；filter_add 的未知 scope 字段直接报错
+image_add: 解析工作区相对路径后要求本地文件已存在；缺失在工具调用时报出，
+  不再延迟到 render_export 的 os error 2
+tools/factory/waterlife_check.py: validate-brief 结构/波次/锚点/层隔离检查，
+  plate-summary 输出 BT.709 3x3、非背景框、12x8 quiet zones，并可选 Notan/massing sidecar
+```
+
 ## 13. 修改规则
 
 架构正文只在发生以下变化时改：

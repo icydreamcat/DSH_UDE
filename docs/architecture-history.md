@@ -2641,3 +2641,9 @@ AI-facing middle layer: [engine-service.md](engine-service.md). First slice is `
   - `skill_read` 支持 `file`（cards/examples）与 `section`，默认返回 `files[]`；Studio detail 返回 subfiles 并支持 tabs。
   - `validate.py` 增加 recipe required keys、blend/effect/filter 类型、scope 结构校验；`image_add.path` 明确报错改用 `src`。
   - 验收：GPU 77/77；MCP 60 + 6 ignored；service 22；CLI 1；Python factory 31（1 skipped）；all-targets 0 warning；architecture guard OK；repo hygiene 通过。
+
+- 2026-12-11：P3-A 严格输入与水生命校验。
+  - `ude-scene3d` 输入结构启用 `serde(deny_unknown_fields)`，拒绝 `fov_deg` / `center` / `rotation_deg` / `metallic` 等静默别名；`MaskSpec` scope 同样严格。
+  - `image_add` 在创建图层前检查工作区源文件存在；缺失立即报清晰错误，不再延迟到渲染。
+  - 新增 `tools/factory/waterlife_check.py`：`validate-brief` 与 `plate-summary`，含 Notan/massing sidecar；新增结构/隔离与图像摘要单测。
+  - 证据：`ude-scene3d` 15 tests、`ude-core` 33 tests、`ude-mcp` 串行 61 tests；T01–T12 recipe scope/scene3d 字段复核 12/12。

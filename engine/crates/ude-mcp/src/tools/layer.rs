@@ -178,6 +178,12 @@ pub(crate) fn tool_path_add(session: &mut EngineService, args: &Value) -> Result
 pub(crate) fn tool_image_add(session: &mut EngineService, args: &Value) -> Result<Value> {
     let (x, y, w, h) = bounds_arg(args, "image_add")?;
     let src = string_arg(args, "src", "image_add")?;
+    let resolved = session.resolve_workspace_path(Some(&src), &src)?;
+    if !resolved.is_file() {
+        return Err(UdeError::InvalidDocument(format!(
+            "image_add source file does not exist: {src}"
+        )));
+    }
     let fit = match args.get("fit") {
         None => ImageFit::Cover,
         Some(value) => serde_json::from_value(value.clone())

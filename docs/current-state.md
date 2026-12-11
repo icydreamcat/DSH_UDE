@@ -105,11 +105,11 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 ```text
 version:           v0.8.462
 tools:             124
-tests:             160 targeted (ude-gpu 77 / ude-mcp 60 + 6 ignored / ude-service 22 / ude-cli 1)
-factory tests:     31 (1 skipped)
+tests:             161 targeted (ude-gpu 77 / ude-mcp 61 + 6 ignored / ude-service 22 / ude-cli 1)
+factory tests:     38 (1 skipped)
 toolsets:          all 124 / design 90 / session 38 / project 19 / audio 6 / output 9 / scene3d 6
 skills:            8（repo 发布索引）
-factory drafts:    40（output/research staging Skill v2 标杆草案；旧 193 条代码动画草稿已移出仓库外备份）
+factory drafts:    42（output/research staging 草案：7L + 8P + 10S + 13T + 4X，含 Water-Life v2.3 试点 L07 / T13 / P01；旧 193 条代码动画草稿已移出仓库外备份）
 published:         1（logic/plan-before-mutate）
 repo drafts:       7（其余 logic 包）
 style libraries:   23 / 23

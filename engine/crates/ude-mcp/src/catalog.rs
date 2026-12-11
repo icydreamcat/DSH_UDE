@@ -136,6 +136,11 @@ pub(crate) fn role_tool_visible(role: &str, name: &str) -> bool {
 }
 
 pub(crate) fn tools_list(session: &EngineService) -> Value {
+    let compact = std::env::var("UDE_MCP_TOOL_SURFACE").is_ok_and(|value| value.eq_ignore_ascii_case("compact"));
+    tools_list_with_compact(session, compact)
+}
+
+pub(crate) fn tools_list_with_compact(session: &EngineService, compact: bool) -> Value {
     let active = active_toolset();
     let mut value = schemas::all_tools();
     if let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut) {
@@ -147,9 +152,7 @@ pub(crate) fn tools_list(session: &EngineService) -> Value {
                 })
         });
     }
-    if std::env::var("UDE_MCP_TOOL_SURFACE").is_ok_and(|value| value.eq_ignore_ascii_case("compact"))
-        && let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut)
-    {
+    if compact && let Some(tools) = value.get_mut("tools").and_then(Value::as_array_mut) {
         const CORE: &[&str] = &[
             "capabilities", "tools_index", "tools_schema", "engine_batch", "doc_create",
             "doc_get", "render_preview", "render_export", "skill_search", "skill_read",
