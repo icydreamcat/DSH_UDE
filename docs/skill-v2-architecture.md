@@ -1,7 +1,8 @@
 # Skill v2 架构、路由与低 Token 协作规范
 
-> **status: ACTIVE SPEC（更新于 2026-12-11，已同步 `v2.2` 模块化按层规范，维护者 `[Gemini-Neon]`）**
-> 工作守则与 40 条主干推进状态见 [skill-v2-checklist.md](skill-v2-checklist.md)。
+> **status: ACTIVE SPEC（更新于 2026-12-11，已同步 `v2.2` 按层规范与 `Water-Life` 水生命系统，维护者 `[Gemini-Neon]`）**
+> 权威代理职能与水生命系统契约：[agent-role-contract.md](agent-role-contract.md)。
+> 工作守则与推进状态见 [skill-v2-checklist.md](skill-v2-checklist.md)。
 > 继承并升级：[skill-allocation-direction.md](方向研究/skill-allocation-direction.md)、[skill-schema.md](skill-schema.md)、[token-context-economy.md](方向研究/token-context-economy.md)、[block-design.md](block-design.md)、[block-region-method.md](方向研究/block-region-method.md)。
 > 现状快照与完成度以 [current-state.md](current-state.md) 与 [architecture.md](architecture.md) 为准。
 
@@ -34,7 +35,7 @@ knowledge/
 | 字段 | 适用层 | 语义 |
 |---|---|---|
 | `schema_version` | 全部 | 固定为整数 `2` |
-| `section_schema` | 全部 | `v2.2` 固定为 `"layer-native"`（启用按层专属二级标题校验；旧草案省略时回退五段模板） |
+| `section_schema` | 全部 | `v2.2` 默认 `"layer-native"`；`v2.3` 水生命试点体裁 `profile` 使用 `"water-life"`（废除全画幅盒线槽位与死坐标模板；旧草案省略时回退五段模板） |
 | `code` | 全部 | 语义短码：`^(L\|P\|S\|T)[0-9]{2,3}$` 或 `^X-[A-Z]{2}[0-9]{2,3}$` |
 | `code_label` | 全部 | 短码 + 中文标签（如 `T03·合成接地投影与环境光包裹`），用于索引与界面展示 |
 | `name_zh` | 全部 | 中文名称 |
@@ -55,7 +56,8 @@ knowledge/
 | 层级 | 必填二级标题（`validate.py::LAYER_V2_SECTIONS` 机械校验） | 主文件 `SKILL.md` 预算 | 按需子文件 / 实跑产物 |
 |---|---|---|---|
 | `logic` | `感知与物理机制` / `可执行检验方法` / `症状诊断表` / `跨媒介表现对照` | `~2.0–3.2k` 字符 | 无 |
-| `profile` | `物理边界与硬指标` / `视觉域与槽位词典` / `结构原型小库` / `选型决策表` / `体裁专属参考子库` / `下游 BlockBrief 模板` | `~1.8–4.0k` 字符 | `cards/*.md`（6–8 张微卡，每张 `0.6–1.3k`，单任务只读命中的 1 张 + 可选参考卡） |
+| `profile`（`water-life` 试点） | `体裁使命与观看特性` / `题材密度与基准锚点光谱` / `空间手法倾向与融合选卡` | 精悍无水话（不设死字数限） | `cards/*.md`（可组合的元素相对挂靠与空间融合卡 + 可选物理规格冷查卡；零盒线图、零小数坐标） |
+| `profile`（`layer-native` 待迁移） | `物理边界与硬指标` / `视觉域与槽位词典` / `结构原型小库` / `选型决策表` / `体裁专属参考子库` / `下游 BlockBrief 模板` | `~1.8–4.0k` 字符 | 待试点验真后批量迁入 `water-life` |
 | `style` | `美学内核与谱系` / `八大视觉原语转译表` / `真风骨与刻板模仿对照` / `技法路由授权区间` / `混血权重让渡规则` | `~2.2–3.5k` 字符 | 无（`w >= 0.30` 时覆盖 `Profile.style_tokens`，冲突按 Block 作用域声明） |
 | `technique` | `输入前提与前置条件` / `图层树与通道拓扑` / `分步施工流程` / `强度档位参数表` / `渲染排错表` / `引擎能力边界与降级` | `~3.0–7.0k` 字符 | 全真实 MCP 字段 `recipe.yaml`（零 `note` 占位）+ 引擎实跑 `preview.png` |
 | `specialty` | `管线顺位与硬契约` / `专业操作方法库` / `差稿与成稿对照` / `交接与验收门` | `~2.4–3.9k` 字符 | `examples/*`（完整 YAML 契约或可运行 HTML/CSS/JS 蓝图） |
@@ -82,18 +84,18 @@ knowledge/
 
 ## 6. 代理间快捷低 Token 通信协议
 
-- **前缀稳定与按角色裁剪**：常驻仅放语义短码索引；`PM` 不见技法正文与绘图工具；`Design Lead` 仅见 `L/P/S` 元层；`Block Designer` 隔离至单块 `BlockBrief` 与分配的 `Txx`；`Executor` 默认 `UDE_MCP_TOOL_SURFACE=compact`（按需查 `tools_index`/`tools_schema`），0 设计 Skill。
-- **三层短契约替代散文**：`PM → Lead` 传 `RequirementSpec + SkillAssignment + StyleContract 短码`；`Lead → Block` 传 `BlockBrief(region, elements, density, tokens, methodHints)`；`Block → Lead/Executor` 传 `BlockDesign(nodes, elements↔nodes, methods)` 与极简 `BlockSummary`。
-- **Summary-first 评审**：Lead 默认只看 `BlockSummary`，仅在密度/token/QA 标红时按 `blockId` 拉完整详情。
-- **状态外置与视觉锚点**：文档用 `doc_get(mode=summary|file)`；图像用 `inline_image=false` 落盘传路径；多方案对比用 `review_contact_sheet`；修改意见启用 `render_preview(overlay=true)` 直接引用 `#L1/#L2`。
+- **前缀稳定与按角色裁剪**：常驻仅放语义短码索引；`PM` 不见技法正文与绘图工具，且不预设 Block 数或死 hex；`Design Lead` 仅见 `L/P/S` 元层，**完全不知晓、亦不点名 `Txx` 技法短码**，只描述画面与相对空间关系，禁直写绝对参数（不对任何代理设死字数上下限，亦不对自然语言设关键词黑名单）；`Txx` 由派发路由按 `style_weights + pm_additions + subject.visual_domain` 自动装配给 `Block`；`Executor` 默认 `UDE_MCP_TOOL_SURFACE=compact`（按需查 `tools_index`/`tools_schema`），0 设计 Skill。完整边界见 [agent-role-contract.md](agent-role-contract.md)。
+- **水生命系统（Water-Life）与 2.5D 完整主体叠搭**：平面只是最终交付态而非创作空间。`Design Lead` 先按“体裁 × 题材 × 必载内容量”判断信息密度（`image-led / balanced-dual / info-ordered`），钉下 **Wave 1 基准锚点（水源）**，再让后续完整主体按**元素对元素的相对关系**（`relative_to`）在 2.5D 纵深中逐波生长、允许并鼓励 2D 包围盒自然重叠搭接（下层画完整、不做拼图式抠边停笔）。每波完成后由 `Executor` 产出 **`Wave Plate` 双轨渲染事实**（图路径 + `tools/factory/waterlife_check.py plate-summary` 摘要）供后波参考，后波**不读前波源码 JSON**。
+- **固定三池 Block 弹性调度（`blockWorkers = 3`）**：承接 [block-design.md](block-design.md) `Strategy B`，维持 3 个常驻池子（`block-1/2/3`）沿波次循环接单；按主体气质做**软亲和派单**（非硬切工具类型），换波仅增量加载未读 `Txx`，完整步骤 JSON 外置落盘、对话仅留简短 `BlockReceipt`，长任务按需带摘要轮换。
+- **分层复审与状态外置**：文档用 `doc_get(mode=summary|file)`；图像用 `inline_image=false` 落盘传路径；多方案对比用 `review_contact_sheet`；`Visual Reviewer` 借助 `render_preview(overlay=true)`（`#L1/#L2`）做分级返修（局部缺陷返原池对应 `Block`，宏观水源失衡返 `Lead` 重定锚点）。
 - **StyleContract 跨任务复用**：跑顺的“PM 五件套”内容寻址编码为短码（`ST-XXXX-XXXX`），只固化“宪法”不固化图层参数与像素。
 
 ## 7. 阶段一标杆主干目录（40 条 = 6L + 8P + 10S + 12T + 4X）
 
 本批旨在先打通全领域视觉与音画交互主干（后续扩增均沿用本规范）：
 
-- **`logic`（6）**：`L01·视觉动线与格式塔分组`、`L02·明度架构与亮度诊断`、`L03·负空间、视线留白与认知减法`、`L04·色彩心理学、色温关系与明度锚定`、`L05·比例系统、韵律节奏与视觉力学平衡`、`L06·媒介物理约束与光学修正`（slug: `medium-physics-optical-correction`）。
+- **`logic`（7）**：`L01`–`L06` 同上（`L01·视觉动线与格式塔分组`、`L02·明度架构与亮度诊断`、`L03·负空间、视线留白与认知减法`、`L04·色彩心理学、色温关系与明度锚定`、`L05·比例系统、韵律节奏与视觉力学平衡`、`L06·媒介物理约束与光学修正`），新增 **`L07·要素图形化与场域整合`**（`graphic-element-unification`，`v2.3` Step-0 统一材料观）。
 - **`profile`（8）**：`P01·平面海报与印刷视觉枢纽`、`P02·品牌标识与视觉识别系统枢纽`、`P03·商业静物与多图层合成枢纽`、`P04·电影宽银幕构图枢纽`、`P05·动态图形与片头标题帧枢纽`、`P06·编辑部版面与高密信息图枢纽`、`P07·数字产品与交互空间首屏枢纽`、`P08·3D 空间场景与材质陈列枢纽`（每座均含 `cards/` 下 7 张按需微卡）。
 - **`style`（10）**：`S01·瑞士国际主义与功能网格`、`S02·东方留白与侘寂意境`、`S03·古典编辑部与人文静奢`、`S04·暗调电影感与戏剧布光`、`S05·精密未来与光学科技`、`S06·粗野主义与先锋实验拼贴`、`S07·高饱和波普与复古孔版印刷`、`S08·有机自然与手工触感`、`S09·赛博霓虹与高反差夜景`、`S10·包豪斯与几何构成主义`。
-- **`technique`（12）**：`T01·数学栅格与非对称光学对齐`、`T02·多级字阶、光学字距与中西混排`、`T03·合成接地投影与环境光包裹`、`T04·磨砂玻璃与定向内描边`、`T05·电影纵深三层构图与大气透视`、`T06·明暗分区调色与保护性胶片颗粒`、`T07·多半径光学辉光与白热灯芯`、`T08·矢量负形穿透与专色/半调叠印`、`T09·有机纸感、活版凹印与斑驳树影`、`T10·Bento 模块容器与界面层级分离`、`T11·动态模糊、速度动势与抽帧残影`、`T12·3D 材质光影映射与 2D/3D 混合融合`（均附实跑通过的 `recipe.yaml` v3 与 `preview.png`）。
+- **`technique`（13）**：`T01·数学栅格与非对称光学对齐`、`T02·多级字阶、光学字距与中西混排`、`T03·合成接地投影与环境光包裹`、`T04·磨砂玻璃与定向内描边`、`T05·电影纵深三层构图与大气透视`、`T06·明暗分区调色与保护性胶片颗粒`、`T07·多半径光学辉光与白热灯芯`、`T08·矢量负形穿透与专色/半调叠印`、`T09·有机纸感、活版凹印与斑驳树影`、`T10·Bento 模块容器与界面层级分离`、`T11·动态模糊、速度动势与抽帧残影`、`T12·3D 材质光影映射与 2D/3D 混合融合`、**`T13·展示字、符号与导引线的图形化融图`**（`v2.3`，均附实跑通过的 `recipe.yaml` v3 与 `preview.png`）。
 - **`specialty`（4）**：`X-CP01·文案逻辑、重心链与信息层级`、`X-VD01·电影分镜节奏与时间轴 Beats 契约`、`X-AU01·声场设计、Wwise 式音频图与节拍对齐`、`X-WB01·现代 Web 交互演出与平台转接手册`（均附 `examples/` 完整外置示例）。

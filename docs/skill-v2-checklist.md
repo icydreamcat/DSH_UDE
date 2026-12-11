@@ -1,7 +1,7 @@
 # Skill v2.2 工作守则与推进清单
 
 > **status: ACTIVE TRACKER（更新于 2026-12-11，40/40 主干已达 `v2.2` · 12/12 配方实跑出图，维护者 `[Gemini-Neon]`）**
-> 权威规范：[skill-v2-architecture.md](skill-v2-architecture.md)（已同步 `v2.2` 按层章节、微卡与倒金字塔预算）
+> 权威规范：[skill-v2-architecture.md](skill-v2-architecture.md) · 全链路角色契约与水生命系统：[agent-role-contract.md](agent-role-contract.md)
 > 当前架构与现状仍以 [architecture.md](architecture.md) 与 [current-state.md](current-state.md) 为准。
 
 ---
@@ -20,6 +20,7 @@
   - DeepSeek（经 `dsh-relay`）：按严密任务包执行 Rust / Python / HTML 引擎与工具链改造、单测与**单角色消费端盲审**；**不负责撰写设计审美类 Skill 正文**，不擅自 `commit` / `push`。
 - **批量作业省 Token**：读写、生成、校验、重铸一律按层级/批次一次性执行，禁止为单条 Skill 反复扫全库或逐条多轮交互。
 - **跨层隔离 + 同层按需盲测**：验证 Skill 可执行性时，**严禁**把多层或多条同层 Skill 一次性灌进同一个代理上下文；每次必须按 **“单个真实任务 × 单个角色本次命中的极小包体”** 模拟（理想情况下每个角色使用干净上下文）。
+- **水生命系统与固定三池弹性调度（替代旧“二维切地图”表述）**：`PM` 禁预设 Block 数或死 hex；`Design Lead` 仅描述画面与相对空间关系，**禁加载/点名 `Txx`、禁直写绝对参数**（不设死字数上下限，不设自然语言关键词黑名单）；构图采用 **水生命系统（`Water-Life`）**——先按体裁×题材×必载内容量定 Wave 1 基准锚点，再按**元素对元素相对关系**在 2.5D 纵深中逐波生长，允许 2D 包围盒自然重叠（下层画完整、不做拼图式抠边停笔）；运行时复用 **3 个常驻 Block 池**（`blockWorkers = 3`，软亲和派单 + 增量加载 `Txx` + 步骤外置仅留 `BlockReceipt`），后波仅读 `Wave Plate` 双轨渲染事实（图路径 + `plate-summary`），不读前波源码 JSON。详情见 [agent-role-contract.md](agent-role-contract.md)。
 
 ### 3. Skill v2.2 编写硬标准（冻结模具）
 - **零元话术**：`SKILL.md`、`thesis`、`summary` 与子卡正文严禁出现后训练策略、模型缺陷或系统控制意图等元话术（只使用设计心理学、光学、摄影、印刷、音频与 Web 平台本行语言）。
@@ -49,13 +50,16 @@
   - `path_add`：**`points` 与 `holes` 须严格归一化到图层包围盒内 `[0.0, 1.0]`**（相对 `(x, y, w, h)`，**不是**像素坐标，传 `> 1.0` 会触发 `invalid_document`；与 `MaskSpec.points` 的文档绝对像素坐标相反）；
   - `gradientOverlay.angle`：**`0°` = 左→右、`90°` = 上→下、`180°` = 右→左**（与 `light_offset` 阴影角 `0°` 正顶不同，已在 `T03 / T06 / T11` 实跑目视核实）；且 `stops` 中 8 位 `#RRGGBBAA` 透明渐变在部分路径下不按 alpha 羽化，边缘融雾宜改双 Pass 叠 `blur` 或 `screen` 黑→色渐变；
   - `fill_opacity: 0.0` 细描边/压框：如只需低不透明极细线（`T12` 边框 / `T09` 盲压框），通过降低**图层 `opacity`**（如 `0.16–0.38`）控显隐，避免仅调 effect `opacity` 偏亮；
-  - `text_add`：必填 `x, y, w, h, text, size, color`（可选 `font, weight, line_height, italic, vertical, align, runs`；**`runs[].start/end` 为 UTF-8 字节偏移**，常用汉字 3 bytes）；
+  - `text_add`：必填 `x, y, w, h, text, size, color`（可选 `font, weight, line_height, italic, vertical, align, runs`；**`runs[].start/end` 为 UTF-8 字节偏移**，常用汉字 3 bytes）；展示字自定义字距可通过 `text_split(mode="chars", advance=...)` 实现（**注意：当 `blend != "normal"` 时务必设 `group: false`，否则父组默认 `normal` 会隔离混合模式导致 `difference` 失效**）；实测 `text_on_path` 对开放归一化折线呈水平展开（待后续排查 `text_path_polyline`），竖排优先用 `text_add(vertical: true)`；
   - `BlendMode`：17 种全为 `kebab-case`（加法是 `"add"`，非 `"Plus"`）；
   - `bevel.depth`：`depth_px = depth * max(size, 1.0)`（系数语义，玻璃细边 `0.5–2.0`，非百分比）；
   - `hueSaturation.saturation`：乘法增量 `s' = clamp(s * (1.0 + saturation), 0.0, 1.0)`；
   - `CanvasFilter`（`filter_add`）：全在整张画布图层合成**之后**执行；含清晰前景字的 `glass` 必须走双 Pass（`render_export` → `image_add(src)`），且双 Pass 设 `glass.reflection: 0.0` 防与 Pass B `stroke(inside)` 叠出双细白线；大半径（`>30px`）拆前置 scoped SAT `blur` + `glass.blur = 20` 防 9×9 重影；
   - `MaskSpec`：文档像素坐标 `rect / ellipse / path`（3–4096 点），当前**无**跨图层 `alpha matte / track matte`；
-  - `scene3d`：输出边界显式执行单次 `linear_to_srgb` 进入 2D 预乘 `Rgba8Unorm`；实测 `objects[].shape` 原生支持 **`box / sphere / plane`**，材质字段为 **`metalness`**（不是 `metallic`），视频非 `raster` 需 `scope: "selected"`（或显式 `allow_global_pathtrace: true`）。
+  - `scene3d`：输出边界显式执行单次 `linear_to_srgb` 进入 2D 预乘 `Rgba8Unorm`；实测 `objects[].shape` 原生支持 **`box / sphere / plane`**，相机必填 **`camera.position` / `camera.fov`**（非 `pos / eye / fov_deg`），物件使用 **`objects[].position`**（非 `center`）、**`rotation`**（非 `rotation_deg`）、3 元组 **`size`**（球体 `size: [2r, 2r, 2r]`，非 `r / radius / diameter`；平面 `size: [x, 0, z]`，非 `[x, z]`），材质金属度 **`metalness`**（非 `metallic`）；**PBR 实测：`metalness >= 0.8` 导体严禁设 `env.intensity: 0.0`**（否则无环境反射、金属球死黑）；视频非 `raster` 需 `scope: "selected"`（或显式 `allow_global_pathtrace: true`）。
+  - `render_export`：必填 `format: "png"` 与 `path`。
+  - `image_add`：缺失 `src` 路径（待 P3-A 早校验生效后将在 add 阶段处理，不再拖至 `render_export` 静默崩溃）。
+  - `filter_add.scope`：`MaskSpec` 已启用 `deny_unknown_fields`（`Rect` 原生支持 `corner_radius` / `feather` / `invert` / `opacity`）；旋转图层滤镜不可依赖轴对齐 `scope` 矩形旋转裁剪。
 
 ### 5. 仓库卫生、构建与双文档同步
 - **双文档强制同步**：每次代码/边界/行为变更必须同步更新 [architecture.md](architecture.md)（仅写当前真相）与 [architecture-history.md](architecture-history.md)（变更日志含 what/why/evidence）；测试数/工具数/状态变化同步更新 [current-state.md](current-state.md)。
@@ -88,16 +92,17 @@
 
 > 状态标记：`[x] v2.2` = 已按一手资料 + `layer-native` 按层结构 + 体积预算重铸，并全部通过 `validate_package(draft & publish)` 与零元话术检查（待 Studio 人工批准后发布）。
 
-### `logic` 通用设计规律与诊断（6 / 6）
+### `logic` 通用设计规律与诊断（7 / 7）
 - [x] `L01` `visual-flow-gestalt` — 视觉动线与格式塔分组 (`v2.2` · `2.2k`)
 - [x] `L02` `value-architecture-thumbnail` — 明度架构与亮度诊断 (`v2.2` · `3.2k`)
-- [x] `L03` `negative-space-subtraction` — 负空间、视线留白与认知减法 (`v2.2` · `2.3k`)
+- [x] `L03` `negative-space-subtraction` — 负空间、视线留白与认知减法 (`v2.2` · `2.3k`，已注记以缩略图感性评估替代 1px 算数)
 - [x] `L04` `color-psychology-temperature` — 色彩心理学、色温关系与明度锚定 (`v2.2` · `2.3k`)
-- [x] `L05` `proportion-rhythm-equilibrium` — 比例系统、韵律节奏与视觉力学平衡 (`v2.2` · `2.3k`)
+- [x] `L05` `proportion-rhythm-equilibrium` — 比例系统、韵律节奏与视觉力学平衡 (`v2.2` · `2.3k`，已补反假非对称核查)
 - [x] `L06` `medium-physics-optical-correction` — 媒介物理约束与光学修正 (`v2.2` · `2.6k`，已从旧 slug 更名并清理旧目录)
+- [x] `L07` `graphic-element-unification` — 要素图形化与场域整合 (`v2.3` · `2.9k` · `Water-Life` Step-0 统一材料观)
 
 ### `profile` 体裁结构枢纽 + `cards/` 微卡小库（8 / 8，共 56 张微卡）
-- [x] `P01` `print-poster` — 平面海报与印刷视觉枢纽 (`v2.2` · `3.5k` + 7 张 `cards/*.md`)
+- [x] `P01` `print-poster` — 平面海报体裁与水生命锚点枢纽 (`v2.3` · `water-life` 试点 · `2.0k` + 6 张元素相对挂靠融合卡 + 1 张印刷冷查卡；零盒线图/零死坐标/零 `Txx` 泄漏)
 - [x] `P02` `brand-identity-system` — 品牌标识与视觉识别系统枢纽 (`v2.2` · `3.0k` + 7 张 `cards/*.md`)
 - [x] `P03` `commercial-compositing` — 商业静物与多图层合成枢纽 (`v2.2` · `3.4k` + 7 张 `cards/*.md`)
 - [x] `P04` `cinematic-widescreen-frame` — 电影宽银幕构图枢纽 (`v2.2` · `4.0k` + 7 张 `cards/*.md`)
@@ -118,11 +123,11 @@
 - [x] `S09` `cyberpunk-neon-night` — 赛博霓虹与高反差夜景 (`v2.2` · `2.6k`)
 - [x] `S10` `bauhaus-constructivism` — 包豪斯与几何构成主义 (`v2.2` · `2.5k`)
 
-### `technique` UDE/Adobe 实操施工单 + 真跑 `recipe.yaml`（12 / 12，全部 0 error 出图）
+### `technique` UDE/Adobe 实操施工单 + 真跑 `recipe.yaml`（13 / 13，全部 0 error 出图）
 - [x] `T01` `swiss-grid-optical-align` — 数学栅格与非对称光学对齐 (`v2.2` · `3.0k` · 18 步 `0 error` · `preview.png`)
 - [x] `T02` `typographic-scale-cjk` — 多级字阶、光学字距与中西混排 (`v2.2` · `2.9k` · 15 步 `0 error` · `preview.png`)
 - [x] `T03` `contact-shadow-light-wrap` — 合成接地投影与环境光包裹 (`v2.2` · `3.3k` · 18 步 `0 error` · `preview.png`)
-- [x] `T04` `frosted-glass-rim` — 磨砂玻璃与定向内描边 (`v2.2` · `6.9k` · 21 步 `0 error` · `preview.png`)
+- [x] `T04` `frosted-glass-rim` — 磨砂玻璃与定向内描边 (`v2.2+` · 21 步 `0 error` · `preview.png`，已补装配模式下 `pass_b` 禁自带 Pass-A 底板 `image_add`)
 - [x] `T05` `cinematic-depth-atmosphere` — 电影纵深三层构图与大气透视 (`v2.2` · `3.0k` · 19 步 `0 error` · `preview.png`)
 - [x] `T06` `split-tone-film-grain` — 明暗分区调色与保护性胶片颗粒 (`v2.2` · `2.9k` · 17 步 `0 error` · `preview.png`)
 - [x] `T07` `multi-radius-optical-bloom` — 多半径光学辉光与白热灯芯 (`v2.2` · `2.9k` · 21 步 `0 error` · `preview.png`)
@@ -130,7 +135,8 @@
 - [x] `T09` `organic-paper-ink-texture` — 有机纸感、活版凹印与斑驳树影 (`v2.2` · `3.0k` · 18 步 `0 error` · `preview.png`)
 - [x] `T10` `bento-modular-elevation` — Bento 模块容器与界面层级分离 (`v2.2` · `2.7k` · 26 步 `0 error` · `preview.png`)
 - [x] `T11` `motion-blur-kinetic-trail` — 动态模糊、速度动势与抽帧残影 (`v2.2` · `2.4k` · 18 步 `0 error` · `preview.png`)
-- [x] `T12` `scene3d-2d-hybrid-integration` — 3D 材质光影映射与 2D/3D 混合融合 (`v2.2` · `3.9k` · 10 步 `0 error` · `preview.png`)
+- [x] `T12` `scene3d-2d-hybrid-integration` — 3D 材质光影映射与 2D/3D 混合融合 (`v2.2+` · 10 步 `0 error` · `preview.png`，已补 `position/fov/rotation/size` 全字段与 `metalness >= 0.8` 禁清零 `environment.intensity`)
+- [x] `T13` `display-type-and-sign-integration` — 展示字、符号与导引线的图形化融图 (`v2.3` · 23 步 `0 error` · `preview.png` · `text_split(group=false)` / `vertical` / `difference` / `multiply` / Z 轴夹层)
 
 ### `specialty` 平级独立专项作业手册（4 / 4）
 - [x] `X-CP01` `specialty-copywriting` — 文案逻辑、重心链与信息层级 (`v2.2` · `3.1k` + `examples/copy-contract-and-audit.yaml`)
