@@ -55,7 +55,7 @@
 | 5 | **Design Lead**<br>（美术指导 / 水源规划者） | PM 短契约 + 上游冻结契约 + 本机字体白名单 + `Lxx`（含 `L07`）+ 1 个 `Pxx` 枢纽与命中微卡 + 命中 `Sxx`（**完全不知道 `Txx` 存在**） | 输出水生命发包契约 `WaterLifeBrief`：判断 `topic_density`、定下 Wave 1 基准锚点、按元素对元素相对关系规划后续波次完整主体（含 2.5D `z_plane`、融合意图、全局连续性锚点与单向搭接接口），并决定波次节奏 | **禁加载、引用或点名任何 `Txx` 技法短码**；**禁直写绝对参数**；禁写成互不重叠的二维地图切片；禁用 1px 外接框算数替代视觉构图判断 |
 | 6 | **固定三池 Block Designer**<br>（`block-1 / block-2 / block-3`，承接 `block-design.md` `Strategy B`） | 仅读**当前分派的单个 `SubjectCommission`** + 全局连续性 + 引用到的冻结文案 + 派发器按该主体视觉域自动装配的 `Txx`（+ Wave ≥ 2 时的 `Wave Plate` 双轨渲染事实；不够时可自主 `skill_search / skill_read` 逃生舱） | **在相对区域与单向接口内全权自主创作单个完整主体**（造型、边缘、内部结构、材质、用光、字形图形化加工与全部引擎参数）；主体外围透明，**下层画完整、不做拼图式抠边停笔**；步骤写盘外置，对话内仅回传简短 `BlockReceipt` | 严禁读同波兄弟设计或前波主体源码 JSON；禁调 `doc_create` / 最终 `render_export`；禁自行 `image_add` 装配器负责的 Pass-A 合图底板；禁篡改全局光向 / 字族 / 冻结文案原字 |
 | 7 | **Executor**<br>（装配与渲染执行器，**0 设计 Skill**） | 各 `Block` 外置步骤 JSON + 波次/层序表 + 按需 `tools_schema`（`compact` 面） | 按 `z_plane` 与 Pass A/B 装配 `recipe.json`、生成中间 `Source/Wave Plate` 与终稿、后置单次全局后处理（如 `filmGrain`）、去重重名 id 与重复 Pass 底图、将临时脚本收入独立子目录并落盘 `exec-log.json`（含原始错误与最小无损技术修复） | **零审美干预**（不改构图、配色、文案及作者数值）；不读设计 `SKILL.md` |
-| 8 | **Visual Reviewer / Critic**<br>（成图终审，可独立会话或 Lead 二阶段持图） | 终稿 PNG + BT.709 Notan 灰度图 +（多图任务时）横向防换皮对照表 + PM 意图与 `WaterLifeBrief`（可配 `overlay` `#L1/#L2`） | 做克制、可定位的分级返修判定：<br>· 局部造型 / 材质 / 碰撞 / 读性缺陷 → **仅打回对应 1–2 个主体（复用原池子微调）**；<br>· 宏观锚点失衡 / 题材形态错判 → **打回 Lead 重定水源** | 不直接手改配方像素；不在坏水源上靠修细节打补丁；不把引擎缺陷错判为设计师失误 |
+| 8 | **Visual Reviewer / Critic**<br>（单次全图反向审阅，须具备视觉看图能力） | 用户初始需求 + PM 设计意图与 `WaterLifeBrief` + 最终渲染 PNG（不以配方自述 `0 error` 替代看图） | 以初始目标为基准做 **1 次全图反向审阅**——对照需求与设计目的，直指“哪些地方没做到或做坏了”（如材质/形态未兑现、坏遮挡、字距裂词/裁边/窜读、违和异色、读性受损、水源失衡或题材错配）：<br>· 均满足 → 直接交付；<br>· 局部问题 → **仅返原池对应 `1–2` 个主体**；<br>· 根上偏离目标或题材形态 → **打回 `Lead` 重定水源** | 不强制凑项打分；不直接手改配方像素；不在坏水源上靠修细节打补丁；不把引擎缺陷错判为设计师失误 |
 
 *(音 / 视频 / Web 场景无缝复用：`Video-TA` 先定时间轴 Beats，因每个 Block 产出的都是画完整的可叠搭主体，天然支持视差运镜与错峰入场；`Audio` 并行挂接 Beats；`Web` 在视觉终稿冻结后接管交互演出。)*
 
@@ -138,5 +138,8 @@
 
 - **`Block → Executor / Lead`（`BlockReceipt`）**：
   `{subject_id, pool_id, wave, output_file, step_count, shape_decisions, extra_skills_loaded, gaps}`
-- **`Reviewer → Dispatcher`（分级返修工单）**：
-  `{target_role: "lead" | "block", target_id, pool_id_hint, observation, visual_goal}`（不写像素修改配方；优先复用原 `pool_id` 执行局部返修）。
+- **单次全图反向审阅（`ReverseReview`）**：
+  - 全部波次合图后，由**能直看渲染 PNG 的多模态 `Visual Reviewer`** 执行 **1 次全图反向审阅**（不设繁琐波间审稿会，不强制套固定打分项凑毛病）。
+  - 唯一准绳：**以用户初始需求与各主体设计目的为基准，反问“哪里没做到、或做坏了”**——**不设一刀切审美口味禁令**（例如要冷峻科研档案时，意外反出的刺眼补色或误裁是缺陷；要猎奇、爆炸、强刺激的先锋冲击时，极高饱和对冲与暴力裁切反而是达成目的）。只拦**违背当前目标与意图的失手**（如材质未兑现、非预期裁切/裂词/窜读、该读清的内容读不清、或整体气场跑偏）。
+  - 若无实质缺陷直接交付；若命中问题，输出精简分级返修单：
+    `{target_role: "lead" | "block", target_id, pool_id_hint, observation, visual_goal}`（不写像素修改配方；局部返修优先复用原 `pool_id`，最多做 1 次收口返修，除非用户主动要求继续精雕）。
