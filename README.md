@@ -2,149 +2,100 @@
 
 **为 AI 代理与人类设计师共同打造的 MCP 原生统一设计引擎。**
 
-> 开发基线：`v0.8.462`（Dev Checkpoint，持续演进中） · 许可：`MIT OR Apache-2.0`  
-> 实时工程快照见 [docs/current-state.md](docs/current-state.md)
+> 许可：`MIT OR Apache-2.0` · 当前处于活跃研发阶段 · 实时工程快照见 [docs/current-state.md](docs/current-state.md)
 
 ---
 
-## 我们为什么要做 UDE
+## 我们在解决什么真问题
 
-如果你今天想让 AI 帮你完成一份严肃的视觉设计——一张品牌发布海报、一套信息层级清晰的主视觉、一段带音画节奏的片头——你大概率会撞进两条死胡同：
+做 AI 视觉与设计工具的人，很快都会撞上四堵墙。UDE 不是又一个调 Prompt 的外壳，而是围绕这四堵墙从底层重新长出来的一套架构。
 
-1. **端到端文生图（一次性死像素）**：第一眼可能很惊艳，但几乎无法进入真实生产。改一个汉字、把徽标往右移 12 像素、复用同一套视觉系统做 20 张延展、或者把静态海报推进成 30 秒动态视频——都只能重新抽卡祈祷。
-2. **纯代码 / Web 渲染式 AI 工具（HTML / CSS / SVG / Canvas 硬写）**：看起来“可控”，代价却极高——模型需要消耗海量 token 徒手模拟视觉效果，图形与光学上限很低（在浏览器 DOM 里很难优雅地把光线追踪 3D、多 Pass 磨砂玻璃折射、17 种预乘混合模式、分层 PSD 与 1080p 多轨视频揉进同一条链路），而且一旦连做多张图，画面几乎必然坍缩为同构的三栏卡片模板，所谓的“换风格”往往只是换配色。
+### 1. 现有 AI 设计路线的死胡同 → 原生嵌套 GPU 设计中台
+- **端到端文生图**给的是一次性死像素：不能原位改字、不能拆层复用、跨帧与品牌一致性极难受控，局部微调等于重新抽卡。
+- **纯代码 / Web 渲染式 AI 工具**（让模型手写 HTML / CSS / SVG / Canvas）看似可控，实则运行成本极高、光学与合成上限很低，且极易批量产出结构雷同的网页卡片。
+- **UDE 的解法**：为 AI 定制一套对标工业级创意软件（如 Adobe 管线思路）的 **Rust + wgpu 原生设计中台**。2D 矢量、原生 3D、图层效果、画布滤镜、遮罩、时间轴视频与音频轨道全部嵌套在同一份可编辑 `Document` 和同一条 `RenderPlan → FrameGraph` GPU 管线里（静态即 `frame 0`，动态即逐帧求值）。能力原生互通并复用缓存，既压低推理与生成成本，又把成片质量拉向工业合成标准——专业人士可导出分层工程继续精修，非专业人士也能稳定获得非模板的成品。
 
-**UDE 想走的，是第三条路：把人类工业级创意软件的底层管线（对标 Adobe / 影视合成中台思路）拆成 AI 能直接驾驶的原生工具，再把人类设计方法论做成按需加载、分工协作的外部智能层。**
+### 2. 后训练（RL / GRPO）带来的均值坍缩与“AI 表格病” → 按目的分工 + Skill v2 + 水生命系统
+- 当代推理模型经过大规模后训练（RL / GRPO 等偏好对齐），在面对**没有唯一标准答案的开放审美任务**时，会强烈收束到“局部安全高分均值”：同样的三栏网格、同样的安全字号与留白、把文字和图标当 HTML 控件平铺在最顶层。单看一张凑合，连做十张全是一个模子，所谓“换风格”只是换皮肤色。
+- **UDE 的解法**：不把审美写进渲染器，也不靠一段长 Prompt 和模型硬刚，而是把专业设计过程结构化：
+  - **Skill v2 按需知识体系**：拆成通用四层（设计心理学与视觉公理 `logic` / 体裁枢纽 `profile` / 风格语法 `style` / 工业实操 `technique`）+ 平级独立专项（`specialty`：文案、视频分镜、声场音频、现代 Web 交互），把人类平面/光学/影视方法论转成可执行路径，而非笼统形容词；
+  - **水生命系统（Water-Life System）**：拒绝“先挑一个全画幅通用版式空壳再往格子里填素材”。平面只是最终交付态，构思期在 2.5D 纵深舞台里**由题材必载内容定下基准锚点（水源）**，再把文字、符号、线条、影像与 3D 作为同源图形材料，按**元素对元素的相对关系**逐波重叠生长与融合（戏剧海报自然由画面与纵深主导，招聘海报自然顺应逻辑成清晰秩序格网，不搞一刀切）。
 
-它要同时服务两类人：
-- **对专业设计师**：工具能理解你的构图与材质意图，产出的不是死图，而是带稳定 ID、可原地改参数、可分层导出 PSD / `.udep` 的非破坏性工程，方便你接手精细打磨；
-- **对非专业用户**：你拿到的不是千篇一律的模板套壳，而是每一次都从题材逻辑出发、具备独特结构与工业质感的完整作品。
+### 3. 长上下文注意力稀释与角色串味 → 物理隔离 + 正反分离 + 固定三池
+- 把需求理解、构图规划、风格语法、几十条技法参数和排错清单全部塞进同一个上下文窗口，模型的注意力会被迅速稀释：盯着底层坐标就顾不上整体张力，盯着否定禁令就缩手缩脚画成保守信笺；一旦规划者越权写死像素，下游制图技法就会被系统性绕过。
+- **UDE 的解法**：
+  - **严格角色隔离**：`PM` 只翻译意图不划块；`Design Lead` 只描述画面与空间关系（看不到、也不点名底层技法，不直写绝对参数）；`Block` 拿到相对空间与路由挂载的技法后，全权负责具体造型与参数；`Executor` 零设计知识，忠实装配与渲染。
+  - **创作正向、审阅反向分离**：借助 `skill_read(section=...)` 章节裁剪，创作期只加载正向原理、美学与实操；所有否定条例、避坑与诊断表后置到成片后的**单次目标锚定全图反向审阅**（且不设一刀切审美口味禁令——冷峻科研档案与猎奇爆炸的先锋海报，各自只对照用户初始目标判定成败）。
+  - **固定三池弹性复用（`blockWorkers = 3`）**：3 个常驻 `Block` 池沿水生命波次循环接单，完整绘图步骤外置写盘、对话里只留几行轻量回执；后波只读取前波渲染出的 `Wave Plate` 双轨事实（预览图 + 结构化明度/净空摘要），不读前波源码。既吃满 Prompt Prefix 缓存、控制跨波风格漂移，又彻底防住上下文滚雪球。
 
----
-
-## UDE 的核心逻辑：引擎管物理，多代理管创作
-
-```text
-用户真实目标
-  └─► 多代理分工 & 水生命构图（PM → 专项契约 → Design Lead → 固定三池 Block → 单次反向审阅）
-        └─► Skill v2 知识体系（通用四层 L/P/S/T + 平级 Specialty，创作正向 / 审阅反向分离）
-              └─► MCP stdio / Loopback HTTP / CLI
-                    └─► EngineService（确定性命令、撤销栈、持久化、作业队列）
-                          └─► RenderPlan → FrameGraph → 原生 GPU 合成（2D / 3D / Effects / Filters / Masks）
-                                └─► PNG / JPEG / WebP / 分层 PSD / MP4 / WebM / GIF / .udep
-```
-
-这套系统背后有四个我们一路踩坑才真正想明白的设计选择：
-
-### 1. 原生嵌套中台，而不是把一堆功能拼在一起
-UDE 的 Rust 核心不认识什么是“海报”“高级感”或“瑞士网格”——它只负责把 `Document` 精确、可复现地算出来。二维矢量（4× MSAA 与布尔镂空）、原生三维（光栅 / 光追 / 路径追踪，在输出边界显式执行单次 `linear_to_srgb` 进入二维合成）、10 种图层效果、13 种画布滤镜、遮罩、时间轴关键帧与音频轨道**共享同一份 `Document` 模型与同一条 `RenderPlan → FrameGraph` GPU 管线**。
-
-静态设计只是 `frame 0`，动态视频只是逐帧 `evaluate(frame)` 送进同一个渲染器。因为能力之间原生嵌套并复用 GPU 纹理与资产缓存，AI 只需发出极少量高层结构指令，就能换来比纯代码绘形更低的运行成本和更高的光学质感。
-
-### 2. 把审美知识拆出引擎，并把“创作”和“排雷”分开
-把几万字设计规范全塞进一个全能 Prompt 里，强推理模型反而会走最短路径——一边满足数字指标一边交出呆板安全的行货。在 UDE 里，设计知识被抽成引擎之外的 **Skill v2 体系**：
-- **通用四层**：`logic`（设计心理学、影调、负空间、比例与图形材料观）、`profile`（体裁枢纽）、`style`（风格谱系与原语转译）、`technique`（对标专业后期的分步实操 SOP 与真跑验证配方）；
-- **平级独立专项（`specialty`）**：文案逻辑、电影分镜 Beats、Wwise 式音频图、现代 Web 交互——不硬塞进视觉四层，而是遵循“谁定框架谁先走、下游在框架内发挥”的单向硬契约。
-
-更重要的是我们在实测中验证了一条反直觉的教训：**绝不能把否定条例、避坑表和“刻板失真判退回”提前灌进起稿阶段。** 一边画第一稿一边被几十条“禁止/不得”盯梢，模型只会把所有视觉冲突磨平，画出一张畏手畏脚的安全信笺。借助已实现的 `skill_read(section=...)` 章节裁剪，创作期只投喂正向原理、美学与技法；所有否定条例后置到成片后的**单次目标锚定全图反向审阅**——且不设一刀切的审美口味禁令（冷峻科研档案与猎奇爆炸的先锋海报，各自只相对用户初始目标判定成败）。
-
-### 3. 水生命系统（Water-Life System）：从根上治掉“AI 表格病”
-我们曾做过严格对照实验：哪怕把底层 5 个绘图代理全部换成零历史新会话，只要上游规划者照着全画幅通用版式模板写死每个区域的像素框，最后画出来的依然是 95% 重合的“精装规格表”。原因有三个：规划者越权代笔绕过了技法层、平面被当成了互不碰触的二维地图、文字和图标被当成了浮在最顶层的 HTML 控件。
-
-由此诞生了 UDE 的 **水生命系统（Water-Life System）**——*源于同一个水源，在一层一层浪花中衍生出江河湖海*：
-- **平面只是最终交付态，创作期永远在 2.5D 纵深舞台里思考**：文字、icon、线条、色块与 3D 器物不是隔离的控件，而是同源的点、线、面、场，可以出血裁切、前后遮挡、跨色域反色叠印或穿透折射介质；
-- **由题材必载内容定源（Wave 1），而非套用通用版式壳**：同样叫“海报”，戏剧宣传信息极轻，天生应由画面与纵深主导；招聘海报承载大量结构化硬信息，顺应逻辑采用格网与表格反而是正确设计；科技发布则落在一主一副的双锚区间。先钉下“拿掉就不成立”的基准锚点（水源），再让其余完整主体按**元素对元素的相对关系**逐波重叠生长（下层画完整，不做拼图式抠边停笔）；
-- **规划者只描述画面，制图者掌握造型与参数**：`Design Lead` 不加载也不点名任何 `Txx` 技法短码，不直写绝对像素与 3D 坐标；具体造型、细节与参数由 **固定三池 Block（`blockWorkers = 3`）** 沿波次循环接单自由发挥——后波只看前波渲染出的 `Wave Plate` 双轨事实（成图 + 明度/净空摘要），不读前波源码，兼顾隔离、风格收敛与前缀缓存复用。
+### 4. MCP 工具面膨胀与大返回 Token 开销 → 精简懒加载 + 合批 + 状态外置
+- 真正够用的设计引擎必然拥有上百个细粒度能力（图层、路径、排版、效果、滤镜、遮罩、3D、时间轴、音频、导出）。传统 MCP 把全部工具的完整 JSON Schema 常驻塞进上下文，每次对话先白烧数万 Token 并稀释注意力；再加上逐条调工具的往返延迟，以及把整份文档 JSON 或 Base64 大图直接吐进对话流，成本和上下文很快双双失控。
+- **UDE 的解法**：
+  - **Toolsets 分区 + `compact` 精简工具面**：常驻上下文仅保留最小核心入口，通过 `tools_index` 与 `tools_schema` 按需懒加载单条工具定义，不为用不到的域买单；
+  - **合批执行（`engine_batch`）**：将连续多次编辑与单次收尾渲染打包成一次调用，显著压低工具往返轮次；
+  - **状态与图像外置落盘**：`doc_get(mode=summary|file)` 与 `inline_image=false` 默认返回摘要与磁盘路径（审阅时配合带编号标注的 `overlay` 预览图直接按 `#L1/#L2` 定位），杜绝大 JSON 和 Base64 图片淹没模型窗口。
 
 ---
 
-## 坦诚评估：现在的优势与短板
+## 坦诚的现状：优势与短板
 
-公开这个仓库，我们不想只放精修过的亮点。站在当前 `v0.8.462` 节点，以下是我们对自己工程最诚实的体检表：
+我们把仓库公开，不是为了展示一份粉饰过的宣传单。当前阶段，这套工程最真实的一面是：
 
-### 已经站得住的地方（优势）
-- **扎实的 Rust 引擎底座**：11 个边界清晰的 crate、`cargo check --workspace --all-targets` 零警告、303 项 Rust 单测 + 38 项 Python 工具单测全绿、严格的架构分层守卫与仓库卫生守卫，MCP `stdio`（124 工具 / 12 资源）与本机回环 HTTP（`ude serve`）均可实跑。
-- **真正工业级的合成原语**：GPU `FrameGraph` 统一驱动 2D/3D/Effects/Filters/Masks；支持 `fill_opacity` 分离实现真实定向内斜角与双 Pass 磨砂玻璃折射；17 种 W3C 混合模式（可实跑跨明暗中缝笔画中途精确反色）；分层 PSD 与 1080p MP4/WebM/GIF 导出；`ude-scene3d` 与 `MaskSpec` 启用 `serde(deny_unknown_fields)`、`image_add` 提前校验缺失文件，拒绝静默吞参数。
-- **经过实图对照验证的编排范式**：受控对照已证实，水生命逐波生长 + 造型放权 + `L07` 要素图形化，确实能把同一份冻结文案从“三栏参数表 + 卡通圆标”跃迁到“大尺度出血、3D 实体切挡巨字墙、原创精密几何印记”的视觉层级。
-- **可人工治理的知识生产链**：内置 Skill Factory、Schema 校验器与 Web Review Studio，任何新 Skill 都需先在外部工作区实跑验证、经人工审阅批准后才能进入仓库索引，避免劣质提示词污染主干。
+### 已经成立的优势
+- **硬朗的原生渲染与协议底座**：Rust 分层清晰、零警告编译、自动化架构守卫与仓库卫生守卫齐备；统一 `FrameGraph` 已实跑多图层 GPU 合成、4× MSAA 矢量镂空、17 种预乘混合模式、双 Pass 磨砂玻璃折射、原生 3D 光追/路径追踪（单次色彩转换 + 严格 `deny_unknown_fields` 校验）、分层 PSD 与 1080p 多轨视频导出，支持 MCP `stdio` 与本机回环 HTTP（`ude serve`）。
+- **已验证有效的反模板方法论**：受控对比实验证实，水生命逐波生长、规划与制图分权、要素图形化与正反分离加载，确实能打破 AI 默认的表格/卡片惯性，同时保留全非破坏编辑能力。
+- **可治理的外部知识生产链**：自带 Skill Factory、Schema 校验与 Web Review Studio，新设计知识先在外部工作区实跑出图、经人工终审后再发布进受控索引。
 
-### 仍然粗糙或欠账的地方（缺点与诚实边界）
-- **多代理编排目前偏慢**：当前水生命验证跑在通用编程代理夹具上，整张海报动辄 30–45 分钟——其实 `ude.exe` 真正渲染只占不到 5% 的时间，90%+ 耗在中间波次唤醒 LLM 做机械装配、以及编程子代理单块内反复写探针自审。把波间调度彻底去 LLM 化、改为确定性运行时，是眼下最高优先级的工程提速项。
-- **Skill 知识库处于 v2.2 → v2.3 过渡期**：42 条精编标杆草案（含 `L07` 要素图形化、`T13` 展示字融图与水生命试点体裁 `P01`）目前停留在外部 staging 等待人工终审发布，仓库内置索引里仅有 8 个基础 `logic` 包；其余 7 座体裁（`P02–P08`）也尚未按新的水生命无框模具完成批量翻新。
-- **引擎原语还有明显天花板**：
-  - `ude-scene3d` 当前仅原生内置 `box / sphere / plane`，尚缺 `cylinder`、外部 glTF 网格与 HDRI 贴图；
-  - 排版尚无 `text_add` 原生 `letter_spacing`（目前靠 `text_split(advance=...)` 曲线实现，对宽窄悬殊的拉丁比例词不完美）与 `text_to_path` 轮廓编辑；
-  - 尚无跨图层 `alpha matte / track matte`；音频目前仅支持混流导出，Wwise 式 `AudioGraph` 离线合成与 VST3 宿主仍在规划中；
-  - 个别渲染边界问题（如 `text_on_path` 开放折线展开行为、大半径椭圆遮罩羽化在最新二进制上的回归核实）已登记在清单待修。
-- **平台与界面现状**：目前主要在 Windows + Vulkan / DX12 环境深度实测；附带的 `ude-settings` 是 DSH 配置面板，并非完整交互式画布编辑器（在无头引擎与代理协议彻底定型前，交互式 Studio GUI 刻意延后）。
+### 尚未解决的短板
+- **编排速度仍偏慢**：当前多波次水生命实验跑在通用编程代理夹具上，实际 GPU 渲染只占极小头，绝大多数耗时浪费在波间由 LLM 充当机械装配器以及子代理单块内反复自查。波间装配去 LLM 化、单轮直出与中间低清底板复用是眼下头号提速任务。
+- **知识库仍在过渡与发布前夕**：精编 Skill 主干与水生命新体裁模具（已在海报体裁跑通试点）尚在外部工作区等待批量迁移、跨极端风格防换皮验真与人工终审发布；Rust 侧完整 `Profile` 枢纽路由也在待实现队列中。
+- **部分高级创作原语待补齐**：原生 3D 目前仅内置 `box / sphere / plane`（缺 `cylinder` / glTF / HDRI）；文字缺原生 `letter_spacing` 与 `text_to_path`；缺跨图层 `alpha matte`；音频目前仅混流导出（离线程控音频图与 VST3 宿主属中长期规划）；另有个别边界渲染缺陷已登记在待办清单中。
+- **平台与界面**：目前主要在 Windows（Vulkan / DX12）深度实测，无完整交互式画布编辑器 GUI（刻意延后，优先打透无头引擎与代理协议）。
 
 ---
 
 ## 未来方向与长期价值
 
-我们对 UDE 接下来要走的路非常务实——先打通速度与质量闭环，再按实测瓶颈扩原语：
-
-1. **近期（把水生命跑快、跑稳、跑出多样性）**
-   - 将波间装配（按 `z_plane` 合并、烘焙 `Wave Plate`、调用 `plate-summary`）下沉为纯确定性调度，关闭 `Block` 单块内冗余探针循环，支持同池前缀缓存增量投喂与中间低清底板复用，把整图生成从 ~40 分钟压回 **5–8 分钟级**；
-   - 严格落回 `skill_read(section=...)` 正反分离加载，完成极端异风格（如精密科研档案 vs 东方侘寂 vs 粗野实验拼贴）的去色横向防换皮验收；
-   - 把 `P02–P08` 全部迁入水生命体裁模具，经 Studio 人工终审向公开索引发布首批高质量 Skill，并在 `ude-service` 落地 Rust 侧 `Profile` 枢纽路由（`S2-Next`）。
-2. **中期（拓宽专业创作上限与跨媒介协同）**
-   - 按实测刚需补齐高价值原语：原生 `letter_spacing`、`text_to_path`、跨图层 `alpha matte`、`scene3d` 扩展几何体与 glTF/HDRI、统一单 encoder 录制；
-   - 打通真正嵌套的音画与交互闭环：由水生命完整叠搭主体直接衍生视差动效与 `Video Beats` 分镜、落地 `AudioGraph` 离线声场合成、对接现代 Web 交互规范（`modern-web-guidance`）。
-3. **长期价值（为什么值得公开与共建）**
-   - 随着基础模型能力继续上升，行业很快就会不再缺“又一个会写几行 SVG 的套壳应用”，真正稀缺的是**把图形学渲染管线、严肃的平面/影视/声场设计方法论，以及可编辑的工业工程格式，拧成一套对 AI 与人类同时友好的开源基础设施**。
-   - 如果你在意确定性图形渲染（Rust / wgpu）、MCP 工具面设计、多代理上下文经济学，或者单纯受够了千篇一律的“AI 模板味”——欢迎翻代码、提 Issue、挑刺，也欢迎一起把它往真正的工业标准推。
+1. **近期**：把水生命波间调度改造成纯确定性运行时，彻底砍掉中间搬运耗时；严格落回正反章节分离加载并完成跨极端风格的横向防换皮验证；全量翻新体裁模具并经人工审阅发布首批高质量公开 Skill 索引，落地引擎侧完整路由。
+2. **中期**：按实测刚需补齐高价值创作原语（排版字距/转路径、跨图层蒙版、3D 网格与环境贴图、统一单 encoder 录制），并打通视频分镜视差、离线声场合成与现代 Web 交互转接的跨媒介闭环。
+3. **长期价值**：随着基础模型不断迭代，纯 Prompt 套壳的生命周期越来越短；真正能沉淀下来的，是把人类几十年积累的图形学管线、专业设计方法论与可编辑的工业工程格式，做成 AI 与人类都能共同驾驶的开放基础设施。如果你关心 Rust/wgpu 渲染、MCP 低开销工具协议、多代理上下文工程，或受够了千篇一律的 AI 模板设计，欢迎一起参与建设。
 
 ---
 
-## 仓库构成（面向开发者）
+## 仓库构成与开发者指南
 
-### 目录地图
+### 目录总览
 
 ```text
 .
-├── engine/                 # Rust workspace（核心引擎，11 个 crate）
+├── engine/                 # Rust workspace（核心设计引擎）
 │   └── crates/
-│       ├── ude-core/       # Document / Layer / Effect / Filter / Mask / RenderPlanner（纯数据与规划，零 GPU）
-│       ├── ude-gpu/        # wgpu 渲染器、FrameGraph、FrameExecutor、GPU effects/filters/masks
-│       ├── ude-scene3d/    # 原生 3D 场景、CPU/ScenePort 渲染与 PBR 材质求值
+│       ├── ude-core/       # Document / Layer / Effect / Filter / Mask / RenderPlanner（纯数据与规划，无 GPU）
+│       ├── ude-gpu/        # wgpu 渲染器、FrameGraph、FrameExecutor、GPU 效果/滤镜/遮罩
+│       ├── ude-scene3d/    # 原生 3D 场景模型、光栅/光追/路径追踪与材质求值
 │       ├── ude-encode/     # PNG / JPEG / WebP / 分层 PSD / 视频编码
-│       ├── ude-project/    # .udep 工程容器读写与崩溃恢复
+│       ├── ude-project/    # .udep 工程容器与崩溃恢复
 │       ├── ude-service/    # 引擎中台：EngineService / Session / RenderService / JobQueue / Skill Runtime
-│       ├── ude-mcp/        # 薄 MCP 协议适配器：tool schema、资源与参数翻译（零渲染实现）
+│       ├── ude-mcp/        # 薄 MCP 协议适配器：工具 schema 与参数翻译（严禁实现渲染或暴露裸 Session）
 │       ├── ude-cli/        # `ude` 与 `ude-recorder` 可执行入口（mcp / serve / doctor / render）
-│       ├── ude-matte/      # 边界基座：EdgeField / AlphaMatte / 选区原型
-│       ├── ude-vectorize/  # 独立矢量化技术验证 crate
-│       └── ude-pipeline/   # 图像边界与矢量化实验管线（不被生产适配器调用）
+│       └── ude-matte/      # 边界基座（另含实验验证 crate：ude-vectorize / ude-pipeline）
 ├── knowledge/              # 受控发布知识库（index.json / categories.json / skills / specialties / references）
-├── agent/                  # Agent 编排层：DSH preset、工作策略、plan-guard 门禁、MCP 配置示例与插件
-├── tools/                  # 引擎外研发工具：Skill Factory + Review Studio、waterlife_check.py、构建与守卫脚本
-├── schemas/                # 跨语言共享 JSON Schema（skill / style-decision 等）
-├── examples/               # 小型可复现调用示例（如 examples/tool-mode-http.mjs）
-├── docs/                   # 当前架构、角色契约、Skill 规范、Schema、ADR 与方向研究稿
-└── AGENTS.md               # 仓库开发与文档同步硬规则
+├── agent/                  # Agent 编排层：DSH preset、策略、plan-guard 门禁、MCP 示例与插件
+├── tools/                  # 引擎外工具：Skill Factory + Review Studio、waterlife_check.py、构建与守卫脚本
+├── schemas/                # 跨语言共享 JSON Schema
+├── examples/               # 最小可复现示例（如 examples/tool-mode-http.mjs）
+├── docs/                   # 架构真相、角色契约、Skill 规范、协议 Schema、ADR 与方向研究
+└── AGENTS.md               # 仓库开发、分层边界与双文档同步规则
 ```
-
-**不可逾越的分层边界**（由 `tools/dev/check-architecture.ps1` 自动校验）：
-- `ude-core` 不构造 GPU、不读工作区文件；
-- `ude-mcp` 只是协议适配器，所有能力必须经 `ude-service::EngineService` 调度，严禁直接持有渲染器或外泄裸 `Session`。
-
----
 
 ### 快速开始
 
-#### 前置环境
-- **Rust**：固定工具链 `1.99.1`（见 [engine/rust-toolchain.toml](engine/rust-toolchain.toml)）
-- **GPU**：支持 Vulkan / DX12 / Metal 的驱动
-- **Python 3.11+**：用于 Skill Factory、Review Studio 与 `waterlife_check.py`（图像摘要需 `Pillow`）
-- **Node.js**（可选）：运行 `agent/guard` 门禁测试与 HTTP 示例
-- **FFmpeg**（可选）：仅视频导出与屏幕录制需要，置于工作区 `tools/bin/` 并通过 `FFMPEG_PATH` 指定
+**环境**：Rust `1.99.1`（见 [engine/rust-toolchain.toml](engine/rust-toolchain.toml)）、支持 Vulkan / DX12 / Metal 的 GPU、Python `3.11+`（Factory / 校验工具）、可选 Node.js（计划门禁）与 FFmpeg（视频导出/录制）。
 
-#### 初始化与构建
-为了不把数 GB 的编译缓存和设计产出塞进代码仓库，UDE 默认使用**仓库外置的 `UDE_WORKSPACE` 与 `CARGO_TARGET_DIR`**：
+所有编译产物与设计输出默认外置到仓库外的 **`UDE_WORKSPACE`** 与 **`CARGO_TARGET_DIR`**，保持代码仓库零污染：
 
 ```powershell
-# 1) Windows 便携初始化（创建外部工作区目录并打印 MCP 启动路径）
+# 1) Windows 便携初始化（创建外部工作区目录并输出 MCP 接入路径）
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev/bootstrap.ps1
 
 # 2) 构建到外置 target 目录
@@ -153,23 +104,15 @@ cd engine
 cargo build --release
 ```
 
-#### 运行、接入与审阅
-
 ```bash
-# 运行五项环境自检
+# 环境自检 / 启动 MCP stdio / 启动本机 HTTP JSON-RPC / 启动 Skill 审阅台
 <ude-binary> doctor
-
-# 启动 MCP stdio 服务（接入任何兼容 MCP 的 Agent 客户端）
 UDE_WORKSPACE=<workspace>/output <ude-binary> mcp --stdio
-
-# 启动本机回环 HTTP JSON-RPC（工具模式 / 外部程序直调，示例见 examples/tool-mode-http.mjs）
 <ude-binary> serve --port 43120 --workspace <workspace>/output
-
-# 启动 Skill Review Studio（审阅外部工作区 research/ 中的 Skill 草案）
 python tools/factory/ude_skill.py studio --workspace <workspace>/output --port 8765
 ```
 
-MCP 客户端配置示例（Windows 也可直接指向便携启动脚本 `tools/dev/ude-mcp.cmd`）：
+MCP 客户端接入示例（Windows 也可直接调用便携启动器 `tools/dev/ude-mcp.cmd`）：
 
 ```yaml
 serverName: ude
@@ -181,20 +124,16 @@ env:
   FFMPEG_PATH: '<workspace>/tools/bin/ffmpeg.exe'
 ```
 
----
+### 本地测试与守卫
 
-### 测试、守卫与贡献约定
-
-提交改动前请在本地跑齐以下检查（GPU 单测建议串行执行以避免 Vulkan 多设备并发冲突）：
+提交前请在本地跑齐（GPU 测试建议串行执行）：
 
 ```powershell
-# Rust 零警告检查与全量单测
 $env:RUST_TEST_THREADS = '1'
 cd engine
 cargo check --workspace --all-targets
 cargo test --workspace -- --test-threads=1
 
-# 回到仓库根目录运行工具单测与双守卫
 cd ..
 python -m unittest discover -s tools/factory/tests
 node agent/guard/test-plan-guard.mjs
@@ -203,21 +142,18 @@ $env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='core.quotepath'; $env:GIT_CONF
 powershell -ExecutionPolicy Bypass -File tools/dev/check-repo-hygiene.ps1
 ```
 
-参与开发请遵守 [AGENTS.md](AGENTS.md) 的三条硬规则：
-1. **双文档同步**：凡涉及架构或代码边界改动，必须同步更新 [docs/architecture.md](docs/architecture.md)（只写当前真相）与 [docs/architecture-history.md](docs/architecture-history.md)（变更日志）；计数或状态变化同步 [docs/current-state.md](docs/current-state.md)。
-2. **仓库零垃圾、零本地信息**：不向仓库提交生成图、视频、PSD、二进制、依赖目录、密钥或任何本机绝对路径（由 `check-repo-hygiene.ps1` 自动拦截）。
-3. **Skill 审阅门禁**：新 Skill 草案先进入外部工作区 `research/` 验证与实跑，经人工批准后再发布至 `knowledge/`。
+贡献须遵守 [AGENTS.md](AGENTS.md)：修改架构或代码边界时同步更新 [docs/architecture.md](docs/architecture.md)（仅写当前真相）与 [docs/architecture-history.md](docs/architecture-history.md)（变更日志）；严禁向仓库提交生成图、视频、二进制、依赖目录、密钥或本机绝对路径。
 
 ---
 
-## 核心文档导航
+## 文档导航
 
-全量文档清点（区分“当前权威源”与“历史/研究参考”）见 [docs/doc-inventory.md](docs/doc-inventory.md)。
+全量文档清点（区分权威现状与历史/方向研究）见 [docs/doc-inventory.md](docs/doc-inventory.md)。
 
-| 领域 | 权威入口 |
+| 领域 | 权威文档 |
 |---|---|
 | **现状与架构** | [current-state.md](docs/current-state.md) · [architecture.md](docs/architecture.md) · [architecture-history.md](docs/architecture-history.md) · [master-backlog.md](docs/master-backlog.md) · [rejected.md](docs/rejected.md) · [AGENTS.md](AGENTS.md) |
-| **多代理与水生命** | [agent-role-contract.md](docs/agent-role-contract.md) · [skill-v2-architecture.md](docs/skill-v2-architecture.md) · [skill-v2-checklist.md](docs/skill-v2-checklist.md) · [skill-schema.md](docs/skill-schema.md) · [block-design.md](docs/block-design.md) |
+| **编排、水生命与 Skill** | [agent-role-contract.md](docs/agent-role-contract.md) · [skill-v2-architecture.md](docs/skill-v2-architecture.md) · [skill-v2-checklist.md](docs/skill-v2-checklist.md) · [skill-schema.md](docs/skill-schema.md) · [block-design.md](docs/block-design.md) |
 | **引擎协议与格式** | [document.schema.md](docs/document.schema.md) · [render-pipeline.md](docs/render-pipeline.md) · [color-pipeline-contract.md](docs/color-pipeline-contract.md) · [mcp-tools.md](docs/mcp-tools.md) · [project-format.md](docs/project-format.md) · [project-layout.md](docs/project-layout.md) |
 | **规划与研究** | [roadmap-r11.md](docs/roadmap-r11.md) · [decisions/](docs/decisions/) · [方向研究/](docs/方向研究/) |
 
@@ -225,9 +161,4 @@ powershell -ExecutionPolicy Bypass -File tools/dev/check-repo-hygiene.ps1
 
 ## License
 
-本项目采用双许可（**MIT OR Apache-2.0**），任选其一：
-
-- [Apache License 2.0](LICENSE-APACHE)
-- [MIT License](LICENSE-MIT)
-
-除非另有声明，提交至本仓库的贡献默认按上述双许可授权。
+双许可 **MIT OR Apache-2.0**（任选其一）：[Apache License 2.0](LICENSE-APACHE) · [MIT License](LICENSE-MIT)。
