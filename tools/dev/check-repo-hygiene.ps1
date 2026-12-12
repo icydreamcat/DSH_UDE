@@ -32,18 +32,20 @@ $binaryExt = @(
     '.mp4', '.webm', '.mov', '.mkv', '.avi',
     '.wav', '.flac', '.mp3', '.ogg',
     '.zip', '.gz', '.7z', '.pdf',
-    '.ttf', '.otf', '.woff', '.woff2'
+    '.ttf', '.otf', '.woff', '.woff2',
+    '.exe', '.dll', '.pdb', '.so', '.dylib'
 )
 
 $forbiddenExt = @(
     '.psd', '.psb', '.mp4', '.webm', '.mov', '.mkv', '.avi',
     '.exr', '.dng', '.tif', '.tiff',
-    '.wav', '.flac', '.mp3'
+    '.wav', '.flac', '.mp3',
+    '.exe', '.dll', '.pdb', '.so', '.dylib'
 )
 
 $forbiddenDirs = @(
     'target/', '.venv/', 'node_modules/', '.cache/',
-    'projects/', 'research/', 'renders/', 'out/', 'experiments/'
+    'output/', 'projects/', 'research/', 'renders/', 'out/', 'experiments/'
 )
 
 $violations = [System.Collections.Generic.List[string]]::new()
@@ -93,14 +95,15 @@ foreach ($rel in $files) {
         if ($line -match '(?<![A-Za-z])[A-Za-z]:[\\/]') {
             $violations.Add("${rel}:${lineNo}: absolute Windows path")
         }
-        $localPattern = '(?i)(' + '/c/' + 'Users/' + '|' + '\\' + 'Users' + '\\' + '|App' + 'Data[\\/])'
+        $localPattern = '(?i)(' + '/c/' + 'Users/' + '|' + '\\' + 'Users' + '\\' + '|(?<![A-Za-z0-9_])/' + 'Users/[A-Za-z0-9._-]+/|(?<![A-Za-z0-9_])/' + 'home/[A-Za-z0-9._-]+/|App' + 'Data[\\/])'
         if ($line -match $localPattern) {
             $violations.Add("${rel}:${lineNo}: local user/home path")
         }
         if ($line -match '(?i)\b(DESKTOP|LAPTOP)-[A-Z0-9-]{3,}') {
             $violations.Add("${rel}:${lineNo}: machine-name pattern")
         }
-        if ($line -match '(?i)(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)') {
+        $credPattern = '(?i)(' + 'ghp' + '_[A-Za-z0-9]{20,}|' + 'gho' + '_[A-Za-z0-9]{20,}|' + 'github_pat' + '_[A-Za-z0-9_]{20,}|' + 'AKIA' + '[0-9A-Z]{16}|' + 'AI' + 'za[0-9A-Za-z\-_]{30,}|(?<![A-Za-z0-9_-])' + 'sk' + '-[A-Za-z0-9]{20,}|' + 'xo' + 'x[baprs]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
+        if ($line -match $credPattern) {
             $violations.Add("${rel}:${lineNo}: possible credential/private key")
         }
     }

@@ -9,9 +9,18 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Local binaries / tools
+# Node / local plugin dependencies
+node_modules/
+agent/plugin/*/node_modules/
+
+# Local binaries / compiled native artifacts
 /tools/bin/*
 !/tools/bin/.gitkeep
+*.exe
+*.dll
+*.pdb
+*.so
+*.dylib
 
 # Generated design outputs (must live in UDE_WORKSPACE)
 /output/
@@ -20,28 +29,36 @@ __pycache__/
 /projects/
 /research/
 /.cache/
+_tmp*/
 
 # Media outputs
 *.psd
+*.psb
 *.mp4
 *.webm
 *.mov
 *.mkv
 
-# Local plugin dependencies (installed by the package manager)
-agent/plugin/*/node_modules/
-
-# Environment / secrets
+# Environment / secrets / local overrides
 .env
 .env.*
 !.env.example
+*.local
+*.local.*
 
-# OS / editors
+# OS / editors / local agent scratch
 .DS_Store
 Thumbs.db
+desktop.ini
 .idea/
 .vscode/
+.claude/
+.cursor/
+.gemini/
 *.swp
+*.tmp
+*.bak
+*.orig
 
 # Logs
 *.log
