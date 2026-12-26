@@ -22,13 +22,16 @@ agent/
 
 ## MCP 连接
 
-**已启用并验证**（desktop profile + headless）：
+**当前桌面 profile 已启用并验证**（desktop profile，DSH 0.3.0-rc.1）：
 
-1. `@deepseek-ai/dsh-mcp-client@0.2.1-rc.2` 已安装到 desktop profile。
+1. `@deepseek-ai/dsh-mcp-client@0.3.0-rc.1` 已安装到 desktop profile。
 2. profile 的 `cordis.patch.yml` 已有 `mcp-ude` 行（本机路径，不提交）。
 3. 工具名形如 `mcp__ude__doc_create`；headless 与 desktop GUI 都实际调用过。
 
 示例见 `agent/mcp/README.md`。
+
+当前 DSH 版本的 MCP 配置、插件 `engines.dsh` 范围与验收步骤见
+[DSH-COMPATIBILITY.md](DSH-COMPATIBILITY.md)。
 
 ## 已落地
 

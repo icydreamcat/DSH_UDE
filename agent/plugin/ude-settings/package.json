@@ -1,6 +1,6 @@
 {
   "name": "@local/ude-settings",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "UDE settings page with recording and local font catalog controls",
@@ -14,6 +14,9 @@
   "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.18.5"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

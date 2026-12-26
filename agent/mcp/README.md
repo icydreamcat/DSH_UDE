@@ -1,11 +1,12 @@
 # MCP client 配置
 
-## 已验证（2026-10-19）
+## 已验证（2026-12-14）
 
-- DSH：0.2.1-rc.2
-- `@deepseek-ai/dsh-mcp-client@0.2.1-rc.2`
-- `@modelcontextprotocol/client@2.2.0`（DSH 实际使用的 SDK）
+- DSH：0.3.0-rc.1（桌面 profile）
+- `@deepseek-ai/dsh-mcp-client@0.3.0-rc.1`
 - 引擎：`ude mcp --stdio`
+- 目标：DSH 0.3.0-rc.1；见
+  [../DSH-COMPATIBILITY.md](../DSH-COMPATIBILITY.md)
 
 **headless**：agent 实际调用 `mcp__ude__capabilities`、`mcp__ude__doc_create`、
 `mcp__ude__layer_add`、`mcp__ude__render_preview`，输出 320×200 PNG。
@@ -14,22 +15,24 @@
 `capabilities → doc_create → layer_add ×3 → render_preview → doc_save → doc_get`，
 输出 900×600 PNG，并保存 `design.json`。
 
-**协议**：M1 server 只实现 legacy 握手，客户端请求 `2026-07-28` 时回 `2025-06-18`。
-modern 2026-07-28 路径（`server/discover` + version negotiation）后续实现。
+**协议**：UDE server 支持 `2024-11-05`、`2025-06-18`、`2026-07-28`；
+当前 DSH 客户端使用 modern 2026-07-28 握手。
 
-## 版本
+## 版本策略
 
-匹配 DSH 0.2.1-rc.2：
+匹配 DSH 0.3.0-rc.1：
 
 ```text
-@deepseek-ai/dsh-mcp-client@0.2.1-rc.2
+@deepseek-ai/dsh-mcp-client@0.3.0-rc.1
 ```
 
-不要用旧的 0.1.7-rc.2。安装：
+安装：
 
 ```bash
-dsh plugin --profile <profile> add '@deepseek-ai/dsh-mcp-client@0.2.1-rc.2'
+dsh plugin --profile <profile> add '@deepseek-ai/dsh-mcp-client@0.3.0-rc.1'
 ```
+
+共享配置不写 `toolLoading`：默认即为 eager；需要 on-demand 时再显式加入。
 
 ## stdio 配置
 
@@ -44,10 +47,17 @@ dsh plugin --profile <profile> add '@deepseek-ai/dsh-mcp-client@0.2.1-rc.2'
         transport: stdio
         command: '<repo>/engine/target/release/ude.exe'
         args: ['mcp', '--stdio']
+        cwd: '<repo-parent>'
         env:
           UDE_WORKSPACE: '<workspace>'
+          UDE_KNOWLEDGE_DIR: '<repo>/knowledge'
+          FFMPEG_PATH: '<tools>/ffmpeg.exe'
         failOnStartupError: true
-        toolCallTimeoutMs: 120000
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 300000
+        reconnect:
+          enabled: true
+          maxAttempts: 20
 ```
 
 工具会以 `mcp__ude__<tool>` 出现：
@@ -125,4 +135,4 @@ desktop profile 不需要。两个 patch 都是本机文件，**不要提交**�
 - 正式环境用 `failOnStartupError: true`；引擎缺失会让该行激活失败，但不会拖垮整个 host。
 - serverName 只能是 `[A-Za-z0-9_-]{1,32}`；`ude` 合法。
 - 工具名用下划线（`doc_create`），不要用点号。
-- **desktop GUI 已验证**：desktop profile 安装 `dsh-mcp-client@0.2.1-rc.2` 并加入 `mcp-ude` 行（本机配置，不在仓库）；重启后新会话实际调用了全部关键工具。
+- **desktop GUI 已验证**：desktop profile 安装 `dsh-mcp-client@0.3.0-rc.1` 并加入 `mcp-ude` 行（本机配置，不在仓库）；重启后新会话实际调用了全部关键工具。
