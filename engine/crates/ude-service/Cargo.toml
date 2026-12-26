@@ -10,6 +10,7 @@ ude-gpu = { path = "../ude-gpu" }
 ude-encode = { path = "../ude-encode" }
 ude-scene3d = { path = "../ude-scene3d" }
 ude-matte = { path = "../ude-matte" }
+jiangtun = { path = "../../../deps/jiangtun" }
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -69,12 +69,16 @@ pub(crate) fn tool_perception_observe(session: &mut EngineService, args: &Value)
         };
 
     let mountain = match args.get("mountain") {
-        Some(value) if !value.is_null() => Some(MountainExpectation::from_value(value)?),
+        Some(value) if !value.is_null() => Some(
+            MountainExpectation::from_value(value).map_err(|e| UdeError::InvalidDocument(e.0))?,
+        ),
         _ => document
             .extensions
             .get("ude.mountain")
             .filter(|value| !value.is_null())
-            .map(MountainExpectation::from_value)
+            .map(|value| {
+                MountainExpectation::from_value(value).map_err(|e| UdeError::InvalidDocument(e.0))
+            })
             .transpose()?,
     };
 

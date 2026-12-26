@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-26 · 拆分独立江豚仓库并以 Git submodule 集成 (deps/jiangtun)
+
+- 将 `JIANGTUN v1` 核心感知协议、`ObservationStore`、`classical-v0` 后端、合成评测适配器（`adapters/ude_synth.py`）与 PyTorch/ONNX 课程训练器拆分至独立 `jiangtun` Git 仓库，并以 Git submodule 挂载于 `deps/jiangtun`。
+- `ude-service` 通过路径依赖 `jiangtun = { path = "../../../deps/jiangtun" }` 接入，`src/perception.rs` 瘦身为薄桥接层（`observe_document` + 错误映射 + UDE 文档级 `collect_deterministic_qa`）。
+- 清理已迁移的 5 个 Python 文件（`tools/research/jiangtun_train.py`、`requirements-jiangtun.txt`、`jiangtun_synth.py` 及对应测试）。
+
 ## 2026-12-26 · JIANGTUN v1 按切面观察协议与批发合成基准
 
 - 在 `ude-service::perception` 升级 `JIANGTUN v1` 按切面观察协议：支持 `gaze / color / hierarchy / density / qa / motion` 六切面与 `L/C/K/M` 驱动，`ObservationStore` 按 `(doc_revision, mountain_hash)` 缓存以支持同修订跨切面零重渲染/零重推理。

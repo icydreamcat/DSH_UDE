@@ -724,7 +724,7 @@ impl EngineService {
         let doc = self.session.require_doc()?;
         let doc_revision = self.session.revision();
         let backend = crate::perception::ClassicalPerceptionBackend;
-        let snapshot = crate::perception::PerceptionPort::observe(
+        let snapshot = crate::perception::observe_document(
             &backend,
             &crate::perception::PerceptionInput {
                 document: doc,
@@ -748,6 +748,7 @@ impl EngineService {
         self.session
             .observations
             .record_and_decide(snapshot, mode, critical_qa_count)
+            .map_err(crate::perception::map_err)
     }
 
     pub fn observe_aspects(
@@ -795,7 +796,7 @@ impl EngineService {
         }
 
         let backend = crate::perception::ClassicalPerceptionBackend;
-        let snapshot = crate::perception::PerceptionPort::observe(
+        let snapshot = crate::perception::observe_document(
             &backend,
             &crate::perception::PerceptionInput {
                 document: doc,
@@ -818,7 +819,8 @@ impl EngineService {
         let decision = self
             .session
             .observations
-            .record_and_decide(snapshot, mode, critical_qa_count)?;
+            .record_and_decide(snapshot, mode, critical_qa_count)
+            .map_err(crate::perception::map_err)?;
         self.session.observations.set_cache_key(doc_revision, mhash);
         let latest = self
             .session
@@ -880,7 +882,10 @@ impl EngineService {
     }
 
     pub fn perception_diff(&self, from: u64, to: u64) -> Result<crate::perception::PerceptionDelta> {
-        self.session.observations.diff(from, to)
+        self.session
+            .observations
+            .diff(from, to)
+            .map_err(crate::perception::map_err)
     }
 
     pub fn collect_doc_qa(&self) -> Result<Value> {

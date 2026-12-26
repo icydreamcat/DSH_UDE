@@ -1,6 +1,7 @@
 # JIANGTUN v1 观察协议
 
 > **状态：ACTIVE SPEC**
+> **仓库归属**：规范化 Rust crate（`jiangtun`）、合成评测适配器（`adapters/ude_synth.py`）与 PyTorch/ONNX 渐进课程训练器已拆分至独立 `jiangtun` Git 仓库，并以 Git submodule 挂载于 `deps/jiangtun`。UDE 侧 `ude-service::perception` 仅保留文档桥接与确定性 QA。
 > 适用范围：MCP `perception_observe` 返回格式、L0–L3 状态升级与合成评测基线。
 > 关联背景：[perception-mountain-jiangtun.md](方向研究/perception-mountain-jiangtun.md)
 

@@ -106,8 +106,8 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 version:           v0.8.462
 tools:             125
 resources:         17
-tests:             170 targeted (ude-gpu 77 / ude-mcp 63 + 6 ignored / ude-service 29 / ude-cli 1)
-factory tests:     56 (1 skipped)
+tests:             171 targeted (ude-gpu 77 / ude-mcp 63 + 6 ignored / ude-service 24 / ude-cli 1 / jiangtun 6)
+factory tests:     46 (1 skipped)
 toolsets:          all 125 / design 91 / session 39 / project 19 / audio 6 / output 9 / scene3d 6
 skills:            8（repo 发布索引）
 factory drafts:    42（output/research staging 草案：7L + 8P + 10S + 13T + 4X，含 Water-Life v2.3 试点 L07 / T13 / P01；旧 193 条代码动画草稿已移出仓库外备份）
