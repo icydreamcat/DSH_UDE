@@ -245,6 +245,7 @@ pub struct Session {
     pub(crate) block_scope: Option<String>,
     pub(crate) protocol_version: String,
     pub(crate) observations: crate::perception::ObservationStore,
+    pub(crate) perception_backend: Option<std::sync::Arc<dyn jiangtun::PerceptionPort>>,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -316,6 +317,18 @@ impl Session {
     pub fn set_block_scope(&mut self, scope: Option<String>) { self.block_scope = scope; }
     pub fn protocol_version(&self) -> &str { &self.protocol_version }
     pub fn set_protocol_version(&mut self, version: String) { self.protocol_version = version; }
+    pub(crate) fn perception_backend(&mut self) -> std::sync::Arc<dyn jiangtun::PerceptionPort> {
+        if let Some(backend) = &self.perception_backend {
+            return backend.clone();
+        }
+        let backend: std::sync::Arc<dyn jiangtun::PerceptionPort> =
+            match jiangtun::OnnxPerceptionBackend::discover(self.workspace.as_deref()) {
+                Some(onnx) => std::sync::Arc::new(onnx),
+                None => std::sync::Arc::new(jiangtun::ClassicalPerceptionBackend),
+            };
+        self.perception_backend = Some(backend.clone());
+        backend
+    }
 }
 
 impl Session {
@@ -355,6 +368,7 @@ impl Session {
             block_scope: std::env::var("UDE_BLOCK_ID").ok(),
             protocol_version: "legacy".to_string(),
             observations: crate::perception::ObservationStore::new(),
+            perception_backend: None,
         };
         session.load_workspace_settings();
         session

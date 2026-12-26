@@ -246,7 +246,10 @@ render_preview/render_export inline_image=false：content 只保留文本块
 
 ```text
 ude-service::perception
-  PerceptionPort + ClassicalPerceptionBackend（确定性 CPU 显著性 / 结构张量 / L·C·K·M 驱动）
+  PerceptionPort + 惰性会话级后端缓存（Session::perception_backend）
+    优先自动发现 jiangtun-onnx-v1（deps/jiangtun 的 optional onnx feature：
+      UDE_JIANGTUN_ONNX / <workspace>/models/jiangtun/jiangtun-v1.onnx + ORT_DYLIB_PATH）
+    模型或 DLL 缺失/加载失败时优雅回退至 classical-v0（ClassicalPerceptionBackend）
   ObservationStore（L0 静默 / L1 增量 delta / L2 完整快照 / L3 升级视觉回看）
   按 (doc_revision, mountain_hash) 缓存：同修订跨切面（gaze → color → hierarchy/density）零重渲染/零重推理
   aspects 切片：gaze / color / hierarchy / density / qa / motion（默认 ["gaze"]）

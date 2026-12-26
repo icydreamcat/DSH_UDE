@@ -68,6 +68,14 @@ Policy: 按 aspects 切片返回，默认不内联图像；仅在 L3 按需解�
 
 > 经典确定性基线 `classical-v0`（CPU 全局背景对比 + 对立色 + 结构张量显著性 + 确定性 QA）持续作为协议闭环、缓存命中与合成评测的参照锚点。
 
+### 可选 ONNX Runtime 后端（`jiangtun-onnx-v1`）
+
+`ude-service` 通过 `jiangtun` 的可选 `onnx` feature 启用动态 ONNX Runtime C API v17 推理后端（零新增 crates.io 依赖），并在 `Session::perception_backend()` 中按会话**惰性加载一次**（避免每帧/每次观察重复加载）：
+
+- 模型自动发现顺序：`UDE_JIANGTUN_ONNX` 环境变量 → `<workspace>/models/jiangtun/jiangtun-v1.onnx`。
+- 运行时动态库发现：`ORT_DYLIB_PATH` 环境变量及常见平台默认路径（Windows `onnxruntime.dll` / Unix `libonnxruntime.so`）。
+- 回退行为：若模型或动态库缺失、或初始化失败，自动且无声地回退到 `classical-v0`（`ClassicalPerceptionBackend`），不阻断会话与渲染流程。
+
 ## 5. 合成评测命令（输出到外部目录）
 
 ```powershell

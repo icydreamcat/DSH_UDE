@@ -721,11 +721,11 @@ impl EngineService {
         mountain: Option<&crate::perception::MountainExpectation>,
         mode: &str,
     ) -> Result<crate::perception::ObservationDecision> {
-        let doc = self.session.require_doc()?;
         let doc_revision = self.session.revision();
-        let backend = crate::perception::ClassicalPerceptionBackend;
+        let backend = self.session.perception_backend();
+        let doc = self.session.require_doc()?;
         let snapshot = crate::perception::observe_document(
-            &backend,
+            backend.as_ref(),
             &crate::perception::PerceptionInput {
                 document: doc,
                 doc_revision,
@@ -795,9 +795,10 @@ impl EngineService {
             return Ok((decision, payload));
         }
 
-        let backend = crate::perception::ClassicalPerceptionBackend;
+        let backend = self.session.perception_backend();
+        let doc = self.session.require_doc()?;
         let snapshot = crate::perception::observe_document(
-            &backend,
+            backend.as_ref(),
             &crate::perception::PerceptionInput {
                 document: doc,
                 doc_revision,

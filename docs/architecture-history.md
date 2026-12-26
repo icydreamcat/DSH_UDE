@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-12-27 · 接入 jiangtun 可选 ONNX Runtime 后端 (jiangtun-onnx-v1)
+
+- `ude-service` 启用 `jiangtun` 的可选 `onnx` feature（零新增 crates.io 依赖，复用 `libloading` 动态加载 ONNX Runtime C API v17）。
+- `Session` 增加惰性 `perception_backend` 字段，每会话至多自动发现/加载一次 `OnnxPerceptionBackend::discover(workspace)`，缺失模型或 DLL 时优雅回退至 `ClassicalPerceptionBackend`。
+- `EngineService::observe_perception` 与 `observe_aspects` 改为复用会话级后端（公共签名不变）；同步 `docs/architecture.md` 与 `docs/jiangtun-protocol.md`。
+
 ## 2026-12-26 · 拆分独立江豚仓库并以 Git submodule 集成 (deps/jiangtun)
 
 - 将 `JIANGTUN v1` 核心感知协议、`ObservationStore`、`classical-v0` 后端、合成评测适配器（`adapters/ude_synth.py`）与 PyTorch/ONNX 课程训练器拆分至独立 `jiangtun` Git 仓库，并以 Git submodule 挂载于 `deps/jiangtun`。
