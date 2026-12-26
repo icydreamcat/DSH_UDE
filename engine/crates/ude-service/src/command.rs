@@ -713,6 +713,186 @@ impl EngineService {
     pub fn set_vulkan(&mut self, vulkan: Option<crate::vulkan_bridge::VulkanBridge>) { self.session.vulkan = vulkan; }
     pub fn recorder(&self) -> Option<&crate::recorder::RecorderService> { self.session.recorder.as_ref() }
 
+    pub fn observe_perception(
+        &mut self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        mountain: Option<&crate::perception::MountainExpectation>,
+        mode: &str,
+    ) -> Result<crate::perception::ObservationDecision> {
+        let doc = self.session.require_doc()?;
+        let doc_revision = self.session.revision();
+        let backend = crate::perception::ClassicalPerceptionBackend;
+        let snapshot = crate::perception::PerceptionPort::observe(
+            &backend,
+            &crate::perception::PerceptionInput {
+                document: doc,
+                doc_revision,
+                rgba,
+                width,
+                height,
+                mountain,
+            },
+        )?;
+        let mode_norm = mode.trim().to_ascii_lowercase();
+        let critical_qa_count = if matches!(mode_norm.as_str(), "auto" | "l3") {
+            let ws = self.session.workspace().ok();
+            let qa = crate::perception::collect_deterministic_qa(doc, ws.as_deref());
+            qa.get("criticalCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize
+        } else {
+            0
+        };
+        self.session
+            .observations
+            .record_and_decide(snapshot, mode, critical_qa_count)
+    }
+
+    pub fn observe_aspects(
+        &mut self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        mountain: Option<&crate::perception::MountainExpectation>,
+        mode: &str,
+        aspects: &[String],
+        debug: bool,
+    ) -> Result<(crate::perception::ObservationDecision, Value)> {
+        let doc = self.session.require_doc()?;
+        let doc_revision = self.session.revision();
+        let mode_norm = mode.trim().to_ascii_lowercase();
+        let mhash = crate::perception::mountain_hash(mountain);
+        let want_qa = aspects.iter().any(|a| a == "qa");
+
+        if mode_norm == "auto"
+            && let Some(cached) = self.session.observations.cached_for(doc_revision, mhash).cloned()
+        {
+            let qa = want_qa.then(|| {
+                let ws = self.session.workspace().ok();
+                crate::perception::collect_deterministic_qa(doc, ws.as_deref())
+            });
+            let decision = crate::perception::ObservationDecision {
+                level: "L0".to_string(),
+                wake_agent: false,
+                reason: "cached revision slice".to_string(),
+                base_version: Some(cached.obs_version),
+                version: cached.obs_version,
+                doc_revision,
+                delta: None,
+                snapshot: debug.then(|| cached.clone()),
+                roi_hint: None,
+            };
+            let payload = crate::perception::format_aspect_payload(
+                &decision,
+                &cached,
+                aspects,
+                qa.as_ref(),
+                debug,
+            );
+            return Ok((decision, payload));
+        }
+
+        let backend = crate::perception::ClassicalPerceptionBackend;
+        let snapshot = crate::perception::PerceptionPort::observe(
+            &backend,
+            &crate::perception::PerceptionInput {
+                document: doc,
+                doc_revision,
+                rgba,
+                width,
+                height,
+                mountain,
+            },
+        )?;
+        let qa = (matches!(mode_norm.as_str(), "auto" | "l3") || want_qa).then(|| {
+            let ws = self.session.workspace().ok();
+            crate::perception::collect_deterministic_qa(doc, ws.as_deref())
+        });
+        let critical_qa_count = qa
+            .as_ref()
+            .and_then(|q| q.get("criticalCount"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let decision = self
+            .session
+            .observations
+            .record_and_decide(snapshot, mode, critical_qa_count)?;
+        self.session.observations.set_cache_key(doc_revision, mhash);
+        let latest = self
+            .session
+            .observations
+            .latest()
+            .ok_or_else(|| UdeError::InvalidDocument("missing recorded observation".to_string()))?;
+        let payload = crate::perception::format_aspect_payload(
+            &decision,
+            latest,
+            aspects,
+            qa.as_ref(),
+            debug,
+        );
+        Ok((decision, payload))
+    }
+
+    pub fn perception_aspect_slice(&self, aspect: &str) -> Result<Value> {
+        let aspects = crate::perception::parse_aspects(Some(&json!(aspect)))?;
+        let snapshot = self
+            .session
+            .observations
+            .latest()
+            .ok_or_else(|| UdeError::InvalidDocument("no perception observation recorded".to_string()))?;
+        let qa = if aspects.iter().any(|a| a == "qa") {
+            let doc = self.session.require_doc()?;
+            let ws = self.session.workspace().ok();
+            Some(crate::perception::collect_deterministic_qa(doc, ws.as_deref()))
+        } else {
+            None
+        };
+        let decision = crate::perception::ObservationDecision {
+            level: "L2".to_string(),
+            wake_agent: false,
+            reason: "cached aspect slice".to_string(),
+            base_version: None,
+            version: snapshot.obs_version,
+            doc_revision: snapshot.doc_revision,
+            delta: None,
+            snapshot: None,
+            roi_hint: None,
+        };
+        Ok(crate::perception::format_aspect_payload(
+            &decision,
+            snapshot,
+            &aspects,
+            qa.as_ref(),
+            false,
+        ))
+    }
+
+    pub fn perception_latest(&self) -> Option<&crate::perception::PerceptionSnapshot> {
+        self.session.observations.latest()
+    }
+
+    pub fn perception_snapshot(&self, id_or_rev: u64) -> Option<&crate::perception::PerceptionSnapshot> {
+        self.session
+            .observations
+            .snapshot_by_version_or_revision(id_or_rev)
+    }
+
+    pub fn perception_diff(&self, from: u64, to: u64) -> Result<crate::perception::PerceptionDelta> {
+        self.session.observations.diff(from, to)
+    }
+
+    pub fn collect_doc_qa(&self) -> Result<Value> {
+        let doc = self.session.require_doc()?;
+        let ws = self.session.workspace().ok();
+        Ok(crate::perception::collect_deterministic_qa(doc, ws.as_deref()))
+    }
+
+    pub fn clear_observations(&mut self) {
+        self.session.observations.clear();
+    }
+
     pub fn new() -> Self {
         Self { session: Session::new() }
     }

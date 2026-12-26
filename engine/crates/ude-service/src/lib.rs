@@ -22,6 +22,7 @@ pub mod skills;
 pub mod doctor;
 pub mod review_overlay;
 pub mod brand_kit;
+pub mod perception;
 pub mod vulkan_bridge;
 
 use crate::vulkan_bridge::VulkanBridge;
@@ -226,6 +227,11 @@ impl ude_scene3d::ScenePort for RenderService {
 pub use session::{JobQueue, JobView, Session};
 pub use ude_gpu::{FontFace, FontFamily, FontSummary, RuntimeConfig, has_font_family, measure_text_advances, system_font_families, system_font_summary};
 pub use command::{CommandApplied, EngineCommand, EngineService, LayerPlacement, LayerUpdate, ObjectPatch, RenderToolRequest};
+pub use perception::{
+    ClassicalPerceptionBackend, ColorFeeling, HierarchyFeeling, MountainExpectation,
+    ObservationDecision, PerceptionDelta, PerceptionPort, PerceptionSnapshot, extract_qa_flags,
+    format_aspect_payload, parse_aspects,
+};
 pub use ude_core::{RenderPass, RenderPassKind, RenderPlan, RenderPlanner};
 
 #[cfg(test)]

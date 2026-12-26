@@ -92,7 +92,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 124);
+        assert_eq!(tools.len(), 125);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2915,8 +2915,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 124, "schema count");
-        assert_eq!(dispatch.len(), 124, "dispatch count");
+        assert_eq!(schema_names.len(), 125, "schema count");
+        assert_eq!(dispatch.len(), 125, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
@@ -2938,6 +2938,7 @@ mod engine_service_session_tests {
             ("timeline", include_str!("tools/timeline.rs")),
             ("engine", include_str!("tools/engine.rs")),
             ("misc", include_str!("tools/misc.rs")),
+            ("perception", include_str!("tools/perception.rs")),
         ];
         for (name, source) in sources {
             assert!(!source.contains("require_doc_mut"), "{name} still calls require_doc_mut");
@@ -2965,9 +2966,9 @@ mod engine_service_session_tests {
     fn tools_index_and_schema_are_derived_from_registry() {
         let mut session = engine_service();
         let index = call_json(&mut session, 1, "tools_index", json!({}));
-        assert_eq!(index["totalCount"], 124);
+        assert_eq!(index["totalCount"], 125);
         let tools = index["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 124);
+        assert_eq!(tools.len(), 125);
         assert!(tools.iter().all(|tool| tool["brief"].as_str().is_some_and(|brief| brief.chars().count() <= 61)));
         let filtered = call_json(&mut session, 2, "tools_index", json!({ "query": "doc_get" }));
         assert_eq!(filtered["returnedCount"], 1);
@@ -3061,6 +3062,98 @@ mod engine_service_session_tests {
         }));
         assert_eq!(result["count"], 2);
         assert!(std::path::Path::new(result["path"].as_str().unwrap()).is_file());
+        let _ = std::fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn perception_observe_state_machine_and_resources() {
+        let workspace = temp_workspace("perception-observe");
+        let mut session = EngineService::with_workspace(&workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 120, "height": 80, "background": "#101216" }));
+        call_json(&mut session, 2, "layer_add", json!({ "id": "hero", "x": 10, "y": 10, "w": 45, "h": 40, "fill": "#FFFFFF" }));
+        call_json(&mut session, 3, "layer_add", json!({ "id": "badge", "x": 75, "y": 20, "w": 30, "h": 25, "fill": "#283444" }));
+        let mountain = json!({ "expected_path": ["hero", "badge"] });
+
+        let first = call_json(&mut session, 4, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["gaze"] }));
+        assert_eq!(first["lvl"], "L2", "{first}");
+        assert_eq!(first["wake"], true, "{first}");
+        let gaze = first["gaze"].as_array().expect("gaze rows");
+        assert!(gaze.iter().all(|row| row.as_array().is_some_and(|r| r.len() == 3)), "{first}");
+        assert!(first.get("frameId").is_none() && first.get("observe").is_none() && first.get("bbox").is_none(), "{first}");
+        assert!(first.get("color").is_none() && first.get("hierarchy").is_none() && first.get("density").is_none(), "{first}");
+        let v1 = first["v"].as_u64().expect("v1");
+
+        let color = call_json(&mut session, 5, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["color"] }));
+        assert_eq!(color["lvl"], "L0", "{color}");
+        assert_eq!(color["wake"], false, "{color}");
+        assert_eq!(color["v"], v1, "{color}");
+        assert!(color.get("frameId").is_none(), "{color}");
+        for k in ["temp", "sat", "dom", "pop"] { assert!(color["color"].get(k).is_some(), "{color}"); }
+
+        let hd = call_json(&mut session, 6, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["hierarchy", "density"] }));
+        assert!(hd["hierarchy"].is_object() && hd["density"].is_object() && hd.get("frameId").is_none(), "{hd}");
+
+        let quiet = call_json(&mut session, 7, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["gaze"] }));
+        assert_eq!(quiet["lvl"], "L0", "{quiet}");
+        assert_eq!(quiet["wake"], false, "{quiet}");
+        assert_eq!(quiet["gaze"], "same", "{quiet}");
+
+        call_json(&mut session, 8, "layer_update", json!({ "layer_id": "badge", "x": 70, "y": 30, "w": 35, "h": 35, "fill": "#446688" }));
+        let third = call_json(&mut session, 9, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["gaze"] }));
+        assert_eq!(third["lvl"], "L1", "{third}");
+        assert_eq!(third["wake"], true, "{third}");
+        assert!(third["d"].is_object() && third["gaze"].is_array() && third.get("frameId").is_none(), "{third}");
+        let v3 = third["v"].as_u64().expect("v3");
+
+        let inverted = call_json(&mut session, 10, "perception_observe", json!({ "scale": 0.5, "mountain": { "expected_path": ["badge", "hero"] }, "aspects": ["gaze"] }));
+        assert_eq!(inverted["lvl"], "L3", "{inverted}");
+        assert_eq!(inverted["wake"], true, "{inverted}");
+        assert!(inverted["frameId"].as_str().is_some(), "{inverted}");
+        assert!(inverted["observe"].as_array().is_some_and(|arr| arr.len() >= 2), "{inverted}");
+
+        assert!(read_resource_json(&mut session, "ude://perception/gaze")["gaze"].is_array());
+        assert!(read_resource_json(&mut session, "ude://perception/color")["color"].is_object());
+        assert!(read_resource_json(&mut session, "ude://perception/aspect/density")["density"].is_object());
+        assert_eq!(read_resource_json(&mut session, "ude://perception/latest")["obs_version"], inverted["v"]);
+        let diff = read_resource_json(&mut session, &format!("ude://perception/diff/{v1}/{v3}"));
+        assert_eq!(diff["base"], v1, "{diff}");
+        assert_eq!(diff["version"], v3, "{diff}");
+
+        let _ = std::fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn design_qa_and_diagnostics_report_text_clipped_and_occluded_layer() {
+        let workspace = temp_workspace("perception-qa");
+        let mut session = EngineService::with_workspace(&workspace);
+        call_json(&mut session, 1, "doc_create", json!({ "width": 120, "height": 80, "background": "#101216" }));
+        call_json(&mut session, 2, "text_add", json!({ "id": "clipped-title", "x": 90, "y": 10, "w": 60, "h": 30, "text": "OUT", "size": 18, "color": "#FFFFFF", "font": "Arial" }));
+        call_json(&mut session, 3, "layer_add", json!({ "id": "under", "x": 10, "y": 10, "w": 40, "h": 40, "fill": "#3366CC" }));
+        call_json(&mut session, 4, "layer_add", json!({ "id": "cover", "x": 10, "y": 10, "w": 40, "h": 40, "fill": "#000000" }));
+
+        let qa = call_json(&mut session, 5, "design_qa", json!({}));
+        let warnings = qa["warnings"].as_array().expect("warnings");
+        assert!(
+            warnings.iter().any(|w| w["code"] == "text_clipped"),
+            "{qa}"
+        );
+        assert!(
+            warnings.iter().any(|w| w["code"] == "occluded_layer"),
+            "{qa}"
+        );
+
+        let diag_rev = session.revision();
+        let diag = read_resource_json(&mut session, &format!("ude://diagnostics/{diag_rev}"));
+        let diag_warnings = diag["qa"]["warnings"].as_array().expect("diag warnings");
+        assert!(
+            diag_warnings.iter().any(|w| w["code"] == "text_clipped"),
+            "{diag}"
+        );
+        assert!(
+            diag_warnings.iter().any(|w| w["code"] == "occluded_layer"),
+            "{diag}"
+        );
+
         let _ = std::fs::remove_dir_all(&workspace);
     }
 }

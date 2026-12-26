@@ -7,6 +7,20 @@
 
 ---
 
+## 2026-12-26 · JIANGTUN v1 按切面观察协议与批发合成基准
+
+- 在 `ude-service::perception` 升级 `JIANGTUN v1` 按切面观察协议：支持 `gaze / color / hierarchy / density / qa / motion` 六切面与 `L/C/K/M` 驱动，`ObservationStore` 按 `(doc_revision, mountain_hash)` 缓存以支持同修订跨切面零重渲染/零重推理。
+- 在 `ude-mcp` 升级薄适配层：`perception_observe` 接收 `aspects` 与 `debug` 参数，并在 L0–L2 硬锁 `frameId`、`observe` 与坐标字段（仅 `L3` 或 `debug=true` 解锁）。
+- 新增资源模板 `ude://perception/aspect/{name}`（并兼容简写 `ude://perception/gaze|color|hierarchy|density|qa|motion`）；资源计数：`16 → 17`（工具计数保持 `125`）。
+- 同步 `current-state.md` 测试计数：`ude-service 29`（`170 targeted`）、`factory tests: 56 (1 skipped)`。
+
+## 2026-12-26 · Stage 0 归档卫生 + Stage 1 山脉与江豚 v0
+
+- 在 `ude-service::perception` 落地确定性视觉感知与观察状态机（`PerceptionPort`、`ClassicalPerceptionBackend`、`ObservationStore` L0–L3、`MountainExpectation` 对齐与统一 `collect_deterministic_qa`）。
+- 在 `ude-mcp` 增加薄适配工具 `perception_observe`（只读、无内联 base64、L3 附带 `ude://frame/{id}` 与 `?roi=`）及资源 `ude://perception/{revision}`、`ude://perception/diff/{from}/{to}`。
+- `design_support::collect_doc_qa` 改为直接委托 `ude_service::perception::collect_deterministic_qa`，消除重复 QA 逻辑。
+- 工具计数：`124 → 125`（`design 90 → 91`、`session 38 → 39`、`compact CORE` 保持 `12`）；资源计数：`14 → 16`。
+
 ## 2026-11-14 · 当前架构与历史拆分
 
 - `docs/architecture.md` 改为只描述当前架构；旧 2365 行基线移入本文件。

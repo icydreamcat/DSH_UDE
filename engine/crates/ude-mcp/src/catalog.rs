@@ -47,6 +47,7 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "shot_compose"
             | "design_qa"
             | "design_summary"
+            | "perception_observe"
             | "selection_set"
             | "design_mode"
             | "design_manifest"

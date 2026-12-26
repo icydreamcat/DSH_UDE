@@ -242,6 +242,24 @@ doc_get mode=inline|summary|file；file 写 cache/doc-r<revision>.json
 render_preview/render_export inline_image=false：content 只保留文本块
 ```
 
+感知与观察通道（JIANGTUN v1 · 按切面观察协议）：
+
+```text
+ude-service::perception
+  PerceptionPort + ClassicalPerceptionBackend（确定性 CPU 显著性 / 结构张量 / L·C·K·M 驱动）
+  ObservationStore（L0 静默 / L1 增量 delta / L2 完整快照 / L3 升级视觉回看）
+  按 (doc_revision, mountain_hash) 缓存：同修订跨切面（gaze → color → hierarchy/density）零重渲染/零重推理
+  aspects 切片：gaze / color / hierarchy / density / qa / motion（默认 ["gaze"]）
+  MountainExpectation（预期扫视路径与首注视点/相关性对齐）
+  collect_deterministic_qa（统一文档 QA：missing_asset / text_clipped / occluded_layer / tiny_text / low_contrast_text）
+ude-mcp 仅做薄适配：
+  perception_observe（只读，无内联 base64；L0–L2 默认锁坐标与图像句柄，仅 L3 或 debug=true 释放 frameId 与 ude://frame/{id}[?roi=]）
+  ude://perception/aspect/{name}（与简写 ude://perception/gaze|color|hierarchy|density|qa|motion）
+  ude://perception/{revision}（latest 或 obs_version/revision 规范快照）
+  ude://perception/diff/{from}/{to}（追加式 L1 差异 JSON）
+  design_qa / ude://diagnostics/{revision} 直接复用 ude-service 确定性 QA
+```
+
 Skill Runtime（P2-1）：
 
 ```text

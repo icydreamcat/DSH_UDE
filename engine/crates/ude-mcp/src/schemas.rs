@@ -157,6 +157,28 @@ pub(crate) fn all_tools() -> Value {
                 vec![]
             ),
             tool(
+                "perception_observe",
+                "Run deterministic JIANGTUN v1 aspect-sliced visual perception (gaze|color|hierarchy|density|qa|motion) and optional Mountain scanpath alignment. Coordinate- and image-handle-free on L0-L2; unlocks frameId and observe URIs only on L3 or debug=true.",
+                json!({
+                    "frame_id": { "type": "string", "description": "Optional cached frame id; omit to reuse or render the current live review frame" },
+                    "scale": { "type": "number", "minimum": 0.1, "maximum": 1.0, "default": 0.5, "description": "Preview scale used when rendering a live frame (clamped to 0.1..=1.0)" },
+                    "mode": { "type": "string", "enum": ["auto", "l1", "l2", "l3"], "default": "auto", "description": "Observation escalation mode" },
+                    "aspects": {
+                        "description": "Requested observation aspects (default [\"gaze\"]): string or array of gaze|color|hierarchy|density|qa|motion",
+                        "oneOf": [
+                            { "type": "string", "enum": ["gaze", "color", "hierarchy", "density", "qa", "motion"] },
+                            {
+                                "type": "array",
+                                "items": { "type": "string", "enum": ["gaze", "color", "hierarchy", "density", "qa", "motion"] }
+                            }
+                        ]
+                    },
+                    "debug": { "type": "boolean", "default": false, "description": "Unlock frameId/observe URIs and raw coordinates even below L3" },
+                    "mountain": { "type": ["object", "array"], "description": "Optional Mountain expected scanpath; falls back to document extension ude.mountain" }
+                }),
+                vec![]
+            ),
+            tool(
                 "project_create",
                 "Create a .udep project from a shot plan. Assets stay external under the project's assets/ directory.",
                 json!({

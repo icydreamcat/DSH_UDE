@@ -58,6 +58,24 @@ pub(crate) fn resources_list() -> Value {
                 "description": "Document QA: validation errors, missing assets, warnings"
             },
             {
+                "uri": "ude://perception/aspect/{name}",
+                "name": "perception-aspect",
+                "mimeType": "application/json",
+                "description": "Aspect-sliced Jiangtun v1 observation (gaze|color|hierarchy|density|qa|motion), coordinate-free by default"
+            },
+            {
+                "uri": "ude://perception/{revision}",
+                "name": "perception",
+                "mimeType": "application/json",
+                "description": "Canonical Jiangtun perception snapshot for latest or a revision/observation version"
+            },
+            {
+                "uri": "ude://perception/diff/{from}/{to}",
+                "name": "perception-diff",
+                "mimeType": "application/json",
+                "description": "Append-only L1 perception delta between two observation versions"
+            },
+            {
                 "uri": "ude://frame/{frame_id}",
                 "name": "frame",
                 "mimeType": "image/png",
@@ -297,6 +315,63 @@ pub(crate) fn read_resource(session: &mut EngineService, params: &Value) -> Resu
                 "uri": uri,
                 "mimeType": "image/png",
                 "blob": STANDARD.encode(bytes)
+            }]
+        }));
+    }
+    if let Some(pair) = uri.strip_prefix("ude://perception/diff/") {
+        let (from_raw, to_raw) = pair.split_once('/').ok_or_else(|| {
+            UdeError::Unsupported("perception diff needs ude://perception/diff/{from}/{to}".to_string())
+        })?;
+        let from = from_raw.parse::<u64>().map_err(|_| {
+            UdeError::Unsupported(format!("invalid perception diff source version \"{from_raw}\""))
+        })?;
+        let to = to_raw.parse::<u64>().map_err(|_| {
+            UdeError::Unsupported(format!("invalid perception diff target version \"{to_raw}\""))
+        })?;
+        let delta = session.perception_diff(from, to)?;
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&delta)?
+            }]
+        }));
+    }
+    if let Some(aspect) = uri.strip_prefix("ude://perception/aspect/") {
+        let slice = session.perception_aspect_slice(aspect)?;
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&slice)?
+            }]
+        }));
+    }
+    if let Some(key) = uri.strip_prefix("ude://perception/") {
+        if matches!(key, "gaze" | "color" | "hierarchy" | "density" | "qa" | "motion") {
+            let slice = session.perception_aspect_slice(key)?;
+            return Ok(json!({
+                "contents": [{
+                    "uri": uri,
+                    "mimeType": "application/json",
+                    "text": serde_json::to_string_pretty(&slice)?
+                }]
+            }));
+        }
+        let snapshot = if key == "latest" {
+            session.perception_latest()
+        } else {
+            let id = key.parse::<u64>().map_err(|_| {
+                UdeError::Unsupported(format!("invalid perception snapshot key \"{key}\""))
+            })?;
+            session.perception_snapshot(id)
+        }
+        .ok_or_else(|| UdeError::Unsupported(format!("unknown perception snapshot \"{key}\"")))?;
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(snapshot)?
             }]
         }));
     }

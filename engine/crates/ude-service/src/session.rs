@@ -244,6 +244,7 @@ pub struct Session {
     pub(crate) recipe_active: bool,
     pub(crate) block_scope: Option<String>,
     pub(crate) protocol_version: String,
+    pub(crate) observations: crate::perception::ObservationStore,
 }
 
 const HISTORY_LIMIT: usize = 50;
@@ -318,11 +319,11 @@ impl Session {
 }
 
 impl Session {
-    pub fn new() -> Self {
+    fn build(workspace: Option<PathBuf>) -> Self {
         let mut session = Self {
             doc: None,
             renderer: None,
-            workspace: None,
+            workspace,
             runtime_config: RuntimeConfig::default(),
             revision: 0,
             undo: Vec::new(),
@@ -353,51 +354,16 @@ impl Session {
             recipe_active: false,
             block_scope: std::env::var("UDE_BLOCK_ID").ok(),
             protocol_version: "legacy".to_string(),
+            observations: crate::perception::ObservationStore::new(),
         };
         session.load_workspace_settings();
         session
     }
 
+    pub fn new() -> Self { Self::build(None) }
+
     /// Test/embedding hook: use an explicit workspace instead of the env var.
-    pub fn with_workspace(path: impl Into<PathBuf>) -> Self {
-        let mut session = Self {
-            doc: None,
-            renderer: None,
-            workspace: Some(path.into()),
-            runtime_config: RuntimeConfig::default(),
-            revision: 0,
-            undo: Vec::new(),
-            redo: Vec::new(),
-            jobs: JobQueue::default(),
-            design_plan: None,
-            design_concept: None,
-            vulkan: None,
-            selection: json!({ "kind": "none", "ids": [] }),
-            frames: HashMap::new(),
-            frame_order: VecDeque::new(),
-            last_render_revision: 0,
-            recorder: None,
-            design_mode: "free".to_string(),
-            plan_lock: false,
-            architecture_required: false,
-            manifest_global: None,
-            manifest_regions: HashMap::new(),
-            manifest: None,
-            manifest_hash: String::new(),
-            manifest_accepted: false,
-            manifest_accepted_revision: 0,
-            actor_role: std::env::var("UDE_AGENT_ROLE").unwrap_or_else(|_| "main".to_string()),
-            canvas_preset: "1080p".to_string(),
-            settings_source: None,
-            workspace_settings: None,
-            execution_recipe: None,
-            recipe_active: false,
-            block_scope: std::env::var("UDE_BLOCK_ID").ok(),
-            protocol_version: "legacy".to_string(),
-        };
-        session.load_workspace_settings();
-        session
-    }
+    pub fn with_workspace(path: impl Into<PathBuf>) -> Self { Self::build(Some(path.into())) }
 
     pub fn load_workspace_settings(&mut self) {
         let Ok(workspace) = self.workspace() else {
@@ -485,7 +451,11 @@ impl Session {
         self.undo.clear();
         self.redo.clear();
         self.revision = 0;
+        self.frames.clear();
+        self.frame_order.clear();
+        self.last_render_revision = 0;
         self.design_plan = None;
+        self.observations.clear();
     }
 
     pub fn undo(&mut self) -> Result<()> {

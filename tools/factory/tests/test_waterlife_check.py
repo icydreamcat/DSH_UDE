@@ -114,6 +114,113 @@ class WaterLifeValidateTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(any("normalized" in error for error in result["errors"]))
 
+    def test_mountain_omitted_is_backwards_compatible(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(brief(), ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(
+                result["mountain_check"],
+                {"provided": False, "path_length": 0, "subjects": []},
+            )
+
+    def test_mountain_valid_string_path(self) -> None:
+        data = brief()
+        data["mountain"] = {"expected_path": ["a0", "a1"]}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(
+                result["mountain_check"],
+                {"provided": True, "path_length": 2, "subjects": ["a0", "a1"]},
+            )
+
+    def test_mountain_valid_structured_stops_and_transitions(self) -> None:
+        data = brief()
+        data["mountain"] = {
+            "expected_path": [
+                {"subject_id": "a0", "order": 1, "weight_band": "primary", "note": "entry"},
+                {"subject_id": "a1", "order": 2, "weight_band": "secondary"},
+            ],
+            "expected_transitions": [["a0", "a1"], {"from": "a1", "to": "a0"}],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(
+                result["mountain_check"],
+                {"provided": True, "path_length": 2, "subjects": ["a0", "a1"]},
+            )
+
+    def test_mountain_unknown_subject_rejected(self) -> None:
+        data = brief()
+        data["mountain"] = {"expected_path": ["a0", "missing"]}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("unknown subject_id" in error for error in result["errors"]))
+
+    def test_mountain_duplicate_subject_rejected(self) -> None:
+        data = brief()
+        data["mountain"] = {"expected_path": ["a0", "a0"]}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("duplicates subject_id" in error for error in result["errors"]))
+
+    def test_mountain_non_ascending_order_rejected(self) -> None:
+        data = brief()
+        data["mountain"] = {
+            "expected_path": [
+                {"subject_id": "a0", "order": 2},
+                {"subject_id": "a1", "order": 2},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("strictly ascending" in error for error in result["errors"]))
+
+    def test_mountain_invalid_weight_band_rejected(self) -> None:
+        data = brief()
+        data["mountain"] = {
+            "expected_path": [
+                {"subject_id": "a0", "order": 1, "weight_band": "huge"},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("weight_band" in error for error in result["errors"]))
+
+    def test_mountain_invalid_transitions_rejected(self) -> None:
+        data = brief()
+        data["mountain"] = {
+            "expected_path": ["a0", "a1"],
+            "expected_transitions": [["a0", "ghost"], {"from": "a1", "to": "a1"}],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "brief.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            result = validate_brief(path)
+            self.assertFalse(result["ok"])
+            joined = "\n".join(result["errors"])
+            self.assertIn("unknown to subject_id", joined)
+            self.assertIn("self-loop", joined)
+
 
 @unittest.skipIf(Image is None, "Pillow unavailable")
 class WaterLifePlateTests(unittest.TestCase):

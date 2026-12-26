@@ -9,6 +9,7 @@ pub(crate) mod doc;
 pub(crate) mod job;
 pub(crate) mod layer;
 pub(crate) mod misc;
+pub(crate) mod perception;
 pub(crate) mod project;
 pub(crate) mod recording;
 pub(crate) mod render;

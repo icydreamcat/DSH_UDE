@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover - exercised only on a bare Python
 MATERIAL_MODES = {"backdrop", "focal-subject", "graphic-mass", "reading", "bridge"}
 VALUE_ZONES = {"light", "mid", "dark", "accent"}
 TIER_VALUES = {"image-led", "balanced-dual", "info-ordered"}
+WEIGHT_BANDS = {"primary", "secondary", "supporting", "ambient"}
 TECHNIQUE_KEY = re.compile(r"^T\d{2,3}$")
 ABSOLUTE_PARAM = re.compile(r"\b\d+(?:\.\d+)?px\b|position\s*:\s*\[", re.IGNORECASE)
 ZONE_COLORS = {
@@ -278,6 +279,86 @@ def validate_brief(brief_path: str | Path, copy_path: str | Path | None = None) 
             if by_id[ref].get("wave") == wave and ref not in primary_ids:
                 errors.append(f"subject {subject_id} relative_to same-wave reference must be an anchor")
 
+    mountain_info: dict[str, Any] = {"provided": False, "path_length": 0, "subjects": []}
+    mountain = brief.get("mountain")
+    if mountain is not None:
+        mountain_info["provided"] = True
+        if not isinstance(mountain, dict):
+            errors.append("mountain must be an object")
+        else:
+            expected_path = mountain.get("expected_path")
+            path_subjects: list[str] = []
+            seen_path: set[str] = set()
+            last_order: int | None = None
+            if not isinstance(expected_path, list) or not expected_path:
+                errors.append("mountain.expected_path must be a non-empty list")
+            else:
+                for index, entry in enumerate(expected_path):
+                    where = f"mountain.expected_path[{index}]"
+                    if isinstance(entry, str):
+                        if not _nonempty(entry):
+                            errors.append(f"{where} must be a non-empty string")
+                            continue
+                        subject_id = entry
+                    elif isinstance(entry, dict):
+                        subject_id = entry.get("subject_id")
+                        if not _nonempty(subject_id):
+                            errors.append(f"{where}.subject_id must be a non-empty string")
+                            continue
+                        if "order" in entry and entry["order"] is not None:
+                            order = entry["order"]
+                            if not isinstance(order, int) or isinstance(order, bool) or order < 1:
+                                errors.append(f"{where}.order must be an integer >= 1")
+                            else:
+                                if last_order is not None and order <= last_order:
+                                    errors.append(f"{where}.order must be strictly ascending")
+                                last_order = order
+                        if "weight_band" in entry and entry["weight_band"] is not None:
+                            if entry["weight_band"] not in WEIGHT_BANDS:
+                                errors.append(
+                                    f"{where}.weight_band must be one of {sorted(WEIGHT_BANDS)}"
+                                )
+                        if "note" in entry and entry["note"] is not None and not isinstance(entry["note"], str):
+                            errors.append(f"{where}.note must be a string")
+                    else:
+                        errors.append(f"{where} must be a non-empty string or object")
+                        continue
+
+                    if subject_id not in by_id:
+                        errors.append(f"{where} references unknown subject_id: {subject_id}")
+                    if subject_id in seen_path:
+                        errors.append(f"{where} duplicates subject_id: {subject_id}")
+                    else:
+                        seen_path.add(subject_id)
+                        path_subjects.append(subject_id)
+
+            mountain_info["path_length"] = len(path_subjects)
+            mountain_info["subjects"] = path_subjects
+
+            transitions = mountain.get("expected_transitions")
+            if transitions is not None:
+                if not isinstance(transitions, list):
+                    errors.append("mountain.expected_transitions must be a list")
+                else:
+                    for index, item in enumerate(transitions):
+                        where = f"mountain.expected_transitions[{index}]"
+                        if isinstance(item, list) and len(item) == 2:
+                            from_id, to_id = item[0], item[1]
+                        elif isinstance(item, dict):
+                            from_id, to_id = item.get("from"), item.get("to")
+                        else:
+                            errors.append(f"{where} must be [from_id, to_id] or {{\"from\": id, \"to\": id}}")
+                            continue
+                        if not _nonempty(from_id) or not _nonempty(to_id):
+                            errors.append(f"{where} endpoints must be non-empty strings")
+                            continue
+                        if from_id not in by_id:
+                            errors.append(f"{where} references unknown from subject_id: {from_id}")
+                        if to_id not in by_id:
+                            errors.append(f"{where} references unknown to subject_id: {to_id}")
+                        if from_id == to_id:
+                            errors.append(f"{where} must not be a self-loop: {from_id}")
+
     copy_info: dict[str, Any] = {"provided": False, "mode": None, "checked": [], "missing": []}
     if copy_path is not None:
         copy_info["provided"] = True
@@ -306,6 +387,7 @@ def validate_brief(brief_path: str | Path, copy_path: str | Path | None = None) 
         "errors": errors,
         "warnings": warnings,
         "copy_check": copy_info,
+        "mountain_check": mountain_info,
     }
 
 

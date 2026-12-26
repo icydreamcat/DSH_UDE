@@ -287,6 +287,7 @@ pub(crate) fn dispatch_tool(session: &mut EngineService, name: &str, args: &Valu
         "shot_compose" => tools::design::tool_shot_compose(session, &args),
         "design_qa" => tools::design::tool_design_qa(session),
         "design_summary" => tools::design::tool_design_summary(session),
+        "perception_observe" => tools::perception::tool_perception_observe(session, &args),
         "skill_approval" => tools::misc::tool_skill_approval(session, &args),
         "skill_search" => tools::skill::tool_skill_search(session, &args),
         "skill_read" => tools::skill::tool_skill_read(session, &args),

@@ -39,6 +39,7 @@
 |---|---|---|
 | [technical-explainer.md](technical-explainer.md) | why / trade-off 叙事 | 可能落后于 v4，待复核 |
 | [skill-v2-architecture.md](skill-v2-architecture.md) | Skill v2 路由/短码/五段正文/Studio 规范 | ACTIVE SPEC |
+| [jiangtun-protocol.md](jiangtun-protocol.md) | JIANGTUN v1 观察协议、L0–L3 状态与合成评测规范 | ACTIVE SPEC |
 | [skill-v2-checklist.md](skill-v2-checklist.md) | Skill v2.2 核心工作守则、引擎已标定硬事实与 40 条主干推进清单 | ACTIVE TRACKER |
 | [legacy-code-anim-taxonomy.md](../knowledge/references/legacy-code-anim-taxonomy.md) | 193 条旧代码动画草稿纯目录 | 历史归档 |
 | [mcp-tools.md](mcp-tools.md) | MCP 工具面 | 工具数/参数需复核 |
@@ -72,6 +73,9 @@
 | [repo-cleanup-direction.md](方向研究/repo-cleanup-direction.md) | 仓库整理清点（矛盾/多余/未登记/重叠，分步执行） | PLANNED，清点稿 |
 | [product-design-audit.md](方向研究/product-design-audit.md) | 产品定位、管线规划与设计工作流审计（[Gemini]：沙滩头场景 / Explore 发散 / Brand Kit / 门禁） | PLANNED，审计稿 |
 | [deep-source-audit-gemini-neon.md](方向研究/deep-source-audit-gemini-neon.md) | 源码级深度审查、管线评估与产品收口建议（[Gemini-Neon]：9 项实证缺陷 / MCP 门禁与 toolset 漏洞 / 管线反驳与分阶段路线） | PLANNED，审计稿 |
+| [overall-direction-gpt-6-3-astra.md](方向研究/overall-direction-gpt-6-3-astra.md) | 代理通信、场景编程与原生渲染方向稿（`[GPT-6.3Astra]`） | PLANNED，草案 |
+| [heterogeneous-orchestration.md](方向研究/heterogeneous-orchestration.md) | 异构编排方向稿（全局决策集中化、ComfyUI 局部迭代、功能拓扑前置） | PLANNED，未实现 |
+| [perception-mountain-jiangtun.md](方向研究/perception-mountain-jiangtun.md) | 感知与观察方向稿（山脉、水生命与江豚轻量感知、L0–L3 增量缓存、稀疏物理骨架） | PLANNED，待实验 |
 | [code-refactor-plan.md](code-refactor-plan.md) | 代码结构 move-only 重构计划与迁移队列 | 进行中 |
 | [duplication-review.md](duplication-review.md) | 重复块逐类研判与可提取边界 | DONE |
 | [font-catalog.md](font-catalog.md) | 本机字体目录、样张与 AI 标注接口 | PARTIAL |

@@ -1,6 +1,6 @@
 //! [block: design_support] Design plan/manifest, block scopes and recipe support.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -80,63 +80,7 @@ pub(crate) fn validate_design_assets(doc: &Document, workspace: Option<&Path>) -
 }
 
 pub(crate) fn collect_doc_qa(doc: &Document, workspace: Option<&Path>) -> Value {
-    let mut errors: Vec<String> = Vec::new();
-    let mut warnings: Vec<Value> = Vec::new();
-    if let Err(error) = doc.validate() {
-        errors.push(error.to_string());
-    }
-    let mut sources: HashMap<String, Vec<String>> = HashMap::new();
-    for layer in doc.layers() {
-        let src = layer
-            .image
-            .as_ref()
-            .map(|image| image.src.clone())
-            .or_else(|| layer.video.as_ref().map(|video| video.src.clone()));
-        if let Some(src) = src {
-            sources
-                .entry(src.clone())
-                .or_default()
-                .push(layer.id.clone());
-            if let Some(workspace) = workspace
-                && !errors.iter().any(|error| error.contains(&src))
-            {
-                match resolve_project_asset(workspace, &src) {
-                    Ok(path) if !path.is_file() => {
-                        errors.push(format!("missing_asset: `{src}`"));
-                    }
-                    Ok(_) => {}
-                    Err(error) => errors.push(error.to_string()),
-                }
-            }
-        }
-        if layer.x < 0.0
-            || layer.y < 0.0
-            || layer.x + layer.w > doc.composition.canvas.width as f32
-            || layer.y + layer.h > doc.composition.canvas.height as f32
-        {
-            warnings.push(json!({
-                "code": "out_of_canvas",
-                "layer": layer.id,
-                "message": "layer extends outside the canvas"
-            }));
-        }
-    }
-    for (src, slots) in sources {
-        if slots.len() > 1 {
-            warnings.push(json!({
-                "code": "asset_shared",
-                "src": src,
-                "slots": slots,
-                "message": "same asset is used by more than one layer"
-            }));
-        }
-    }
-    json!({
-        "ok": errors.is_empty(),
-        "errors": errors,
-        "warnings": warnings,
-        "summary": summarize_doc(doc)
-    })
+    ude_service::perception::collect_deterministic_qa(doc, workspace)
 }
 
 pub(crate) fn manifest_hash(value: &Value) -> String {
