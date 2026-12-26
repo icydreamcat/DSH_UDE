@@ -446,6 +446,97 @@ impl GpuRenderer {
         Ok((texture, view))
     }
 
+    fn empty_atlas_buffers(&self) -> std::sync::Arc<[wgpu::Buffer; 3]> {
+        let zero = [0.0f32; 4];
+        let make = |label: &str| {
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: std::mem::size_of_val(&zero) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&zero));
+            buffer
+        };
+        std::sync::Arc::new([
+            make("ude-scene3d-ray-albedo"),
+            make("ude-scene3d-ray-data"),
+            make("ude-scene3d-ray-extra"),
+        ])
+    }
+
+    fn scene3d_atlas_buffers(
+        &self,
+        scene: &ude_scene3d::Scene3d,
+        base_dir: &Path,
+    ) -> (
+        u32,
+        Option<Vec<Option<ude_scene3d::AtlasObject>>>,
+        std::sync::Arc<[wgpu::Buffer; 3]>,
+    ) {
+        let tile = ude_scene3d::atlas_tile_for_quality(&scene.render.quality);
+        let Some(key) = ude_scene3d::scene_atlas_cache_key(scene, tile, base_dir) else {
+            return (0, None, self.empty_atlas_buffers());
+        };
+        if let Some(entry) = self.scene3d_atlas_cache.borrow().get(&key) {
+            self.scene3d_atlas_cache_hits
+                .set(self.scene3d_atlas_cache_hits.get() + 1);
+            return (
+                entry.size,
+                Some(entry.objects.clone()),
+                std::sync::Arc::clone(&entry.buffers),
+            );
+        }
+        let atlas = match ude_scene3d::bake_scene_atlas(scene, tile, base_dir) {
+            Ok(atlas) => atlas,
+            Err(error) => {
+                eprintln!("ude-gpu: material atlas unavailable: {error}");
+                return (0, None, self.empty_atlas_buffers());
+            }
+        };
+        if atlas.size == 0 {
+            return (0, None, self.empty_atlas_buffers());
+        }
+        let make = |label: &str, data: &[f32]| {
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: (std::mem::size_of::<f32>() * data.len().max(1)) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            if !data.is_empty() {
+                self.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(data));
+            }
+            buffer
+        };
+        let buffers = std::sync::Arc::new([
+            make("ude-scene3d-ray-albedo", &atlas.albedo),
+            make("ude-scene3d-ray-data", &atlas.data),
+            make("ude-scene3d-ray-extra", &atlas.extra),
+        ]);
+        let size = atlas.size;
+        let objects = atlas.objects;
+        let mut cache = self.scene3d_atlas_cache.borrow_mut();
+        let mut order = self.scene3d_atlas_cache_order.borrow_mut();
+        while cache.len() >= 8 {
+            if let Some(oldest) = order.pop_front() {
+                cache.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        cache.insert(
+            key,
+            CachedScene3dAtlas {
+                size,
+                objects: objects.clone(),
+                buffers: std::sync::Arc::clone(&buffers),
+            },
+        );
+        order.push_back(key);
+        (size, Some(objects), buffers)
+    }
+
     pub(crate) fn record_scene3d_gpu_ray_layer(
         &self,
         doc: &Document,
@@ -464,19 +555,10 @@ impl GpuRenderer {
         let scene = compiled.scene;
         let tiles = compiled.tiles;
         let bvh = compiled.bvh;
-        let material_atlas = match ude_scene3d::bake_scene_atlas(
-            &scene,
-            ude_scene3d::atlas_tile_for_quality(&scene.render.quality),
-            base_dir,
-        ) {
-            Ok(atlas) => Some(atlas),
-            Err(error) => {
-                eprintln!("ude-gpu: material atlas unavailable: {error}");
-                None
-            }
-        };
+        let (atlas_size, atlas_objects, atlas_buffers) =
+            self.scene3d_atlas_buffers(&scene, base_dir);
         let mut uniform = scene3d_ray_uniform(&scene, &tiles, target_w, target_h);
-        uniform.counts[1] = material_atlas.as_ref().map(|atlas| atlas.size).unwrap_or(0);
+        uniform.counts[1] = atlas_size;
         let current_view_proj = scene3d_uniform(&scene, target_w, target_h).view_proj;
         let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ude-scene3d-ray-uniform"),
@@ -487,7 +569,7 @@ impl GpuRenderer {
         self.queue
             .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniform));
 
-        let mut objects = scene3d_ray_objects(&scene, material_atlas.as_ref());
+        let mut objects = scene3d_ray_objects(&scene, atlas_objects.as_deref());
         if objects.is_empty() {
             objects.push(Scene3dRayObject {
                 kind: [0; 4],
@@ -536,28 +618,6 @@ impl GpuRenderer {
         });
         self.queue
             .write_buffer(&tile_buffer, 0, bytemuck::cast_slice(&tile_samples));
-        let empty = vec![0.0f32];
-        let arrays: [&Vec<f32>; 3] = if let Some(atlas) = material_atlas.as_ref() {
-            [&atlas.albedo, &atlas.data, &atlas.extra]
-        } else {
-            [&empty, &empty, &empty]
-        };
-        let mut atlas_buffers = Vec::with_capacity(3);
-        for (index, data) in arrays.iter().enumerate() {
-            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(match index {
-                    0 => "ude-scene3d-ray-albedo",
-                    1 => "ude-scene3d-ray-data",
-                    _ => "ude-scene3d-ray-extra",
-                }),
-                size: (std::mem::size_of::<f32>() * data.len()) as u64,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            self.queue
-                .write_buffer(&buffer, 0, bytemuck::cast_slice(data));
-            atlas_buffers.push(buffer);
-        }
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ude-scene3d-ray-bind-group"),
             layout: &self.scene3d_ray_layout,
@@ -661,7 +721,7 @@ impl GpuRenderer {
         keep.buffers.push(object_buffer);
         keep.buffers.push(bvh_buffer);
         keep.buffers.push(tile_buffer);
-        keep.buffers.extend(atlas_buffers);
+        keep.buffers.extend(atlas_buffers.iter().cloned());
 
         let mut denoise_texture: Option<wgpu::Texture> = None;
         let mut denoise_view: Option<wgpu::TextureView> = None;

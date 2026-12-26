@@ -789,6 +789,68 @@ pub fn atlas_tile_for_quality(quality: &str) -> u32 {
     }
 }
 
+fn fnv1a_byte(hash: u64, byte: u8) -> u64 {
+    (hash ^ u64::from(byte)).wrapping_mul(1099511628211)
+}
+
+fn fnv1a_bytes(mut hash: u64, bytes: &[u8]) -> u64 {
+    for &byte in bytes {
+        hash = fnv1a_byte(hash, byte);
+    }
+    hash
+}
+
+/// Compute a deterministic cache key for a scene's baked MaterialGraph atlas.
+///
+/// Returns `None` when no object in `scene` defines a `material_graph`.
+/// Includes each texture file's resolved path, byte length, and modification
+/// timestamp so overwriting an image on disk invalidates the cached atlas.
+pub fn scene_atlas_cache_key(
+    scene: &crate::Scene3d,
+    tile: u32,
+    base_dir: &Path,
+) -> Option<u64> {
+    if !scene.objects.iter().any(|object| object.material_graph.is_some()) {
+        return None;
+    }
+    let tile = tile.max(64).min(512);
+    let mut hash = 1469598103934665603u64;
+    hash = fnv1a_bytes(hash, &tile.to_le_bytes());
+    hash = fnv1a_bytes(hash, &(scene.objects.len() as u64).to_le_bytes());
+    let mut slot = 0u32;
+    for (index, object) in scene.objects.iter().enumerate() {
+        let Some(graph) = object.material_graph.as_ref() else {
+            continue;
+        };
+        if slot >= 16 {
+            break;
+        }
+        hash = fnv1a_bytes(hash, &(index as u64).to_le_bytes());
+        hash = fnv1a_bytes(hash, format!("{graph:?}").as_bytes());
+        for node in &graph.nodes {
+            if let MaterialNodeKind::Texture { src, .. } = &node.kind {
+                let raw = Path::new(src);
+                let resolved = if raw.is_absolute() {
+                    raw.to_path_buf()
+                } else {
+                    base_dir.join(raw)
+                };
+                hash = fnv1a_bytes(hash, resolved.to_string_lossy().as_bytes());
+                if let Ok(meta) = std::fs::metadata(&resolved) {
+                    hash = fnv1a_bytes(hash, &meta.len().to_le_bytes());
+                    if let Ok(modified) = meta.modified()
+                        && let Ok(dur) = modified.duration_since(std::time::UNIX_EPOCH)
+                    {
+                        hash = fnv1a_bytes(hash, &dur.as_nanos().to_le_bytes());
+                    }
+                }
+            }
+        }
+        slot += 1;
+    }
+    Some(hash)
+}
+
 /// Bake all MaterialGraph objects in a scene into one 4x4 atlas.
 ///
 /// Layout (same for wgpu and Vulkan):
@@ -801,6 +863,17 @@ pub fn bake_scene_atlas(
     base_dir: &Path,
 ) -> Result<MaterialAtlasBake, String> {
     let tile = tile.max(64).min(512);
+    if !scene.objects.iter().any(|object| object.material_graph.is_some()) {
+        return Ok(MaterialAtlasBake {
+            size: 0,
+            tile,
+            albedo: Vec::new(),
+            data: Vec::new(),
+            extra: Vec::new(),
+            objects: vec![None; scene.objects.len()],
+            hash: 0,
+        });
+    }
     let size = tile * 4;
     let mut albedo = vec![0.0f32; (size * size * 4) as usize];
     let mut data = vec![0.0f32; (size * size * 4) as usize];
@@ -821,11 +894,7 @@ pub fn bake_scene_atlas(
         let mut emissive_sum = 0.0f32;
         for y in 0..tile {
             for x in 0..tile {
-                let uv = [
-                    (x as f32 + 0.5) / tile as f32,
-                    (y as f32 + 0.5) / tile as f32,
-                ];
-                let sample = baked.sample(uv);
+                let sample = baked.samples[(y * tile + x) as usize];
                 metal_sum += sample.metalness;
                 emissive_sum += sample.emissive;
                 let offset = (((ty * tile + y) * size + tx * tile + x) * 4) as usize;
@@ -856,13 +925,7 @@ pub fn bake_scene_atlas(
         });
         slot += 1;
     }
-    let hash = albedo
-        .iter()
-        .chain(data.iter())
-        .chain(extra.iter())
-        .fold(1469598103934665603u64, |hash, value| {
-            (hash ^ u64::from(value.to_bits())).wrapping_mul(1099511628211)
-        });
+    let hash = scene_atlas_cache_key(scene, tile, base_dir).unwrap_or(0);
     Ok(MaterialAtlasBake {
         size,
         tile,
@@ -872,4 +935,104 @@ pub fn bake_scene_atlas(
         objects,
         hash,
     })
+}
+
+#[cfg(test)]
+mod atlas_cache_tests {
+    use super::*;
+    use crate::{Camera, Environment, Light, Object, RenderSettings, Scene3d};
+
+    fn base_scene(objects: Vec<Object>) -> Scene3d {
+        Scene3d {
+            camera: Camera {
+                position: [0.0, 1.0, 4.0],
+                target: [0.0, 0.5, 0.0],
+                up: [0.0, 1.0, 0.0],
+                fov: 45.0,
+                near: 0.1,
+                far: 100.0,
+                keyframes: Vec::new(),
+            },
+            light: Light::default(),
+            objects,
+            background: "#0B0D12".to_string(),
+            render: RenderSettings::default(),
+            environment: Environment::default(),
+        }
+    }
+
+    fn box_obj(material_graph: Option<MaterialGraph>) -> Object {
+        Object {
+            shape: "box".to_string(),
+            position: [0.0, 0.5, 0.0],
+            rotation: [0.0, 0.0, 0.0],
+            size: [1.0, 1.0, 1.0],
+            color: "#CCCCCC".to_string(),
+            reflectivity: 0.0,
+            emissive: 0.0,
+            material: None,
+            material_graph,
+        }
+    }
+
+    #[test]
+    fn empty_material_graph_atlas_skips_allocation_and_key() {
+        let scene = base_scene(vec![box_obj(None)]);
+        assert_eq!(scene_atlas_cache_key(&scene, 256, Path::new(".")), None);
+        let baked = bake_scene_atlas(&scene, 256, Path::new(".")).expect("bake");
+        assert_eq!(baked.size, 0);
+        assert!(baked.albedo.is_empty());
+        assert!(baked.data.is_empty());
+        assert!(baked.extra.is_empty());
+        assert_eq!(baked.objects.len(), 1);
+    }
+
+    #[test]
+    fn cache_key_ignores_camera_and_tracks_texture_changes() {
+        let tmp = std::env::temp_dir().join(format!("ude-atlas-key-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let tex_path = tmp.join("tex.png");
+        let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]));
+        img.save(&tex_path).expect("save tex");
+
+        let graph = MaterialGraph {
+            output: 2,
+            nodes: vec![
+                MaterialNode {
+                    id: 1,
+                    kind: MaterialNodeKind::Texture {
+                        src: tex_path.to_string_lossy().to_string(),
+                        scale: [1.0, 1.0],
+                    },
+                    inputs: BTreeMap::new(),
+                },
+                MaterialNode {
+                    id: 2,
+                    kind: MaterialNodeKind::Output,
+                    inputs: BTreeMap::from([("base_color".to_string(), 1)]),
+                },
+            ],
+        };
+        let mut s1 = base_scene(vec![box_obj(Some(graph.clone()))]);
+        let k1 = scene_atlas_cache_key(&s1, 256, &tmp).expect("key1");
+        s1.camera.position = [3.0, 2.0, 1.0];
+        s1.light.intensity = 2.0;
+        let k2 = scene_atlas_cache_key(&s1, 256, &tmp).expect("key2");
+        assert_eq!(k1, k2, "camera/light changes must not invalidate atlas key");
+
+        let k_hero = scene_atlas_cache_key(&s1, 512, &tmp).expect("key hero");
+        assert_ne!(k1, k_hero, "tile size change must invalidate atlas key");
+
+        let mut g2 = graph;
+        g2.nodes.push(MaterialNode {
+            id: 3,
+            kind: MaterialNodeKind::Scalar { value: 0.2 },
+            inputs: BTreeMap::new(),
+        });
+        let s3 = base_scene(vec![box_obj(Some(g2))]);
+        let k3 = scene_atlas_cache_key(&s3, 256, &tmp).expect("key3");
+        assert_ne!(k1, k3, "material graph change must invalidate atlas key");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

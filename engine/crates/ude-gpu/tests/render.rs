@@ -902,6 +902,80 @@ fn image_and_path_caches_hit_on_second_frame() {
 
 #[test]
 #[ignore = "requires a GPU"]
+fn scene3d_atlas_cache_hits_on_camera_change() {
+    use std::collections::BTreeMap;
+    use ude_scene3d::{
+        Camera, Environment, Light, MaterialGraph, MaterialNode, MaterialNodeKind, Object,
+        RenderSettings, Scene3d,
+    };
+    let renderer = GpuRenderer::new().expect("gpu");
+    let base = temp_dir("scene3d-atlas-cache");
+    let tex = base.join("panel.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([220, 80, 40, 255]))
+        .save(&tex)
+        .expect("tex");
+    let graph = MaterialGraph {
+        output: 2,
+        nodes: vec![
+            MaterialNode {
+                id: 1,
+                kind: MaterialNodeKind::Texture {
+                    src: "panel.png".into(),
+                    scale: [1.0, -1.0],
+                },
+                inputs: BTreeMap::new(),
+            },
+            MaterialNode {
+                id: 2,
+                kind: MaterialNodeKind::Output,
+                inputs: BTreeMap::from([("base_color".into(), 1)]),
+            },
+        ],
+    };
+    let make_doc = |cam_x: f32| {
+        let mut doc = Document::new(64, 64, "#0B0D12").unwrap();
+        let mut layer = LayerSpec::new(LayerKind::Scene3d, 0.0, 0.0, 64.0, 64.0);
+        layer.scene3d = Some(Scene3d {
+            camera: Camera {
+                position: [cam_x, 1.0, 3.5],
+                target: [0.0, 0.5, 0.0],
+                up: [0.0, 1.0, 0.0],
+                fov: 45.0,
+                near: 0.1,
+                far: 40.0,
+                keyframes: Vec::new(),
+            },
+            light: Light::default(),
+            objects: vec![Object {
+                shape: "box".into(),
+                position: [0.0, 0.5, 0.0],
+                rotation: [0.0, 0.0, 0.0],
+                size: [1.0, 1.0, 1.0],
+                color: "#FFFFFF".into(),
+                reflectivity: 0.0,
+                emissive: 0.0,
+                material: None,
+                material_graph: Some(graph.clone()),
+            }],
+            background: "#0B0D12".into(),
+            render: RenderSettings {
+                mode: "raytrace".into(),
+                quality: "draft".into(),
+                ..RenderSettings::default()
+            },
+            environment: Environment::default(),
+        });
+        doc.add_layer(layer).unwrap();
+        doc
+    };
+    let before = renderer.scene3d_atlas_cache_hits();
+    renderer.render(&make_doc(0.0), 1.0, &base).expect("first");
+    renderer.render(&make_doc(1.5), 1.0, &base).expect("second");
+    assert_eq!(renderer.scene3d_atlas_cache_hits(), before + 1);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn analytical_masks_do_not_upload_coverage() {
     let renderer = GpuRenderer::new().expect("gpu");
     let base = temp_dir("sdf-no-upload");

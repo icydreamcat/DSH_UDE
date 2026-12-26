@@ -18,7 +18,7 @@ pub use graph::BackendStatus;
 
 pub use material_graph::{
     AtlasObject, BakedMaterial, MaterialAtlasBake, MaterialGraph, MaterialNode, MaterialNodeKind,
-    MaterialSample, atlas_tile_for_quality, bake_scene_atlas,
+    MaterialSample, atlas_tile_for_quality, bake_scene_atlas, scene_atlas_cache_key,
 };
 
 use serde::{Deserialize, Serialize};

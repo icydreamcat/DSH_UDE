@@ -543,12 +543,22 @@ pub struct GpuRenderer {
     path_cache: RefCell<std::collections::HashMap<u64, Vec<SolidVertex>>>,
     path_cache_order: RefCell<std::collections::VecDeque<u64>>,
     path_cache_hits: Cell<u64>,
+    scene3d_atlas_cache: RefCell<std::collections::HashMap<u64, CachedScene3dAtlas>>,
+    scene3d_atlas_cache_order: RefCell<std::collections::VecDeque<u64>>,
+    scene3d_atlas_cache_hits: Cell<u64>,
     mask_uploads: Cell<u64>,
+}
+
+pub(crate) struct CachedScene3dAtlas {
+    pub(crate) size: u32,
+    pub(crate) objects: Vec<Option<ude_scene3d::AtlasObject>>,
+    pub(crate) buffers: std::sync::Arc<[wgpu::Buffer; 3]>,
 }
 
 impl GpuRenderer {
     pub fn image_cache_hits(&self) -> u64 { self.image_cache_hits.get() }
     pub fn path_cache_hits(&self) -> u64 { self.path_cache_hits.get() }
+    pub fn scene3d_atlas_cache_hits(&self) -> u64 { self.scene3d_atlas_cache_hits.get() }
     pub fn mask_uploads(&self) -> u64 { self.mask_uploads.get() }
 
     /// Register a post-frame extension. Extensions run after canvas filters and
@@ -1933,20 +1943,15 @@ fn scene3d_ray_uniform(
 
 fn scene3d_ray_objects(
     scene: &ude_scene3d::Scene3d,
-    atlas: Option<&ude_scene3d::MaterialAtlasBake>,
+    atlas_objects: Option<&[Option<ude_scene3d::AtlasObject>]>,
 ) -> Vec<Scene3dRayObject> {
     scene
         .objects
         .iter()
         .enumerate()
         .map(|(object_index, object)| {
-            let atlas_rect = atlas
-                .and_then(|atlas| {
-                    atlas
-                        .objects
-                        .get(object_index)
-                        .and_then(|entry| entry.as_ref())
-                })
+            let atlas_rect = atlas_objects
+                .and_then(|objects| objects.get(object_index).and_then(|entry| entry.as_ref()))
                 .map(|entry| entry.rect)
                 .unwrap_or([0.0; 4]);
             let color = scene3d_color(object.effective_color());
