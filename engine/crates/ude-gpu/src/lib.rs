@@ -1960,19 +1960,25 @@ fn scene3d_ray_objects(
                 "sphere" => 2,
                 _ => 1,
             };
+            let mat = object.material.as_ref();
+            let transmission = mat.map(|m| m.transmission.clamp(0.0, 1.0)).unwrap_or(0.0);
+            let ior = mat.map(|m| m.ior.max(1.0)).unwrap_or(1.5);
+            let roughness = mat.map(|m| m.roughness.clamp(0.03, 1.0)).unwrap_or(0.5);
+            let metalness = mat.map(|m| m.metalness.clamp(0.0, 1.0)).unwrap_or(0.0);
+            let specular = mat.map(|m| m.specular.clamp(0.0, 1.0)).unwrap_or(0.5);
             Scene3dRayObject {
                 kind: [kind, 0, 0, 0],
                 position: [
                     object.position[0],
                     object.position[1],
                     object.position[2],
-                    0.0,
+                    transmission,
                 ],
                 rotation: [
                     object.rotation[0],
                     object.rotation[1],
                     object.rotation[2],
-                    0.0,
+                    ior,
                 ],
                 size: [object.size[0], object.size[1], object.size[2], 0.0],
                 color: [
@@ -1981,7 +1987,12 @@ fn scene3d_ray_objects(
                     srgb_to_linear(color.b as f32),
                     object.effective_reflectivity(),
                 ],
-                material: [object.effective_emissive().max(0.0), 0.0, 0.0, 0.0],
+                material: [
+                    object.effective_emissive().max(0.0),
+                    roughness,
+                    metalness,
+                    specular,
+                ],
                 atlas: atlas_rect,
             }
         })

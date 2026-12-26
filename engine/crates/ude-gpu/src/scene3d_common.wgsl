@@ -93,7 +93,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
         if (abs(p.x) > sizes.x * 0.5 || abs(p.z) > sizes.z * 0.5) { return miss(); }
         var normal = normalize(rotate3(vec3<f32>(0.0, 1.0, 0.0), object.rotation.xyz));
         if (dot(normal, direction) > 0.0) { normal = -normal; }
-        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, vec2<f32>(p.x / sizes.x + 0.5, p.z / sizes.z + 0.5), object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
+        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, vec2<f32>(p.x / sizes.x + 0.5, p.z / sizes.z + 0.5), object.atlas, object.material.y, object.material.z, object.material.w, max(object.rotation.w, 1.0), clamp(object.position.w, 0.0, 1.0));
     }
     if (kind == 2u) {
         let radius = min(sizes.x, min(sizes.y, sizes.z)) * 0.5;
@@ -108,7 +108,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
         var normal = normalize(rotate3(normalize(local_p), object.rotation.xyz));
         if (dot(normal, direction) > 0.0) { normal = -normal; }
         let sphere_uv = vec2<f32>(atan2(local_p.z, local_p.x) / 6.2831853 + 0.5, asin(clamp(local_p.y / radius, -1.0, 1.0)) / 3.1415926 + 0.5);
-        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, sphere_uv, object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
+        return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, sphere_uv, object.atlas, object.material.y, object.material.z, object.material.w, max(object.rotation.w, 1.0), clamp(object.position.w, 0.0, 1.0));
     }
 
     var tmin = -1e30;
@@ -140,7 +140,7 @@ fn hit_object(index: u32, origin: vec3<f32>, direction: vec3<f32>) -> Hit {
     var box_uv = vec2<f32>(local_p.x / sizes.x + 0.5, local_p.y / sizes.y + 0.5);
     if (axis == 0u) { box_uv = vec2<f32>(local_p.z / sizes.z + 0.5, local_p.y / sizes.y + 0.5); }
     else if (axis == 1u) { box_uv = vec2<f32>(local_p.x / sizes.x + 0.5, local_p.z / sizes.z + 0.5); }
-    return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, box_uv, object.atlas, 0.5, 0.0, 0.5, 1.5, 0.0);
+    return Hit(true, t, origin + direction * t, normal, object.color.rgb, object.color.a, object.material.x, box_uv, object.atlas, object.material.y, object.material.z, object.material.w, max(object.rotation.w, 1.0), clamp(object.position.w, 0.0, 1.0));
 }
 
 fn ray_box(origin: vec3<f32>, direction: vec3<f32>, bounds_min: vec3<f32>, bounds_max: vec3<f32>) -> bool {
@@ -286,18 +286,24 @@ fn reflected_color(hit: Hit, direction: vec3<f32>, shadow_samples: u32) -> vec3<
     var current = hit;
     var ray_dir = direction;
     for (var bounce = 0u; bounce < 2u; bounce = bounce + 1u) {
-        if (current.reflectivity <= 0.001) { break; }
+        var refl_weight = clamp(current.reflectivity, 0.0, 1.0);
+        if (refl_weight <= 0.001 && current.roughness < 0.38) {
+            let ndotv = max(dot(current.normal, -ray_dir), 0.0);
+            let f0 = clamp(pow((current.ior - 1.0) / (current.ior + 1.0), 2.0) * current.specular * 2.0, 0.02, 0.16);
+            refl_weight = clamp(f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0), 0.0, 0.75) * (1.0 - current.roughness * 2.4);
+        }
+        if (refl_weight <= 0.001) { break; }
         let reflected = normalize(ray_dir - 2.0 * dot(ray_dir, current.normal) * current.normal);
         let origin = current.point + current.normal * 0.002;
         let next = hit_scene(origin, reflected);
+        let tint = mix(vec3<f32>(1.0), current.color, current.reflectivity);
         if (!next.found) {
-            let env = environment(reflected, current.roughness) * mix(vec3<f32>(1.0), current.color, current.reflectivity);
-            color = mix(color, env, clamp(current.reflectivity, 0.0, 1.0));
+            let env = environment(reflected, current.roughness) * tint;
+            color = mix(color, env, refl_weight);
             break;
         }
         let next_color = shade_hit(next, reflected, min(shadow_samples, 2u));
-        let tint = mix(vec3<f32>(1.0), current.color, current.reflectivity);
-        color = mix(color, next_color * tint, clamp(current.reflectivity, 0.0, 1.0));
+        color = mix(color, next_color * tint, refl_weight);
         current = next;
         ray_dir = reflected;
     }
@@ -312,6 +318,7 @@ fn trace_hit(surface_hit: Hit, direction: vec3<f32>, sample_index: u32, allow_gi
         let data = sample_data(uv);
         let extra = sample_extra(uv);
         hit.color = albedo.rgb;
+        hit.emissive = max(hit.emissive, albedo.a);
         hit.roughness = clamp(data.w, 0.03, 1.0);
         hit.metalness = clamp(data.z, 0.0, 1.0);
         hit.reflectivity = hit.metalness;
@@ -330,7 +337,23 @@ fn trace_hit(surface_hit: Hit, direction: vec3<f32>, sample_index: u32, allow_gi
     let primary_shadow = max(u32(uniforms.light_params.y), 1u);
     var color = reflected_color(hit, direction, primary_shadow);
 
-    if (allow_gi && uniforms.counts.y > 0u) {
+    if (hit.transmission > 0.01) {
+        let ndotv = max(dot(hit.normal, -direction), 0.0);
+        let f0 = clamp(pow((hit.ior - 1.0) / (hit.ior + 1.0), 2.0), 0.02, 0.16);
+        let fresnel = clamp(f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0), 0.0, 0.92);
+        var refracted = refract(direction, hit.normal, 1.0 / max(hit.ior, 1.0));
+        if (dot(refracted, refracted) < 0.0001) { refracted = direction; }
+        else { refracted = normalize(refracted); }
+        let t_hit = hit_scene(hit.point - hit.normal * 0.004, refracted);
+        var through = environment(refracted, hit.roughness);
+        if (t_hit.found) {
+            through = shade_hit(t_hit, refracted, min(primary_shadow, 2u));
+        }
+        let glass_tint = mix(vec3<f32>(1.0), hit.color, 0.35);
+        color = mix(color, through * glass_tint, hit.transmission * (1.0 - fresnel));
+    }
+
+    if (allow_gi) {
         let sample_count = max(sample_budget, 1u);
         let helper = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(hit.normal.y) < 0.9);
         let tangent = normalize(cross(hit.normal, helper));
