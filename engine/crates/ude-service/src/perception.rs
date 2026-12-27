@@ -288,7 +288,8 @@ pub fn collect_deterministic_qa(doc: &Document, workspace: Option<&Path>) -> Val
         }
 
         // occluded_layer by strictly higher z-order visible opaque layers.
-        if !empty_box {
+        // Skip 1-2px decorative hairline/grid rules to prevent false !OCC floods.
+        if !empty_box && layer.w > 2.0 && layer.h > 2.0 {
             let occluders: Vec<(f32, f32, f32, f32)> = layers[idx + 1..]
                 .iter()
                 .filter(|upper| is_opaque_occluder(upper))
