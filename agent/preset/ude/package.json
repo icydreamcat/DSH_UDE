@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-ude-preset",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "Dedicated UDE design agent preset.",
@@ -13,6 +13,6 @@
     "@local/dsh-ude-plan-guard": "file:../../guard"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.4.0-rc.1"
   }
 }

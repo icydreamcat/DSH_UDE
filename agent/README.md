@@ -22,9 +22,9 @@ agent/
 
 ## MCP 连接
 
-**当前桌面 profile 已启用并验证**（desktop profile，DSH 0.3.0-rc.1）：
+**当前桌面 profile 已启用并验证**（desktop profile，DSH 0.4.0-rc.1）：
 
-1. `@deepseek-ai/dsh-mcp-client@0.3.0-rc.1` 已安装到 desktop profile。
+1. `@deepseek-ai/dsh-mcp-client@0.4.0-rc.1` 已安装到 desktop profile。
 2. profile 的 `cordis.patch.yml` 已有 `mcp-ude` 行（本机路径，不提交）。
 3. 工具名形如 `mcp__ude__doc_create`；headless 与 desktop GUI 都实际调用过。
 

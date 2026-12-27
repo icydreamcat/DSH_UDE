@@ -3,7 +3,7 @@
 ## Current target
 
 ```text
-DSH 0.3.0-rc.1
+DSH 0.4.0-rc.1
 UDE engine 0.8.462
 ```
 
@@ -11,7 +11,7 @@ UDE engine 0.8.462
 `@local/dsh-ude-plan-guard` declare:
 
 ```json
-{ "engines": { "dsh": "^0.3.0-rc.1" } }
+{ "engines": { "dsh": "^0.4.0-rc.1" } }
 ```
 
 ## MCP configuration
@@ -23,7 +23,7 @@ serverName, transport, command, args, cwd, env,
 failOnStartupError, startupTimeoutMs, toolCallTimeoutMs, reconnect
 ```
 
-`toolLoading` is omitted; the current 0.3 default is `eager`. Add
+`toolLoading` is omitted; the current default is `eager`. Add
 `toolLoading: on-demand` only if a deployment deliberately wants lazy tool
 discovery.
 
