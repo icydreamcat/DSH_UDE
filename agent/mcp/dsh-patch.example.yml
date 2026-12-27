@@ -12,5 +12,8 @@
         args: ['mcp', '--stdio']
         env:
           UDE_WORKSPACE: '<workspace>'
+          # Optional: enable live Jiangtun ONNX visual perception (falls back to classical-v0 if unset)
+          # UDE_JIANGTUN_ONNX: '<models>/jiangtun-fovea-periph.onnx'
+          # ORT_DYLIB_PATH: '<tools>/onnxruntime.dll'
         failOnStartupError: true
         toolCallTimeoutMs: 120000

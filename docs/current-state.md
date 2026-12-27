@@ -14,7 +14,7 @@
 
 - Rust workspace：`ude-core` / `ude-gpu` / `ude-encode` / `ude-project` / `ude-mcp` / `ude-cli` / `ude-vectorize` / `ude-matte`，实验 `ude-scene3d`。
 - 边界基座：`ude-matte` 提供 `EdgeField` / `AlphaMatte`；矢量化/抠图尚未迁移。
-- MCP stdio：**116 tools / 12 resources / jobs**；`mcp-ude` active；`dsh-mcp-client` 0.2.2-rc.5；DSH rc.3 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
+- MCP stdio：**125 tools / 17 resources / jobs**；`mcp-ude` active；`dsh-mcp-client` 0.4.0-rc.1；DSH 0.4.0-rc.1 auto 协商已走 **2026-07-28 modern**（`server/discover` + per-request `_meta`）。
 - 模式：`rules` / `free` / `tool`；`tool` 走直接调用并强制 `planLock=false`，面板中锁写选项自动置灰；capability manifest 见 `ude://tool-manifest` / `ude tool-manifest`；tool-mode smoke 已验证无 agent 直调；HTTP 入口仍待 R11-4。
 - Toolsets：`all / design / session / project / audio / output / scene3d`。
 - 2D：Document / GPU / 图层 / 文字 / 矢量 / 图像 / 视频 / 音频 / PSD / `.udep` / jobs。
@@ -106,7 +106,8 @@ batch 已支持 mutation 后单次收尾渲染；统一 2D+3D FrameGraph / one e
 version:           v0.8.462
 tools:             125
 resources:         17
-tests:             171 targeted (ude-gpu 77 / ude-mcp 63 + 6 ignored / ude-service 24 / ude-cli 1 / jiangtun 6)
+tests:             173 targeted (ude-gpu 77 / ude-mcp 63 + 6 ignored / ude-service 24 / ude-cli 1 / jiangtun 8 --features onnx)
+perception:        jiangtun-onnx-v1 (v12_complex_fovea 3.62M FP32/INT8; env UDE_JIANGTUN_ONNX + ORT_DYLIB_PATH, fallback classical-v0)
 factory tests:     46 (1 skipped)
 toolsets:          all 125 / design 91 / session 39 / project 19 / audio 6 / output 9 / scene3d 6
 skills:            8（repo 发布索引）

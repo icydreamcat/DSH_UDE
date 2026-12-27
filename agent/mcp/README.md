@@ -52,6 +52,9 @@ dsh plugin --profile <profile> add '@deepseek-ai/dsh-mcp-client@0.4.0-rc.1'
           UDE_WORKSPACE: '<workspace>'
           UDE_KNOWLEDGE_DIR: '<repo>/knowledge'
           FFMPEG_PATH: '<tools>/ffmpeg.exe'
+          # 可选：启用江豚 v12 ONNX 视觉感知（未设置时自动无声回退到 classical-v0）
+          # UDE_JIANGTUN_ONNX: '<models>/jiangtun-fovea-periph.onnx'
+          # ORT_DYLIB_PATH: '<tools>/onnxruntime.dll'
         failOnStartupError: true
         startupTimeoutMs: 30000
         toolCallTimeoutMs: 300000
@@ -114,6 +117,7 @@ mcp__ude__job_status
 mcp__ude__job_cancel
 mcp__ude__job_list
 mcp__ude__job_resume
+mcp__ude__perception_observe
 ```
 
 ## Headless 联调命令
