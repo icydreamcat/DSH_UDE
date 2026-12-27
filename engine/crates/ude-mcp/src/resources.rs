@@ -61,7 +61,7 @@ pub(crate) fn resources_list() -> Value {
                 "uri": "ude://perception/aspect/{name}",
                 "name": "perception-aspect",
                 "mimeType": "application/json",
-                "description": "Aspect-sliced Jiangtun v1 observation (gaze|color|hierarchy|density|qa|motion), coordinate-free by default"
+                "description": "Aspect-sliced Jiangtun v1 observation (gaze|color|hierarchy|density|qa|motion|horizons), coordinate-free by default"
             },
             {
                 "uri": "ude://perception/{revision}",
@@ -348,7 +348,7 @@ pub(crate) fn read_resource(session: &mut EngineService, params: &Value) -> Resu
         }));
     }
     if let Some(key) = uri.strip_prefix("ude://perception/") {
-        if matches!(key, "gaze" | "color" | "hierarchy" | "density" | "qa" | "motion") {
+        if matches!(key, "gaze" | "color" | "hierarchy" | "density" | "qa" | "motion" | "horizons") {
             let slice = session.perception_aspect_slice(key)?;
             return Ok(json!({
                 "contents": [{

@@ -3090,8 +3090,8 @@ mod engine_service_session_tests {
         assert!(color.get("frameId").is_none(), "{color}");
         for k in ["temp", "sat", "dom", "pop"] { assert!(color["color"].get(k).is_some(), "{color}"); }
 
-        let hd = call_json(&mut session, 6, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["hierarchy", "density"] }));
-        assert!(hd["hierarchy"].is_object() && hd["density"].is_object() && hd.get("frameId").is_none(), "{hd}");
+        let hd = call_json(&mut session, 6, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["hierarchy", "density", "horizons"] }));
+        assert!(hd["hierarchy"].is_object() && hd["density"].is_object() && hd["horizons"].is_object() && hd.get("frameId").is_none(), "{hd}");
 
         let quiet = call_json(&mut session, 7, "perception_observe", json!({ "scale": 0.5, "mountain": mountain, "aspects": ["gaze"] }));
         assert_eq!(quiet["lvl"], "L0", "{quiet}");
@@ -3114,6 +3114,7 @@ mod engine_service_session_tests {
         assert!(read_resource_json(&mut session, "ude://perception/gaze")["gaze"].is_array());
         assert!(read_resource_json(&mut session, "ude://perception/color")["color"].is_object());
         assert!(read_resource_json(&mut session, "ude://perception/aspect/density")["density"].is_object());
+        assert!(read_resource_json(&mut session, "ude://perception/aspect/horizons")["horizons"].is_object());
         assert_eq!(read_resource_json(&mut session, "ude://perception/latest")["obs_version"], inverted["v"]);
         let diff = read_resource_json(&mut session, &format!("ude://perception/diff/{v1}/{v3}"));
         assert_eq!(diff["base"], v1, "{diff}");
