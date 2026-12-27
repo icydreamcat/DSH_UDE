@@ -87,3 +87,9 @@ python tools/research/jiangtun_synth.py --ude <path-to-ude-exe> --out <external-
 ```
 
 > 生成的图片、`specs.json`、`dataset.jsonl` 和 `eval_summary.json` 必须写入仓库外目录，禁止提交到仓库。
+
+## 6. 复杂多层分组与烘焙底板桥接约定（2026-12-28）
+
+- **分组主体紧包络提取（`ude-service::perception`）**：面向水生命多层工程，`observe_document` 会按顶层可见主体分组（`Group`）递归汇总非满幅可见子层的紧包络 `bbox` 并保留组语义 ID（如 `haruka-hero`、`title-lockup`），自动剔除纯背景组，避免 `regions / scanpath / horizons` 为空。
+- **Pass-B 烘焙满幅底板 9 宫格空间回退（`jiangtun`）**：当文档中存在占画幅 `>= 92%` 的满幅烘焙图像层（`is_media == true`）时，引擎不再把整张底图误算为 `100%` 权重单一区域（消除假阳性 `!HIJ`），而是保留未压平前景叠加层的真实 ID，并对未被覆盖的 9 宫格空间自动合成 `zone:TL..BR` 热点参与 `gaze` 与 `1s/3s/7s horizons` 排序。
+- **沙箱隔离**：所有涉及 `perception_observe` 的 A/B 对照测试须在独立文件系统沙箱 + 零历史会话 + 独立 `ude.exe mcp --stdio` 子进程中执行（详见 [agent-role-contract.md](agent-role-contract.md) §7）。

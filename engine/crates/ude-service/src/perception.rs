@@ -52,6 +52,149 @@ fn layer_kind_label(kind: LayerKind) -> &'static str {
     }
 }
 
+fn collect_visible_leaves<'a>(layers: &'a [Layer], out: &mut Vec<&'a Layer>) {
+    for layer in layers {
+        if !layer.visible {
+            continue;
+        }
+        if layer.kind == LayerKind::Group {
+            collect_visible_leaves(&layer.children, out);
+        } else {
+            out.push(layer);
+        }
+    }
+}
+
+fn layer_to_perception_box(layer: &Layer, canvas_area: f32) -> Option<LayerBox> {
+    if !layer.visible {
+        return None;
+    }
+    if layer.kind != LayerKind::Group {
+        return Some(LayerBox {
+            id: layer.id.clone(),
+            kind: layer_kind_label(layer.kind).to_string(),
+            x: layer.x,
+            y: layer.y,
+            w: layer.w,
+            h: layer.h,
+            fill: layer.fill.clone(),
+            is_media: matches!(layer.kind, LayerKind::Image | LayerKind::Scene3d),
+        });
+    }
+
+    let mut leaves = Vec::new();
+    collect_visible_leaves(&layer.children, &mut leaves);
+    if leaves.is_empty() {
+        return None;
+    }
+
+    let compute_union = |iter: &[&Layer]| -> Option<(f32, f32, f32, f32)> {
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut any = false;
+        for leaf in iter {
+            if leaf.w <= 0.0 || leaf.h <= 0.0 {
+                continue;
+            }
+            min_x = min_x.min(leaf.x);
+            min_y = min_y.min(leaf.y);
+            max_x = max_x.max(leaf.x + leaf.w);
+            max_y = max_y.max(leaf.y + leaf.h);
+            any = true;
+        }
+        any.then_some((min_x, min_y, (max_x - min_x).max(0.0), (max_y - min_y).max(0.0)))
+    };
+
+    // Prefer non-full-canvas leaves so a group containing a faint full-frame
+    // glow or helper rect does not inflate its tight subject bounding box.
+    let non_full: Vec<&Layer> = leaves
+        .iter()
+        .copied()
+        .filter(|leaf| leaf.w > 0.0 && leaf.h > 0.0 && (leaf.w * leaf.h) < 0.92 * canvas_area)
+        .collect();
+    let (x, y, w, h) = if !non_full.is_empty() {
+        compute_union(&non_full)?
+    } else {
+        compute_union(&leaves)?
+    };
+
+    let has_image = leaves.iter().any(|l| l.kind == LayerKind::Image);
+    let has_scene3d = leaves.iter().any(|l| l.kind == LayerKind::Scene3d);
+    let is_media = has_image || has_scene3d;
+    let text_leaves: Vec<&Layer> = leaves
+        .iter()
+        .copied()
+        .filter(|l| l.kind == LayerKind::Text)
+        .collect();
+    let kind = if has_image {
+        "image"
+    } else if has_scene3d {
+        "scene3d"
+    } else if !text_leaves.is_empty()
+        && (text_leaves.len() * 10 >= leaves.len() * 3
+            || text_leaves.iter().any(|l| l.h >= 40.0))
+    {
+        "text"
+    } else {
+        "group"
+    };
+    let fill = if leaves.len() == 1 {
+        leaves[0].fill.clone()
+    } else {
+        None
+    };
+
+    Some(LayerBox {
+        id: layer.id.clone(),
+        kind: kind.to_string(),
+        x,
+        y,
+        w,
+        h,
+        fill,
+        is_media,
+    })
+}
+
+fn extract_perception_layers(doc: &Document) -> Vec<LayerBox> {
+    let canvas_w = doc.composition.canvas.width as f32;
+    let canvas_h = doc.composition.canvas.height as f32;
+    let canvas_area = (canvas_w * canvas_h).max(1.0);
+
+    let top_visible: Vec<&Layer> = doc
+        .composition
+        .layers
+        .iter()
+        .filter(|l| l.visible)
+        .collect();
+
+    // If the entire canvas sits inside a single wrapper group, unwrap one level
+    // so its direct subject groups/layers are evaluated individually.
+    let subjects: Vec<&Layer> = if top_visible.len() == 1 && top_visible[0].kind == LayerKind::Group
+    {
+        let child_visible: Vec<&Layer> = top_visible[0]
+            .children
+            .iter()
+            .filter(|c| c.visible)
+            .collect();
+        let wrapper_full = (top_visible[0].w * top_visible[0].h) >= 0.92 * canvas_area;
+        if wrapper_full && child_visible.len() > 1 {
+            child_visible
+        } else {
+            top_visible
+        }
+    } else {
+        top_visible
+    };
+
+    subjects
+        .into_iter()
+        .filter_map(|layer| layer_to_perception_box(layer, canvas_area))
+        .collect()
+}
+
 /// Bridge a UDE [`Document`] and rendered RGBA buffer into [`PerceptionPort::observe`].
 pub fn observe_document(
     backend: &dyn PerceptionPort,
@@ -62,21 +205,7 @@ pub fn observe_document(
         height: input.document.composition.canvas.height,
         background: input.document.composition.canvas.background.clone(),
     };
-    let layers: Vec<LayerBox> = input
-        .document
-        .renderable_layers()
-        .into_iter()
-        .map(|layer| LayerBox {
-            id: layer.id.clone(),
-            kind: layer_kind_label(layer.kind).to_string(),
-            x: layer.x,
-            y: layer.y,
-            w: layer.w,
-            h: layer.h,
-            fill: layer.fill.clone(),
-            is_media: matches!(layer.kind, LayerKind::Image | LayerKind::Scene3d),
-        })
-        .collect();
+    let layers = extract_perception_layers(input.document);
 
     let j_input = jiangtun::PerceptionInput {
         canvas,
@@ -549,5 +678,67 @@ mod tests {
         let hero = snap.regions.iter().find(|r| r.id == "hero").expect("hero region");
         assert!(hero.weight_pct > 0 && hero.weight_pct <= 100);
         assert_eq!(hero.driver, "L");
+    }
+
+    #[test]
+    fn observe_document_extracts_tight_group_bboxes_and_skips_bg_group() {
+        let (w, h) = (120u32, 180u32);
+        let mut doc = Document::new(w, h, "#0C1526").unwrap();
+
+        doc.add_layer(rect_layer("bg-fill", 0.0, 0.0, w as f32, h as f32, "#0C1526"))
+            .unwrap();
+        doc.group_layers(&["bg-fill".to_string()], Some("abyss-pearl-ground".to_string()), None)
+            .unwrap();
+
+        doc.add_layer(rect_layer("hero-img", 24.0, 14.0, 72.0, 96.0, "#F0D0C0"))
+            .unwrap();
+        doc.group_layers(&["hero-img".to_string()], Some("haruka-hero".to_string()), None)
+            .unwrap();
+
+        let mut title_txt = rect_layer("title-cn", 8.0, 82.0, 78.0, 52.0, "#EAE0D0");
+        title_txt.kind = LayerKind::Rect;
+        doc.add_layer(title_txt).unwrap();
+        doc.group_layers(&["title-cn".to_string()], Some("title-lockup".to_string()), None)
+            .unwrap();
+
+        doc.add_layer(rect_layer("seal-dot", 76.0, 118.0, 34.0, 30.0, "#E04A38"))
+            .unwrap();
+        doc.group_layers(&["seal-dot".to_string()], Some("koi-tide-emblem".to_string()), None)
+            .unwrap();
+
+        let mut specs_txt = rect_layer("specs-line", 8.0, 148.0, 62.0, 22.0, "#D8E0EA");
+        specs_txt.kind = LayerKind::Rect;
+        doc.add_layer(specs_txt).unwrap();
+        doc.group_layers(&["specs-line".to_string()], Some("tactical-reading".to_string()), None)
+            .unwrap();
+
+        let mut rgba = blank_rgba(w, h, 0x0C, 0x15, 0x26);
+        fill_rect(&mut rgba, w, h, 24, 14, 72, 96, [0xF0, 0xD0, 0xC0]);
+        fill_rect(&mut rgba, w, h, 8, 82, 78, 52, [0xEA, 0xE0, 0xD0]);
+        fill_rect(&mut rgba, w, h, 76, 118, 34, 30, [0xE0, 0x4A, 0x38]);
+        fill_rect(&mut rgba, w, h, 8, 148, 62, 22, [0xD8, 0xE0, 0xEA]);
+
+        let backend = ClassicalPerceptionBackend;
+        let snap = observe_document(
+            &backend,
+            &PerceptionInput {
+                document: &doc,
+                doc_revision: 1,
+                rgba: &rgba,
+                width: w,
+                height: h,
+                mountain: None,
+            },
+        )
+        .expect("observe_document should extract grouped subjects");
+
+        let ids: Vec<&str> = snap.regions.iter().map(|r| r.id.as_str()).collect();
+        assert!(!ids.contains(&"abyss-pearl-ground"), "bg group should be skipped: {ids:?}");
+        for expected in ["haruka-hero", "title-lockup", "koi-tide-emblem", "tactical-reading"] {
+            assert!(ids.contains(&expected), "missing {expected} in {ids:?}");
+        }
+        assert!(!snap.scanpath.is_empty());
+        let seal = snap.regions.iter().find(|r| r.id == "koi-tide-emblem").unwrap();
+        assert!(seal.bbox[2] < 0.40 && seal.bbox[3] < 0.30, "expected tight seal bbox, got {:?}", seal.bbox);
     }
 }
