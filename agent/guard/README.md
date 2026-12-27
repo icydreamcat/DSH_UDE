@@ -18,11 +18,11 @@ and enforces:
 - preview/full-resolution budgets;
 - a structural checkpoint before final export.
 
-Add this row to the UDE preset's `plugins` list:
+The UDE preset imports this module as a package dependency:
 
 ```yaml
 - id: ude-plan-guard
-  name: './plan-guard.mjs'
+  name: '@local/dsh-ude-plan-guard'
   config:
     planPath: '<explicit plan path>'; omit to use $DSH_PROFILE_DIR/ude-plan.json
     minMutationsBetweenPreviews: 3
@@ -30,9 +30,16 @@ Add this row to the UDE preset's `plugins` list:
     maxFullPreviews: 3
 ```
 
-Relative plugin paths in a preset are resolved against the installed preset
-directory; the installation step must copy or rewrite this module like the
-other local preset plugins.
+With a `link:` profile install, DSH 0.4 resolves this package from the linked
+preset's checkout. Install the preset's declared dependency before reloading:
+
+```bash
+pnpm --dir agent/preset/ude install --ignore-scripts
+```
+
+A `file:` bundle installation installs the dependency automatically. A failed
+mount appears in the Agent preset roster as
+`ude-plan-guard (@local/dsh-ude-plan-guard): never started`.
 
 Test without installing anything:
 

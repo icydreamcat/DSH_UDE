@@ -14,6 +14,26 @@ UDE engine 0.8.462
 { "engines": { "dsh": "^0.4.0-rc.1" } }
 ```
 
+## Preset dependency resolution
+
+DSH 0.4 resolves a package-named child plugin from the installed preset
+package. When the desktop profile links `@local/dsh-ude-preset` from this
+checkout (`link:`), the preset's declared `@local/dsh-ude-plan-guard`
+dependency must be installed in that checkout:
+
+```bash
+pnpm --dir agent/preset/ude install --ignore-scripts
+```
+
+`agent/preset/ude/pnpm-lock.yaml` pins this local dependency. A `file:`
+installation done by `plugin_manager` installs the declared dependency with
+the bundle; a `link:` installation does not install the checkout's
+dependencies. A failed mount reports
+`ude-plan-guard (@local/dsh-ude-plan-guard): never started` in the Agent
+preset roster. After installing the missing dependency, toggle the
+`preset-ude` row off and on, or restart DSH, so the definition is mounted
+again.
+
 ## MCP configuration
 
 The shared profile row uses only fields supported by the current client:

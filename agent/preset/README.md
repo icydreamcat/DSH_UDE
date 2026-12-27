@@ -40,7 +40,7 @@ base plus the UDE rows below:
           text: |-
             <AGENT_POLICY.md>
       - id: ude-plan-guard
-        name: './guard/plan-guard.mjs'
+        name: '@local/dsh-ude-plan-guard'
         config:
           planPath: '<explicit plan path>'; omit to use $DSH_PROFILE_DIR/ude-plan.json
           minMutationsBetweenPreviews: 3
@@ -49,9 +49,17 @@ base plus the UDE rows below:
       # plus the deployment's standard tool rows (fs, web, bash, skills, ...)
 ```
 
-The two local modules are **preset-scoped** plugins, not Host bundles. Do not
+The guard is a **preset-scoped** package dependency, not a Host bundle. Do not
 install `agent/guard` or `agent/policy` with `plugin_manager install_bundle`:
 that would mount them in the Host plane and affect every agent in the profile.
+
+DSH 0.4 resolves the package-named guard from the installed preset package.
+With the desktop profile's `link:` install, run
+`pnpm --dir agent/preset/ude install --ignore-scripts` once in the checkout so
+its declared dependency is present; the checked-in
+`agent/preset/ude/pnpm-lock.yaml` pins that local dependency. A `file:` bundle
+installation installs it automatically. After fixing a previously failed
+mount, toggle the `preset-ude` row off and on or restart DSH.
 
 ## Required checks before use
 
