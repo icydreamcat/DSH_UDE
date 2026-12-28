@@ -4,28 +4,11 @@
 
 [服务层](../engine/crates/ude-service/src/perception.rs)提取文档信息并执行规则检查。[MCP 适配器](../engine/crates/ude-mcp/src/tools/perception.rs)处理请求与响应。感知后端和合成评估工具由 [JIANGTUN 子模块](../deps/jiangtun)提供。
 
-## 1. 观察标识
+## 1. 观察请求
 
-```text
-Driver: L=亮度/尺度  C=色度对比  K=边缘/结构对比  M=时序运动
-Zone:   9宫格 TL|TC|TR|ML|MC|MR|BL|BC|BR（可作 id@ZONE 后缀）
-Flags:  !HIJ=预测路径偏离预期  !CLUT=过度拥挤  !CLIP=裁切/越界  !OCC=遮挡
-        !LOWC=低对比  !TINY=过小元素  !EMPTY=空白/缺失  !ASSET=资产异常
-Policy: 按 aspects 切片返回，默认不内联图像；L3 或 debug=true 时提供帧与可选区域引用。
-```
+`aspects` 接受单个名称或名称数组，默认只返回 `gaze`。`scale` 默认值为 0.5，取值限制在 0.1 至 1.0 之间。提供 `frame_id` 时直接读取缓存帧。`mountain` 缺省时，服务读取文档扩展 `ude.mountain` 中的预期顺序。
 
-## 2. 观察维度与响应片段示例
-
-| aspect | 职责 | 紧凑 JSON 示例 |
-|---|---|---|
-| `gaze` | 预测注视顺序、`weight%` 与主驱动因子 | `{"gaze":[["title@TC",62,"L"],["cta@BR",24,"C"]]}` |
-| `color` | 显著色度/对比与灰阶关系摘要 | `{"color":{"bg":"#14181E","pop":"#FF3B1F","max_chroma":0.86}}` |
-| `hierarchy` | 层级与预期路径的匹配结果 | `{"hierarchy":{"expected":["title","decor"],"match":false}}` |
-| `density` | 区域拥挤度与留白比例 | `{"density":{"coverage":0.34,"hotspots":1}}` |
-| `qa` | 确定性引擎约束告警（裁切/遮挡/越界） | `{"qa":{"ok":true,"flags":["!HIJ:decor>title"]}}` |
-| `motion` | 帧间注意力迁移与时序突出度（v1.5 预留） | `{"motion":{"delta":0.18,"lead":"hero"}}` |
-
-下例显式请求 L2 级别的五个维度。省略 `mode` 时使用 `auto`，省略 `scale` 时使用 0.5。
+下例请求 L2 快照的五个维度。`title` 和 `decor` 为示例文档中的图层标识符。
 
 ```json
 {
@@ -36,19 +19,40 @@ Policy: 按 aspects 切片返回，默认不内联图像；L3 或 debug=true 时
 }
 ```
 
-## 3. L0–L3 状态规则与逐修订缓存复用
+## 2. 响应字段
 
-| 级别 | 触发条件 | 返回载荷 | 建议通知调用方 |
-|---|---|---|---|
-| **L0** | 同一 `doc_revision` 缓存命中，或无显著感知变化 | 仅返回版本与复用标记 | 否 |
-| **L1** | 区域权重/位置出现轻微变化且未改变主次顺序 | 仅追加相对 `base_version` 的结构 `delta` | 可选（低优先级） |
-| **L2** | 主注视点变化、预测路径偏离预期（`!HIJ`）或首次观察 | 返回按 `aspects` 切片的完整紧凑 JSON | 是 |
-| **L3** | 连续冲突、低置信度或显式 `mode: "l3"` 请求 | 附带 `ude://frame/<frame_id>` 及可选 ROI 提示 | 是 |
+公共字段包括观察版本 `v`、观察级别 `lvl`、是否建议继续处理 `wake` 和诊断标记 `flags`。下表列出各维度的响应片段，示例数值仅用于说明数据结构。
 
-缓存原则：
-- 渲染帧按 `(revision, width, height, scale, format)` 复用；命中条件还取决于对应帧是否仍在缓存中。
-- 历史观察保持前缀稳定，优先追加 L1 差量；周期性 L2 快照防止状态漂移。
-- `perception_observe` 不内联图像。在 L3 或 `debug=true` 时，响应包含 `frameId` 和 `ude://frame/{id}` 引用，可附 `?roi=x,y,w,h`。
+| 维度 | 含义 | 响应片段 |
+| --- | --- | --- |
+| `gaze` | 预测顺序、区域权重百分数与主导因素 | `{"gaze":[["title",62,"L"],["decor",38,"C"]]}` |
+| `color` | 色温类别、饱和度、主色与对比关系 | `{"color":{"temp":"warm","sat":72,"dom":[["#FF3311",60]],"pop":["decor"],"clash":[]}}` |
+| `hierarchy` | 权重层级及分离程度 | `{"hierarchy":{"tiers":[["title"],["decor"]],"sep":61,"flat":[]}}` |
+| `density` | 信息密度、拥挤程度与空间分布 | `{"density":{"info":34,"clutter":18,"crowded":[],"quiet":["BL","BR"]}}` |
+| `qa` | 文档质量检查结果 | `{"qa":{"ok":true,"criticalCount":0,"flags":[]}}` |
+| `motion` | 运动诊断。缺少时序信息时返回静态帧标记 | `{"motion":{"status":"static_frame","segs":[]}}` |
+| `horizons` | 1 秒、3 秒、7 秒的区域排序和权重。示例表示后端未提供此项 | `{"horizons":{"status":"unavailable"}}` |
+
+经典后端以 `L`、`C`、`K` 分别表示亮度、色度与结构对比。热点标识符可带 `@ZONE` 后缀，九宫格从上至下依次为 `TL/TC/TR`、`ML/MC/MR`、`BL/BC/BR`。`mtn` 单独记录预测与预期顺序的匹配结果。
+
+顶层 `flags` 合并感知标记与文档质量标记。`!HIJ` 表示预测首位与预期首位不一致，`!CLUT` 表示区域拥挤。`qa.flags` 只包含质量检查产生的标记，如 `!CLIP`（裁切或严重越界）、`!OCC`（遮挡）、`!LOWC`（低对比度）、`!TINY`（文字过小）、`!EMPTY`（图层几何为空）和 `!ASSET`（资源缺失）。
+
+## 3. 观察级别与缓存
+
+[会话服务](../engine/crates/ude-service/src/command.rs)在 `auto` 模式下优先比较文档修订号与预期顺序的哈希值。两者均匹配最近的观察记录时，服务复用原版本并返回 L0。其余请求按下表从上到下判定，写入新的观察版本。表中 `gaze` 的格式适用于请求该维度且 `debug=false` 的情况。
+
+| 级别 | 判定条件 | `gaze` 及相关字段 | `wake` |
+| --- | --- | --- | --- |
+| L3 | 显式 `l3`，或自动模式下存在严重质量问题，或自动模式下预测首位不匹配且顺序相关系数为负 | 完整区域行，另附帧引用与可选区域引用 | `true` |
+| L2 | 首次观察、显式 `l2`、累计 5 次 L1，或前次区域数非零且增删总数超过前次区域数的一半 | 完整区域行 | `true` |
+| L0 | 自动模式下，无达到阈值的权重变化，无区域增删，预测顺序和对齐结果均未变 | `"same"`，仍可读取其他请求维度 | `false` |
+| L1 | 其余情况，包括未触发 L2 的显式 `l1` 请求 | 当前标识符序列、基准版本 `b` 与权重变化 `d`（百分点） | `true` |
+
+区域权重之差保留四位小数，绝对值至少为 0.015 时计入差量。单独出现 `!HIJ` 不足以判定顺序反转。
+
+渲染帧缓存与观察缓存分别维护。预览帧标识由修订号、画布尺寸、缩放比例和格式构成。观察缓存键不包含 `scale` 或 `frame_id`，因此在同一修订上比较不同分辨率或不同帧时，应显式请求 `l2` 重新计算。
+
+`perception_observe` 不内联图像。L3 或 `debug=true` 时，MCP 适配器添加 `frameId` 和 `observe` 数组，包含 `ude://frame/{id}` 以及可选的 `?roi=x,y,w,h` 像素区域引用。调试模式还会返回 `debugSnapshot` 和所请求的完整区域行。
 
 ## 4. 后端选择与方法范围
 
