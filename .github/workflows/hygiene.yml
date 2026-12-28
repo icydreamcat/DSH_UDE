@@ -14,6 +14,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - name: Check repo hygiene
         shell: pwsh
         run: ./tools/dev/check-repo-hygiene.ps1
