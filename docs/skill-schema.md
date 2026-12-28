@@ -1,22 +1,22 @@
-# Skill Schema 与提炼工具
+# 知识包数据模式与校验方法
 
 > 配套：[architecture.md](architecture.md)、[factory README](../tools/factory/README.md)。
 > Schema 源文件：[schemas/skill.schema.json](../schemas/skill.schema.json)。
 
-## 1. Skill 是合同，不是文章
+## 1. 知识包组成
 
-一个可执行 skill 至少包含：
+可执行知识包的文件分工如下。
 
 ```text
 manifest.yaml    # 选择器 + 证据入口
-SKILL.md         # 给 agent 的判断、边界、步骤
-recipe.yaml      # 给编译器/引擎的 tool + params
+SKILL.md         # 智能体使用的判断依据、适用范围和操作步骤
+recipe.yaml      # 工具名称及参数
 references.json  # URL/作者/license/测量/confidence
-tests/brief.json # 中性 brief + 预期
+tests/brief.json # 测试任务与预期结果
 CHANGELOG.md
 ```
 
-没有 `recipe.yaml` 的 technique 只能算 reference，不能算可执行 skill。
+未提供 `recipe.yaml` 的技法包仅供参考。
 
 ## 2. 目录
 
@@ -28,9 +28,10 @@ knowledge/
     profiles/<id>/
     styles/<id>/
     techniques/<id>/
+  specialties/<id>/
 ```
 
-Factory 的 draft 不直接进仓库：
+待审草稿保存在运行工作区。
 
 ```text
 <UDE_WORKSPACE>/research/<slug>/draft/
@@ -46,7 +47,7 @@ Factory 的 draft 不直接进仓库：
 
 ![UDE Skill Studio](assets/skill-studio.png)
 
-只有通过 `publish` gate 后，才复制到 `knowledge/skills/logic|profiles|styles|techniques/<id>/`。默认需要人工签字；系统级强制规则（`logic/process`，如 `plan-before-mutate`）由 owner 明确授权后以 `system-policy` 发布，不走人工审美审批。
+常规知识包经人工批准后发布到 `knowledge/`。系统级流程规则须由仓库负责人明确授权，并以 `system-policy` 记录。
 
 ## 3. Manifest
 
@@ -71,11 +72,11 @@ tags: ["poster"]
 source: {"kind": "design", "design_sha256": "…"}
 ```
 
-`checks` 是给未来 gate 的引用；v1 不执行、不阻塞。
+`checks` 列出预期检查项，v1 仅保存这些引用。
 
-### 3.1 Style 是“技法指示层”，不是外观清单
+### 3.1 风格与技法之间的关系
 
-`layer: style` 的 skill 应提供可执行的 `style_contract`：
+`layer: style` 的知识包通过 `style_contract` 描述选择规则。以下示例展示逻辑结构，使用 `yaml_lite` 时需将嵌套对象写为单行 JSON 值。
 
 ```yaml
 style_contract:
@@ -92,25 +93,11 @@ style_contract:
   gates: ["need stated before style", "each technique inside the range or deviation justified"]
 ```
 
-语义：
+风格包给出技法选择依据、适用区间及排除条件。具体内容、色值、字体与网格尺寸来自任务要求和设计计划。可选的 `style_contract` 供分配过程读取。随包提供的 `recipe.yaml` 用于验证操作的可执行性。
 
-```text
-brief 先说明“需要什么”
-→ style 选择/排除原则
-→ style 按需路由 technique
-→ technique 在该 style 的区间内执行
-→ gate 检查“是否用在该用的地方”
-```
+### 3.2 风格库的组织方式
 
-Style **不**决定具体内容、精确颜色、字体或网格 pitch；这些来自 brief/plan。
-Style **要**决定：需要哪些技法、为什么需要、技法在该风格中的合理区间，以及什么情况下不该调用。
-
-Manifest 允许可选 `style_contract: object`；它是 selector/compiler 的输入，不是渲染模板。
-Style 可另带 `recipe.yaml` 作为参考执行（证明操作可在 UDE 上跑通），但 recipe 不是固定作品模板。
-
-### 3.2 Style 是一个库
-
-一个 style 包可带 `library.yaml`：
+风格包可使用 `library.yaml` 定义章节与条目。
 
 ```yaml
 schemaVersion: 1
@@ -131,16 +118,16 @@ entries:
 ## 4. Recipe
 
 ```yaml
-id: "halftone"
+id: "rectangle-example"
 version: 1
-steps: [{"tool": "doc_create", "params": {"width": 800, "height": 600}}]
-expect: ["report.layer_count >= 1"]
+steps: [{"tool":"doc_create","params":{"width":800,"height":600}},{"tool":"layer_add","params":{"x":80,"y":120,"w":640,"h":220,"fill":"#20241C"}},{"tool":"render_preview","params":{"scale":0.5}}]
+expect: ["report.layer_count == 1"]
 ```
 
 - `steps[].tool` 必须是当前 `engine` 的 MCP 工具名。
 - `steps[].params` 是对应工具的参数对象。
 - 最多 80 步；超出时截断并写 warning（validator 会报）。
-- `run` 会真实启动 `ude mcp --stdio` 执行 recipe；没有二进制时只做静态校验。
+- `run` 启动 `ude mcp --stdio` 执行配方。找不到引擎时将报告错误。只需静态校验时使用 `validate`。
 
 ## 5. References
 
@@ -160,207 +147,29 @@ expect: ["report.layer_count >= 1"]
 
 - 只存 URL + 元数据 + 测量 + 短引用；不存版权图片。
 - `design://sha256/<hash>` 和 `trace://sha256/<hash>` 是本地来源标识，不是公开 URL。
-- style 发布前至少 3 条 HTTP reference；technique 至少 1 条证据。
+- 风格和技法的证据要求见第 7 节。
 
-## 6. 提炼工具
+## 6. 资料提取与审核
 
-入口：
+[Skill Factory 使用说明](../tools/factory/README.md)列出从网页、设计文档和调用记录生成草稿的命令，以及分类管理、翻译缓存和相似条目合并方法。资料提取、结构检查、配方执行和人工审核分别产生独立记录。
 
-```bash
-python tools/factory/ude_skill.py distill \
-  --design <workspace>/projects/<slug>/design.json \
-  --id <id> --name "<name>" --layer technique \
-  --brief <notes.md> \
-  --url https://example.com/reference
-```
-
-从已解决问题的 MCP trace 提炼：
-
-```bash
-python tools/factory/ude_skill.py distill \
-  --trace <workspace>/traces/session.jsonl \
-  --id <id> --name "<name>" --layer technique
-```
-
-校验、真实执行、发布：
-
-```bash
-python tools/factory/ude_skill.py validate <draft>
-python tools/factory/ude_skill.py run <draft> --workspace <workspace>
-python tools/factory/ude_skill.py publish <draft> \
-  --approved-by "<human>" --confirm
-```
-
-## 6.1 自动抓取 + AI 初筛
-
-```bash
-python tools/factory/ude_skill.py collect \
-  --url https://example.com/article \
-  --url https://example.com/reference \
-  --id editorial-grid --name "Editorial grid" --layer style \
-  --category editorial \
-  --brief "quiet cultural journal" --heuristic
-```
-
-- `collect` 抓 HTML/plain、基础 PDF（pypdf 优先，否则 stdlib）；视频仍记 `unsupported_*`。
-- 图片只做 48×48 采样后的 palette/brightness/contrast，不保存原图。
-- 正文只写入 `<workspace>/research/<id>/sources.jsonl`，不进 skill 发布包。
-- `ai_review.json` 由 AI 或 heuristic 生成，包含 summary / tags / category / quality / claims / risks。
-- `dedupe.json` 用 TF-IDF cosine 找近似重复，人工决定合并/发布。
-- `--heuristic` 强制规则筛选；默认读取 LLM 配置。
-
-LLM 环境变量（任选）：
-
-```text
-UDE_LLM_PROVIDER=openai
-UDE_LLM_BASE_URL=https://api.openai.com/v1
-UDE_LLM_API_KEY=...
-UDE_LLM_MODEL=gpt-4o-mini
-
-# 或本地命令：stdin 收 {"prompt": ...}，stdout 返回 JSON
-UDE_LLM_PROVIDER=command
-UDE_LLM_COMMAND="my-local-model"
-```
-
-## 6.2 人工 Review Studio
-
-```bash
-python tools/factory/ude_skill.py studio --workspace <workspace>
-# 不带子命令也默认启动 Studio；默认自动打开浏览器，服务器环境加 --no-open
-# http://127.0.0.1:8765/
-```
-
-界面能力：
-
-- 搜索名称/标签/摘要/来源；
-- 按 status / category / layer 过滤；
-- 查看 AI summary、tags、quality、claims、risks、validation；
-- 编辑 tags / category / reviewer / notes；
-- 可直接切换大类（layer），分类选项随之切换；保存后发布路径跟着变；
-- 在“细分分类”下拉的最后一栏选择“＋ 新增分类…”，四层都可新增；新分类追加到该层列表最后并标记 `custom: true`；
-- 审核人首次填写后存到 `<workspace>/config/studio.json`，后续自动填入；首次前默认系统用户名；
-- tags 显示中文翻译，但保存英文 key；tags 是检索关键词，不是分类；
-- 原文 / 中文可手动切换；正文是一次生成、按 `sourceHash` 缓存到 `translations.zh.json`；provider 可用环境变量或本机 `<workspace>/config/translation.json`，未配置时只翻标签；
-- 批准 / 搁置 / 拒绝；只有 approved 才能发布；
-- 发布时 publisher 必须与审核人一致。
-
-## 6.3 四层分类
-
-分类不是与 layer 并列的全局标签，而是**挂在四层之下**：
-
-```text
-logic       逻辑
-profile     画像
-style       风格
-technique   技法
-  └── category 细分
-```
-
-`knowledge/categories.json`（v2）：
-
-```json
-{"schemaVersion": 2, "layers": [
-  {"id": "style", "name": "Style", "nameZh": "风格", "categories": [
-    {"id": "constructivism", "name": "Constructivism", "nameZh": "构成主义",
-     "logic": "diagonal axes, red/black/white, industrial type",
-     "logicZh": "对角线轴、红黑白、工业字体"},
-    {"id": "modernism", "name": "Modernism", "nameZh": "现代主义",
-     "logic": "mathematical grid, neutral sans-serif",
-     "logicZh": "数学网格、中性无衬线"}
-  ]},
-  {"id": "technique", "name": "Technique", "nameZh": "技法", "categories": [
-    {"id": "grid", "name": "Grid", "nameZh": "网格"}
-  ]}
-]}
-```
-
-- `manifest.layer` 决定合法分类范围；`manifest.category` 只存英文 id。
-- 每个 style 带自己的 `logic` / `logicZh`（该风格独有的构成逻辑），全局通用逻辑才放 `logic` 层；同名 id 可出现在不同层（如 `logic/other` 与 `style/other`）。
-- UI 显示中文（`nameZh`），保存/索引仍是英文 id。
-- 自定义分类通过 `/api/category` 指定 `layer`，只加到该层；建议同时给英文 `id`。中文名只做显示，最终 `manifest.category` 始终是英文 id。
-- 物理发布路径：`knowledge/skills/logic|profiles|styles|techniques/<id>/`。
-
-
-`distill` 做的是**确定性提炼**：
-
-- 从 `design.json` 量出 canvas / palette / 字阶 / 栅格 / effects / filters / motion / layer kinds；
-- 生成一个基于真实文档的 recipe（不是凭空写的模板）；
-- 生成 manifest / SKILL.md / references / test fixture / analysis / claims / review；
-- 没有 LLM 推断审美；`--thesis` / `--when` / `--brief` 由人或 agent 提供判断。
-
-## 6.4 入库后合并
-
-`consolidate` 只扫描已发布 skill，按 `(layer, category)` 找高相似组：
-
-```text
-published A + published B
-  → similarity >= threshold
-  → merge draft（pending review）
-  → human approve/publish
-  → A/B status=deprecated, supersededBy=merged
-```
-
-- merge draft 带 `merge.json`：`mergedFrom`、`canonical`、`pairs`；
-- 合并会重新组织 thesis / SKILL 的共同逻辑，并保留来源差异；
-- 不删除旧包，不复制版权素材；
-- 可执行 skill 默认不自动合并，避免 recipe 语义变化。
-
-## 6.4 入库后合并
-
-`consolidate` 只扫描已发布 skill，按 `(layer, category)` 找高相似组：
-
-```text
-published A + published B
-  → similarity >= threshold
-  → merge draft（pending review）
-  → human approve/publish
-  → A/B status=deprecated, supersededBy=merged
-```
-
-- merge draft 带 `merge.json`：`mergedFrom`、`canonical`、`pairs`；
-- 合并会重新组织 thesis / SKILL 的共同逻辑，并保留来源差异；
-- 不删除旧包，不复制版权素材；
-- 可执行 skill 默认不自动合并，避免 recipe 语义变化。
-
-## 7. Validation
+## 7. 校验与发布
 
 `validate` 检查：
 
 1. `schemas/skill.schema.json` 的 manifest/recipe/reference/test/ai-review/review/dedupe 结构；
 2. recipe 工具名是否存在于 `docs/mcp-tools.md`；
-3. SKILL.md 体积（12k 字符上限）；
-4. technique 至少一条证据；style 发布前至少三条 HTTP 引用；
+3. `SKILL.md` 去除首尾空白后至少 120 个字符。全文上限为 v1 的 12,000 个字符或 v2 的 24,000 个字符。v2 还需检查必填章节。
+4. 技法包至少一条证据。常规风格包发布前至少三条 HTTP 引用。`curated-v2` 存在参考条目但 HTTP 引用不足三条时，校验器给出警告。
 5. reference license/retrieved_at/confidence 结构；
 6. `knowledge/index.json` 重复 id 提示。
 
-发布 gate：
+发布时须指定 `--approved-by` 和 `--confirm`。校验错误会阻止发布。代理不得独立批准常规知识包，系统级规则仅在负责人明确授权后使用 `--approved-by system-policy`，仍需 `--confirm`。
 
-- `publish` 必须有 `--approved-by` 和 `--confirm`；系统 policy 例外使用 `--approved-by system-policy`，但仍需 `--confirm`；
-- 有 validation error 时拒绝；
-- 复制后把 `status` 改为 `published`，写 index + CHANGELOG；
-- index 条目带 `layer` / `category` / `summary` / `when` / `requires` / `logic` / `always` / `tags` / `tokenEstimate`，供 selector 摘要检索；
-- Agent 不能在没有人工名字的情况下单独 publish；唯一例外是 owner 明确授权的系统级流程守则。
+发布程序将状态设为 `published`，更新索引和变更记录。索引中的 `layer`、`category`、`summary`、`when`、`requires`、`logic`、`always`、`tags` 和 `tokenEstimate` 用于摘要检索与候选分配。
 
-## 8. 当前边界
+## 8. 运行时与证据范围
 
-- URL collect 支持 HTML/plain 和基础 PDF；扫描 PDF/复杂字体、视频仍会失败并明确标记。
-- 图片只做采样测量，不做构图识别；不保存原图。
-- AI 是可选 provider；没有 key/command 时使用 heuristic，并在 `ai_review.provider` 标明。
-- dedupe 是本地 TF-IDF 近似查重，不是语义 embedding；人工决定合并。
-- Rust runtime 的 `skill.search/read/compile` 仍是下一阶段；当前是 Factory 侧工具。
-- 当前 repo 索引只有 1 条 published（`logic/plan-before-mutate`），另有 7 个 repo logic draft；Factory staging `output/research` 有 192 个 draft 包（177 pending + 14 approved + 1 缺 review；20 logic + 121 technique + 23 style + 28 profile），未发布。Python 侧已有 `style-router` 加权 resolver 原型，Rust runtime selector 尚未实现。
+图像抽样只度量颜色和亮度等统计量。TF-IDF 余弦相似度用于筛选候选重复项。构图评价和合并决定需要人工复核。初筛方法记录在 `ai_review.provider`，其中 `heuristic` 表示使用本地规则。
 
-## 9. 未完成清单
-
-```text
-skill.search/read/compile/categories MCP tools   missing
-Rust selector / resolver / compiler              missing
-192 staging draft triage                        missing
-publish queue / owner / deprecation              partial
-route coverage 48/121                            partial
-executable recipe + golden/SSIM                  missing
-skill browser / publish UI                       missing
-material/3D skill recipes                        missing
-```
-
-详见 [master-backlog.md](master-backlog.md) §C。
+[服务层](../engine/crates/ude-service/src/skills.rs)提供 `skill_search`、`skill_read`、`skill_assign` 和 `skill_validate` 所需的检索、读取和分配逻辑。实际条目以[知识库索引](../knowledge/index.json)为准。完整的体裁路由与角色分工见 [Skill v2 规范](skill-v2-architecture.md)。

@@ -1,80 +1,44 @@
-# Formats（M3.6）
+# 文档、工程与媒体格式
 
-> 状态：PNG/JPEG/WebP 编码与解码；分层 PSD；MP4/WebM/GIF 视频。  
-> 代码：`engine/crates/ude-encode/src/lib.rs`、`psd.rs`、`ude-mcp`（ffmpeg）。
+输出格式决定后续可以恢复的信息。需要继续修改文字、矢量路径、关键帧或效果参数时，应保存原始文档及其依赖。需要交换合成结果时，可按下表选择格式。
 
-## 已实现
+| 格式 | 用途 | 数据范围与限制 |
+|---|---|---|
+| [Document JSON v4](document.schema.md) | 单个文档的保存和交换 | 保存主合成、预合成、素材引用和扩展字段。撤销历史由会话管理。 |
+| [.udep](project-format.md) | 工程持久化 | 通过区段目录访问镜头和工程数据。素材文件保存在工程目录中，迁移时需保留相对路径。 |
+| PNG | 无损图像 | 8 位 RGBA，支持透明度。 |
+| JPEG | 有损图像 | RGB，`quality` 范围为 1 至 100。 |
+| WebP | 无损图像 | 使用无损编码，可保留透明度。 |
+| PSD | 分层图像交换 | 顶层图层及合成图，8 位 RGB，图层包含透明度通道。 |
+| MP4 | 视频 | H.264、`yuv420p`、`faststart`，可混入 AAC 音频。 |
+| WebM | 视频 | VP9，可混入 Opus 音频。 |
+| GIF | 动画 | 调色板量化，无音频。 |
 
-| 类型 | 格式 | 状态 | 备注 |
-|---|---|---|---|
-| 图片输出 | PNG | ✅ | RGBA8，无损 |
-| 图片输出 | JPEG | ✅ | RGB，quality 1–100，默认 85 |
-| 图片输出 | WebP | ✅ | 无损 VP8L（`image` crate） |
-| 图片输入 | PNG/JPEG/WebP | ✅ | image layer 解码 |
-| 分层 | PSD | ✅ | 顶层可见图层 + merged；RLE/raw channels |
-| 视频 | MP4 | ✅ | H.264 / yuv420p / faststart；本地验收 |
-| 视频 | WebM/GIF | ✅ | VP9 / paletteuse；本地验收 |
+图像输入支持 PNG、JPEG 和 WebP。图像及 PSD 编码见 [ude-encode](../engine/crates/ude-encode/src/)，视频参数见 [FFmpeg 调用实现](../engine/crates/ude-service/src/ffmpeg.rs)。实际可用的编码器取决于本机 FFmpeg 构建。
 
-- 音频：多轨 `AudioTrack`（`envelope` 预留自动化），MP4 AAC / WebM Opus；GIF 无音频。
-- 帧缓存：content hash + scale；`cache/frames/<key>/`。
-- 并行：`workers` 1–8，每个 worker 独立 `GpuRenderer`。
+## 工作区与文件名
 
-## 能力
+MCP 工具使用相对于 `UDE_WORKSPACE` 的路径。输入素材和输出路径应位于工作区内，不能使用绝对路径或 `..`。默认路径如下。
 
-`capabilities` 当前返回：
+| 操作 | 相对路径 |
+|---|---|
+| `doc_save` | `projects/default/design.json` |
+| `render_preview` | `cache/preview.{png,jpg,webp}` |
+| `render_export` | `cache/export.{png,jpg,webp,psd}` |
+| `video_export` | `cache/export.{mp4,webm,gif}` |
 
-```json
-{ "formats": { "image": ["png", "jpeg", "webp"], "video": ["mp4", "webm", "gif"], "psd": true } }
-```
+重复使用默认路径可能覆盖已有结果。比较多个版本时，应分别指定输出路径，记录文档修订号和渲染参数。
 
-## 输出位置
+## PSD 导出
 
-所有输出必须相对 `UDE_WORKSPACE`：
+调用 `render_export` 时设置 `format="psd"` 和 `scale=1`。默认跳过隐藏图层，可通过 `include_hidden` 请求包含隐藏图层。导出器按非透明像素范围裁切图层，写入名称、不透明度、混合模式、可见性与合成图。
 
-```text
-<workspace>/projects/<project>/renders/
-<workspace>/cache/
-```
+图层组和预合成以顶层栅格结果输出。文字、图层效果和蒙版已栅格化。画布滤镜的结果体现在合成图中，不会生成可编辑的调整图层。响应的 `psd.limitations` 列出限制，例如 `effects_baked`、`text_rasterized`、`no_adjustment_layers`，以及适用时的 `hidden_layers_skipped` 或 `transparent_layers_skipped`。
 
-- `render_preview` 默认 `cache/preview.{png,jpg,webp}`，按 `format`。
-- `render_export` 默认 `cache/export.{png,jpg,webp,psd}`，按 `format`。
-- `doc_save` 默认 `projects/default/design.json`。
-- 拒绝绝对路径、`..`、盘符/根路径。
-- `image.src` 同样相对工作区，拒绝绝对路径 / `..`。
+## 视频作业
 
-## PSD（M3 已实现）
+`video_export` 按帧求值，通过 PNG 序列向 FFmpeg 提供画面。`audio_tracks` 中的音轨按偏移和静态音量参与混音。`envelope` 字段保留用于音量自动化。`proxy_export` 可生成代理文件与相应清单。
 
-`render_export({ format: "psd" })`：
+帧缓存使用文档内容与缩放比例构造的键。`workers` 指定工作线程数，范围为 1 至 8。`hardCancel=true` 使用独立的 `ude render-frame` 子进程，普通模式使用进程内工作线程。两条路径的渲染阶段见[渲染管线](render-pipeline.md)。验证时应检查实际帧尺寸、帧率、帧数、音轨与总时长，并记录是否复用了缓存。
 
-- 每个**可见顶层 layer** → 一个 PSD layer；按 alpha 实际 bounds 裁剪。
-- layer name / opacity / blend mode / visibility 保留。
-- effects、filters、mask、text **烘焙进像素**；文字栅格化。
-- 附完整 merged composite（PSD image data，RLE）。
-- 8-bit RGB；每层 alpha channel；最大 30,000 px。
-- `report.psd.limitations` 记录：
-
-```text
-effects_baked
-text_rasterized
-no_adjustment_layers
-hidden_layers_skipped      # 有隐藏层且 include_hidden=false
-transparent_layers_skipped # 图层 alpha 全 0
-```
-
-- PSD 读回验证：`psd` crate 解析层数/名称/尺寸/opacity（见 `ude-gpu/tests/render.rs`）。
-- 限制：group 目前不存在；没有调整层；没有 PSD 导入；PSD 不承诺可编辑文字/效果。
-- PSD 导出要求 `scale = 1`；其他格式支持 scale。
-
-## 视频（M3.6 基础版）
-
-- 引擎内部调用 ffmpeg；AI 不直接调。
-- `video_export` 逐帧渲染 PNG 序列，再编码：
-  - MP4：H.264 / yuv420p / `+faststart`；本地验收 6 帧 12fps。
-  - WebM：VP9；代码路径已接，未验收。
-  - GIF：palettegen/paletteuse；代码路径已接，未验收。
-- ffmpeg 路径：`FFMPEG_PATH` > workspace `tools/bin/ffmpeg.exe` > PATH。
-- 音频：`Composition.audio_tracks` 多轨 → AAC/Opus；GIF 忽略音频。
-- 帧缓存：`cache/frames/<content-hash>/`；`workers` 1–8；`proxy_export` 生成独立 proxy + manifest。
-- `hardCancel:true`：每帧由 `ude render-frame` 子进程渲染，取消直接 kill；CLI 也可单独调用。
-- 取消在帧间/ffmpeg 进程检查；临时帧在 `cache/jobs/<jobId>/`。
-- 不做视频工程文件、剪辑时间线、多轨音频、硬件编码。
+通过 `FFMPEG_PATH` 可显式指定 FFmpeg 路径。使用 `job_status` 查询进度与错误，使用 `job_cancel` 请求取消。

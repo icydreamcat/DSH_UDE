@@ -1,8 +1,6 @@
 # UDE plan guard (preset-scoped)
 
-`plan-guard.mjs` is a **preset plugin**, not a Host bundle. It must be mounted in
-the UDE agent preset only; installing it at Host level would apply its policy to
-every agent in the profile.
+[plan-guard.mjs](plan-guard.mjs) applies request checks within the UDE preset. Installing it at Host scope would extend the same policy to every agent in the profile.
 
 It consumes the preset-scope services:
 
@@ -24,7 +22,7 @@ The UDE preset imports this module as a package dependency:
 - id: ude-plan-guard
   name: '@local/dsh-ude-plan-guard'
   config:
-    planPath: '<explicit plan path>'; omit to use $DSH_PROFILE_DIR/ude-plan.json
+    # planPath: '<explicit plan path>'  # Default: $DSH_PROFILE_DIR/ude-plan.json
     minMutationsBetweenPreviews: 3
     maxPreviews: 8
     maxFullPreviews: 3
@@ -41,7 +39,7 @@ A `file:` bundle installation installs the dependency automatically. A failed
 mount appears in the Agent preset roster as
 `ude-plan-guard (@local/dsh-ude-plan-guard): never started`.
 
-Test without installing anything:
+The following test uses Node.js without a DSH installation.
 
 ```bash
 node agent/guard/test-plan-guard.mjs

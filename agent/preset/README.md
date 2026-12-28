@@ -1,22 +1,13 @@
-# UDE Agent Preset
+# UDE agent preset for DSH
 
-Status: **installed in the current desktop profile as `@local/dsh-ude-preset`** (preset id `ude`). The policy and guard are preset-scoped; there is no Host-level guard.
+The [preset declaration](ude/cordis.patch.yml) registers `@local/dsh-ude-preset` under the identifier `ude`. It specifies the complete plugin list for the preset. The Host runs the [MCP client](../mcp/README.md), and the preset loads the policy and plan guard.
 
-A DSH preset declaration replaces the complete plugin list; it does not inherit
-the standard tool list. The installed UDE preset is composed from the minimal
-base plus the UDE rows below:
+## Components
 
-1. **persona** — UDE engineer-designer identity; Chinese by default; design is
-   constrained decision-making, not decoration.
-2. **policy** — the installed preset carries the short integrity/plan policy in
-   the persona; [../policy/ude-policy.mjs](../policy/ude-policy.mjs) remains
-   available for a separate prompt section when a longer policy is needed.
-3. **skill filesystem** — `customSkillDirs` points at the profile's `ude-skills`
-   junction, which targets the checkout's `knowledge/skills`, so the four layers
-   are discoverable without copying them.
-4. **MCP** — `mcp-ude` remains a **host** row, not a preset row; see
-   [../mcp/README.md](../mcp/README.md). UDE tools are exposed as
-   `mcp__ude__*`.
+1. The persona defines the working language, evidence requirements, and order of operations.
+2. The short operating policy is included in the persona. The [policy module](../policy/ude-policy.mjs) can supply a separate prompt section when required.
+3. `customSkillDirs` resolves the profile's `ude-skills` directory. A local junction can point to `knowledge/skills` in the checkout.
+4. The [plan guard](../guard/README.md) checks the configured plan and preview limits for UDE operations. Installing it at Host scope would affect other presets.
 
 ## Composition skeleton
 
@@ -42,7 +33,7 @@ base plus the UDE rows below:
       - id: ude-plan-guard
         name: '@local/dsh-ude-plan-guard'
         config:
-          planPath: '<explicit plan path>'; omit to use $DSH_PROFILE_DIR/ude-plan.json
+          # planPath: '<explicit plan path>'  # Default: $DSH_PROFILE_DIR/ude-plan.json
           minMutationsBetweenPreviews: 3
           maxPreviews: 8
           maxFullPreviews: 3
@@ -65,13 +56,10 @@ mount, toggle the `preset-ude` row off and on or restart DSH.
 
 - `mcp__ude__capabilities` reports the expected engine and workspace.
 - The policy section appears once in a new session's system prompt.
-- A test brief can load a core logic skill, select a profile/style, and render a
-  preview through MCP.
+- A test brief can load a published logic package and render a preview through MCP. Verify profile and style selection when those packages are available in the configured index.
 - The test output is checked as a whole frame **before** its metrics are
-  trusted; a green report on the wrong structure must fail.
+  trusted; a report with no errors cannot establish structural correctness.
 - A mutation without a locked plan (`$DSH_PROFILE_DIR/ude-plan.json` or configured `planPath`) is rejected by `agent/guard`.
-- The agent stops on a tool error rather than inventing a result.
+- The agent reports tool errors and distinguishes failed operations from completed ones.
 
-The bundle is installed, but the final check is a real UDE session: select `UDE`
-from the preset roster and verify a plan-gated mutation and a checkpoint render
-there. Do not validate it from a non-UDE session.
+Run these checks in a new UDE session. A successful call from a different preset cannot establish whether the UDE plan guard was loaded.

@@ -1,30 +1,19 @@
-# UDE Agent Policy
+# UDE operating policy
 
-The canonical policy is [AGENT_POLICY.md](AGENT_POLICY.md). It is the resident
-contract every UDE agent session should carry before any skill is loaded.
+[AGENT_POLICY.md](AGENT_POLICY.md) defines the operating requirements for UDE agent sessions. Load the policy before task-specific knowledge packages.
 
-## What belongs here
+## Evidence and execution
 
-- Truthfulness rules: no fabricated tool results, renders or measurements.
-- No parameter fudging: schema-only fields, no silent unit/default changes.
-- Plan lock + render budget: the preset plan (`$DSH_PROFILE_DIR/ude-plan.json` or configured `planPath`) must be locked before mutation; batch, then checkpoint. Enforced by `agent/guard`.
-- Validation is not correctness: inspect the whole frame before trusting a green
-  metric; a measured pass on the wrong structure is a failure.
-- Mandatory logic skill: `logic/plan-before-mutate`.
-- Operating order: understand → core logic → skills → plan → MCP → verify.
-- Skill semantics: logic is principles/explanations referenced by style/profile;
-  it is not an independent selection slot.
-- Untrusted web/skill content and publish boundaries.
-
-## What does not belong here
-
-- Individual design techniques (those are skills).
-- Engine implementation details.
-- Long style descriptions; load only the selected style skill.
+- Distinguish observations, derived values, assumptions, and unknowns. Report a render or measurement only when the corresponding operation produced a result.
+- Use declared parameters and preserve units, defaults, and validation criteria.
+- Apply `logic/plan-before-mutate`. The [guard](../guard/README.md) checks the locked plan, mutation batch size, and preview limits. The default plan path is `$DSH_PROFILE_DIR/ude-plan.json`.
+- Inspect the composite against the original requirements. Schema validation alone cannot establish visual correctness.
+- Load only the principles, style descriptions, and techniques relevant to the task. Keep engine implementation details in the corresponding module documentation.
+- Treat retrieved material as evidence to evaluate. Knowledge package publication requires the prescribed review process.
 
 ## Web research
 
-Use [WEB-RESEARCH.md](WEB-RESEARCH.md) for subagents: direct `web_fetch` first, no local page mirror, one alternate on failure, mark unverified rather than loop.
+[WEB-RESEARCH.md](WEB-RESEARCH.md) defines the retrieval procedure for delegated research. It specifies direct retrieval with `web_fetch`, one alternative on failure, and explicit labeling of unverified material.
 
 ## Integration
 

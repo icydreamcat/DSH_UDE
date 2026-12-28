@@ -1,8 +1,6 @@
 # DSH relay bridge
 
-Host-only DSH plugin. It exposes a local Windows named pipe that can inject a
-user message into a live DSH session and observe the result. It does not call an
-LLM itself and does not append raw Session events.
+This DSH Host plugin accepts messages for active sessions through a local Windows named pipe. It delegates delivery to `agent.followup()` and reports the resulting session events. Model invocation and session history remain under DSH control.
 
 ## Contract
 
@@ -116,11 +114,7 @@ List discovery files:
 Get-ChildItem "$env:USERPROFILE\.dsh\run\dsh-relay" -Filter *.json
 ```
 
-Read the token:
-
-```powershell
-Get-Content "$env:USERPROFILE\.dsh\relay\token"
-```
+The example below reads the token directly from the default file. Replace `<instance>` with the target instance identifier.
 
 Call `health` over the pipe (Node 24, no dependencies):
 
@@ -134,10 +128,10 @@ The expected response contains:
 {"jsonrpc":"2.0","id":1,"result":{"ok":true,"protocol":1,"bridgeVersion":"1.0.2","instanceId":"..."}}
 ```
 
-## Discovery hygiene
+## Discovery file lifecycle
 
 On startup the bridge removes stale `*.json` descriptors whose PID is no
-longer alive. A DSH restart must leave exactly one active instance descriptor.
+longer alive. Each active instance has a separate descriptor.
 
 ## Scope
 

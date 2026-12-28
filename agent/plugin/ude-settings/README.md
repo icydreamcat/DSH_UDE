@@ -1,33 +1,22 @@
-# UDE Settings
+# UDE settings for DSH
 
-Installed into DSH Settings as the `UDE` section. It is configuration-only: no
-canvas, timeline, selection inspector, or live recording controls.
+This plugin registers the UDE section in DSH Settings. It provides configuration, recording controls, and access to the local font catalog. Document editing and timeline rendering remain engine operations.
 
-## Development
+## Installation and configuration
 
-```text
-source: agent/plugin/ude-settings
-install: plugin_manager install_bundle <absolute path>
-```
+Install the bundle from `agent/plugin/ude-settings` with `plugin_manager install_bundle <absolute path>`. Linked installations require the Host to resolve `@deepseek-ai/schemastery`. The [package manifest](package.json) declares the dependency and compatible DSH versions.
 
-The Host half declares volatile Config fields; the Client half registers
-`settings.section` and writes through `ctx.configForms`. Saves are applied through
-the profile config editor and the page asks for a DSH restart.
+The [Host module](index.js) declares configuration fields and writes the settings snapshot. The [client module](client.js) registers `settings.section` and uses `ctx.configForms` to save profile settings. Restart DSH when prompted after saving changes.
 
-Local linked installs need `@deepseek-ai/schemastery` available to the Host half.
-When installed as a normal package, the dependency in `package.json` provides it.
+## Local services
 
-## Live recording sources
+The Host exposes a loopback bridge at `http://127.0.0.1:43117`. The recorder runs separately on port `43118`.
 
-The Host half starts a loopback-only read-only JSON bridge at
-`http://127.0.0.1:43117/sources`. The Recording section fetches it on open and
-Refresh to list the desktop, current windows, and audio devices. Selected values
-are persisted as exact source ids; the recorder service still validates them.
+| Endpoint | Function |
+|---|---|
+| `GET /sources` | List desktop, window, and audio sources. The recorder validates the selected identifiers. |
+| `GET /fonts/status` | Read the status of the local font catalog. |
+| `POST /fonts/build` | Start a catalog build, optionally with a `limit` query parameter. |
+| `/recording/*` | Forward recording requests to the recorder service. |
 
-The bridge is a settings-time catalog, not a live preview or a recording control.
-
-## Language
-
-Chinese (`zh`, `zh-CN`, `zh-Hant`) is the default. Other DSH locales fall back to
-English until translated; every configuration label has a gray `?` whose tooltip
-states the meaning and constraints.
+The `aiAllowed` setting controls whether agents may initiate recording. Its default is `false`. See the [recording documentation](../../../docs/recording.md) and [font catalog](../../../docs/font-catalog.md) for details.

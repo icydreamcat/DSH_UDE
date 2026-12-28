@@ -1,12 +1,8 @@
-# Document schema v4（矢量 subpath paint）
+# UDE 文档数据模型（Document v4）
 
-> v4 已实现：`VectorSubpath` 支持逐 subpath fill/stroke/width，
-> 三层文档不再产生子 Layer。全局同步记录见 [vector-data-v2.md](vector-data-v2.md)。
+`Document` 保存主合成、预合成、素材引用和扩展字段。文档版本由 `schema_version` 标识，与引擎版本及 `.udep` 容器版本分别管理。命令历史、作业和修订号由服务层维护。
 
-> 状态：M3.6（M3.5 + 可编辑参数 + 时间轴）；`schema_version = 3`。  
-> 代码：`engine/crates/ude-core/src/document.rs`、`mask.rs`、`effect.rs`、`filter.rs`。  
-> 范围：meta / 单 composition / duration / assets / extensions；layer transform、mask、keyframes；effect/filter scope。  
-> command/undo/jobs 是 Session 层；group 仍在后续里程碑。
+字段定义见 [Rust 数据类型](../engine/crates/ude-core/src/document/types.rs)，版本常量见 [document.rs](../engine/crates/ude-core/src/document.rs)。下例可以直接用于[单帧渲染](../engine/README.md#单帧渲染与重复测量)。后续代码块分别展示局部字段。
 
 ## JSON 示例
 
@@ -14,7 +10,7 @@
 {
   "schema_version": 4,
   "meta": {
-    "title": "M3.5 plate",
+    "title": "Layer mask and scoped shadow",
     "author": "",
     "created_at": "2026-10-19",
     "updated_at": "2026-10-19"
@@ -78,41 +74,44 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `schema_version` | integer | 是 | `3`；v1/v2 仍可读 |
+| `schema_version` | integer | 是 | `4`，兼容性见下文 |
 | `meta` | object | 否 | title/author/created_at/updated_at |
-| `composition` | object | 是 | 当前唯一 composition |
+| `composition` | object | 是 | 主合成 |
+| `precomps` | object | 否 | 按标识符索引的预合成 |
 | `assets` | array | 否 | id/kind/relative_path/hash/width/height |
-| `extensions` | object | 否 | 未知字段原样保留 |
+| `extensions` | object | 否 | 按名称保存扩展数据 |
 
 ## Composition
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id/name` | string | composition 标识 |
+| `id/name` | string | 合成标识符与名称 |
 | `canvas` | object | width/height/background |
 | `duration` | object | `{frames, fps}`；静态 `frames=1`，fps 用 `"30/1"` |
 | `layers` | array | 最多 500 |
-| `filters` | array | 0–N 个 `FilterEntry` |
+| `filters` | array | 画布滤镜序列 |
+| `filter_keyframes` | object | 按属性路径索引的滤镜关键帧 |
 | `audio_tracks` | array | 多轨 `{id, src, offset_frames, volume, envelope}`；旧 `audio` 仍可读 |
 
 ## Layer
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id/name` | string | 唯一 |
+| `id/name` | string | 图层标识符与显示名称，标识符需唯一 |
 | `visible` | boolean | 默认 true |
-| `kind` | string | rect / ellipse / text / image / video / particle / path / group / precomp |
+| `kind` | string | rect / ellipse / text / image / video / particle / path / scene3d / group / precomp |
 | `x/y/w/h` | number | 文档像素；左上原点，y 向下 |
 | `fill` | string | rect/ellipse 必填 |
-| `opacity` | number | 0–1 |
-| `blend` | string | 17 模式 |
-| `transform` | Transform | scale/rotation/skew/perspective/anchor，默认 identity |
-| `timing` | object | `{ start_frame, end_frame? }`；end exclusive |
-| `text` / `image` / `video` / `particle` / `path` | object | 对应 content |
-| `children` | array | group 子图层 |
-| `precomp_id` | string? | precomp 引用的 composition id |
-| `mask` | MaskSpec? | 图层 alpha mask |
-| `effects` | array | `{ id, effect, scope? }` 或旧式平铺 effect |
+| `opacity` | number | 图层不透明度，范围为 0 至 1 |
+| `fill_opacity` | number | 内容填充不透明度，默认值为 1，与图层效果分别控制 |
+| `blend` | string | 17 种混合模式 |
+| `transform` | Transform | 缩放、旋转、斜切、透视和锚点，默认为恒等变换 |
+| `timing` | object | `{ start_frame, end_frame? }`；不包含结束帧 |
+| `text` / `image` / `video` / `particle` / `path` / `scene3d` | object | 按图层类型选择内容字段 |
+| `children` | array | 组内子图层 |
+| `precomp_id` | string? | 预合成引用的合成标识符 |
+| `mask` | MaskSpec? | 图层透明度蒙版 |
+| `effects` | array | `{ id, effect, scope? }` 或旧版未包装的效果对象 |
 | `keyframes` | object | `{ property: Keyframe[] }`；可选 |
 
 ### Keyframes
@@ -123,12 +122,11 @@
 x, y, w, h, opacity, rotation, scale_x, scale_y
 effects.<effect_id>.<numericField>
 filters.<filter_id>.<numericField>
-filters.<filter_id>.<numericField>
 ```
 
 - `effects.fx-title-1.opacity` / `filters.filter-1.radius` 这类路径可直接动画化参数；filter 路径不需要 layer_id。
-- `timing.start_frame/end_frame` 控制图层在时间轴上的存在区间；end exclusive。
-- 同一帧的静态值 + keyframe 求值结果供 GPU 渲染；不复制第二套场景。
+- `timing.start_frame/end_frame` 控制图层在时间轴上的存在区间；不包含结束帧。
+- 在目标帧对关键帧求值，并与静态属性合并。下例要求合成至少包含 25 帧。
 
 ```json
 {
@@ -156,16 +154,16 @@ filters.<filter_id>.<numericField>
 }
 ```
 
-- `x/y/w/h` 仍是 layout box；transform 围绕 anchor（归一化 0–1）缩放/旋转。
+- `x/y/w/h` 定义布局框。缩放与旋转围绕归一化锚点进行。
 - `skew_x/y` 是角度；`perspective_x/y` 是 2D projective 项（非 3D camera）。
 - 旋转角度为屏幕坐标顺时针；renderer 对 rect/ellipse/path/text/image 的顶点应用同一变换。
-- 默认 identity；`scale` 必须 >0，anchor 0–1。
+- 默认使用恒等变换。缩放系数应为正，锚点坐标范围为 0 至 1。
 
 ### MaskSpec
 
 ```json
 {
-  "shape": "rect" | "ellipse" | "path",
+  "shape": "rect",
   "x": 0, "y": 0, "w": 100, "h": 100,
   "corner_radius": 0,
   "feather": 0,
@@ -174,8 +172,8 @@ filters.<filter_id>.<numericField>
 }
 ```
 
-- 文档像素坐标；`feather` 用 blur 生成软边；`invert` 反转；`opacity` 乘到 mask。
-- rect 支持 `corner_radius`；path 用 `points` 多边形；shape boolean 仍后置。
+- 几何参数使用文档像素坐标。`feather` 控制边缘过渡，`invert` 反转覆盖范围，`opacity` 缩放覆盖率。
+- `shape` 可取 `rect`、`ellipse` 或 `path`。仅矩形接受 `corner_radius`，路径由 `points` 定义。
 
 ### TextSpec
 
@@ -196,15 +194,19 @@ filters.<filter_id>.<numericField>
 }
 ```
 
-- `runs` 是 byte range；可覆盖 font/size/weight/color/italic。
-- `vertical: true` 为 CJK 竖排；`text_on_path` 是 macro，不是 content 字段。
-- 字体来自 OS fontdb，无内置字体；未知显式 family 会被拒绝。
+- `runs` 通过 UTF-8 字节区间指定局部样式，可以覆盖字体、字号、字重、颜色与斜体设置。
+- `vertical: true` 启用中日韩文字竖排。`text_on_path` 是沿路径排列字形的工具。
+- 字体来自操作系统字体目录。显式指定的字体族必须已安装。
 
 ### PathSpec v4
 
 ```json
 {
   "fill_rule": "evenodd",
+  "fill": "#20241C",
+  "stroke": "#00000000",
+  "width": 0,
+  "closed": true,
   "progress": 1.0,
   "points": [[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]],
   "subpaths": [
@@ -223,29 +225,31 @@ filters.<filter_id>.<numericField>
 - `points` 是第一轮廓；`subpaths` 中每个 `VectorSubpath` 有自己的 fill/stroke/width。
 - 旧 v1-v3 的 `subpaths: [[...]]` 数组仍可读，迁移时继承顶层 fill/stroke/width。
 - 线性轮廓归一化 0–1；`fill_rule` 支持 evenodd/nonzero。
-- 三层文档：background / subject / lines 各一个 PathSpec，无 children。
+- 矢量重建的三层表示可以为背景、主体和线条分别使用一个 `PathSpec`，无需为每条子路径创建图层。
 
 ### EffectEntry / FilterEntry
 
-新文档用带 scope 的包装：
+`effects` 中的条目以 `effect` 保存图层效果，`filters` 中的条目以 `filter` 保存画布滤镜。以下分别给出两个条目。
 
 ```json
-{ "id": "fx-band-1", "effect": { "type": "dropShadow", "...": "..." }, "scope": { "shape": "ellipse", "...": "..." } }
-{ "id": "filter-1", "filter": { "type": "filmGrain", "...": "..." }, "scope": null }
+{ "id": "fx-band-1", "effect": { "type": "dropShadow", "color": "#000000", "opacity": 0.35, "angle": 135, "distance": 8, "size": 12 }, "scope": null }
+```
+
+```json
+{ "id": "filter-1", "filter": { "type": "filmGrain", "intensity": 0.12, "amount": 0.6, "seed": 1 }, "scope": null }
 ```
 
 - `id` 是层内/滤镜栈内稳定标识；`*_update` / `*_remove` / `*_reorder` 按 id 操作。
 - `scope` 为 `null` 或缺省时作用于整层/整画布。
 - v2 的平铺 effect/filter 仍可读；加载时自动补 `id` 并转为带 scope 的条目。
 
-## 规则
+## 求值规则
 
-1. 左上原点、像素坐标；颜色 sRGB hex。
-2. effect/filter 的 scope 用 `after = before + (effected - before) * mask`。
-3. layer mask 在 effects 之后乘 alpha。
-4. 素材 `src` 相对工作区；assets 路径不存绝对路径。
-5. 验证时机：doc_create、各 add/set、render、save。
-6. 静态：`duration.frames=1`；时间轴尚未实现。
+1. 画布使用左上角原点，颜色以 sRGB 十六进制值表示。
+2. `scope` 按覆盖率在处理前后插值，计算式为 `before + (effected - before) × coverage`。
+3. 图层蒙版在图层效果之后应用，同时缩放预乘颜色和透明度。
+4. 素材路径相对于工作区解析。保存文档时需同时保留被引用的文件。
+5. 单帧合成使用 `duration.frames = 1`，多帧合成的关键帧编号必须小于总帧数。
 
 ## 兼容
 

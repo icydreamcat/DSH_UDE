@@ -1,58 +1,40 @@
-# Render graph（M2）
+# 帧图与图层合成
 
-> 状态：M2 实现；rect/ellipse/image/text + 17 blend modes。
-> 代码：`engine/crates/ude-gpu/src/lib.rs`、`blend.wgsl`、`texture.wgsl`、`text.rs`。
+[RenderPlanner](../engine/crates/ude-core/src/render_plan.rs) 根据文档生成有序的 `RenderPlan`。[FrameGraph::from_plan](../engine/crates/ude-gpu/src/frame_graph.rs) 将计划转换为包含资源标识、图层标识、操作索引和执行后端的 `FramePass` 序列，并在末尾追加 `Readback`。
 
-## 管线
+## 计算顺序
 
 ```text
-Document
-  → validate
-  → 输出尺寸 (canvas × scale)
-  → 分配 A/B 两张 Rgba8UnormSrgb 累积纹理
-  → A = canvas.background
-  → for each visible layer:
-       layer texture = transparent + content
-         rect/ellipse: solid vertices
-         image: decode → fit → upload → textured quad
-         text: cosmic-text → RGBA → upload → textured quad
-       composite(A + layer → B) with blend.wgsl
-       A/B swap
-  → copy final A to readback
-  → encode PNG/JPEG/WebP
+背景
+  → 对每个参与合成的图层依次执行
+      Layer 或 Scene3d → LayerEffect* → Mask? → Blend
+  → CanvasFilter* → Readback
 ```
 
-## 坐标
+`*` 表示零次或多次，`?` 表示可选。图层效果和画布滤镜分别遵循各自的栈顺序。组与预合成先计算内部内容，再参与外层混合。
 
-- 文档坐标：左上原点，y 向下，像素。
-- NDC：`x = x / width * 2 - 1`；`y = 1 - y / height * 2`。
-- `scale` 同时改变输出纹理尺寸、image/text 的栅格尺寸；NDC 仍按 canvas 计算。
+## 坐标与纹理
 
-## 颜色与 alpha
+文档坐标原点在画布左上角。对于宽度为 $W$、高度为 $H$ 的画布，点 $(x,y)$ 的标准化设备坐标为 $(2x/W-1,1-2y/H)$。缩放改变输出采样尺寸，文档布局框保持原有坐标。
 
-- 输入 hex 是 sRGB；solid shader 转线性后写入 `Rgba8UnormSrgb`。
-- 每层内容绘制在透明纹理上，alpha blend 后 RGB 是**预乘**的。
-- `blend.wgsl` 先 `rgb / max(a, 1e-4)` 还原，再做 W3C blend。
-- 累积纹理始终不透明（先铺 canvas 背景），最后输出 alpha=255。
+合成阶段交替读写累积纹理。无效果和蒙版的部分图层使用局部纹理，混合时按其矩形范围映射到画布。资源的实际存活时间受嵌套合成、回读及提交边界影响。
 
-## Blend
+## 颜色和覆盖率
 
-- `blend.wgsl` 用 `mode` uniform 实现 16 模式：
-  normal / multiply / screen / overlay / darken / lighten /
-  color-dodge / color-burn / hard-light / soft-light / difference / exclusion /
-  hue / saturation / color / luminosity。
-- `opacity` 乘到 source alpha。
-- 合成在**线性空间**；最终 sRGB 编码。
+- 二维工作纹理使用 `Rgba8Unorm`。RGB 按 sRGB 编码，合成中间结果采用预乘透明度。三维光照在线性空间求值，场景输出进入二维合成前转为 sRGB。
+- 混合着色器还原非预乘颜色后计算混合函数，再输出预乘结果。普通模式的公式与数值示例见[技术原理](technical-explainer.md)。
+- 图层蒙版将预乘 RGBA 乘以覆盖率。效果或滤镜的 `scope` 根据覆盖率在处理前后的结果之间插值。
+- 公开读回的 RGBA 使用非预乘形式。输出透明度取决于背景和图层内容。
 
-## 限制
+## 后端选择与验证
 
-- 输出 1–8192；scale (0, 4]；图层 ≤500。
-- 每层一张全画布纹理；没有纹理池/worker 线程（M2 性能足够，M2.5 再池化）。
-- 无 group/mask/effects。
-- 文字首次渲染会加载系统字体（~100ms），后续同进程复用 `FontSystem`。
+`filter_backend` 和 `effect_backend` 根据操作类型及参数选择执行后端。例如，`GradientOverlay` 仅在普通混合模式且色标不超过 16 个时选择 GPU 路径。设置 `UDE_CPU_FILTER_ORACLE` 可使效果、滤镜和蒙版使用 CPU 参考路径。测试后需移除该环境变量，避免影响后续测量。
 
-## 测试
+`FrameExecutor` 维护待提交的命令缓冲区与提交计数。CPU 操作需要中间读回，纹理预算也可能导致分批提交。验证时应同时记录图像差异、实际尺寸和提交次数。
 
-- `cargo test -p ude-gpu --test render -- --ignored`：
-  rect/ellipse + multiply、image、text、17 blend modes。
-- `node tools/dev/mcp-smoke.mjs`：MCP 端到端，PNG/JPEG/WebP。
+在 `engine/` 目录运行以下测试。第二项需要可用的图形设备。
+
+```bash
+cargo test -p ude-gpu frame_graph -- --test-threads=1
+cargo test -p ude-gpu --test render -- --ignored --test-threads=1
+```

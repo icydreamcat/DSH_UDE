@@ -1,22 +1,13 @@
-# tools — 补充工具
+# 辅助工具
 
-这里放**不属于引擎核心、也不属于 agent preset** 的工具。
+这些工具用于环境配置、资料整理、知识包审核与接口验证。文档修改和渲染仍通过引擎接口执行。
 
-```text
-tools/
-├── factory/   # Skill Factory：Python 研究/分析/起草/验证流水线
-├── dev/       # 开发脚本：环境检查、fixture、批量任务
-└── bin/       # 本地二进制（gitignore）
-```
+| 目录 | 输入 | 输出 |
+|---|---|---|
+| [dev/](dev/README.md) | 仓库、工具链与运行配置 | 工作区目录、构建结果、模块依赖和接口检查结果 |
+| [factory/](factory/README.md) | 参考资料、设计文档、调用记录或构图任务 | 知识包草稿、校验报告、人工审核记录和图像统计摘要 |
+| [research/](research/README.md) | 本地视频和可选字幕 | 带时间戳的抽样帧、字幕与检索记录 |
 
-## 规则
+[Skill Factory](factory/ude_skill.py) 将原始资料与分析结果写入工作区的 `research/` 目录。审核后发布的知识包由 [knowledge/](../knowledge/README.md) 管理。开发环境、二进制文件、原始资料及渲染输出保存在版本控制范围之外。
 
-- 二进制不进仓库；`tools/bin/*` 已 gitignore。
-- Factory 的抓取原文、分析中间件、draft 写入 `UDE_WORKSPACE/research/`，不提交。
-- 发布到 `knowledge/` 的只有小型文本（manifest/SKILL/recipe/references/tests）。
-- 不在 tools 里重实现引擎逻辑；需要引擎能力时调 MCP 或 CLI。
-- Python 用独立 venv；不把 `.venv` 提交。
-
-## 当前
-
-Factory v1.2 已实现 URL/PDF collect、AI/heuristic 初筛、图片 palette 测量、TF-IDF 去重、Review Studio、自定义分类、`distill` / `validate` / `run` / `publish`。入口 [`factory/ude_skill.py`](factory/ude_skill.py)，契约见 [`docs/skill-schema.md`](../docs/skill-schema.md)。
+分波构图实验使用 [waterlife_check.py](factory/waterlife_check.py) 检查任务依赖并计算图像统计量。输入示例和指标定义见[角色与评估规范](../docs/agent-role-contract.md)。

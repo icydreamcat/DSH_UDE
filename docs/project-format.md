@@ -1,94 +1,23 @@
-# UDE 工程文件格式（`.udep`）v0.1
+# UDE 工程容器（`.udep`）格式规范 v0.1
 
-> 状态：**规范 v0.1；第一版实现已落地**。第一版 section payload 用 CBOR（二进制、按 section 解码）；FlatBuffers 是下一阶段目标。当前旧的 JSON Document 仍保留。
->
-> 目标：参考 PSD/AE 的“工程文件”思路，但不复制它们的私有二进制布局。让工程文件具备：
-> 随机访问、分段解码、事务写入、损坏恢复、版本迁移、资产引用、快速预览。
->
-> 关键原则：**文件是数据库，不是一段文本；MCP 是操作接口，不是字符串解析器；`.udep` 只存工程索引，不存素材本体。**
+[ude-project](../engine/crates/ude-project/src/lib.rs) 使用区段目录索引工程元数据、镜头和素材引用。当前容器的 `format_version` 为 1，区段采用 CBOR 编码。文档数据模型的 [`schema_version = 4`](document.schema.md) 与工程容器的布局、对象模式和编码版本分别管理。
 
----
+本文同时描述格式约定与扩展设计。区段压缩、FlatBuffers、`.udepkg` 分发等属于扩展方案。第 14 节为实施记录。可调用的工程操作见 [MCP 接口](mcp-tools.md)。
 
-## 1. 为什么不再用单个 JSON 作为工程文件
+## 1. 数据表示与访问粒度
 
-JSON 适合：
+文档 JSON 便于交换、人工检查和版本比较。工程包含多个镜头时，读取单个镜头并不需要解码全部图层和关键帧。`.udep` 将镜头存入可独立寻址的区段，通过偏移与长度定位内容。
 
-- 调试；
-- 人读；
-- 跨语言交换；
-- 小文档；
-- 版本 diff。
-
-不适合作为大型工程文件的运行时格式：
-
-| 问题 | 后果 |
+| 操作 | 读取范围 |
 |---|---|
-| 全文解析 | 打开 5 分钟工程要解析所有 shot/layer/keyframe |
-| 字符串分配 | 大量临时对象，内存峰值高 |
-| 无随机访问 | 改一个镜头也要读整份 |
-| 无分段校验 | 一处损坏可能整份打不开 |
-| 无事务 | 写到一半崩溃 → 文件损坏 |
-| 无对象索引 | 只能靠 id 字符串查找 |
-| 无 schema 演进 | 字段变化靠手写迁移 |
+| 检查容器版本与目录 | 文件头和区段目录 |
+| 枚举镜头与素材 | 元数据、镜头索引与素材索引 |
+| 读取单个镜头 | 目标镜头区段及必要的关联信息 |
+| 迁移完整工程 | 容器和相对路径所指向的素材文件 |
 
-所以：
+## 2. 容器与载荷
 
-```text
-JSON 保留为 import/export/debug 格式
-.udep 成为 canonical project format
-```
-
----
-
-## 2. 参考什么，不参考什么
-
-### PSD
-
-值得借鉴：
-
-- 固定 header；
-- 分段（image data / layer & mask info）；
-- 图层记录有长度和偏移；
-- 可以跳过不认识的段。
-
-不借鉴：
-
-- 私有色彩/图层语义；
-- 大量历史兼容分支；
-- 把“可编辑性”押在 Photoshop 的实现细节上。
-
-### AE 工程
-
-值得借鉴：
-
-- 工程是对象图，不是纯文本；
-- 合成/素材/图层有独立记录；
-- 打开工程不需要重放所有操作。
-
-不借鉴：
-
-- 不透明、难以外部工具读写；
-- 版本之间格式漂移大；
-- 损坏恢复能力弱。
-
-### 结论
-
-采用：
-
-```text
-自定义容器（header + TOC + sections）
-+ 第一版 CBOR section payload；目标 FlatBuffers
-```
-
-而不是：
-
-```text
-自定义一套从零写的字段编码
-```
-
-后者容易在 schema 演进、跨语言、调试上失控。
-
----
+容器负责定位、完整性校验和版本识别。区段载荷保存具体对象。两者独立版本化，使读取程序可以在解码对象前识别不支持的文件布局或编码。下图包含可选和预留区段，并非所有文件均包含图中的每种记录。
 
 ## 3. 文件布局
 
@@ -113,18 +42,9 @@ JSON 保留为 import/export/debug 格式
 └──────────────────────────────┘
 ```
 
-**`.udep` 内没有 `ASSET_DATA` section。**
-图片、视频、音频、字体的字节**不进入 `.udep`**；文件里只有 `ASSET_INDEX`（元数据 + 相对路径）和 shot 对 `asset_id` 的引用。
+`ASSET_INDEX` 保存素材元数据和相对路径，镜头通过 `asset_id` 引用素材。图像、视频、音频和字体文件由工程目录管理。
 
-设计要点：
-
-- **TOC 放尾部**：写入时可以流式追加 section，最后回填 TOC。
-- **打开只读 header + TOC**：不解析 shot 内容。
-- **每个 section 独立压缩/校验**。
-- **shot 独立 section**：一个镜头损坏不影响其他镜头。
-- **preview/thumbnail 独立**：打开工程先显示预览，不等待完整解码。
-
----
+文件尾部的目录记录区段位置。读取镜头索引时可以跳过镜头载荷，各区段分别计算校验值。区段压缩与预览缓存的实现范围见第 14 节。
 
 ## 4. Header
 
@@ -136,7 +56,7 @@ JSON 保留为 import/export/debug 格式
 | format_version | u16 | 容器格式版本，当前 `1` |
 | header_size | u16 | 64 |
 | flags | u32 | 压缩/加密/只读等 |
-| schema_version | u32 | 文档 schema 版本 |
+| schema_version | u32 | 工程对象模式版本 |
 | generation | u64 | 事务代数，单调递增 |
 | toc_offset | u64 | TOC 起始偏移 |
 | toc_size | u64 | TOC 字节数 |
@@ -148,10 +68,10 @@ JSON 保留为 import/export/debug 格式
 
 规则：
 
-- `magic` 不对 → 不是 UDEP；
+- `magic` 与 `UDEP` 不匹配时拒绝读取；
 - `format_version` 高于支持 → 拒绝并提示升级；
 - `encoding` 不在支持列表 → `unsupported section encoding`，不做猜测；
-- `schema_version` 高于支持 → 拒绝并提示升级；
+- `schema_version` 高于支持范围 → 拒绝并提示升级；
 - `generation` 用于判断哪个版本更新；
 - header CRC 失败 → 尝试 `.bak`。
 
@@ -229,24 +149,9 @@ layer id、font family、effect type、asset path 会大量重复。
 
 ---
 
-## 7. 对象编码：CBOR（v0）→ FlatBuffers（目标）
+## 7. 区段载荷编码
 
-第一版实现用 CBOR 编码 section payload：
-
-- 二进制，不是逐字符 JSON；
-- 每个 section 独立解码；
-- 先证明 TOC/随机访问/事务/恢复；
-- 还不是零拷贝。
-
-目标编码是 FlatBuffers：
-
-每个 section 的 payload 用 FlatBuffers 编码：
-
-- 零拷贝读取；
-- 不需要逐字段分配；
-- 有 schema；
-- 支持向后兼容字段；
-- Rust/Node/Python 都有实现。
+当前实现对每个区段独立进行 CBOR 编解码。读取单个镜头仍需解码对应区段。预留的 `encoding = 2` 用于评估 FlatBuffers 对字段访问和内存分配的影响，以下为目标对象结构。
 
 对象图：
 
@@ -275,27 +180,13 @@ Shot
 - layer/keyframe 通过 offset 访问，不逐字符解析；
 - 大数组（keyframes）按需遍历。
 
-### 7.1 Union 而不是 optional 字段堆
+### 7.1 图层内容类型
 
-Layer content 用 tagged union：
-
-```text
-RectContent | EllipseContent | TextContent | ImageContent | VideoContent | GroupContent
-```
-
-而不是：
-
-```text
-text? image? video? group? ...
-```
-
-减少无效组合，减少“kind 和字段不一致”的错误。
-
----
+拟议的类型定义使用带标签的联合类型表示互斥的图层内容。例如，`RectContent`、`TextContent` 和 `ImageContent` 各自持有所需字段，以便检查类型与内容是否一致。
 
 ## 8. 资产与外部文件
 
-资产不直接塞进 shot。
+镜头通过标识符引用素材。
 
 ```text
 ASSET_INDEX:
@@ -310,15 +201,9 @@ ASSET_INDEX:
   license/source?
 ```
 
-Shot 里只引用 `asset_id`。
+默认情况下，受管理素材位于工程根目录的 `assets/` 下。
 
-**硬规则：`.udep` 不含素材本体。**
-它不是 zip，不是素材包，不是“把图片 base64 进 JSON”的变体；它只是工程索引/对象容器。素材永远在 project root 的 `assets/` 里。
-
-### 8.1 工程目录，而不是“一个孤零零的文件”
-
-`.udep` 不是脱离素材单独存在的：
-它有一个 **project root**，素材库由工程自动生成。
+### 8.1 工程目录与相对路径
 
 ```text
 my-project/
@@ -335,60 +220,27 @@ my-project/
 
 - `design.udep` 是工程容器；
 - `assets/` 是自动生成的素材库；
-- 用户把文件丢进 `assets/` 或 `assets/.inbox/`；
-- 引擎扫描、登记、计算 hash；
+- 将待登记素材放入 `assets/` 或 `assets/.inbox/`；
+- 扫描文件并登记内容散列值；
 - 迁移时整个 `my-project/` 一起移动，相对路径不变。
 
-这意味着：
+路径解析采用以下约定。
 
 ```text
 project root = design.udep 所在目录
 asset path  = 相对 project root 的路径
 ```
 
-绝不写：
+以下绝对路径不可用作存储路径。
 
 ```text
 <drive>:\absolute\path\assets\a.png
 /absolute/path/assets/a.png
 ```
 
-### 8.2 为什么不是 PS 那种“打开时找路径”
+### 8.2 素材定位与重新关联
 
-PS 的模型是：
-
-```text
-文档 + 任意位置的链接文件
-→ 文件移动/改名
-→ 打开时弹窗让你重新定位
-```
-
-UDE 的模型是：
-
-```text
-工程 + 工程内素材库
-→ 素材默认被纳入 assets/
-→ 路径相对 project root
-→ 迁移整个工程仍然有效
-```
-
-差别：
-
-| | PS 链接 | UDE 素材库 |
-|---|---|---|
-| 路径 | 可能是绝对/任意相对 | 强制相对 project root |
-| 素材位置 | 用户任意放 | 工程生成 `assets/` |
-| 迁移 | 容易断链 | 整个工程一起迁移 |
-| 缺文件 | 弹窗逐个找 | 自动按 hash/文件名重链，歧义才问 |
-| 去重 | 无 | content hash |
-| 渲染前 | 可能到导出才发现 | 打开/预检即报告 |
-
-这不是“不要 relink”，而是：
-
-```text
-默认不需要 relink
-只有真的缺文件/歧义时才 relink
-```
+受管理素材采用相对于工程根目录的路径。整体迁移时应保持目录结构。若路径失效，可使用文件名与内容散列值查找候选项。出现多个候选项时，需明确记录最终关联的文件。
 
 ### 8.3 打开时的解析顺序
 
@@ -405,41 +257,15 @@ UDE 的模型是：
 5. 渲染/导出前：missing 资产阻塞正式导出，不只是警告
 ```
 
-关键：**缺素材不应该让整个工程打不开**。
-工程可以打开，缺失的 asset 显示占位/错误，其他 shot 仍可编辑。
+缺失素材时应报告对应的引用，允许继续检查其他镜头。正式导出前需确认素材状态。
 
-### 8.4 用户操作
+### 8.4 素材登记流程
 
-用户不需要理解 asset id、hash、section。
+将素材放入 `assets/` 或 `assets/.inbox/` 后，可调用 `project_assets_scan` 检查登记结果。受管理素材的目标目录按媒体类型划分。遇到同名文件时，应保留已有文件并区分新文件名，例如 `a.png` 和 `a (2).png`。
 
-只需要：
+外部链接方案使用 `external` 标识未纳入素材库的文件。此类文件需要单独迁移。实际路径限制与调用参数见[MCP 工具说明](mcp-tools.md)。
 
-```text
-把文件丢进 assets/.inbox/
-→ project.assets.scan()
-→ 引擎复制/登记到 assets/images|video|audio
-→ 返回登记结果
-```
-
-如果文件重名：
-
-```text
-a.png
-a (2).png
-```
-
-不覆盖已有文件。
-
-如果用户想引用工程外的大文件：
-
-```text
-linked asset
-```
-
-允许，但标记为 `external`，迁移时提示“此素材不会随工程移动”。
-默认仍是 **managed asset**（复制进 `assets/`），保证可迁移。
-
-### 8.5 MCP 接口
+### 8.5 素材操作设计（伪代码）
 
 ```text
 project.assets.scan(project_id)
@@ -478,34 +304,15 @@ project.assets.verify(project_id)
 从旧工程导入                  → 复制素材到新 assets/，重写 asset_id
 ```
 
-原则：
+### 8.8 单文件分发方案（`.udepkg`）
 
-```text
-工程和素材库是一个整体
-不是“工程文件 + 一堆碰巧还在原处的链接”
-```
-
-### 8.8 单文件分发：`.udepkg`，不是 `.udep`
-
-如果确实需要“一个文件发给别人”：
+拟议的归档格式将容器与素材目录一并封装，独立于现有 `.udep` 容器。
 
 ```text
 my-project.udepkg
   ├── design.udep
   └── assets/...
 ```
-
-`.udepkg` 是**分发归档**，可以 zip/tar；
-`.udep` 本身仍然不含素材本体。
-
-两者不要混：
-
-```text
-.udep   工程索引/对象容器（无素材字节）
-.udepkg 分发包（工程 + 素材，可选）
-```
-
----
 
 ## 9. 事务与恢复
 
@@ -569,49 +376,23 @@ COMMAND_JOURNAL:
 - 坏一个 shot：其他 shot 仍能打开；
 - 坏 TOC：尝试 footer 备份；
 - 坏 header：尝试备份 header；
-- 解压失败：只标记该 section，不崩整个项目。
+- 区段解压失败时，标识受影响的区段并报告错误，其他区段应保持可读。
 
 ---
 
-## 10. MCP 接口：对象级，不是文件级
+## 10. 工程操作接口
 
-MCP 不暴露“读文件字节”，只暴露工程操作：
+MCP 以路径和对象标识符作为输入。以下为实际工具名。前文以点号分隔的名称表示设计操作，不能直接用于 `tools/call`。
 
-```text
-project.open(path)
-  → project_id, summary, generation
+| 操作 | 工具 |
+|---|---|
+| 创建与读取 | `project_create`、`project_open`、`project_index`、`project_shot` |
+| 镜头与元数据修改 | `project_shot_patch`、`project_shot_add`、`project_shot_remove`、`project_shot_reorder`、`project_meta_patch` |
+| 素材管理 | `project_assets_scan`、`project_assets_verify`、`project_assets_relink` |
+| 文档与工程转换 | `project_checkout`、`project_save`、`project_import_json`、`project_export_json` |
+| 预览与维护 | `project_preview`、`project_undo`、`project_commit` |
 
-project.index(project_id)
-  → shots[], assets[], styles[]
-
-shot.get(project_id, shot_id)
-  → typed shot summary
-
-shot.patch(project_id, shot_id, ops[], expected_revision)
-  → diff, warnings
-
-asset.bind(project_id, slot, asset_id)
-  → validation
-
-project.preview(project_id, shot_id, frame)
-  → low-res image resource
-
-project.commit(project_id)
-  → new generation, new file
-
-project.export_json(project_id)
-  → debug/interchange only
-```
-
-关键：
-
-- `shot.get` 只返回该 shot 的 typed summary，不返回整份文件；
-- `shot.patch` 是事务性的，带 `expected_revision`；
-- `project.preview` 返回 resource，不返回大 JSON/base64；
-- `project.commit` 才落盘；
-- 文件是 opaque 的，调用方不需要知道二进制布局。
-
----
+`project_shot_patch` 可以提交更新后的镜头区段。`project_commit` 用于整理有效区段并更新目录。精确恢复文档与按镜头计划生成预览可能使用不同数据，核对编辑状态时应检查原始文档快照。
 
 ## 11. 版本与兼容
 
@@ -627,7 +408,7 @@ encoding         section payload 编码版本
 
 ```text
 encoding = 1   CBOR（当前 v1，已冻结）
-encoding = 2   FlatBuffers（预留；不是现在半途切换）
+encoding = 2   FlatBuffers（预留）
 ```
 
 规则：
@@ -642,9 +423,9 @@ encoding = 2   FlatBuffers（预留；不是现在半途切换）
 - 未知 section → 跳过，不报错；
 - 迁移必须可测试，且有 golden fixtures。
 
-### 11.1 不是“每个字段硬解码”
+### 11.1 字段兼容与未知区段
 
-工程里的数据分两类：
+读取程序按以下方式区分数据。
 
 ```text
 固定核心（META / SHOT_INDEX / ASSET_INDEX / PREVIEW）
@@ -670,7 +451,7 @@ shot payload
 - 新增**新 section 类型**：旧 reader 跳过但 compact 保留；新 reader 才解析；
 - 新增**新编码**：`encoding` 增加；旧 reader 明确拒绝，不猜。
 
-所以“新增功能还能不能解码”取决于变更类型：
+兼容性取决于变更类型。
 
 ```text
 扩展字段 / 新 section → 可以，保留并忽略
@@ -678,9 +459,7 @@ shot payload
 新 encoding            → 需要 reader 分支（例如 encoding=2 FlatBuffers）
 ```
 
-不是所有未来功能都能被旧 reader 自动理解；但**不会被静默破坏**。
-
-旧 reader 遇到新工程时，必须给出可执行的错误，而不是只报“invalid”：
+遇到不支持的版本时，读取程序应保留原始文件并说明升级要求。以下为错误消息示例。
 
 ```text
 project schema 2 is newer than this UDE supports (1).
@@ -822,23 +601,10 @@ FlatBuffers 属于 encoding=2，不应回头改 encoding=1
 
 ---
 
-## 15. 非目标
+## 15. 适用范围
 
-- 不做通用压缩包格式；
-- 不做通用数据库；
-- 不做脚本/插件容器；
-- 不做 PSD/AE 二进制兼容；
-- **不把素材本体写入 `.udep`**；需要单文件分发时用独立的 `.udepkg` 归档，而不是把字节塞进工程文件；
-- 不为了“二进制”而牺牲可检查性：必须提供 `export_json` 和 TOC dump。
+`.udep` 面向 UDE 工程对象的分段存储和随机访问。它不承担通用压缩归档、数据库、脚本执行或第三方工程格式兼容功能。调试与跨工具交换可使用 JSON 导出，检查容器布局时可读取区段目录。
 
----
+## 16. 数据恢复条件
 
-## 16. 一句话
-
-**工程文件应该是“可随机访问的对象容器”，不是“一整段等待解析的 JSON”。**
-
-MCP 负责用对象 id 和操作指令精确访问它；
-文件格式负责分段、索引、校验、事务和恢复；
-JSON 只负责调试和交换。
-
-三者分工清楚，5 分钟工程才不会变成一台一碰就崩的文本解析器。
+恢复工程时需分别验证容器完整性、对象版本及外部素材。成功解析文件头和目录只能说明容器可以读取。若素材缺失或字体环境发生变化，仍需核对渲染结果。

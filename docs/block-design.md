@@ -1,94 +1,20 @@
-# Block design: A/B strategies and role pipeline
+# Subject allocation and execution scope
 
-> Status: design + Settings v0.1. The role pipeline is partially implemented;
-> Settings stores the strategy and block limits. Execution uses `execution_recipe`.
+A block is the unit assigned to a designer. In the [Water-Life specification](agent-role-contract.md), this unit is a complete visual subject, which may occupy several layers and overlap other subjects. These scheduling rules describe an orchestration method. Setting a worker count alone does not start workers.
 
-## 1. Three fixed roles, transient block designers
+## 1. Roles
 
-```text
-PM (main)
-  translate requirements, route work, accept manifest; no tool allowlist
+The PM translates requirements and accepts the design manifest. The Design Lead specifies relationships among subjects and prepares individual briefs. A Block Designer produces a scoped design and summary. The Executor compiles and runs authorized operations. An independent visual review can then evaluate the composite against the initial requirements.
 
-Design Lead (2号)
-  design skills only; global architecture, BlockBrief[], summary-first review
+## 2. Strategy A — single session
 
-Executor (1号)
-  tool skills only; compile and run an ExecutionRecipe
-```
+The Design Lead processes briefs in sequence within one session. After each brief, a summary carries the information needed for subsequent review. Earlier task details may influence later decisions unless the host resets or isolates context.
 
-Transient:
+## 3. Strategy B — worker pool
 
-```text
-Block Designer
-  one BlockBrief only; no sibling designs; no live-document access
-```
+The scheduler assigns each brief to one of `K` persistent workers. Each receives the applicable shared constraints and a single subject brief. Workers return design files and summaries. Work may proceed concurrently when all dependencies are satisfied.
 
-All fixed roles use the same model for portability.
-
-## 2. Strategy A — Lead single session (default)
-
-```text
-2号 loads design skills once
-  → global architecture
-  → BlockBrief[]
-  → isolate one block at a time in its own session context
-  → BlockDesign summary
-  → discard task-specific detail
-  → next block
-  → review summaries
-```
-
-Best for:
-
-```text
-small/medium tasks
-one coherent visual system
-skill cache reuse
-```
-
-Risks:
-
-```text
-parent design visible in context → child block may slack
-context grows with each block
-no hard context isolation unless DSH supports reset/scope
-```
-
-Hard limits still apply:
-
-```text
-blockMaxDepth (default 3)
-blockMaxWidth (default 5)
-```
-
-## 3. Strategy B — persistent block pool (large tasks)
-
-```text
-PM routes BlockBriefs from 2号
-  → K persistent Block Designers (default 3)
-  → each gets only its brief
-  → returns BlockDesign + Summary
-  → task context cleared
-  → next brief
-2号 reviews summaries; asks for detail only when a summary flags a problem
-PM merges and accepts
-```
-
-Best for:
-
-```text
-large multi-region work
-strict isolation
-parallelizable independent blocks (still sequential by default)
-```
-
-Costs:
-
-```text
-K skill prefixes stay warm
-K idle contexts
-one extra scheduler hop
-```
+The [role specification](agent-role-contract.md) fixes `K = 3` for its proposed configuration. The general DSH setting permits values from 2 to 6.
 
 ## 4. Isolation contract
 
@@ -160,7 +86,7 @@ intent, bounds, tokens inherited, required elements, forbidden moves,
 childrenAllowed, maxDepth, acceptance, density expectation
 ```
 
-## 6. Hard gates (to implement)
+## 6. Role constraints under plan locking
 
 ```text
 PM        only accepter; routes and accepts; no tool allowlist
@@ -172,7 +98,7 @@ Executor  compiles ExecutionRecipe; writes only while running that recipe
 No recipe, no document mutation. No accepted manifest, no recipe run.
 
 
-## 6.1 Tool surface by role (keep tools, restrict visibility)
+### 6.1 Intended tool visibility by role
 
 Tools are not deleted. Each role sees a different subset; the backend keeps the
 full tool library.
@@ -233,12 +159,12 @@ block bounds hold, and structure cardinality is preserved. A post-run
 `expectedLayerIds` mismatch rolls the run back.
 
 
-## 6.2 Executor micro-adjustment contract
+### 6.2 Scope of execution adjustments
 
 The executor may refine execution, but it may not change the block's structural
 cardinality.
 
-Allowed after materialization:
+The following operations require authorization in the design. The Water-Life protocol reserves changes to design parameters for the original author.
 
 ```text
 position / size / rotation
@@ -276,24 +202,11 @@ structureHash unchanged (micro-adjust only)
 
 A micro-adjust batch that changes the layer-id set is rejected, not warned.
 
-## 7. Cost model (tokens, same model)
+## 7. Measuring context use
 
-```text
-fixed ≈ PM + Lead + K*Block + Executor
-marginal ≈ Σ(BlockBrief + BlockDesign + Summary) + review + execution + images
-```
+For each model request, record uncached input, cached input, output, and image usage according to the provider's accounting rules. Aggregate these observations by role and task. Report wall-clock time separately because worker requests can overlap.
 
-Illustrative, 8 blocks, K=3:
-
-| strategy | fixed | per-block | total (rough) |
-|---|---|---|---|
-| A single session | ~20k | ~5.3k × 8 | ~78k |
-| B pool K=3 | ~44k | ~5.3k × 8 | ~106k |
-| fresh agent per block | ~64k + | ~5.3k × 8 | ~126k |
-
-A is cheapest but has contamination risk; B costs about 15–20% more than fresh
-agents but saves skill reloads and gives isolation; fresh-per-block is the most
-expensive.
+Compare strategies on identical briefs, models, tool permissions, and rendering conditions. Include initial worker instructions, scheduling requests, review, retries, and file reads. Worker count alone cannot establish a cost ranking.
 
 ## 8. Routing table
 

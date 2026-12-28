@@ -1,46 +1,27 @@
-# tools/research — video notes
+# Video sampling and transcript alignment
 
-`video_notes.py` is a local, cheap first pass for design/AE tutorial videos.
+[video_notes.py](video_notes.py) samples a local video at regular intervals and arranges the frames in timestamped contact sheets. A subtitle file or a local transcription provides the corresponding text. The output supports manual selection of intervals for closer inspection.
 
-It does not download whole videos. It prefers an existing SRT and samples the
-video into timestamped contact sheets, so one small image can stand in for a
-long screen recording.
+## Inputs and sampling
 
-## Use
+The script requires FFmpeg. Provide its path with `--ffmpeg` or `FFMPEG_PATH` if it is unavailable on `PATH`. The following example samples one frame every eight seconds and uses an existing SRT file.
 
 ```bash
 python tools/research/video_notes.py \
-  --video "<file>.mp4" \
-  --srt "<file>.srt" \
-  --out output/cache/video-notes/<id> \
-  --interval 8
+  --video "tutorial.mp4" --srt "tutorial.srt" \
+  --out "$UDE_WORKSPACE/cache/video-notes/tutorial" --interval 8
 ```
 
-If there is no SRT:
+For video without subtitles, `--transcribe` requires `faster-whisper` and access to the selected model weights. The script attempts CUDA with float16 precision and can fall back to CPU inference with int8 quantization.
 
 ```bash
 python tools/research/video_notes.py \
-  --video "<file>.mp4" \
-  --transcribe --model small --language zh \
-  --out output/cache/video-notes/<id>
+  --video "tutorial.mp4" --transcribe --model small --language zh \
+  --out "$UDE_WORKSPACE/cache/video-notes/tutorial" --interval 8
 ```
 
-`--transcribe` uses `faster-whisper`; it tries CUDA/float16 first and falls back
-to CPU/int8. Model weights already exist in the local HuggingFace cache on this
-machine. If the package is missing, the script stops with an install hint rather
-than downloading a video.
+## Interpretation
 
-## Output
+The output includes numbered contact sheets such as `contact-001.jpg`, notes in `notes.json` and `notes.md`, and transcript files when available. Record the sampling interval and transcript source with any extracted observation.
 
-```text
-contact-001.jpg      # 5x4 timestamped frames
-transcript.md
-transcript.srt
-notes.json
-notes.md
-```
-
-The next step is human/agent review of a contact sheet, then extraction of
-`timestamp + operation + frame` into a skill draft. Do not treat the contact
-sheet as proof of a technique; use it to decide which 20–60 second segment to
-re-watch or inspect at full size.
+An operation may occur entirely between sampled frames. Inspect the original segment at full resolution and verify the timestamp, action, and resulting frame before describing a technique in a knowledge package.
