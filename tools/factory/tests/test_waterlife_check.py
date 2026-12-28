@@ -4,7 +4,9 @@ import json
 import sys
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import patch
 
 FACTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FACTORY))
@@ -58,7 +60,15 @@ def brief() -> dict:
 
 
 class WaterLifeValidateTests(unittest.TestCase):
+    @patch.dict(sys.modules, {"yaml": None})
     def test_valid_brief_and_copy(self) -> None:
+        self._assert_valid_brief_and_copy("stdlib-top-level-keys")
+
+    @unittest.skipUnless(find_spec("yaml") is not None, "PyYAML unavailable")
+    def test_valid_brief_and_copy_with_pyyaml(self) -> None:
+        self._assert_valid_brief_and_copy("yaml.safe_load")
+
+    def _assert_valid_brief_and_copy(self, expected_mode: str) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             brief_path = root / "brief.json"
@@ -67,7 +77,7 @@ class WaterLifeValidateTests(unittest.TestCase):
             copy_path.write_text("headline_zh: 测试\nsubsystems:\n  - code: A\n", encoding="utf-8")
             result = validate_brief(brief_path, copy_path)
             self.assertTrue(result["ok"], result)
-            self.assertEqual(result["copy_check"]["mode"], "stdlib-top-level-keys")
+            self.assertEqual(result["copy_check"]["mode"], expected_mode)
             self.assertEqual(result["copy_check"]["missing"], [])
 
     def test_forbidden_technique_and_steps(self) -> None:

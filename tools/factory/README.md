@@ -175,7 +175,7 @@ draft/
 python -m unittest discover -s tools/factory/tests -v
 ```
 
-测试覆盖文本提取、图像统计、初筛、草稿生成、校验、相似度筛选、翻译缓存、分类维护、人工审批及配方执行。涉及实际渲染的测试依赖引擎可执行文件。图像摘要测试使用 Pillow。`test_valid_brief_and_copy` 断言标准库解析路径，安装 PyYAML 后程序会优先使用 `yaml.safe_load`，导致该断言失败。可在只安装 Pillow 的独立 Python 环境中复现标准库路径。
+测试覆盖文本提取、图像统计、初筛、草稿生成、校验、相似度筛选、翻译缓存、分类维护、人工审批及配方执行。涉及实际渲染的测试依赖引擎可执行文件。图像摘要测试使用 Pillow。`test_valid_brief_and_copy` 在隔离可选依赖的条件下验证标准库解析路径。安装 PyYAML 后，`test_valid_brief_and_copy_with_pyyaml` 还会验证 `yaml.safe_load` 路径。
 
 ## 方法限制
 
