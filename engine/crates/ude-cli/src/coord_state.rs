@@ -1173,19 +1173,200 @@ impl CoordState {
         self.persist_snapshot();
     }
 
+    fn ensure_run_control(&mut self, run_id: &str, ts: f64) -> &mut Value {
+        self.run_controls.entry(run_id.to_string()).or_insert_with(|| json!({
+            "run_id": run_id,
+            "state": "running",
+            "gate": Value::Null,
+            "repairs": [],
+            "updated_at": ts,
+        }))
+    }
+
+    pub fn record_wave_dispatch(&mut self, run_id: &str, wave: u64, agent_ids: &[String]) {
+        if run_id.trim().is_empty() || agent_ids.is_empty() {
+            return;
+        }
+        let mut expected: Vec<Value> = Vec::new();
+        for id in agent_ids {
+            let trimmed = id.trim();
+            if !trimmed.is_empty() && !expected.iter().any(|v| v.as_str() == Some(trimmed)) {
+                expected.push(json!(trimmed));
+            }
+        }
+        if expected.is_empty() {
+            return;
+        }
+        let ts = now_ts();
+        let entry = self.ensure_run_control(run_id, ts);
+        let current_state = entry.get("state").and_then(Value::as_str).unwrap_or("running");
+        if current_state != "paused" && current_state != "aborted" {
+            entry["state"] = json!("running");
+        }
+        entry["wave"] = json!(wave);
+        entry["expected_agents"] = Value::Array(expected);
+        entry["completed_agents"] = json!([]);
+        entry["wave_dispatched_at"] = json!(ts);
+        entry["wave_completed"] = json!(false);
+        entry["updated_at"] = json!(ts);
+        self.persist_snapshot();
+    }
+
+    pub fn on_worker_receipt(
+        &mut self,
+        agent_id: &str,
+        role: &str,
+        status: &str,
+        receipt_id: &str,
+        thread_id: Option<&str>,
+        supervision_mode: &str,
+    ) -> Option<Value> {
+        // Anti-storm guard: PM's own receipts never wake PM.
+        if role == "pm" || agent_id == "pm" {
+            return None;
+        }
+        if status == "needs_decision" {
+            let mut preferred: Option<String> = None;
+            let mut fallback: Option<String> = None;
+            for (rid, ctrl) in &self.run_controls {
+                let st = ctrl.get("state").and_then(Value::as_str).unwrap_or("");
+                if st == "paused" || st == "aborted" {
+                    continue;
+                }
+                let contains = ctrl
+                    .get("expected_agents")
+                    .and_then(Value::as_array)
+                    .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some(agent_id)));
+                if contains {
+                    preferred = Some(rid.clone());
+                    break;
+                }
+                if fallback.is_none() {
+                    fallback = Some(rid.clone());
+                }
+            }
+            let run_id = preferred.or(fallback)?;
+            return Some(json!({
+                "reason": "consult_opened",
+                "run_id": run_id,
+                "thread_id": thread_id,
+                "actor": agent_id,
+                "receipt_id": receipt_id,
+            }));
+        }
+        if status != "done_my_part" && status != "unverified_handoff" {
+            return None;
+        }
+
+        let matched_run_id = self
+            .run_controls
+            .iter()
+            .find(|(_, ctrl)| {
+                ctrl.get("state").and_then(Value::as_str) == Some("running")
+                    && ctrl.get("wave_completed").and_then(Value::as_bool) != Some(true)
+                    && ctrl
+                        .get("expected_agents")
+                        .and_then(Value::as_array)
+                        .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some(agent_id)))
+            })
+            .map(|(rid, _)| rid.clone())?;
+
+        let ts = now_ts();
+        let (all_done, wave, completed_ids) = {
+            let ctrl = self.run_controls.get_mut(&matched_run_id)?;
+            let str_list = |v: &Value, key: &str| -> Vec<String> {
+                v.get(key)
+                    .and_then(Value::as_array)
+                    .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default()
+            };
+            let expected = str_list(ctrl, "expected_agents");
+            let mut completed = str_list(ctrl, "completed_agents");
+            if !completed.iter().any(|id| id == agent_id) {
+                completed.push(agent_id.to_string());
+            }
+            let done = !expected.is_empty() && expected.iter().all(|id| completed.iter().any(|c| c == id));
+            ctrl["completed_agents"] = Value::Array(completed.iter().map(|s| json!(s)).collect());
+            ctrl["updated_at"] = json!(ts);
+            if done {
+                ctrl["wave_completed"] = json!(true);
+            }
+            let w = ctrl.get("wave").and_then(Value::as_u64).unwrap_or(1);
+            (done, w, completed)
+        };
+
+        if !all_done {
+            self.persist_snapshot();
+            return None;
+        }
+
+        let gate = if supervision_mode == "confirm_lead"
+            && completed_ids.iter().any(|id| {
+                self.agents.get(id).is_some_and(|a| a.role == "lead")
+            })
+        {
+            Some("confirm_lead")
+        } else if supervision_mode == "confirm_final"
+            && completed_ids.iter().any(|id| {
+                self.agents
+                    .get(id)
+                    .is_some_and(|a| a.role == "reviewer" || a.role == "executor")
+            })
+        {
+            Some("confirm_final")
+        } else {
+            None
+        };
+
+        if let Some(gate_name) = gate {
+            if let Some(ctrl) = self.run_controls.get_mut(&matched_run_id) {
+                ctrl["state"] = json!("awaiting_gate");
+                ctrl["gate"] = json!(gate_name);
+                ctrl["updated_at"] = json!(ts);
+            }
+            self.record_simple("gate_pending", json!({
+                "run_id": matched_run_id,
+                "wave": wave,
+                "gate": gate_name,
+                "completed_agents": completed_ids,
+            }));
+            self.persist_snapshot();
+            return None;
+        }
+
+        let item_id = self.next_id("msg");
+        let review_queue_size = self.review_queue.len();
+        self.deliver("pm", json!({
+            "item_id": item_id,
+            "kind": "wave_completed",
+            "run_id": matched_run_id,
+            "wave": wave,
+            "completed_agents": completed_ids,
+            "review_queue_size": review_queue_size,
+            "ts": ts,
+        }));
+        self.record_simple("wave_completed", json!({
+            "run_id": matched_run_id,
+            "wave": wave,
+            "completed_agents": completed_ids,
+            "review_queue_size": review_queue_size,
+        }));
+        self.persist_snapshot();
+        Some(json!({
+            "reason": "wave_completed",
+            "run_id": matched_run_id,
+            "wave": wave,
+            "completed_agents": completed_ids,
+        }))
+    }
+
     pub fn handle_post_run_action(&mut self, run_id: &str, body: &Value) -> (u16, Value) {
         let action = body.get("action").and_then(Value::as_str).unwrap_or("").trim();
         if run_id.trim().is_empty() || !RUN_ACTIONS.contains(&action) {
             return err_resp(400, "ERR_INVALID_ARGS", format!("action must be one of {RUN_ACTIONS:?}"));
         }
         let ts = now_ts();
-        let entry = self.run_controls.entry(run_id.to_string()).or_insert_with(|| json!({
-            "run_id": run_id,
-            "state": "running",
-            "gate": Value::Null,
-            "repairs": [],
-            "updated_at": ts,
-        }));
+        let entry = self.ensure_run_control(run_id, ts);
         let new_state = match action {
             "pause" => "paused",
             "resume" => "running",
@@ -1214,6 +1395,25 @@ impl CoordState {
             }
         }
         let snapshot = entry.clone();
+        let approved_gate = if action == "approve_gate" {
+            Some((
+                snapshot.get("gate").cloned().unwrap_or(Value::Null),
+                snapshot.get("reason").cloned().unwrap_or(Value::Null),
+            ))
+        } else {
+            None
+        };
+        if let Some((gate_val, reason_val)) = approved_gate {
+            let item_id = self.next_id("msg");
+            self.deliver("pm", json!({
+                "item_id": item_id,
+                "kind": "gate_approved",
+                "run_id": run_id,
+                "gate": gate_val,
+                "reason": reason_val,
+                "ts": ts,
+            }));
+        }
         self.record_simple("run_control_action", json!({
             "run_id": run_id,
             "action": action,

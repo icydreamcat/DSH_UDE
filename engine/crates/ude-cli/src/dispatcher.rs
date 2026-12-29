@@ -852,6 +852,13 @@ impl Dispatcher {
         }
     }
 
+    pub fn has_active_job_for_agent(&self, agent_id: &str) -> bool {
+        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard.jobs.values().any(|rec| {
+            rec.agent_id == agent_id && (rec.status == "queued" || rec.status == "running")
+        })
+    }
+
     pub fn list_jobs(&self) -> Vec<Value> {
         let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         guard

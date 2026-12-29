@@ -52,7 +52,8 @@ pub fn default_settings(port: u16) -> Value {
         "concurrency": {
             "maxParallelWorkers": 3,
             "defaultTimeoutSec": 300,
-            "autoSpawnOnDispatch": false
+            "autoSpawnOnDispatch": false,
+            "autoWakePm": true
         },
         "agentProfiles": {
             "facet": { "harness": "dsh", "model": "", "preset": "ude-facet", "extraArgs": [], "enabled": false },
@@ -236,6 +237,11 @@ fn validate_patch(patch: &Map<String, Value>) -> Result<(), (u16, Value)> {
         if let Some(auto) = conc_obj.get("autoSpawnOnDispatch") {
             if !auto.is_boolean() {
                 return Err(err_400("ERR_INVALID_SETTINGS", "concurrency.autoSpawnOnDispatch must be a boolean"));
+            }
+        }
+        if let Some(wake) = conc_obj.get("autoWakePm") {
+            if !wake.is_boolean() {
+                return Err(err_400("ERR_INVALID_SETTINGS", "concurrency.autoWakePm must be a boolean"));
             }
         }
     }

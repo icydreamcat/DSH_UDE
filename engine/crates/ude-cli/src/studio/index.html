@@ -997,6 +997,13 @@
                 <span data-i18n="autoSpawnLabel">POST /api/coord/dispatch 确认后自动入队并发 Worker</span>
               </label>
             </div>
+            <div class="field">
+              <label><span data-i18n="autoWakePm">事件驱动自动唤醒 PM</span><span class="field-hint">concurrency.autoWakePm</span></label>
+              <label class="checkbox-row" for="f-autoWakePm">
+                <input type="checkbox" id="f-autoWakePm">
+                <span data-i18n="autoWakePmLabel">波次完成 / 咨询发起 / 门禁批准后自动唤醒非 host 模式的 PM</span>
+              </label>
+            </div>
             <div class="card-sub" style="margin-top:6px;" data-i18n="concurrencyHint">调整后保存立即生效；Worker 池状态可在「并发调度器」标签页实时查看与管理。</div>
           </div>
         </div>
@@ -1930,6 +1937,8 @@
       defaultTimeoutSec: "默认超时 (秒)",
       autoSpawnOnDispatch: "派发时自动拉起",
       autoSpawnLabel: "POST /api/coord/dispatch 确认后自动入队并发 Worker",
+      autoWakePm: "事件驱动自动唤醒 PM",
+      autoWakePmLabel: "波次完成 / 咨询发起 / 门禁批准后自动唤醒非 host 模式的 PM",
       concurrencyHint: "调整后保存立即生效；Worker 池状态可在「并发调度器」标签页实时查看与管理。",
       matrixSub: "保存时自动同步 roleRoutes；模型下拉严格来自实时探测的 Harness 可用模型",
       probeHarnesses: "重新探测 Harness 与模型",
@@ -2245,6 +2254,8 @@
       defaultTimeoutSec: "Default Timeout (sec)",
       autoSpawnOnDispatch: "Auto-Spawn on Dispatch",
       autoSpawnLabel: "Auto-enqueue concurrent worker when POST /api/coord/dispatch confirms",
+      autoWakePm: "Event-Driven PM Auto-Wakeup",
+      autoWakePmLabel: "Auto-wake non-host PM on wave completion, consult opened, or gate approved",
       concurrencyHint: "Takes effect immediately on save; monitor workers in the Concurrent Dispatcher tab.",
       matrixSub: "Syncs roleRoutes on save; model dropdowns are strictly populated from live probed harness models",
       probeHarnesses: "Re-probe Harnesses & Models",
@@ -3179,6 +3190,7 @@
     $("f-maxParallelWorkers").value = conc.maxParallelWorkers != null ? conc.maxParallelWorkers : 3;
     $("f-defaultTimeoutSec").value = conc.defaultTimeoutSec != null ? conc.defaultTimeoutSec : 300;
     $("f-autoSpawnOnDispatch").checked = Boolean(conc.autoSpawnOnDispatch);
+    $("f-autoWakePm").checked = conc.autoWakePm !== undefined ? Boolean(conc.autoWakePm) : true;
 
     const rr = s.roleRoutes || {};
     const profs = s.agentProfiles || {};
@@ -3319,7 +3331,8 @@
       concurrency: {
         maxParallelWorkers: maxParallel,
         defaultTimeoutSec: defTimeout,
-        autoSpawnOnDispatch: Boolean($("f-autoSpawnOnDispatch").checked)
+        autoSpawnOnDispatch: Boolean($("f-autoSpawnOnDispatch").checked),
+        autoWakePm: Boolean($("f-autoWakePm").checked)
       },
       harnessBinaries: {
         dsh: {
@@ -4511,7 +4524,14 @@
       loadFontsStatus();
       return;
     }
-    if (evType.indexOf("worker_") === 0 || evType === "agent_dispatched") {
+    if (
+      evType.indexOf("worker_") === 0 ||
+      evType === "agent_dispatched" ||
+      evType === "pm_wakeup_needed" ||
+      evType === "pm_wakeup_coalesced" ||
+      evType === "wave_completed" ||
+      evType === "gate_pending"
+    ) {
       scheduleJobsRefresh();
       scheduleOverviewRefresh();
       return;
@@ -4560,7 +4580,11 @@
       "worker_finished",
       "worker_failed",
       "worker_killed",
-      "agent_dispatched"
+      "agent_dispatched",
+      "wave_completed",
+      "gate_pending",
+      "pm_wakeup_needed",
+      "pm_wakeup_coalesced"
     ].forEach(function (name) {
       es.addEventListener(name, function (ev) { handleSsePayload(name, ev.data); });
     });

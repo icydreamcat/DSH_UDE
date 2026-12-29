@@ -111,6 +111,80 @@ impl ControlPlane {
         }
     }
 
+    fn maybe_wake_pm(&self, trigger: Value) {
+        let settings = self.settings_json();
+        let auto_wake = settings
+            .pointer("/concurrency/autoWakePm")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let pm_enabled = settings
+            .pointer("/agentProfiles/pm/enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        if !pm_enabled {
+            return;
+        }
+        let harness = settings
+            .pointer("/agentProfiles/pm/harness")
+            .and_then(Value::as_str)
+            .or_else(|| settings.pointer("/roleRoutes/pm").and_then(Value::as_str))
+            .unwrap_or("host")
+            .to_string();
+        let model = settings
+            .pointer("/agentProfiles/pm/model")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let preset = settings
+            .pointer("/agentProfiles/pm/preset")
+            .and_then(Value::as_str)
+            .unwrap_or("ude-pm")
+            .to_string();
+        let extra_args = settings
+            .pointer("/agentProfiles/pm/extraArgs")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+
+        self.event_bus.publish("pm_wakeup_needed", trigger.clone());
+        if !auto_wake || harness == "host" {
+            return;
+        }
+        if self.dispatcher.has_active_job_for_agent("pm") {
+            self.event_bus.publish("pm_wakeup_coalesced", trigger);
+            return;
+        }
+        let pm_tok = {
+            let mut coord = self.coord.lock().unwrap_or_else(|e| e.into_inner());
+            match coord.ensure_agent_token("pm", "pm", "global") {
+                Ok(t) => t,
+                Err(_) => return,
+            }
+        };
+        let run_id = trigger.get("run_id").and_then(Value::as_str).unwrap_or("");
+        let reason = trigger.get("reason").and_then(Value::as_str).unwrap_or("event");
+        let control_plane_url = format!("http://127.0.0.1:{}", self.port);
+        let wakeup_prompt = format!(
+            "control_plane_url={control_plane_url} agent_id=pm role=pm scope_id=global token={pm_tok} run_id={run_id} reason={reason}. \
+Call coord_inbox (or GET {control_plane_url}/api/coord/inbox with X-Agent-Token) to inspect pending wave_completed / consult_opened / gate_approved items, \
+decide the next action, and dispatch the next wave via agent_dispatch / agent_dispatch_batch or finish."
+        );
+        let wakeup = json!({
+            "control_plane_url": control_plane_url,
+            "agent_id": "pm",
+            "role": "pm",
+            "scope_id": "global",
+            "token": pm_tok,
+            "harness": harness,
+            "model": model,
+            "preset": preset,
+            "extraArgs": extra_args,
+            "dispatch_id": format!("pm_wake_{reason}"),
+            "wakeup_prompt": wakeup_prompt,
+        });
+        let req = WorkerLaunchRequest::from_wakeup(&wakeup, &settings, run_id);
+        let _ = self.dispatcher.enqueue(req);
+    }
+
     fn manifest(&self) -> Value {
         self.record_session("default");
         let (reply, rx) = mpsc::channel();
@@ -653,9 +727,29 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
             if let Err(e) = require_pm_or_studio(cp, studio_tok, agent_tok) { return e; }
             let settings_snapshot = cp.settings_json();
-            crate::dispatch::handle_dispatch_batch(
+            let (st, resp) = crate::dispatch::handle_dispatch_batch(
                 &cp.workspace, cp.port, &settings_snapshot, &cp.coord, &cp.dispatcher, &body,
-            )
+            );
+            if st == 200 && body.get("confirm").and_then(Value::as_bool) == Some(true) {
+                if let Some(run_id) = body.get("run_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    let wave = body.get("wave").and_then(Value::as_u64).unwrap_or(1);
+                    let agent_ids: Vec<String> = resp
+                        .get("results")
+                        .and_then(Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter(|r| r.get("confirmed").and_then(Value::as_bool) == Some(true))
+                                .filter_map(|r| r.pointer("/target/agent_id").and_then(Value::as_str))
+                                .map(str::to_string)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !agent_ids.is_empty() {
+                        cp.coord.lock().unwrap_or_else(|e| e.into_inner()).record_wave_dispatch(run_id, wave, &agent_ids);
+                    }
+                }
+            }
+            (st, resp)
         }
         ("GET", "/api/dispatcher/harnesses") => {
             let settings_snapshot = cp.settings_json();
@@ -692,7 +786,15 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             let run_id = &p["/api/coord/runs/".len()..p.len() - "/action".len()];
             let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
             if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
-            cp.coord.lock().unwrap_or_else(|e| e.into_inner()).handle_post_run_action(run_id, &body)
+            let (st, resp) = cp.coord.lock().unwrap_or_else(|e| e.into_inner()).handle_post_run_action(run_id, &body);
+            if st == 200 && body.get("action").and_then(Value::as_str) == Some("approve_gate") {
+                cp.maybe_wake_pm(json!({
+                    "reason": "gate_approved",
+                    "run_id": run_id,
+                    "gate": resp.pointer("/control/gate").cloned().unwrap_or(Value::Null),
+                }));
+            }
+            (st, resp)
         }
         ("POST", "/api/coord/handoff")
         | ("POST", "/api/coord/receipt")
@@ -704,19 +806,67 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(agent) = coord.authenticate(agent_tok) else {
-                return forbidden("valid X-Agent-Token required");
+            let supervision_mode = if path == "/api/coord/receipt" {
+                cp.settings_json()
+                    .get("supervisionMode")
+                    .and_then(Value::as_str)
+                    .unwrap_or("auto")
+                    .to_string()
+            } else {
+                String::new()
             };
-            match path {
-                "/api/coord/handoff" => coord.handle_post_handoff(&agent, &body),
-                "/api/coord/receipt" => coord.handle_post_receipt(&agent, &body),
-                "/api/coord/consult/open" => coord.handle_post_consult_open(&agent, &body),
-                "/api/coord/consult/route" => coord.handle_post_consult_route(&agent, &body),
-                "/api/coord/consult/reply" => coord.handle_post_consult_reply(&agent, &body),
-                "/api/coord/consult/resolve" => coord.handle_post_consult_resolve(&agent, &body),
-                _ => (404, json!({ "error": "not found" })),
+            let (st, resp, wake_trigger) = {
+                let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(agent) = coord.authenticate(agent_tok) else {
+                    return forbidden("valid X-Agent-Token required");
+                };
+                match path {
+                    "/api/coord/handoff" => {
+                        let (s, r) = coord.handle_post_handoff(&agent, &body);
+                        (s, r, None)
+                    }
+                    "/api/coord/receipt" => {
+                        let (s, r) = coord.handle_post_receipt(&agent, &body);
+                        let trigger = if s == 200 {
+                            let status = r.get("status").and_then(Value::as_str).unwrap_or("");
+                            let rid = r.get("receipt_id").and_then(Value::as_str).unwrap_or("");
+                            let tid = r.get("thread_id").and_then(Value::as_str);
+                            coord.on_worker_receipt(
+                                &agent.agent_id,
+                                &agent.role,
+                                status,
+                                rid,
+                                tid,
+                                &supervision_mode,
+                            )
+                        } else {
+                            None
+                        };
+                        (s, r, trigger)
+                    }
+                    "/api/coord/consult/open" => {
+                        let (s, r) = coord.handle_post_consult_open(&agent, &body);
+                        (s, r, None)
+                    }
+                    "/api/coord/consult/route" => {
+                        let (s, r) = coord.handle_post_consult_route(&agent, &body);
+                        (s, r, None)
+                    }
+                    "/api/coord/consult/reply" => {
+                        let (s, r) = coord.handle_post_consult_reply(&agent, &body);
+                        (s, r, None)
+                    }
+                    "/api/coord/consult/resolve" => {
+                        let (s, r) = coord.handle_post_consult_resolve(&agent, &body);
+                        (s, r, None)
+                    }
+                    _ => (404, json!({ "error": "not found" }), None),
+                }
+            };
+            if let Some(trigger) = wake_trigger {
+                cp.maybe_wake_pm(trigger);
             }
+            (st, resp)
         }
         _ => (404, json!({ "error": "not found" })),
     }
@@ -811,6 +961,14 @@ fn handle_studio_project_start(cp: &ControlPlane, body: &Value) -> (u16, Value) 
                 }
             }
             dispatches.push(resp);
+        }
+        let dispatched_agents: Vec<String> = dispatches
+            .iter()
+            .filter_map(|d| d.pointer("/target/agent_id").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect();
+        if !dispatched_agents.is_empty() {
+            coord.record_wave_dispatch(&run_id, 1, &dispatched_agents);
         }
     }
     (200, json!({
@@ -1809,6 +1967,167 @@ mod tests {
         assert!(fonts_status["directory"].is_string());
         assert!(fonts_status["familyCount"].is_number());
         assert!(fonts_status["pageCount"].is_number());
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn pro_wave_barrier_gate_and_pm_auto_wakeup() {
+        let (port, ws) = start_server("pm-autowake");
+        let admin = read_admin_token(&ws);
+        let admin_h = [("X-Agent-Token", admin.as_str())];
+
+        #[cfg(windows)]
+        let (custom_cmd, custom_args) = ("powershell", json!(["-NoProfile", "-Command", "Write-Output ('PM_WAKE ' + $env:UDE_AGENT_ID)"]));
+        #[cfg(not(windows))]
+        let (custom_cmd, custom_args) = ("sh", json!(["-c", "echo \"PM_WAKE $UDE_AGENT_ID\""]));
+
+        let pm_jobs_count = |port: u16, admin_h: &[(&str, &str)]| -> Vec<Value> {
+            let (st, jr) = req_json(port, "GET", "/api/dispatcher/jobs", admin_h, "");
+            assert_eq!(st, 200);
+            jr["jobs"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|j| j["agent_id"] == "pm")
+                .collect()
+        };
+
+        // 1. supervisionMode = "auto": 2-worker wave barrier wakes PM only after BOTH finish.
+        let patch = json!({
+            "supervisionMode": "auto",
+            "concurrency": { "maxParallelWorkers": 2, "defaultTimeoutSec": 60, "autoWakePm": true },
+            "agentProfiles": { "pm": { "harness": "custom", "enabled": true } },
+            "harnessBinaries": {
+                "custom": { "cmd": custom_cmd, "argsTemplate": custom_args }
+            }
+        });
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], &patch.to_string()).0, 200);
+
+        let batch = json!({
+            "confirm": true,
+            "spawn": false,
+            "run_id": "run_wave_1",
+            "wave": 1,
+            "items": [
+                { "role": "block-designer", "agent_id": "w1", "scope_id": "b1", "message": "work 1" },
+                { "role": "block-designer", "agent_id": "w2", "scope_id": "b2", "message": "work 2" }
+            ]
+        });
+        let (st, br) = req_json(port, "POST", "/api/coord/dispatch/batch", &admin_h, &batch.to_string());
+        assert_eq!(st, 200, "batch dispatch failed: {br}");
+        let w1_tok = br["results"][0]["wakeup"]["token"].as_str().expect("w1 tok").to_string();
+        let w2_tok = br["results"][1]["wakeup"]["token"].as_str().expect("w2 tok").to_string();
+
+        // First worker receipt must NOT wake PM yet.
+        let done_rcpt = json!({
+            "schema": "waterlife-receipt/v1",
+            "status": "done_my_part",
+            "summary": "done",
+            "artifact_ref": "art://ok"
+        });
+        assert_eq!(
+            req_json(port, "POST", "/api/coord/receipt", &[("X-Agent-Token", &w1_tok)], &done_rcpt.to_string()).0,
+            200
+        );
+        assert_eq!(pm_jobs_count(port, &admin_h).len(), 0, "PM must not wake after 1/2 workers");
+
+        // Second worker receipt completes wave -> wave_completed in pm inbox & PM job spawned & finished.
+        assert_eq!(
+            req_json(port, "POST", "/api/coord/receipt", &[("X-Agent-Token", &w2_tok)], &done_rcpt.to_string()).0,
+            200
+        );
+
+        let mut finished = false;
+        for _ in 0..80 {
+            let pms = pm_jobs_count(port, &admin_h);
+            if pms.iter().any(|j| j["status"] == "finished") {
+                finished = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(finished, "expected auto-woken PM job to finish after wave_completed");
+        assert_eq!(pm_jobs_count(port, &admin_h).len(), 1, "expected exactly 1 PM job after wave 1");
+
+        let (st, pm_inbox) = req_json(port, "GET", "/api/coord/inbox?agent_id=pm", &admin_h, "");
+        assert_eq!(st, 200);
+        assert!(
+            pm_inbox["items"].as_array().unwrap().iter().any(|i| i["kind"] == "wave_completed" && i["run_id"] == "run_wave_1"),
+            "expected wave_completed in pm inbox: {pm_inbox}"
+        );
+
+        // 2. supervisionMode = "confirm_lead": lead wave pauses at awaiting_gate, approve_gate wakes PM.
+        assert_eq!(
+            req_json(port, "PATCH", "/api/settings", &[], r#"{"supervisionMode":"confirm_lead"}"#).0,
+            200
+        );
+        let lead_batch = json!({
+            "confirm": true,
+            "spawn": false,
+            "run_id": "run_gate_1",
+            "wave": 1,
+            "items": [
+                { "role": "design-lead", "agent_id": "lead_g1", "scope_id": "global", "message": "lead plan" }
+            ]
+        });
+        let (st, lbr) = req_json(port, "POST", "/api/coord/dispatch/batch", &admin_h, &lead_batch.to_string());
+        assert_eq!(st, 200, "lead batch failed: {lbr}");
+        let lead_tok = lbr["results"][0]["wakeup"]["token"].as_str().expect("lead tok").to_string();
+
+        assert_eq!(
+            req_json(port, "POST", "/api/coord/receipt", &[("X-Agent-Token", &lead_tok)], &done_rcpt.to_string()).0,
+            200
+        );
+        let (_, state_after_lead) = req_json(port, "GET", "/api/coord/state", &admin_h, "");
+        assert_eq!(state_after_lead["run_controls"]["run_gate_1"]["state"], "awaiting_gate");
+        assert_eq!(state_after_lead["run_controls"]["run_gate_1"]["gate"], "confirm_lead");
+        assert_eq!(pm_jobs_count(port, &admin_h).len(), 1, "PM must NOT wake while awaiting confirm_lead gate");
+
+        let (st, appr) = req_json(
+            port,
+            "POST",
+            "/api/coord/runs/run_gate_1/action",
+            &admin_h,
+            r#"{"action":"approve_gate","reason":"looks good"}"#,
+        );
+        assert_eq!(st, 200, "approve_gate failed: {appr}");
+
+        let mut gate_woken = false;
+        for _ in 0..80 {
+            let pms = pm_jobs_count(port, &admin_h);
+            if pms.len() == 2 && pms.iter().all(|j| j["status"] == "finished") {
+                gate_woken = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(gate_woken, "expected PM job #2 to finish after approve_gate");
+
+        let (st, pm_inbox2) = req_json(port, "GET", "/api/coord/inbox?agent_id=pm", &admin_h, "");
+        assert_eq!(st, 200);
+        assert!(
+            pm_inbox2["items"].as_array().unwrap().iter().any(|i| i["kind"] == "gate_approved" && i["run_id"] == "run_gate_1"),
+            "expected gate_approved in pm inbox: {pm_inbox2}"
+        );
+
+        // 3. Anti-storm guard: PM submitting its own receipt NEVER triggers another PM job.
+        let (st, pm_agent) = req_json(
+            port,
+            "POST",
+            "/api/coord/agents",
+            &admin_h,
+            r#"{"agent_id":"pm","role":"pm","scope_id":"global"}"#,
+        );
+        assert_eq!(st, 200);
+        let pm_tok = pm_agent["token"].as_str().expect("pm tok").to_string();
+        assert_eq!(
+            req_json(port, "POST", "/api/coord/receipt", &[("X-Agent-Token", &pm_tok)], &done_rcpt.to_string()).0,
+            200
+        );
+        std::thread::sleep(Duration::from_millis(120));
+        assert_eq!(pm_jobs_count(port, &admin_h).len(), 2, "PM receipt must never trigger another PM job");
 
         let _ = std::fs::remove_dir_all(&ws);
     }
