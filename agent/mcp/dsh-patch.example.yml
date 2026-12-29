@@ -1,4 +1,13 @@
 # Example DSH patch entry for the UDE MCP server.
+#
+# Mode selection:
+# - Simple Mode (recommended for DSH): zero idle `ude.exe` at boot. Do NOT mount
+#   `mcp-ude` here; instead install `@local/ude-settings` and use the `ude-pm`
+#   preset, which lazily wakes `ude serve` via `POST /control-plane/ensure` on
+#   port 43117 only when a requirement arrives.
+# - Free Mode (optional): mount Host-level `mcp-ude` below for direct single-
+#   session stdio tool access.
+#
 # Use with: dsh --profile <profile> --patch <this-file> ...
 # Replace <repo> and <workspace> with absolute paths on the target machine.
 # Do not commit a filled-in copy containing local paths.

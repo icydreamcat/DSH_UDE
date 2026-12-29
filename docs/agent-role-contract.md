@@ -178,7 +178,16 @@ python tools/factory/waterlife_check.py plate-summary "$env:UDE_WORKSPACE/frame-
 
 磋商经由 `PM` 路由，原话引用原样透传。支持两种动作：`say`（发言并消耗一轮额度）与 `pass`（放弃本轮发言，**不**消耗轮次）。磋商期间不阻塞无依赖的同级并行任务执行。
 
-### 8.4 实验证据与适用边界（Exp 4–7）
+### 8.4 跨 Harness 派发与持久化（`coord-state.json`）
+
+> 边界说明：本节描述内置控制平面与 MCP 协同工具的接口语义。实际并发吞吐与跨宿主稳定性取决于目标 Harness CLI 与模型服务可用性。
+
+- **机械打包派发**：`agent_dispatch` 与 `agent_dispatch_batch` 将任务上下文（交接卡、引用路径、角色预设与目标 Harness）机械打包为派发记录，避免编排侧重复手工拼接提示词。
+- **零内容唤醒（Zero-content wakeup）**：派发完成后向目标 worker 发送不含正文载荷的唤醒信号，由 worker 通过 `coord_inbox` / `coord_query` 按需拉取，降低消息通道与上下文重复传输成本。
+- **状态持久化**：协同状态（派发队列、回执、交接卡与磋商线程）写入 `coord-state.json`，在 `ude serve` 重启后保持可查询与可恢复。
+- **跨 Harness 并发配置**：角色路由、模型覆盖与预设由 `agentProfiles` 描述；并发上限与自动拉起开关由 `concurrency`（`maxParallelWorkers`、`autoSpawnOnDispatch`）控制。
+
+### 8.5 实验证据与适用边界（Exp 4–7）
 
 以下数据均来自单场景测试，仅支持对应测试范围内的陈述，不作为跨题材通用性能结论。
 

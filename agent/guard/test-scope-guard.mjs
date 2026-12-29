@@ -92,7 +92,26 @@ function makeGuard(config = {}) {
   assert.equal(call('read_file', { path: 'output/preview.png' }), undefined)
 }
 
-// 5. pm
+// 5. specialist
+{
+  const call = makeGuard({ role: 'specialist' })
+  assert.match(call('pwsh', { command: 'ls' }), /UDE_ROLE_DENIED/)
+  assert.match(call('bash', { command: 'ls' }), /UDE_ROLE_DENIED/)
+  assert.match(call('terminal_run', {}), /UDE_ROLE_DENIED/)
+  assert.match(call('exec', {}), /UDE_ROLE_DENIED/)
+  assert.match(call('shell_exec', {}), /UDE_ROLE_DENIED/)
+  assert.match(call('mcp__ude__layer_add', {}), /UDE_ROLE_DENIED/)
+  assert.match(call('mcp__ude__render_export', {}), /UDE_ROLE_DENIED/)
+  assert.match(call('mcp__ude__render_preview', {}), /UDE_ROLE_DENIED/)
+  assert.equal(call('mcp__ude__coord_inbox', {}), undefined)
+  assert.equal(call('mcp__ude__coord_receipt', {}), undefined)
+  assert.equal(call('mcp__ude__skill_read', {}), undefined)
+  assert.equal(call('mcp__ude__skill_search', {}), undefined)
+  assert.equal(call('mcp__ude__font_catalog_lookup', {}), undefined)
+  assert.equal(call('mcp__ude__doc_get', {}), undefined)
+}
+
+// 6. pm
 {
   const call = makeGuard({ role: 'pm' })
   assert.match(call('mcp__ude__layer_add', {}), /UDE_ROLE_DENIED/)

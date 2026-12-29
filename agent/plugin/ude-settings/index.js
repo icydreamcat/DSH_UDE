@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import z from '@deepseek-ai/schemastery'
 import { runFontPipeline } from './font-pipeline.mjs'
@@ -9,6 +10,7 @@ const execFileAsync = promisify(execFile)
 const BRIDGE_PORT = 43117
 const RECORDER_PORT = 43118
 let recorderDaemon = undefined
+let controlPlaneChild = undefined
 const BRIDGE_HOST = '127.0.0.1'
 
 /**
@@ -21,7 +23,7 @@ export const Config = z.object({
   cache: z.string().default('').description('Cache path override').volatile(),
   ffmpeg: z.string().default('').description('FFmpeg executable path').volatile(),
   vulkanDll: z.string().default('').description('Vulkan backend DLL path').volatile(),
-  designMode: z.string().default('rules').description('Default mode: rules, free or tool').volatile(),
+  designMode: z.string().default('simple').description('Default mode: simple (DSH lazy), pro (UDE Studio) or free').volatile(),
   planLock: z.boolean().default(true).description('Require an accepted manifest before live-document writes').volatile(),
   blockStrategy: z.string().default('single').description('single (A), pool (B) or split (Designer→Executor) block design strategy').volatile(),
   blockWorkers: z.number().min(2).max(6).default(3).description('Persistent design workers for pool mode').volatile(),
@@ -30,11 +32,19 @@ export const Config = z.object({
   controlPlaneUrl: z.string().default('http://127.0.0.1:43120').description('UDE Control Plane URL (ude serve)').volatile(),
   supervisionMode: z.string().default('auto').description('auto, confirm_lead or confirm_final').volatile(),
   maxLayersPerBlock: z.number().min(10).max(200).default(65).description('Maximum layers per isolated block').volatile(),
+  maxParallelWorkers: z.number().min(1).max(12).default(3).description('Max parallel cross-harness workers').volatile(),
+  autoSpawnOnDispatch: z.boolean().default(false).description('Auto-spawn workers when dispatching').volatile(),
   routeLead: z.string().default('dsh').description('Harness route for Design Lead').volatile(),
+  routeSpecialist: z.string().default('dsh').description('Harness route for Specialist').volatile(),
   routeBlockDesigner: z.string().default('dsh').description('Harness route for Block Designer').volatile(),
   routeBlockExecutor: z.string().default('dsh').description('Harness route for Block Executor').volatile(),
   routeReviewer: z.string().default('dsh').description('Harness route for Visual Reviewer').volatile(),
   routePm: z.string().default('dsh').description('Harness route for PM').volatile(),
+  modelLead: z.string().default('').description('Model override for Design Lead').volatile(),
+  modelSpecialist: z.string().default('').description('Model override for Specialist').volatile(),
+  modelBlockDesigner: z.string().default('').description('Model override for Block Designer').volatile(),
+  modelBlockExecutor: z.string().default('').description('Model override for Block Executor').volatile(),
+  modelReviewer: z.string().default('').description('Model override for Visual Reviewer').volatile(),
   cpuCores: z.number().min(1).max(64).default(8).description('CPU worker pool size').volatile(),
   gpuMode: z.string().default('auto').description('auto, discrete or integrated').volatile(),
   gpuMemoryMb: z.number().min(64).max(65536).default(4096).description('GPU texture memory budget in MB').volatile(),
@@ -235,12 +245,35 @@ function controlPlaneBaseUrl(config) {
   return (raw || 'http://127.0.0.1:43120').replace(/\/+$/, '')
 }
 
+function normalizeDesignMode(raw) {
+  const value = String(raw || '').trim().toLowerCase()
+  if (value === 'rules' || !value) return 'simple'
+  if (value === 'tool') return 'pro'
+  return value
+}
+
 function buildSettingsSnapshot(config) {
   const assetRoots = readConfig(config, 'assetRoots')
+  const routePm = readConfig(config, 'routePm') || 'dsh'
+  const routeLead = readConfig(config, 'routeLead') || 'dsh'
+  const routeSpecialist = readConfig(config, 'routeSpecialist') || 'dsh'
+  const routeBlockDesigner = readConfig(config, 'routeBlockDesigner') || 'dsh'
+  const routeBlockExecutor = readConfig(config, 'routeBlockExecutor') || 'dsh'
+  const routeReviewer = readConfig(config, 'routeReviewer') || 'dsh'
+  const modelLead = readConfig(config, 'modelLead') || ''
+  const modelSpecialist = readConfig(config, 'modelSpecialist') || ''
+  const modelBlockDesigner = readConfig(config, 'modelBlockDesigner') || ''
+  const modelBlockExecutor = readConfig(config, 'modelBlockExecutor') || ''
+  const modelReviewer = readConfig(config, 'modelReviewer') || ''
   return {
     schemaVersion: 2,
     source: 'profile',
-    designMode: readConfig(config, 'designMode') || 'rules',
+    workspace: readConfig(config, 'workspace') || '',
+    output: readConfig(config, 'output') || '',
+    cache: readConfig(config, 'cache') || '',
+    ffmpeg: readConfig(config, 'ffmpeg') || '',
+    vulkanDll: readConfig(config, 'vulkanDll') || '',
+    designMode: normalizeDesignMode(readConfig(config, 'designMode')),
     planLock: readConfig(config, 'planLock') !== false,
     blockStrategy: readConfig(config, 'blockStrategy') || 'single',
     blockWorkers: readConfig(config, 'blockWorkers') ?? 3,
@@ -248,12 +281,25 @@ function buildSettingsSnapshot(config) {
     blockMaxWidth: readConfig(config, 'blockMaxWidth') ?? 5,
     supervisionMode: readConfig(config, 'supervisionMode') || 'auto',
     maxLayersPerBlock: readConfig(config, 'maxLayersPerBlock') ?? 65,
+    concurrency: {
+      maxParallelWorkers: readConfig(config, 'maxParallelWorkers') ?? 3,
+      autoSpawnOnDispatch: readConfig(config, 'autoSpawnOnDispatch') === true,
+    },
     roleRoutes: {
-      lead: readConfig(config, 'routeLead') || 'dsh',
-      blockDesigner: readConfig(config, 'routeBlockDesigner') || 'dsh',
-      blockExecutor: readConfig(config, 'routeBlockExecutor') || 'dsh',
-      reviewer: readConfig(config, 'routeReviewer') || 'dsh',
-      pm: readConfig(config, 'routePm') || 'dsh',
+      lead: routeLead,
+      specialist: routeSpecialist,
+      blockDesigner: routeBlockDesigner,
+      blockExecutor: routeBlockExecutor,
+      reviewer: routeReviewer,
+      pm: routePm,
+    },
+    agentProfiles: {
+      pm: { harness: routePm },
+      lead: { harness: routeLead, model: modelLead },
+      specialist: { harness: routeSpecialist, model: modelSpecialist },
+      blockDesigner: { harness: routeBlockDesigner, model: modelBlockDesigner },
+      blockExecutor: { harness: routeBlockExecutor, model: modelBlockExecutor },
+      reviewer: { harness: routeReviewer, model: modelReviewer },
     },
     controlPlane: {
       url: controlPlaneBaseUrl(config),
@@ -362,6 +408,94 @@ async function pushSettingsToControlPlane(config, bodyOverride) {
     url: base,
     settings: result.data?.settings || result.data || null,
   }
+}
+
+function resolveKnowledgeDir(root) {
+  if (!root) return undefined
+  const candidates = [
+    join(root, 'knowledge'),
+    join(dirname(root), 'repo', 'knowledge'),
+  ]
+  return candidates.find((dir) => existsSync(join(dir, 'index.json')))
+}
+
+function parseControlPlanePort(urlStr) {
+  try {
+    const parsed = new URL(String(urlStr || '').trim() || 'http://127.0.0.1:43120')
+    const port = Number(parsed.port)
+    if (Number.isInteger(port) && port > 0 && port <= 65535) return port
+  } catch { /* ignore invalid url */ }
+  return 43120
+}
+
+async function ensureControlPlane(config, { openStudio = false } = {}) {
+  const base = controlPlaneBaseUrl(config)
+  const studioUrl = `${base}/studio`
+  const status = await fetchControlPlaneStatus(config)
+  if (status.online) {
+    return { ok: true, online: true, started: false, controlPlaneUrl: base, studioUrl }
+  }
+  const exe = udeExecutable(config)
+  if (!exe) {
+    return { ok: false, online: false, error: 'ude executable not found' }
+  }
+  const ws = workspacePath(config)
+  const port = parseControlPlanePort(base)
+  const args = ['serve', '--port', String(port), '--workspace', ws]
+  if (openStudio === true) args.push('--open')
+  const env = { ...process.env, UDE_WORKSPACE: ws }
+  const knowledgeDir = resolveKnowledgeDir(ws)
+  if (knowledgeDir) env.UDE_KNOWLEDGE_DIR = knowledgeDir
+  try {
+    const child = spawn(exe, args, {
+      cwd: ws,
+      env,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    child.unref()
+    controlPlaneChild = child
+  } catch (error) {
+    return { ok: false, online: false, error: String(error?.message || error) }
+  }
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 160))
+    const health = await fetchControlPlaneJson(`${base}/health`)
+    if (health.online && health.ok) {
+      await pushSettingsToControlPlane(config)
+      return {
+        ok: true,
+        online: true,
+        started: true,
+        pid: controlPlaneChild?.pid,
+        controlPlaneUrl: base,
+        studioUrl,
+      }
+    }
+  }
+  return {
+    ok: false,
+    online: false,
+    started: true,
+    pid: controlPlaneChild?.pid,
+    controlPlaneUrl: base,
+    studioUrl,
+    error: 'control plane did not become healthy in time',
+  }
+}
+
+function stopControlPlane() {
+  const child = controlPlaneChild
+  if (!child || child.killed) {
+    controlPlaneChild = undefined
+    return { ok: true, stopped: false }
+  }
+  try {
+    child.kill()
+  } catch { /* process may already have exited */ }
+  controlPlaneChild = undefined
+  return { ok: true, stopped: true }
 }
 
 async function pullSettingsFromControlPlane(config) {
@@ -508,6 +642,15 @@ function startSourceBridge(ctx, config) {
       }
       if (request.method === 'POST' && request.url === '/control-plane/pull') {
         response.end(JSON.stringify(await pullSettingsFromControlPlane(config)))
+        return
+      }
+      if (request.method === 'POST' && request.url?.startsWith('/control-plane/ensure')) {
+        const openStudio = new URL(request.url, 'http://localhost').searchParams.get('open') === '1'
+        response.end(JSON.stringify(await ensureControlPlane(config, { openStudio })))
+        return
+      }
+      if (request.method === 'POST' && request.url === '/control-plane/stop') {
+        response.end(JSON.stringify(stopControlPlane()))
         return
       }
       if (request.method === 'GET' && request.url === '/fonts/status') {

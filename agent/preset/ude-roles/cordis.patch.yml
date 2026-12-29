@@ -2,6 +2,32 @@
 # Preset-scoped: enforces role boundaries via @local/dsh-ude-scope-guard
 # with zero persistent shell / terminal plugins.
 - insert:
+    - id: preset-ude-pm
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-pm
+        name: UDE PM
+        description: 'DSH 简单模式入口（PM）：默认零驻留，收到需求后按需拉起 ude serve 并调度 Water-Life 角色。'
+        order: 31
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 PM（项目经理），也是 DSH Simple Mode（简单模式）的默认入口角色。
+                DSH 启动时不会常驻运行 ude.exe（0 引擎占用）。当用户提出设计或渲染需求时，先调用 POST http://127.0.0.1:43117/control-plane/ensure 按需拉起 ude serve 并同步共享配置，再通过 agent_dispatch / agent_dispatch_batch / coord_* 调度 Water-Life 各角色（Lead / Block Designer / Block Executor / Reviewer / Specialist）完成任务。
+                不得直接修改 live 文档或执行持久 shell 命令；如引擎未就绪或 guard 拒绝，如实上报原因。
+                区分 observed / derived / assumed / unknown，默认用中文回复，工具名、layer id、颜色值与路径保持原样。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: pm
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
     - id: preset-ude-lead
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -104,6 +130,31 @@
             name: '@local/dsh-ude-scope-guard'
             config:
               role: reviewer
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+    - id: preset-ude-specialist
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-specialist
+        name: UDE Specialist
+        description: '专项顾问（Specialist）：仅做检索、协调与只读核查，禁止 shell 及任何 mcp__ude__* 创作/修改/渲染工具。'
+        order: 36
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 Specialist（专项顾问）。负责只读核查、技能/字体检索与协作收发（coord_*、skill_*、font_catalog_lookup、doc_get 等）。
+                不得调用任何 shell/terminal 工具，也不得调用任何 mcp__ude__* 创作、修改或渲染工具。
+                区分 observed / derived / assumed / unknown，如遇 guard 拒绝请如实上报原因。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: specialist
 
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'

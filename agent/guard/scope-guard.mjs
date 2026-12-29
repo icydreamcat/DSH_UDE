@@ -6,6 +6,7 @@
  *   - block-executor: no shell, no doc_create/render_export/project_save, enforces maxLayersPerBlock
  *   - lead: no mcp__ude__* live-document writes, no shell mutations
  *   - reviewer: no mcp__ude__* mutations, no shell writes
+ *   - specialist: no shell, no mcp__ude__* authoring/mutation/render tools
  *   - pm: no mcp__ude__* authoring/render tools
  *
  * Exports `inject = ['tools', 'systemPrompt']` and `apply(ctx, config = {})`.
@@ -165,6 +166,9 @@ export function apply(ctx, config = {}) {
           text: [
             `Active UDE role: ${role || 'unspecified'}${scopeId ? ` (scope: ${scopeId})` : ''}.`,
             `Max layers per block: ${maxLayersPerBlock}.`,
+            ...(role === 'specialist'
+              ? ['Specialist contract: advisory/coordination role only; shell/terminal tools and mcp__ude__* authoring, mutation, or render tools are denied.']
+              : []),
             'Scope guard denials are hard role boundaries; report the denial instead of attempting workarounds.',
           ].join('\n'),
         }),
@@ -231,6 +235,16 @@ export function apply(ctx, config = {}) {
           }
           if (udeName && WRITE_TOOLS.has(udeName)) {
             return `UDE_ROLE_DENIED: role "reviewer" cannot mutate document with mcp__ude__${udeName}.`
+          }
+          return undefined
+        }
+
+        if (role === 'specialist') {
+          if (isShellTool(rawName)) {
+            return `UDE_ROLE_DENIED: role "specialist" cannot invoke shell/terminal tool "${rawName}".`
+          }
+          if (udeName && (WRITE_TOOLS.has(udeName) || RENDER_TOOLS.has(udeName))) {
+            return `UDE_ROLE_DENIED: role "specialist" cannot invoke authoring/mutation/render tool mcp__ude__${udeName}.`
           }
           return undefined
         }

@@ -1,6 +1,6 @@
 # Design orchestration modes
 
-> Status: `rules`, `free` and `tool` are supported; `tool` is the first direct-call slice. Hard gates live in
+> Status: unified 3-mode architecture (`simple`, `pro`, `free`). Legacy `rules` normalizes to `simple`, and legacy `tool` normalizes to `pro`. Hard gates live in
 > [hard-workflows.md](hard-workflows.md); block strategy in
 > [block-design.md](block-design.md). Modes are host/skill orchestration, not
 > renderer features.
@@ -8,17 +8,21 @@
 ## 1. Mode model
 
 ```text
-designMode: rules | free | tool
+designMode: simple | pro | free
 planLock:   on | off        (write policy, independent from designMode)
 ```
 
 Defaults:
 
 ```text
-rules   planLock=on    unified document + batch + manifest acceptance
-free    planLock=on    same protocol, but one model session composes it
-tool    planLock=off   direct external calls; no implicit model decision
+simple  planLock=on    DSH zero-idle lazy boot via ude-pm; orchestrates Water-Life roles on demand
+pro     planLock=on    UDE Studio centralized launch & reply; bare ude.exe / ude studio auto-opens Studio
+free    planLock=on    single model session, region-scoped tool/skill assembly
 ```
+
+In `simple` mode, DSH starts with zero idle `ude.exe` processes. When a requirement arrives, `ude-pm` calls `POST http://127.0.0.1:43117/control-plane/ensure` to lazily spawn `ude serve`, syncs shared settings, and dispatches Water-Life roles (`ude-lead`, `ude-block-designer`, `ude-block-executor`, `ude-reviewer`, `ude-specialist`).
+
+In `pro` mode, bare `ude.exe` or `ude studio` starts the Control Plane and opens UDE Studio (`http://127.0.0.1:43120/studio`) for centralized orchestration, cross-harness dispatch, and direct reply.
 
 `planLock` is a **communication/execution protocol**, not a safety afterthought:
 
@@ -62,7 +66,7 @@ session vs stateless contract
 external integration tests
 ```
 
-## 2. Rule mode = local superagent
+## 2. Multi-role pipeline (`simple` / `pro`)
 
 ```text
 PM

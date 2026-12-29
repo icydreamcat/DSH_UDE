@@ -11,7 +11,7 @@
 一个 `UDE` 面板，提供：
 
 ```text
-designMode：规则模式 / 自由模式 / 工具模式
+designMode：DSH 简单模式 (simple) / UDE 专业模式 (pro) / 自由模式 (free)
 planLock 写入策略
 性能：CPU/GPU/GPU 内存预算/RT intensity/SPP + 1080p/4K canvas 预设
 内置独立录制器（窗口/显示器 + 音频）
@@ -41,9 +41,9 @@ planLock；运行中的模式/状态由 EngineService 持有。完整定义见
 
 | designMode | 流程 | 默认 planLock |
 |---|---|---|
-| `rules` | 本地 superagent：PM + Design Lead + Block Designer + Executor | on |
+| `simple` | DSH 零驻留入口（`ude-pm`）：收到需求后按需拉起 `ude serve`，调度 Water-Life 多角色 | on |
+| `pro` | UDE Studio 集中启动与回复：裸 `ude.exe` / `ude studio` 自动打开 Studio | on |
 | `free` | 单个模型会话，按区域按需装配工具/skill，自己设计与执行 | on |
-| `tool` | 外部软件/AI 直接调用；不主动唤起模型 | off（强制，面板置灰） |
 
 ```text
 planLock 是沟通/执行协议，不是 designMode
@@ -54,7 +54,7 @@ planLock 是沟通/执行协议，不是 designMode
 Settings 只显示/保存：
 
 ```text
-defaultDesignMode: rules | free | tool
+defaultDesignMode: simple | pro | free   (旧值 rules→simple, tool→pro 自动归一化)
 defaultPlanLock: on | off
 ```
 
@@ -423,7 +423,7 @@ Region revision        = independent; merge only changed regions
 ### 15.1 单一事实源：`ude-settings.json`（schema v2）
 
 - 设置主存储迁移至由 `ude serve` 托管的 **`ude-settings.json`（schema v2）**，通过 `GET/PATCH /api/settings` 读写。
-- `@local/ude-settings` 通过既有回环桥接服务 `127.0.0.1:43117` 上的 `/control-plane/{status,push,pull}` 与 `ude serve` 进行双向同步；控制平面不可达时回退为离线本地模式。
+- `@local/ude-settings` 默认不随 DSH 启动 `ude.exe`（待命 · 0 引擎占用）。通过既有回环桥接服务 `127.0.0.1:43117` 上的 `/control-plane/{status,ensure,stop,push,pull}` 按需拉起/停止 `ude serve` 并双向同步配置；`POST /control-plane/ensure?open=1` 会在就绪后打开 Studio。控制平面不可达时回退为离线本地模式。
 
 新增配置字段：
 
@@ -431,9 +431,14 @@ Region revision        = independent; merge only changed regions
 |---|---|
 | `supervisionMode` | 监督模式配置。 |
 | `maxLayersPerBlock` | 单主体最大图层数上限（规范默认为 `65`）。 |
-| `roleRoutes` | 角色路由配置映射。 |
+| `roleRoutes` | 角色路由配置映射（含 `lead`、`specialist`、`blockDesigner`、`blockExecutor`、`reviewer`、`pm`）。 |
+| `agentProfiles` | 按角色定义的执行画像，包含目标 `harness`、可选 `model` 覆盖与预设（`preset`）。 |
+| `concurrency` | 跨 Harness 并发配置，包含 `maxParallelWorkers`（1–12，默认 3）与 `autoSpawnOnDispatch`（默认 `false`）。 |
+| `harnessBinaries` | 外部 Harness adapter 可执行文件映射（`dsh`、`codex`、`agy`、`agy-conv`、`claude`、`host`、`custom`），由 `ude serve` 读取。 |
 | `blockStrategy` | 主体执行策略，规范值为 `split`。 |
 
 ### 15.2 内置跨宿主 Web Studio
 
 `ude serve` 内置跨宿主 Web Studio，默认监听地址为 `http://127.0.0.1:43120/studio`，直接复用同一 Rust 服务进程的设置、协同与事件流接口。
+
+其中 **Concurrent Dispatcher（并发调度器）** 视图用于查看 `coord-state.json` 持久化的派发队列、活动 worker 槽位（受 `concurrency.maxParallelWorkers` 约束）、角色 `agentProfiles` 路由与回执状态；面板本身不绕过引擎执行门控。

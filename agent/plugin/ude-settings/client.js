@@ -57,20 +57,38 @@ window.__ModuleLoader__.load({
       cpPull: '从 Control Plane 拉取',
       cpPush: '推送到 Control Plane',
       cpOpenStudio: '打开 UDE Studio',
-      cpOnline: '在线',
-      cpOffline: '离线',
+      cpStart: '拉起引擎',
+      cpStop: '停止引擎',
+      cpStarting: '正在拉起引擎…',
+      cpStopping: '正在停止引擎…',
+      cpStarted: '引擎已拉起并同步共享配置。',
+      cpStopped: '引擎已停止。',
+      cpOnline: '运行中',
+      cpOffline: '待命 · 0 引擎占用',
       cpChecking: '正在检查…',
       cpPulled: '已拉取配置到当前草稿，请点击保存生效。',
       cpPushed: '已推送当前草稿到 Control Plane。',
       cpFailed: 'Control Plane 操作失败。',
-      roleRoutes: '角色 → Harness 路由',
-      roleRoutesHint: '为各个设计角色指定默认执行的 Harness 路由名称（默认 dsh）。',
+      roleRoutes: '角色 → Harness 路由与模型',
+      roleRoutesHint: '为各个设计角色指定默认执行的 Harness 路由名称（默认 dsh）与可选模型覆盖。',
+      concurrency: '跨 Harness 并发调度',
+      maxParallelWorkers: '最大并发 Worker 数',
+      'help.maxParallelWorkers': '内置调度池同时运行的跨 Harness worker 上限（1–12，默认 3）。',
+      autoSpawnOnDispatch: '分派时自动拉起 Worker',
+      'help.autoSpawnOnDispatch': '开启后，调用 agent_dispatch / agent_dispatch_batch 时自动在后台拉起目标 worker。',
       routeLead: 'Design Lead 路由',
+      routeSpecialist: 'Specialist 路由',
       routeBlockDesigner: 'Block Designer 路由',
       routeBlockExecutor: 'Block Executor 路由',
       routeReviewer: 'Visual Reviewer 路由',
       routePm: 'PM 路由',
+      modelLead: 'Design Lead 模型覆盖',
+      modelSpecialist: 'Specialist 模型覆盖',
+      modelBlockDesigner: 'Block Designer 模型覆盖',
+      modelBlockExecutor: 'Block Executor 模型覆盖',
+      modelReviewer: 'Visual Reviewer 模型覆盖',
       'help.route': '该角色默认分派的 Harness / 执行器标识，例如 dsh。',
+      'help.model': '可选的模型名称覆盖；留空时使用目标 Harness 默认模型。',
       cpu: 'CPU 核心数',
       gpu: 'GPU 选择',
       gpuMemory: 'GPU 内存预算 (MB)',
@@ -95,10 +113,8 @@ window.__ModuleLoader__.load({
       'help.cache': '临时缓存目录，可安全清理。',
       'help.ffmpeg': 'FFmpeg 可执行文件。留空时自动查找 tools/bin 或 PATH。',
       'help.vulkan': '可选的 Vulkan 3D 后端 DLL。留空时使用内置 wgpu。',
-      'help.designMode': '规则模式 = 本地三角色流水线；自由模式 = 单个模型会话按需装配工具和 skill；工具模式 = 外部软件/AI 直调，不主动唤起模型。锁写决定是否使用统一文档/批处理协议。',
+      'help.designMode': 'DSH 简单模式 = 默认零驻留，按需通过 ude-pm 拉起引擎；UDE 专业模式 = UDE Studio 集中启动与多角色编排；自由模式 = 单个模型会话按需装配工具和 skill。锁写决定是否使用统一文档/批处理协议。',
       'help.planLock': '开启时使用统一设计文档/批处理入口，manifest 接受后才能写入；关闭时模型逐个直接调用工具，按需使用端口，不再强制 manifest 交接。',
-      'toolLockNote': '工具模式由外部软件/AI 直接调用，没有设计会话锁写。',
-      'toolLockDisabled': '工具模式无锁写',
       'help.blockStrategy': 'A 由 2号在单会话里顺序隔离区块，skill 缓存最省；B 用常驻 Block Designer 池逐块设计，适合大任务和严格隔离。默认 A，关键任务可切 B。',
       'help.blockWorkers': 'B 模式下同时保留的常驻设计 worker 数；块多时排队，不并发开太多。',
       'help.blockDepth': '设计树最大嵌套深度；越深越细，但返修和上下文成本越高。',
@@ -118,9 +134,9 @@ window.__ModuleLoader__.load({
       'help.aiAllowed': '允许 AI 通过 MCP 启动录制。默认关闭；录制仍应可见。',
       'help.assetRoots': '额外素材根目录，每行一个；用于索引，不复制大文件。',
       'help.provider': '生图/生视频 provider id 或本地 CLI 名称；凭证由 DSH 管理。',
-      'mode.rules': '规则模式',
+      'mode.simple': 'DSH 简单模式',
+      'mode.pro': 'UDE 专业模式',
       'mode.free': '自由模式',
-      'mode.tool': '工具模式',
       'mode.on': '开启',
       'mode.off': '关闭',
       'mode.auto': '自动',
@@ -204,20 +220,38 @@ window.__ModuleLoader__.load({
       cpPull: 'Pull from Control Plane',
       cpPush: 'Push to Control Plane',
       cpOpenStudio: 'Open UDE Studio',
+      cpStart: 'Start Engine',
+      cpStop: 'Stop Engine',
+      cpStarting: 'Starting engine…',
+      cpStopping: 'Stopping engine…',
+      cpStarted: 'Engine started and settings synced.',
+      cpStopped: 'Engine stopped.',
       cpOnline: 'Online',
-      cpOffline: 'Offline',
+      cpOffline: 'Standby · 0 idle',
       cpChecking: 'Checking…',
       cpPulled: 'Pulled into draft. Click Save to persist.',
       cpPushed: 'Pushed current draft to Control Plane.',
       cpFailed: 'Control Plane request failed.',
-      roleRoutes: 'Role → Harness routing',
-      roleRoutesHint: 'Target Harness route for each design role (default: dsh).',
+      roleRoutes: 'Role → Harness routing & models',
+      roleRoutesHint: 'Target Harness route (default: dsh) and optional model override for each design role.',
+      concurrency: 'Cross-harness concurrency',
+      maxParallelWorkers: 'Max parallel workers',
+      'help.maxParallelWorkers': 'Upper bound on concurrent cross-harness workers in the built-in dispatcher pool (1–12, default 3).',
+      autoSpawnOnDispatch: 'Auto-spawn on dispatch',
+      'help.autoSpawnOnDispatch': 'When enabled, agent_dispatch / agent_dispatch_batch automatically spawns target workers.',
       routeLead: 'Design Lead route',
+      routeSpecialist: 'Specialist route',
       routeBlockDesigner: 'Block Designer route',
       routeBlockExecutor: 'Block Executor route',
       routeReviewer: 'Visual Reviewer route',
       routePm: 'PM route',
+      modelLead: 'Design Lead model override',
+      modelSpecialist: 'Specialist model override',
+      modelBlockDesigner: 'Block Designer model override',
+      modelBlockExecutor: 'Block Executor model override',
+      modelReviewer: 'Visual Reviewer model override',
       'help.route': 'Harness or runner identifier assigned to this role, e.g. dsh.',
+      'help.model': 'Optional model override; leave blank to use the target Harness default.',
       cpu: 'CPU cores',
       gpu: 'GPU selection',
       gpuMemory: 'GPU memory budget (MB)',
@@ -242,10 +276,8 @@ window.__ModuleLoader__.load({
       'help.cache': 'Temporary cache directory; safe to clear.',
       'help.ffmpeg': 'FFmpeg executable. Blank searches tools/bin and PATH.',
       'help.vulkan': 'Optional Vulkan 3D backend DLL. Blank uses the built-in wgpu backend.',
-'help.designMode': 'Rules is the local multi-role pipeline; Free is one model session assembling tools and skills on demand; Tool is direct external calls without an implicit model decision. planLock decides whether the unified document/batch protocol is used.',
-'help.planLock': 'On uses the unified design document and batch entry; writes wait for manifest acceptance. Off bypasses the manifest handoff and calls tools directly, using ports on demand.',
-      'toolLockNote': 'Tool mode is called directly by external software/AI; there is no design-session write lock.',
-      'toolLockDisabled': 'No write lock in tool mode',
+      'help.designMode': 'Simple is DSH zero-idle mode with lazy ude-pm boot; Pro runs centralized UDE Studio orchestration; Free is one model session assembling tools and skills on demand. planLock decides whether the unified document/batch protocol is used.',
+      'help.planLock': 'On uses the unified design document and batch entry; writes wait for manifest acceptance. Off bypasses the manifest handoff and calls tools directly, using ports on demand.',
       'help.blockStrategy': 'A lets the design lead isolate blocks in one session for the best skill-cache reuse; B uses a persistent block-designer pool for large tasks and strict isolation. Default A; switch to B for critical work.',
       'help.blockWorkers': 'How many persistent design workers B keeps; extra blocks queue instead of opening many agents.',
       'help.blockDepth': 'Maximum design-tree depth; deeper is more detailed but costs more revisions and context.',
@@ -265,9 +297,9 @@ window.__ModuleLoader__.load({
       'help.aiAllowed': 'Allow AI to start recording through MCP. Off by default; recording should still be visible.',
       'help.assetRoots': 'Extra asset roots, one per line; indexed rather than copied.',
       'help.provider': 'Image/video provider id or local CLI name; credentials are managed by DSH.',
-      'mode.rules': 'Rules',
-      'mode.free': 'Free',
-      'mode.tool': 'Tool',
+      'mode.simple': 'DSH Simple Mode',
+      'mode.pro': 'UDE Pro Mode',
+      'mode.free': 'Free Mode',
       'mode.on': 'On',
       'mode.off': 'Off',
       'mode.auto': 'Auto',
@@ -420,6 +452,7 @@ window.__ModuleLoader__.load({
         setDraft((current) => {
           const next = { ...current }
           const directKeys = [
+            'workspace', 'output', 'cache', 'ffmpeg', 'vulkanDll',
             'designMode', 'planLock', 'blockStrategy', 'blockWorkers', 'blockMaxDepth', 'blockMaxWidth',
             'supervisionMode', 'maxLayersPerBlock', 'canvasPreset', 'cpuCores', 'gpuMode', 'gpuMemoryMb',
             'rtMode', 'rtIntensity', 'spp', 'assetRoots', 'imageProvider', 'videoProvider',
@@ -427,12 +460,31 @@ window.__ModuleLoader__.load({
           for (const key of directKeys) {
             if (remote[key] !== undefined) next[key] = remote[key]
           }
+          if (remote.concurrency && typeof remote.concurrency === 'object') {
+            if (remote.concurrency.maxParallelWorkers !== undefined) next.maxParallelWorkers = remote.concurrency.maxParallelWorkers
+            if (remote.concurrency.autoSpawnOnDispatch !== undefined) next.autoSpawnOnDispatch = remote.concurrency.autoSpawnOnDispatch
+          }
           if (remote.roleRoutes && typeof remote.roleRoutes === 'object') {
             if (remote.roleRoutes.lead !== undefined) next.routeLead = remote.roleRoutes.lead
+            if (remote.roleRoutes.specialist !== undefined) next.routeSpecialist = remote.roleRoutes.specialist
             if (remote.roleRoutes.blockDesigner !== undefined) next.routeBlockDesigner = remote.roleRoutes.blockDesigner
             if (remote.roleRoutes.blockExecutor !== undefined) next.routeBlockExecutor = remote.roleRoutes.blockExecutor
             if (remote.roleRoutes.reviewer !== undefined) next.routeReviewer = remote.roleRoutes.reviewer
             if (remote.roleRoutes.pm !== undefined) next.routePm = remote.roleRoutes.pm
+          }
+          if (remote.agentProfiles && typeof remote.agentProfiles === 'object') {
+            const p = remote.agentProfiles
+            if (p.pm?.harness !== undefined) next.routePm = p.pm.harness
+            if (p.lead?.harness !== undefined) next.routeLead = p.lead.harness
+            if (p.lead?.model !== undefined) next.modelLead = p.lead.model
+            if (p.specialist?.harness !== undefined) next.routeSpecialist = p.specialist.harness
+            if (p.specialist?.model !== undefined) next.modelSpecialist = p.specialist.model
+            if (p.blockDesigner?.harness !== undefined) next.routeBlockDesigner = p.blockDesigner.harness
+            if (p.blockDesigner?.model !== undefined) next.modelBlockDesigner = p.blockDesigner.model
+            if (p.blockExecutor?.harness !== undefined) next.routeBlockExecutor = p.blockExecutor.harness
+            if (p.blockExecutor?.model !== undefined) next.modelBlockExecutor = p.blockExecutor.model
+            if (p.reviewer?.harness !== undefined) next.routeReviewer = p.reviewer.harness
+            if (p.reviewer?.model !== undefined) next.modelReviewer = p.reviewer.model
           }
           if (remote.recording && typeof remote.recording === 'object') {
             if (remote.recording.source !== undefined) next.recordingSource = remote.recording.source
@@ -463,11 +515,57 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const normalizeMode = (raw) => {
+        const value = String(raw || '').trim().toLowerCase()
+        if (!value || value === 'rules') return 'simple'
+        if (value === 'tool') return 'pro'
+        return value
+      }
+
+      const startControlPlane = async ({ openStudio = false } = {}) => {
+        setCpMessage(t('cpStarting'))
+        try {
+          const url = openStudio
+            ? 'http://127.0.0.1:43117/control-plane/ensure?open=1'
+            : 'http://127.0.0.1:43117/control-plane/ensure'
+          const response = await fetch(url, { method: 'POST' })
+          const payload = await response.json()
+          setCpStatus(payload)
+          if (!payload.ok) {
+            setCpMessage(`${t('cpFailed')} ${payload.error || ''}`.trim())
+            return
+          }
+          setCpMessage(payload.started ? t('cpStarted') : '')
+          if (openStudio && payload.studioUrl) {
+            window.open(payload.studioUrl, '_blank', 'noreferrer')
+          }
+        } catch (error) {
+          setCpMessage(`${t('cpFailed')} ${error?.message || error}`.trim())
+        }
+      }
+
+      const stopControlPlane = async () => {
+        setCpMessage(t('cpStopping'))
+        try {
+          const response = await fetch('http://127.0.0.1:43117/control-plane/stop', { method: 'POST' })
+          const payload = await response.json()
+          setCpStatus((current) => ({ ...(current || {}), online: false, ok: payload.ok }))
+          setCpMessage(payload.ok ? t('cpStopped') : `${t('cpFailed')} ${payload.error || ''}`.trim())
+        } catch (error) {
+          setCpMessage(`${t('cpFailed')} ${error?.message || error}`.trim())
+        }
+      }
+
       const pushControlPlane = async () => {
         setCpMessage('')
         try {
           const body = {
-            designMode: draft.designMode || 'rules',
+            workspace: draft.workspace || '',
+            output: draft.output || '',
+            cache: draft.cache || '',
+            ffmpeg: draft.ffmpeg || '',
+            vulkanDll: draft.vulkanDll || '',
+            designMode: normalizeMode(draft.designMode),
             planLock: draft.planLock !== false,
             blockStrategy: draft.blockStrategy || 'single',
             blockWorkers: draft.blockWorkers ?? 3,
@@ -475,12 +573,25 @@ window.__ModuleLoader__.load({
             blockMaxWidth: draft.blockMaxWidth ?? 5,
             supervisionMode: draft.supervisionMode || 'auto',
             maxLayersPerBlock: draft.maxLayersPerBlock ?? 65,
+            concurrency: {
+              maxParallelWorkers: draft.maxParallelWorkers ?? 3,
+              autoSpawnOnDispatch: draft.autoSpawnOnDispatch === true,
+            },
             roleRoutes: {
               lead: draft.routeLead || 'dsh',
+              specialist: draft.routeSpecialist || 'dsh',
               blockDesigner: draft.routeBlockDesigner || 'dsh',
               blockExecutor: draft.routeBlockExecutor || 'dsh',
               reviewer: draft.routeReviewer || 'dsh',
               pm: draft.routePm || 'dsh',
+            },
+            agentProfiles: {
+              pm: { harness: draft.routePm || 'dsh' },
+              lead: { harness: draft.routeLead || 'dsh', model: draft.modelLead || '' },
+              specialist: { harness: draft.routeSpecialist || 'dsh', model: draft.modelSpecialist || '' },
+              blockDesigner: { harness: draft.routeBlockDesigner || 'dsh', model: draft.modelBlockDesigner || '' },
+              blockExecutor: { harness: draft.routeBlockExecutor || 'dsh', model: draft.modelBlockExecutor || '' },
+              reviewer: { harness: draft.routeReviewer || 'dsh', model: draft.modelReviewer || '' },
             },
             canvasPreset: draft.canvasPreset || '1080p',
             cpuCores: draft.cpuCores ?? 8,
@@ -710,8 +821,7 @@ window.__ModuleLoader__.load({
         },
       }, options.map(([id, label]) => h('option', { key: id, value: id }, label)))
 
-      const toolMode = (draft.designMode || 'rules') === 'tool'
-      const studioUrl = `${String(draft.controlPlaneUrl || 'http://127.0.0.1:43120').trim().replace(/\/+$/, '') || 'http://127.0.0.1:43120'}/studio`
+      const normalizedDesignMode = normalizeMode(draft.designMode)
       return h('div', { style: { padding: '4px 4px 32px', color: 'var(--dsw-alias-label-primary)' } },
         h('div', { style: { fontSize: 20, lineHeight: '28px', marginBottom: 4 } }, t('title')),
         h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 16 } }, t('intro')),
@@ -725,19 +835,23 @@ window.__ModuleLoader__.load({
 
         h(Section, { title: t('design') },
           h(Row, { label: t('designMode'), help: t('help.designMode'), hint: t('designHint') },
-            select('designMode', [['rules', t('mode.rules')], ['free', t('mode.free')], ['tool', t('mode.tool')]], (value) => {
-              if (value === 'tool') set('planLock', false)
-              else if (toolMode) set('planLock', true)
-            })),
-          h(Row, { label: t('planLock'), help: t('help.planLock'), hint: toolMode ? t('toolLockNote') : t('freeNote') },
-            h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, opacity: toolMode ? 0.45 : 1 } },
+            h('select', {
+              value: ['simple', 'pro', 'free'].includes(normalizedDesignMode) ? normalizedDesignMode : 'simple',
+              style: inputStyle,
+              onChange: (event) => set('designMode', event.target.value),
+            }, [
+              ['simple', t('mode.simple')],
+              ['pro', t('mode.pro')],
+              ['free', t('mode.free')],
+            ].map(([id, label]) => h('option', { key: id, value: id }, label)))),
+          h(Row, { label: t('planLock'), help: t('help.planLock'), hint: t('freeNote') },
+            h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
               h('input', {
                 type: 'checkbox',
-                checked: !toolMode && Boolean(draft.planLock),
-                disabled: toolMode,
+                checked: Boolean(draft.planLock),
                 onChange: (event) => set('planLock', event.target.checked),
               }),
-              toolMode ? t('toolLockDisabled') : (draft.planLock ? t('mode.on') : t('mode.off')))),
+              draft.planLock ? t('mode.on') : t('mode.off'))),
           h(Row, { label: t('blockStrategy'), help: t('help.blockStrategy'), hint: t('strategyNote') },
             select('blockStrategy', [
               ['single', t('strategySingle')],
@@ -780,27 +894,31 @@ window.__ModuleLoader__.load({
                   },
                 }),
                 cpStatus?.online ? t('cpOnline') : t('cpOffline')),
+              h('button', { type: 'button', style: buttonStyle, onClick: () => startControlPlane({ openStudio: false }) }, t('cpStart')),
+              h('button', { type: 'button', style: buttonStyle, onClick: stopControlPlane }, t('cpStop')),
               h('button', { type: 'button', style: buttonStyle, onClick: checkControlPlane }, t('cpCheck')),
               h('button', { type: 'button', style: buttonStyle, onClick: pullControlPlane }, t('cpPull')),
               h('button', { type: 'button', style: primaryStyle, onClick: pushControlPlane }, t('cpPush')),
-              h('a', {
-                href: studioUrl,
-                target: '_blank',
-                rel: 'noreferrer',
-                style: {
-                  ...buttonStyle,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  textDecoration: 'none',
-                  boxSizing: 'border-box',
-                },
-              }, t('cpOpenStudio'))))),
+              h('button', { type: 'button', style: buttonStyle, onClick: () => startControlPlane({ openStudio: true }) }, t('cpOpenStudio'))))),
+
+        h(Section, { title: t('concurrency') },
+          h(Row, { label: t('maxParallelWorkers'), help: t('help.maxParallelWorkers') }, number('maxParallelWorkers', 1, 12, 1)),
+          h(Row, { label: t('autoSpawnOnDispatch'), help: t('help.autoSpawnOnDispatch') }, h('input', {
+            type: 'checkbox', checked: Boolean(draft.autoSpawnOnDispatch),
+            onChange: (event) => set('autoSpawnOnDispatch', event.target.checked),
+          }))),
 
         h(Section, { title: t('roleRoutes') },
           h(Row, { label: t('routeLead'), help: t('help.route'), hint: t('roleRoutesHint') }, text('routeLead', 'dsh')),
+          h(Row, { label: t('modelLead'), help: t('help.model') }, text('modelLead', 'default')),
+          h(Row, { label: t('routeSpecialist'), help: t('help.route') }, text('routeSpecialist', 'dsh')),
+          h(Row, { label: t('modelSpecialist'), help: t('help.model') }, text('modelSpecialist', 'default')),
           h(Row, { label: t('routeBlockDesigner'), help: t('help.route') }, text('routeBlockDesigner', 'dsh')),
+          h(Row, { label: t('modelBlockDesigner'), help: t('help.model') }, text('modelBlockDesigner', 'default')),
           h(Row, { label: t('routeBlockExecutor'), help: t('help.route') }, text('routeBlockExecutor', 'dsh')),
+          h(Row, { label: t('modelBlockExecutor'), help: t('help.model') }, text('modelBlockExecutor', 'default')),
           h(Row, { label: t('routeReviewer'), help: t('help.route') }, text('routeReviewer', 'dsh')),
+          h(Row, { label: t('modelReviewer'), help: t('help.model') }, text('modelReviewer', 'default')),
           h(Row, { label: t('routePm'), help: t('help.route') }, text('routePm', 'dsh'))),
 
         h(Section, { title: t('performance') },

@@ -228,10 +228,24 @@ Node SDK 示例 examples/tool-mode-http.mjs（零依赖）
   /rpc             JSON-RPC 调用入口
   /api/doctor      环境自检 JSON
   /api/settings    设置 SSOT（ude-settings.json schema v2）
-  /api/coord/*     多智能体协同协议（handoff / receipt / consult）
+  /api/coord/*     多智能体协同协议（handoff / receipt / consult / dispatcher）
   /api/studio/*    Web Studio 数据与控制接口
   /api/events      SSE 事件流
   /studio          内置跨宿主 Web Studio 页面
+```
+
+内置跨 Harness 并发调度器与协同状态持久化（设计规格与实现边界分开理解）：
+
+```text
+调度器模块 dispatcher.rs（随 ude serve 进程内运行）：
+  有界并发池：上限由 settings.concurrency.maxParallelWorkers 控制
+  adapter 类型：dsh | codex | agy | agy-conv | claude | host | custom
+  可执行文件映射：由 settings.harnessBinaries 提供；缺失时显式报错，不静默回退
+持久化状态 coord-state.json：
+  跨 ude serve 重启保留协同信箱、任务派发、交接卡与磋商线程状态
+MCP 协同工具（7 项）：
+  agent_dispatch / agent_dispatch_batch / coord_inbox /
+  coord_handoff / coord_receipt / coord_consult / coord_query
 ```
 
 图层 Fill 与角度（S2-C）：
@@ -444,9 +458,11 @@ GPU/Vulkan 工具入口还没切到 RenderService / VulkanBridge
 
 | mode | 结构 | planLock 默认 |
 |---|---|---|
-| `rules` | 本地 superagent：PM / Design Lead / Block Designer / Executor | on |
+| `simple` | DSH 零驻留入口（`ude-pm`）：按需通过 `POST /control-plane/ensure` 拉起 `ude serve`，调度 Water-Life 角色 | on |
+| `pro` | UDE Studio 集中启动与回复：裸 `ude.exe` / `ude studio` 自动打开 `/studio` | on |
 | `free` | 单模型会话，按 region 装配工具/skill | on |
-| `tool` | 外部软件/AI 直调；不主动唤起模型 | off（强制） |
+
+旧值兼容：`rules` 归一化为 `simple`，`tool` 归一化为 `pro`。
 
 `tool` 语义：
 
