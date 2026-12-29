@@ -44,3 +44,12 @@ The following test uses Node.js without a DSH installation.
 ```bash
 node agent/guard/test-plan-guard.mjs
 ```
+
+
+## Role/scope guard
+
+[scope-guard.mjs](scope-guard.mjs) enforces per-role boundaries for the Water-Life presets (`block-designer`, `block-executor`, `lead`, `reviewer`, `pm`), including shell denial, sibling `block-*` filesystem isolation, and `maxLayersPerBlock` enforcement.
+
+```bash
+node agent/guard/test-scope-guard.mjs
+```

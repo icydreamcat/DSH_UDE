@@ -1,0 +1,1823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UDE Cross-Harness Web Studio</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --bg-elev: #111822;
+    --bg-card: #151e2b;
+    --bg-input: #0e141c;
+    --border: #243041;
+    --border-strong: #32435b;
+    --text: #e6edf6;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --green-dim: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-dim: rgba(248, 113, 113, 0.14);
+    --purple: #c084fc;
+    --purple-dim: rgba(192, 132, 252, 0.14);
+    --radius: 8px;
+    --radius-sm: 5px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 20px;
+    background: rgba(11, 15, 20, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 12px;
+    color: #06121c;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .brand-sub {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Pills & badges */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+  .pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .pill.ok { border-color: rgba(52, 211, 153, 0.35); background: var(--green-dim); color: var(--green); }
+  .pill.ok .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .pill.warn { border-color: rgba(251, 191, 36, 0.35); background: var(--amber-dim); color: var(--amber); }
+  .pill.warn .dot { background: var(--amber); }
+  .pill.err { border-color: rgba(248, 113, 113, 0.35); background: var(--red-dim); color: var(--red); }
+  .pill.err .dot { background: var(--red); }
+  .pill.info { border-color: rgba(56, 189, 248, 0.35); background: var(--accent-dim); color: var(--accent); }
+  .pill.purple { border-color: rgba(192, 132, 252, 0.35); background: var(--purple-dim); color: var(--purple); }
+
+  /* Tabs */
+  .tabs-bar {
+    display: flex;
+    gap: 2px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elev);
+    overflow-x: auto;
+  }
+  .tab-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-dim);
+    padding: 11px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s;
+    font-family: var(--sans);
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* Layout */
+  .container {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 18px 20px 40px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 960px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-sub {
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  /* Form controls */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+  .field label {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .field-hint {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+  input[type="text"],
+  input[type="number"],
+  select,
+  textarea {
+    width: 100%;
+    background: var(--bg-input);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input[type="text"]:focus,
+  input[type="number"]:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--accent);
+  }
+  input:disabled, select:disabled, textarea:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  textarea {
+    resize: vertical;
+    min-height: 60px;
+    font-family: var(--sans);
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    user-select: none;
+  }
+  .checkbox-row.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .range-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+  .range-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    min-width: 38px;
+    text-align: right;
+  }
+
+  /* Buttons */
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    font-family: var(--sans);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: #1c2738; border-color: #455c7d; }
+  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .btn-primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) { background: #0369a1; }
+  .btn-ok {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.5);
+    color: var(--green);
+  }
+  .btn-ok:hover:not(:disabled) { background: rgba(16, 185, 129, 0.28); }
+  .btn-warn {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: var(--amber);
+  }
+  .btn-warn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.28); }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(248, 113, 113, 0.5);
+    color: var(--red);
+  }
+  .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.28); }
+  .btn-sm { padding: 4px 9px; font-size: 11.5px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  td.mono, .mono { font-family: var(--mono); }
+
+  /* Item blocks */
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .item-box {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .item-id {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .item-meta {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .item-body {
+    color: var(--text);
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Claims */
+  .claims {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+  .claim-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    background: rgba(255,255,255,0.02);
+    padding: 6px 8px;
+    border-radius: 4px;
+  }
+  .claim-text { flex: 1; min-width: 180px; word-break: break-word; }
+
+  /* Messages inside consult thread */
+  .thread-msgs {
+    margin-top: 8px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .thread-msg {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .thread-msg strong { color: var(--text); font-family: var(--mono); font-size: 11.5px; }
+  .resolve-box {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Timeline */
+  .timeline {
+    max-height: 300px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .ev-row {
+    display: grid;
+    grid-template-columns: 78px 150px 110px 1fr;
+    gap: 8px;
+    padding: 5px 8px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    align-items: baseline;
+  }
+  @media (max-width: 720px) {
+    .ev-row { grid-template-columns: 70px 1fr; }
+    .ev-row .ev-actor, .ev-row .ev-detail { grid-column: 1 / -1; }
+  }
+  .ev-time { color: var(--text-muted); }
+  .ev-type { color: var(--accent); font-weight: 600; word-break: break-all; }
+  .ev-actor { color: var(--purple); word-break: break-all; }
+  .ev-detail { color: var(--text-dim); word-break: break-word; }
+
+  /* Empty & Doctor */
+  .empty {
+    color: var(--text-muted);
+    font-size: 12px;
+    padding: 12px 0;
+    text-align: center;
+  }
+  .pre-box {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 240px;
+    overflow-y: auto;
+    margin: 0;
+  }
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 380px;
+  }
+  .toast {
+    padding: 9px 13px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    color: var(--text);
+    font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .toast.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--green); }
+  .toast.err { border-color: rgba(248, 113, 113, 0.55); color: var(--red); }
+
+  /* Sticky save bar */
+  .save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+  }
+  .stat-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .stat-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    min-width: 110px;
+  }
+  .stat-label { font-size: 11px; color: var(--text-muted); }
+  .stat-num { font-size: 18px; font-weight: 600; font-family: var(--mono); color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">U</span>
+    <div>
+      <div class="brand-title" data-i18n="appTitle">UDE Cross-Harness Web Studio</div>
+      <div class="brand-sub" id="server-version">schema v2</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="pill warn" id="sse-badge"><span class="dot"></span><span id="sse-text">Connecting...</span></span>
+    <span class="pill info" id="rev-pill">rev: -</span>
+    <button class="btn btn-sm" id="btn-lang" type="button">EN / 中文</button>
+    <button class="btn btn-sm" id="btn-refresh-all" type="button" data-i18n="refresh">刷新</button>
+  </div>
+</header>
+
+<nav class="tabs-bar" role="tablist">
+  <button class="tab-btn active" type="button" role="tab" data-tab="settings" data-i18n="tabSettings">设置与路由</button>
+  <button class="tab-btn" type="button" role="tab" data-tab="monitor" data-i18n="tabMonitor">实时协同监控</button>
+  <button class="tab-btn" type="button" role="tab" data-tab="controls" data-i18n="tabControls">人工干预控制台</button>
+</nav>
+
+<main class="container">
+
+  <!-- Tab 1: Settings & Harness Routing -->
+  <section class="tab-panel active" id="panel-settings">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="settingsHeader">配置中心 (Settings &amp; Harness Routing)</h2>
+          <div class="card-sub" data-i18n="settingsSub">保存后即时写入 /api/settings，并随 SSE settings_updated 自动同步</div>
+        </div>
+        <div class="btn-row">
+          <span class="pill" id="settings-rev-pill">revision: -</span>
+          <span class="pill" id="settings-updated-pill">updatedAt: -</span>
+        </div>
+      </div>
+
+      <form id="settings-form">
+        <div class="grid-2">
+          <!-- Design & Block Strategy -->
+          <div>
+            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secDesign">设计与分块策略</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f-designMode"><span data-i18n="designMode">设计模式</span><span class="field-hint">designMode</span></label>
+                <select id="f-designMode">
+                  <option value="rules">rules</option>
+                  <option value="free">free</option>
+                  <option value="tool">tool</option>
+                </select>
+              </div>
+              <div class="field">
+                <label><span data-i18n="planLock">锁定方案</span><span class="field-hint">planLock</span></label>
+                <label class="checkbox-row" id="wrap-planLock" for="f-planLock">
+                  <input type="checkbox" id="f-planLock">
+                  <span data-i18n="planLockLabel">启用 Plan Lock</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="f-blockStrategy"><span data-i18n="blockStrategy">分块策略</span><span class="field-hint">blockStrategy</span></label>
+                <select id="f-blockStrategy">
+                  <option value="single">single</option>
+                  <option value="pool">pool</option>
+                  <option value="split">split</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-supervisionMode"><span data-i18n="supervisionMode">监督模式</span><span class="field-hint">supervisionMode</span></label>
+                <select id="f-supervisionMode">
+                  <option value="auto">auto</option>
+                  <option value="confirm_lead">confirm_lead</option>
+                  <option value="confirm_final">confirm_final</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="f-blockWorkers"><span data-i18n="blockWorkers">并行工作数</span><span class="field-hint">2..6</span></label>
+                <input type="number" id="f-blockWorkers" min="2" max="6" step="1">
+              </div>
+              <div class="field">
+                <label for="f-maxLayersPerBlock"><span data-i18n="maxLayersPerBlock">单块最大图层</span><span class="field-hint">10..200</span></label>
+                <input type="number" id="f-maxLayersPerBlock" min="10" max="200" step="1">
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="f-blockMaxDepth"><span data-i18n="blockMaxDepth">最大拆分深度</span><span class="field-hint">1..5</span></label>
+                <input type="number" id="f-blockMaxDepth" min="1" max="5" step="1">
+              </div>
+              <div class="field">
+                <label for="f-blockMaxWidth"><span data-i18n="blockMaxWidth">最大拆分宽度</span><span class="field-hint">2..8</span></label>
+                <input type="number" id="f-blockMaxWidth" min="2" max="8" step="1">
+              </div>
+            </div>
+          </div>
+
+          <!-- Role Routes -->
+          <div>
+            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secRoutes">跨 Harness 角色路由 (roleRoutes)</h3>
+            <datalist id="harness-options">
+              <option value="dsh"></option>
+              <option value="agy"></option>
+              <option value="codex"></option>
+              <option value="custom"></option>
+            </datalist>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f-route-lead"><span>Lead</span><span class="field-hint">roleRoutes.lead</span></label>
+                <input type="text" id="f-route-lead" list="harness-options" placeholder="dsh / agy / codex / custom">
+              </div>
+              <div class="field">
+                <label for="f-route-blockDesigner"><span>Block Designer</span><span class="field-hint">roleRoutes.blockDesigner</span></label>
+                <input type="text" id="f-route-blockDesigner" list="harness-options" placeholder="dsh / agy / codex / custom">
+              </div>
+              <div class="field">
+                <label for="f-route-blockExecutor"><span>Block Executor</span><span class="field-hint">roleRoutes.blockExecutor</span></label>
+                <input type="text" id="f-route-blockExecutor" list="harness-options" placeholder="dsh / agy / codex / custom">
+              </div>
+              <div class="field">
+                <label for="f-route-reviewer"><span>Reviewer</span><span class="field-hint">roleRoutes.reviewer</span></label>
+                <input type="text" id="f-route-reviewer" list="harness-options" placeholder="dsh / agy / codex / custom">
+              </div>
+              <div class="field">
+                <label for="f-route-pm"><span>PM</span><span class="field-hint">roleRoutes.pm</span></label>
+                <input type="text" id="f-route-pm" list="harness-options" placeholder="dsh / agy / codex / custom">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+        <!-- Performance -->
+        <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secPerf">性能与渲染参数</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="f-cpuCores"><span data-i18n="cpuCores">CPU 核心数</span><span class="field-hint">1..64</span></label>
+            <input type="number" id="f-cpuCores" min="1" max="64" step="1">
+          </div>
+          <div class="field">
+            <label for="f-gpuMode"><span data-i18n="gpuMode">GPU 模式</span><span class="field-hint">gpuMode</span></label>
+            <select id="f-gpuMode">
+              <option value="auto">auto</option>
+              <option value="discrete">discrete</option>
+              <option value="integrated">integrated</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-gpuMemoryMb"><span data-i18n="gpuMemoryMb">显存上限 (MB)</span><span class="field-hint">64..65536</span></label>
+            <input type="number" id="f-gpuMemoryMb" min="64" max="65536" step="64">
+          </div>
+          <div class="field">
+            <label for="f-rtMode"><span data-i18n="rtMode">光追模式</span><span class="field-hint">rtMode</span></label>
+            <select id="f-rtMode">
+              <option value="off">off</option>
+              <option value="engine">engine</option>
+              <option value="vulkan">vulkan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-rtIntensity"><span data-i18n="rtIntensity">光追强度</span><span class="field-hint">0..1</span></label>
+            <div class="range-row">
+              <input type="range" id="f-rtIntensity" min="0" max="1" step="0.01">
+              <span class="range-val" id="val-rtIntensity">0.00</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-spp"><span data-i18n="spp">采样数 (SPP)</span><span class="field-hint">1..4096</span></label>
+            <input type="number" id="f-spp" min="1" max="4096" step="1">
+          </div>
+          <div class="field">
+            <label for="f-canvasPreset"><span data-i18n="canvasPreset">画布预设</span><span class="field-hint">canvasPreset</span></label>
+            <select id="f-canvasPreset">
+              <option value="1080p">1080p</option>
+              <option value="4k">4k</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="save-bar">
+          <div class="card-sub" id="settings-status"></div>
+          <div class="btn-row">
+            <button class="btn" type="button" id="btn-reload-settings" data-i18n="reload">重新加载</button>
+            <button class="btn btn-primary" type="submit" id="btn-save-settings" data-i18n="saveSettings">保存设置</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Doctor Panel -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="doctorTitle">环境诊断 (/api/doctor)</h2>
+          <div class="card-sub" data-i18n="doctorSub">检查引擎与运行时健康状态</div>
+        </div>
+        <button class="btn btn-sm" type="button" id="btn-doctor-refresh" data-i18n="refreshDoctor">刷新诊断</button>
+      </div>
+      <div id="doctor-badges" class="tag-list" style="margin-bottom:8px;"></div>
+      <pre class="pre-box" id="doctor-output">-</pre>
+    </div>
+  </section>
+
+  <!-- Tab 2: Live Coordination Monitor -->
+  <section class="tab-panel" id="panel-monitor">
+    <div class="stat-row" id="monitor-stats">
+      <div class="stat-chip"><div class="stat-label">Agents</div><div class="stat-num" id="st-agents">0</div></div>
+      <div class="stat-chip"><div class="stat-label">Handoffs</div><div class="stat-num" id="st-handoffs">0</div></div>
+      <div class="stat-chip"><div class="stat-label">Receipts</div><div class="stat-num" id="st-receipts">0</div></div>
+      <div class="stat-chip"><div class="stat-label">Consults</div><div class="stat-num" id="st-consults">0</div></div>
+      <div class="stat-chip"><div class="stat-label">Review Queue</div><div class="stat-num" id="st-reviews">0</div></div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Agents -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="agentsTitle">Agents</h2>
+          <span class="card-sub" data-i18n="redactedNote">已脱敏视图 (无 token)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>agent_id</th>
+                <th>role</th>
+                <th>scope_id</th>
+              </tr>
+            </thead>
+            <tbody id="agents-tbody">
+              <tr><td colspan="3" class="empty">-</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Receipts -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="receiptsTitle">Receipts (回执)</h2>
+        </div>
+        <div class="item-list" id="receipts-list">
+          <div class="empty">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Handoffs -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title" data-i18n="handoffsTitle">Handoffs (交接单与声明)</h2>
+        <div class="item-meta">
+          <span class="pill warn">open_question</span>
+          <span class="pill purple">design_promise</span>
+          <span class="pill err">hard_bound</span>
+        </div>
+      </div>
+      <div class="item-list" id="handoffs-list">
+        <div class="empty">-</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Consult Threads -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="consultsTitle">Consult Threads (会商线程)</h2>
+        </div>
+        <div class="item-list" id="consults-list">
+          <div class="empty">-</div>
+        </div>
+      </div>
+
+      <!-- Review Queue -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" data-i18n="reviewsTitle">Review Queue (审查队列)</h2>
+        </div>
+        <div class="item-list" id="reviews-list">
+          <div class="empty">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SSE Timeline -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title" data-i18n="timelineTitle">实时 SSE 事件时间线</h2>
+        <button class="btn btn-sm" type="button" id="btn-clear-events" data-i18n="clear">清空</button>
+      </div>
+      <div class="timeline" id="sse-timeline">
+        <div class="empty">-</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Human-in-the-Loop Controls -->
+  <section class="tab-panel" id="panel-controls">
+    <div class="grid-2">
+      <!-- Run Control Actions -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" data-i18n="runActionsTitle">运行控制 (Run Actions)</h2>
+            <div class="card-sub">POST /api/coord/runs/{runId}/action</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="c-run-select" data-i18n="selectRun">选择已有 Run ID</label>
+            <select id="c-run-select">
+              <option value="default">default</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="c-run-id" data-i18n="runIdInput">目标 Run ID (可编辑)</label>
+            <input type="text" id="c-run-id" value="default" placeholder="default">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="c-gate"><span data-i18n="gateOptional">Gate (可选)</span><span class="field-hint">approve_gate</span></label>
+            <input type="text" id="c-gate" placeholder="lead / final / ...">
+          </div>
+          <div class="field">
+            <label for="c-reason"><span data-i18n="reasonOptional">原因 / 备注 (可选)</span><span class="field-hint">reason</span></label>
+            <input type="text" id="c-reason" placeholder="operator note">
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button class="btn btn-warn" type="button" data-action="pause" data-i18n="actPause">Pause 暂停</button>
+          <button class="btn btn-ok" type="button" data-action="resume" data-i18n="actResume">Resume 继续</button>
+          <button class="btn btn-danger" type="button" data-action="abort" data-i18n="actAbort">Abort 中止</button>
+          <button class="btn btn-primary" type="button" data-action="approve_gate" data-i18n="actApprove">Approve Gate 放行</button>
+        </div>
+      </div>
+
+      <!-- Single-Block Repair -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" data-i18n="repairTitle">单块定向修复 (Single-Block Repair)</h2>
+            <div class="card-sub" data-i18n="repairSub">针对指定 block_id 派发修复请求</div>
+          </div>
+        </div>
+        <form id="repair-form">
+          <div class="field">
+            <label for="r-block-id"><span>block_id</span><span class="field-hint" data-i18n="required">必填</span></label>
+            <input type="text" id="r-block-id" required placeholder="block-01">
+          </div>
+          <div class="field">
+            <label for="r-reason"><span data-i18n="repairReason">修复原因</span><span class="field-hint">reason</span></label>
+            <textarea id="r-reason" placeholder="Describe the issue to repair..."></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="submit" id="btn-dispatch-repair" data-i18n="dispatchRepair">派发修复 (Dispatch Repair)</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Run Controls State Table -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title" data-i18n="runStateTitle">当前 run_controls 状态</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>run_id</th>
+              <th>state</th>
+              <th>gate</th>
+              <th>reason / updated</th>
+            </tr>
+          </thead>
+          <tbody id="run-controls-tbody">
+            <tr><td colspan="4" class="empty">-</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Queued Repair Requests -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title" data-i18n="repairsQueueTitle">已排队修复请求 (Queued Repairs)</h2>
+      </div>
+      <div class="item-list" id="repairs-list">
+        <div class="empty">-</div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const STUDIO_TOKEN = "__UDE_STUDIO_TOKEN__";
+  const MAX_EVENTS = 80;
+  const REFRESH_DEBOUNCE_MS = 350;
+
+  const I18N = {
+    zh: {
+      appTitle: "UDE 跨 Harness Web Studio",
+      tabSettings: "设置与路由",
+      tabMonitor: "实时协同监控",
+      tabControls: "人工干预控制台",
+      refresh: "刷新",
+      sseConnected: "SSE 已连接",
+      sseReconnecting: "SSE 重连中...",
+      settingsHeader: "配置中心 (Settings & Harness Routing)",
+      settingsSub: "保存后即时写入 /api/settings，并随 SSE settings_updated 自动同步",
+      secDesign: "设计与分块策略",
+      designMode: "设计模式",
+      planLock: "锁定方案",
+      planLockLabel: "启用 Plan Lock",
+      blockStrategy: "分块策略",
+      supervisionMode: "监督模式",
+      blockWorkers: "并行工作数",
+      maxLayersPerBlock: "单块最大图层",
+      blockMaxDepth: "最大拆分深度",
+      blockMaxWidth: "最大拆分宽度",
+      secRoutes: "跨 Harness 角色路由 (roleRoutes)",
+      secPerf: "性能与渲染参数",
+      cpuCores: "CPU 核心数",
+      gpuMode: "GPU 模式",
+      gpuMemoryMb: "显存上限 (MB)",
+      rtMode: "光追模式",
+      rtIntensity: "光追强度",
+      spp: "采样数 (SPP)",
+      canvasPreset: "画布预设",
+      reload: "重新加载",
+      saveSettings: "保存设置",
+      doctorTitle: "环境诊断 (/api/doctor)",
+      doctorSub: "检查引擎与运行时健康状态",
+      refreshDoctor: "刷新诊断",
+      agentsTitle: "Agents",
+      redactedNote: "已脱敏视图 (无 token)",
+      receiptsTitle: "Receipts (回执)",
+      handoffsTitle: "Handoffs (交接单与声明)",
+      consultsTitle: "Consult Threads (会商线程)",
+      reviewsTitle: "Review Queue (审查队列)",
+      timelineTitle: "实时 SSE 事件时间线",
+      clear: "清空",
+      runActionsTitle: "运行控制 (Run Actions)",
+      selectRun: "选择已有 Run ID",
+      runIdInput: "目标 Run ID (可编辑)",
+      gateOptional: "Gate (可选)",
+      reasonOptional: "原因 / 备注 (可选)",
+      actPause: "Pause 暂停",
+      actResume: "Resume 继续",
+      actAbort: "Abort 中止",
+      actApprove: "Approve Gate 放行",
+      repairTitle: "单块定向修复 (Single-Block Repair)",
+      repairSub: "针对指定 block_id 派发修复请求",
+      required: "必填",
+      repairReason: "修复原因",
+      dispatchRepair: "派发修复 (Dispatch Repair)",
+      runStateTitle: "当前 run_controls 状态",
+      repairsQueueTitle: "已排队修复请求 (Queued Repairs)",
+      resolveBtn: "提交人工裁决",
+      decisionPlaceholder: "输入裁决结论 (decision)...",
+      savedOk: "设置已保存",
+      resolvedOk: "会商线程已裁决",
+      actionOk: "操作已下发",
+      repairOk: "修复请求已派发",
+      emptyText: "暂无数据",
+      noBlockId: "请填写 block_id",
+      noDecision: "请填写 decision"
+    },
+    en: {
+      appTitle: "UDE Cross-Harness Web Studio",
+      tabSettings: "Settings & Routing",
+      tabMonitor: "Live Monitor",
+      tabControls: "Human Controls",
+      refresh: "Refresh",
+      sseConnected: "SSE Connected",
+      sseReconnecting: "Reconnecting",
+      settingsHeader: "Settings & Harness Routing",
+      settingsSub: "Persisted via /api/settings and synced automatically on SSE settings_updated",
+      secDesign: "Design & Block Strategy",
+      designMode: "Design Mode",
+      planLock: "Plan Lock",
+      planLockLabel: "Enable Plan Lock",
+      blockStrategy: "Block Strategy",
+      supervisionMode: "Supervision Mode",
+      blockWorkers: "Block Workers",
+      maxLayersPerBlock: "Max Layers / Block",
+      blockMaxDepth: "Block Max Depth",
+      blockMaxWidth: "Block Max Width",
+      secRoutes: "Cross-Harness Role Routes",
+      secPerf: "Performance & Rendering",
+      cpuCores: "CPU Cores",
+      gpuMode: "GPU Mode",
+      gpuMemoryMb: "GPU Memory (MB)",
+      rtMode: "RT Mode",
+      rtIntensity: "RT Intensity",
+      spp: "SPP",
+      canvasPreset: "Canvas Preset",
+      reload: "Reload",
+      saveSettings: "Save Settings",
+      doctorTitle: "Diagnostics (/api/doctor)",
+      doctorSub: "Engine and runtime health checks",
+      refreshDoctor: "Refresh",
+      agentsTitle: "Agents",
+      redactedNote: "Redacted view (no tokens)",
+      receiptsTitle: "Receipts",
+      handoffsTitle: "Handoffs & Claims",
+      consultsTitle: "Consult Threads",
+      reviewsTitle: "Review Queue",
+      timelineTitle: "Live SSE Event Timeline",
+      clear: "Clear",
+      runActionsTitle: "Run Actions",
+      selectRun: "Existing Run ID",
+      runIdInput: "Target Run ID (editable)",
+      gateOptional: "Gate (optional)",
+      reasonOptional: "Reason / Note (optional)",
+      actPause: "Pause",
+      actResume: "Resume",
+      actAbort: "Abort",
+      actApprove: "Approve Gate",
+      repairTitle: "Single-Block Repair",
+      repairSub: "Dispatch a targeted repair request for a block_id",
+      required: "required",
+      repairReason: "Repair Reason",
+      dispatchRepair: "Dispatch Repair",
+      runStateTitle: "Current run_controls State",
+      repairsQueueTitle: "Queued Repair Requests",
+      resolveBtn: "Human Resolve",
+      decisionPlaceholder: "Enter resolution decision...",
+      savedOk: "Settings saved",
+      resolvedOk: "Consult thread resolved",
+      actionOk: "Action dispatched",
+      repairOk: "Repair request dispatched",
+      emptyText: "No data",
+      noBlockId: "block_id is required",
+      noDecision: "decision is required"
+    }
+  };
+
+  let lang = "zh";
+  let sseState = "reconnecting";
+  let eventSource = null;
+  let eventLog = [];
+  let overviewTimer = null;
+  let lastOverview = {};
+
+  function t(key) {
+    return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+  }
+
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function toast(msg, kind) {
+    const wrap = $("toast-wrap");
+    const el = document.createElement("div");
+    el.className = "toast" + (kind ? " " + kind : "");
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3600);
+  }
+
+  function applyLang() {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      el.textContent = t(el.getAttribute("data-i18n"));
+    });
+    updateSseBadge(sseState);
+    if (lastOverview && Object.keys(lastOverview).length) {
+      renderOverview(lastOverview);
+    }
+  }
+
+  function updateSseBadge(state) {
+    sseState = state;
+    const badge = $("sse-badge");
+    const txt = $("sse-text");
+    if (state === "connected") {
+      badge.className = "pill ok";
+      txt.textContent = t("sseConnected");
+    } else if (state === "error") {
+      badge.className = "pill err";
+      txt.textContent = t("sseReconnecting");
+    } else {
+      badge.className = "pill warn";
+      txt.textContent = t("sseReconnecting");
+    }
+  }
+
+  async function apiFetch(url, options) {
+    const opts = Object.assign({ method: "GET" }, options || {});
+    const headers = Object.assign({ "X-Studio-Token": STUDIO_TOKEN }, opts.headers || {});
+    if (opts.body !== undefined && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    opts.headers = headers;
+    const res = await fetch(url, opts);
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (_) { data = text; }
+    if (!res.ok) {
+      const msg = (data && (data.error || data.message)) || ("HTTP " + res.status);
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  /* Tabs */
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const target = btn.getAttribute("data-tab");
+      document.querySelectorAll(".tab-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.querySelectorAll(".tab-panel").forEach(function (p) {
+        p.classList.toggle("active", p.id === "panel-" + target);
+      });
+    });
+  });
+
+  /* Plan lock sync when designMode === "tool" */
+  function syncPlanLockState() {
+    const isTool = $("f-designMode").value === "tool";
+    const cb = $("f-planLock");
+    const wrap = $("wrap-planLock");
+    if (isTool) {
+      cb.checked = false;
+      cb.disabled = true;
+      wrap.classList.add("disabled");
+    } else {
+      cb.disabled = false;
+      wrap.classList.remove("disabled");
+    }
+  }
+  $("f-designMode").addEventListener("change", syncPlanLockState);
+
+  $("f-rtIntensity").addEventListener("input", function () {
+    $("val-rtIntensity").textContent = Number($("f-rtIntensity").value || 0).toFixed(2);
+  });
+
+  function num(id, fallback) {
+    const v = Number($(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  }
+
+  function populateSettings(raw) {
+    const s = (raw && raw.settings && typeof raw.settings === "object") ? raw.settings : (raw || {});
+    if (s.designMode != null) $("f-designMode").value = String(s.designMode);
+    $("f-planLock").checked = Boolean(s.planLock);
+    syncPlanLockState();
+    if (s.blockStrategy != null) $("f-blockStrategy").value = String(s.blockStrategy);
+    if (s.blockWorkers != null) $("f-blockWorkers").value = s.blockWorkers;
+    if (s.blockMaxDepth != null) $("f-blockMaxDepth").value = s.blockMaxDepth;
+    if (s.blockMaxWidth != null) $("f-blockMaxWidth").value = s.blockMaxWidth;
+    if (s.maxLayersPerBlock != null) $("f-maxLayersPerBlock").value = s.maxLayersPerBlock;
+    if (s.supervisionMode != null) $("f-supervisionMode").value = String(s.supervisionMode);
+
+    const rr = s.roleRoutes || {};
+    $("f-route-lead").value = rr.lead || "";
+    $("f-route-blockDesigner").value = rr.blockDesigner || "";
+    $("f-route-blockExecutor").value = rr.blockExecutor || "";
+    $("f-route-reviewer").value = rr.reviewer || "";
+    $("f-route-pm").value = rr.pm || "";
+
+    if (s.cpuCores != null) $("f-cpuCores").value = s.cpuCores;
+    if (s.gpuMode != null) $("f-gpuMode").value = String(s.gpuMode);
+    if (s.gpuMemoryMb != null) $("f-gpuMemoryMb").value = s.gpuMemoryMb;
+    if (s.rtMode != null) $("f-rtMode").value = String(s.rtMode);
+    const rtVal = s.rtIntensity != null ? Number(s.rtIntensity) : 0;
+    $("f-rtIntensity").value = Number.isFinite(rtVal) ? rtVal : 0;
+    $("val-rtIntensity").textContent = (Number.isFinite(rtVal) ? rtVal : 0).toFixed(2);
+    if (s.spp != null) $("f-spp").value = s.spp;
+    if (s.canvasPreset != null) $("f-canvasPreset").value = String(s.canvasPreset);
+
+    const rev = s.revision != null ? s.revision : (raw && raw.revision != null ? raw.revision : "-");
+    const upd = s.updatedAt || (raw && raw.updatedAt) || "-";
+    $("rev-pill").textContent = "rev: " + rev;
+    $("settings-rev-pill").textContent = "revision: " + rev;
+    $("settings-updated-pill").textContent = "updatedAt: " + upd;
+  }
+
+  async function loadSettings() {
+    try {
+      const data = await apiFetch("/api/settings");
+      populateSettings(data);
+      $("settings-status").textContent = "";
+    } catch (err) {
+      $("settings-status").textContent = "Load failed: " + err.message;
+      toast("Settings load failed: " + err.message, "err");
+    }
+  }
+
+  async function saveSettings(ev) {
+    ev.preventDefault();
+    const isTool = $("f-designMode").value === "tool";
+    const payload = {
+      designMode: $("f-designMode").value,
+      planLock: isTool ? false : Boolean($("f-planLock").checked),
+      blockStrategy: $("f-blockStrategy").value,
+      blockWorkers: Math.round(num("f-blockWorkers", 2)),
+      blockMaxDepth: Math.round(num("f-blockMaxDepth", 2)),
+      blockMaxWidth: Math.round(num("f-blockMaxWidth", 4)),
+      maxLayersPerBlock: Math.round(num("f-maxLayersPerBlock", 60)),
+      supervisionMode: $("f-supervisionMode").value,
+      roleRoutes: {
+        lead: $("f-route-lead").value.trim(),
+        blockDesigner: $("f-route-blockDesigner").value.trim(),
+        blockExecutor: $("f-route-blockExecutor").value.trim(),
+        reviewer: $("f-route-reviewer").value.trim(),
+        pm: $("f-route-pm").value.trim()
+      },
+      cpuCores: Math.round(num("f-cpuCores", 4)),
+      gpuMode: $("f-gpuMode").value,
+      gpuMemoryMb: Math.round(num("f-gpuMemoryMb", 2048)),
+      rtMode: $("f-rtMode").value,
+      rtIntensity: num("f-rtIntensity", 0),
+      spp: Math.round(num("f-spp", 16)),
+      canvasPreset: $("f-canvasPreset").value
+    };
+    const btn = $("btn-save-settings");
+    btn.disabled = true;
+    try {
+      const data = await apiFetch("/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify(payload)
+      });
+      if (data) populateSettings(data);
+      $("settings-status").textContent = t("savedOk");
+      toast(t("savedOk"), "ok");
+    } catch (err) {
+      $("settings-status").textContent = err.message;
+      toast("Save failed: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function loadDoctor() {
+    try {
+      const data = await apiFetch("/api/doctor");
+      const badges = $("doctor-badges");
+      badges.innerHTML = "";
+      if (data && typeof data === "object") {
+        if (data.version) {
+          $("server-version").textContent = "v" + String(data.version) + " · schema v2";
+        }
+        const okFlag = data.ok !== undefined ? data.ok : (data.status === "ok" || data.status === "healthy");
+        const p = document.createElement("span");
+        p.className = "pill " + (okFlag ? "ok" : "warn");
+        p.textContent = okFlag ? "OK" : String(data.status || "WARN");
+        badges.appendChild(p);
+        if (Array.isArray(data.checks)) {
+          data.checks.forEach(function (c) {
+            const cp = document.createElement("span");
+            const cok = c.ok !== undefined ? c.ok : (c.status === "ok" || c.status === "pass");
+            cp.className = "pill " + (cok ? "ok" : "err");
+            cp.textContent = (c.name || c.id || "check") + ": " + (c.status || (cok ? "ok" : "fail"));
+            badges.appendChild(cp);
+          });
+        }
+      }
+      $("doctor-output").textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+    } catch (err) {
+      $("doctor-badges").innerHTML = "";
+      $("doctor-output").textContent = "Doctor error: " + err.message;
+    }
+  }
+
+  /* Badge helpers */
+  function authorityClass(auth) {
+    if (auth === "hard_bound") return "err";
+    if (auth === "design_promise") return "purple";
+    if (auth === "open_question") return "warn";
+    return "";
+  }
+  function evidenceClass(ev) {
+    if (ev === "measured" || ev === "observed") return "ok";
+    if (ev === "derived") return "info";
+    if (ev === "unverified") return "warn";
+    return "";
+  }
+  function receiptClass(st) {
+    if (st === "done_my_part") return "ok";
+    if (st === "needs_decision") return "warn";
+    if (st === "unverified_handoff") return "err";
+    return "";
+  }
+  function runStateClass(st) {
+    const s = String(st || "").toLowerCase();
+    if (s.includes("abort") || s.includes("fail") || s.includes("cancel")) return "err";
+    if (s.includes("pause") || s.includes("wait") || s.includes("hold")) return "warn";
+    if (s.includes("run") || s.includes("active") || s.includes("approv") || s.includes("done")) return "ok";
+    return "info";
+  }
+
+  function renderOverview(data) {
+    lastOverview = data || {};
+    const agents = Array.isArray(lastOverview.agents) ? lastOverview.agents : [];
+    const handoffs = Array.isArray(lastOverview.handoffs) ? lastOverview.handoffs : [];
+    const receipts = Array.isArray(lastOverview.receipts) ? lastOverview.receipts : [];
+    const consults = Array.isArray(lastOverview.consult_threads || lastOverview.consults)
+      ? (lastOverview.consult_threads || lastOverview.consults) : [];
+    const reviews = Array.isArray(lastOverview.review_queue || lastOverview.reviews)
+      ? (lastOverview.review_queue || lastOverview.reviews) : [];
+    const runControls = lastOverview.run_controls || {};
+    const queuedRepairs = Array.isArray(lastOverview.queued_repairs || lastOverview.repair_requests || lastOverview.repairs)
+      ? (lastOverview.queued_repairs || lastOverview.repair_requests || lastOverview.repairs) : [];
+
+    if (lastOverview.version) {
+      $("server-version").textContent = "v" + String(lastOverview.version) + " · schema v2";
+    }
+    if (lastOverview.revision != null) {
+      $("rev-pill").textContent = "rev: " + lastOverview.revision;
+    }
+
+    $("st-agents").textContent = String(agents.length);
+    $("st-handoffs").textContent = String(handoffs.length);
+    $("st-receipts").textContent = String(receipts.length);
+    $("st-consults").textContent = String(consults.length);
+    $("st-reviews").textContent = String(reviews.length);
+
+    /* Agents */
+    const atb = $("agents-tbody");
+    if (!agents.length) {
+      atb.innerHTML = '<tr><td colspan="3" class="empty">' + esc(t("emptyText")) + "</td></tr>";
+    } else {
+      atb.innerHTML = agents.map(function (a) {
+        return "<tr>" +
+          '<td class="mono">' + esc(a.agent_id || a.id || "-") + "</td>" +
+          '<td><span class="pill info">' + esc(a.role || "-") + "</span></td>" +
+          '<td class="mono">' + esc(a.scope_id || "-") + "</td>" +
+          "</tr>";
+      }).join("");
+    }
+
+    /* Receipts */
+    const rList = $("receipts-list");
+    if (!receipts.length) {
+      rList.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+    } else {
+      rList.innerHTML = receipts.map(function (r) {
+        const st = r.status || r.state || r.outcome || "-";
+        return '<div class="item-box">' +
+          '<div class="item-head">' +
+            '<span class="item-id">' + esc(r.receipt_id || r.handoff_id || r.id || "receipt") + "</span>" +
+            '<span class="pill ' + receiptClass(st) + '">' + esc(st) + "</span>" +
+          "</div>" +
+          '<div class="card-sub mono">' +
+            esc([r.agent_id, r.scope_id, r.note || r.summary || r.reason].filter(Boolean).join(" · ") || "-") +
+          "</div>" +
+        "</div>";
+      }).join("");
+    }
+
+    /* Handoffs */
+    const hList = $("handoffs-list");
+    if (!handoffs.length) {
+      hList.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+    } else {
+      hList.innerHTML = handoffs.map(function (h) {
+        const card = h.card || {};
+        const claims = Array.isArray(card.claims) ? card.claims : (Array.isArray(h.claims) ? h.claims : []);
+        const from = h.from || h.from_agent || "?";
+        const to = h.to || h.to_agent || "?";
+        const claimsHtml = claims.length ? (
+          '<div class="claims">' + claims.map(function (c) {
+            const auth = c.authority || "open_question";
+            const ev = c.evidence || "unverified";
+            const ref = c.evidence_ref ? ' <span class="pill mono">' + esc(c.evidence_ref) + "</span>" : "";
+            const txt = c.statement || c.text || c.claim || JSON.stringify(c);
+            return '<div class="claim-row">' +
+              '<span class="pill ' + authorityClass(auth) + '">' + esc(auth) + "</span>" +
+              '<span class="pill ' + evidenceClass(ev) + '">' + esc(ev) + "</span>" +
+              ref +
+              '<span class="claim-text">' + esc(txt) + "</span>" +
+            "</div>";
+          }).join("") + "</div>"
+        ) : "";
+        return '<div class="item-box">' +
+          '<div class="item-head">' +
+            '<span class="item-id">' + esc(h.handoff_id || h.id || "handoff") + " (" + esc(from) + " -> " + esc(to) + ")</span>" +
+            '<div class="item-meta">' +
+              (card.project_rev != null ? '<span class="pill info">rev:' + esc(card.project_rev) + "</span>" : "") +
+              (card.scope_id ? '<span class="pill mono">' + esc(card.scope_id) + "</span>" : "") +
+            "</div>" +
+          "</div>" +
+          '<div class="item-body">' + esc(h.letter || h.summary || "") + "</div>" +
+          claimsHtml +
+        "</div>";
+      }).join("");
+    }
+
+    /* Consult Threads */
+    const cList = $("consults-list");
+    if (!consults.length) {
+      cList.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+    } else {
+      cList.innerHTML = consults.map(function (th) {
+        const tid = th.thread_id || th.id || "";
+        const st = th.status || "open";
+        const isResolved = String(st).toLowerCase() === "resolved" || String(st).toLowerCase() === "closed";
+        const rounds = (th.rounds_used != null ? th.rounds_used : "0") + "/" + (th.max_rounds != null ? th.max_rounds : "?");
+        const msgs = Array.isArray(th.messages) ? th.messages : [];
+        const msgsHtml = msgs.length ? (
+          '<div class="thread-msgs">' + msgs.map(function (m) {
+            const who = m.sender || m.from || m.role || m.agent_id || "msg";
+            const body = m.content || m.text || m.body || m.message || "";
+            return '<div class="thread-msg"><strong>' + esc(who) + ":</strong> " + esc(body) + "</div>";
+          }).join("") + "</div>"
+        ) : "";
+        const resolveHtml = !isResolved ? (
+          '<div class="resolve-box" data-thread-id="' + esc(tid) + '">' +
+            '<textarea class="resolve-decision" placeholder="' + esc(t("decisionPlaceholder")) + '"></textarea>' +
+            '<div><button class="btn btn-primary btn-sm btn-resolve-thread" type="button" data-thread-id="' + esc(tid) + '">' +
+              esc(t("resolveBtn")) +
+            "</button></div>" +
+          "</div>"
+        ) : (th.decision ? '<div class="card-sub" style="margin-top:6px;">Decision: ' + esc(th.decision) + "</div>" : "");
+
+        return '<div class="item-box">' +
+          '<div class="item-head">' +
+            '<span class="item-id">' + esc(tid || "thread") + "</span>" +
+            '<div class="item-meta">' +
+              '<span class="pill ' + (isResolved ? "ok" : "warn") + '">' + esc(st) + "</span>" +
+              '<span class="pill mono">' + esc(rounds) + "</span>" +
+              (th.requester ? '<span class="pill mono">' + esc(th.requester) + "</span>" : "") +
+            "</div>" +
+          "</div>" +
+          '<div class="item-body">' + esc(th.verbatim_question || th.question || "") + "</div>" +
+          msgsHtml +
+          resolveHtml +
+        "</div>";
+      }).join("");
+    }
+
+    /* Review Queue */
+    const rvList = $("reviews-list");
+    if (!reviews.length) {
+      rvList.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+    } else {
+      rvList.innerHTML = reviews.map(function (rv) {
+        const unv = Array.isArray(rv.unverified_items) ? rv.unverified_items : [];
+        const unvHtml = unv.length ? (
+          '<div class="tag-list">' + unv.map(function (u) {
+            return '<span class="pill warn">' + esc(typeof u === "string" ? u : JSON.stringify(u)) + "</span>";
+          }).join("") + "</div>"
+        ) : "";
+        return '<div class="item-box">' +
+          '<div class="item-head">' +
+            '<span class="item-id">' + esc(rv.queue_id || rv.id || "review") + "</span>" +
+            '<div class="item-meta">' +
+              (rv.agent_id ? '<span class="pill mono">' + esc(rv.agent_id) + "</span>" : "") +
+              (rv.scope_id ? '<span class="pill info">' + esc(rv.scope_id) + "</span>" : "") +
+            "</div>" +
+          "</div>" +
+          (rv.artifact_ref ? '<div class="card-sub mono" style="margin-bottom:4px;">' + esc(rv.artifact_ref) + "</div>" : "") +
+          '<div class="item-body">' + esc(rv.summary || "") + "</div>" +
+          unvHtml +
+        "</div>";
+      }).join("");
+    }
+
+    /* Run Controls selector + table */
+    const rcEntries = Array.isArray(runControls)
+      ? runControls.map(function (v, idx) { return [v.run_id || String(idx), v]; })
+      : Object.keys(runControls).map(function (k) { return [k, runControls[k]]; });
+
+    const sel = $("c-run-select");
+    const prevSel = sel.value;
+    const keys = rcEntries.map(function (e) { return e[0]; });
+    if (keys.indexOf("default") === -1) keys.unshift("default");
+    sel.innerHTML = keys.map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(k) + "</option>";
+    }).join("");
+    if (keys.indexOf(prevSel) !== -1) sel.value = prevSel;
+
+    const rctb = $("run-controls-tbody");
+    const derivedRepairs = [];
+    if (!rcEntries.length) {
+      rctb.innerHTML = '<tr><td colspan="4" class="empty">' + esc(t("emptyText")) + "</td></tr>";
+    } else {
+      rctb.innerHTML = rcEntries.map(function (entry) {
+        const rid = entry[0];
+        const info = entry[1] || {};
+        const st = info.state || info.status || (info.paused ? "paused" : (info.aborted ? "aborted" : "running"));
+        const gate = info.gate || info.approved_gate || "-";
+        const detail = [info.reason, info.updated_at || info.updatedAt].filter(Boolean).join(" · ") || "-";
+        if (Array.isArray(info.repair_requests)) {
+          info.repair_requests.forEach(function (rq) {
+            derivedRepairs.push(Object.assign({ run_id: rid }, rq));
+          });
+        }
+        return "<tr>" +
+          '<td class="mono">' + esc(rid) + "</td>" +
+          '<td><span class="pill ' + runStateClass(st) + '">' + esc(st) + "</span></td>" +
+          '<td class="mono">' + esc(gate) + "</td>" +
+          '<td class="mono">' + esc(detail) + "</td>" +
+        "</tr>";
+      }).join("");
+    }
+
+    const allRepairs = queuedRepairs.length ? queuedRepairs : derivedRepairs;
+    const rpList = $("repairs-list");
+    if (!allRepairs.length) {
+      rpList.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+    } else {
+      rpList.innerHTML = allRepairs.map(function (rq) {
+        return '<div class="item-box">' +
+          '<div class="item-head">' +
+            '<span class="item-id">' + esc(rq.block_id || rq.id || "repair") + "</span>" +
+            '<div class="item-meta">' +
+              (rq.run_id ? '<span class="pill info">' + esc(rq.run_id) + "</span>" : "") +
+              (rq.status ? '<span class="pill warn">' + esc(rq.status) + "</span>" : "") +
+            "</div>" +
+          "</div>" +
+          '<div class="item-body">' + esc(rq.reason || JSON.stringify(rq)) + "</div>" +
+        "</div>";
+      }).join("");
+    }
+  }
+
+  async function loadOverview() {
+    try {
+      const data = await apiFetch("/api/studio/overview");
+      renderOverview(data);
+    } catch (err) {
+      toast("Overview load failed: " + err.message, "err");
+    }
+  }
+
+  function scheduleOverviewRefresh() {
+    if (overviewTimer) clearTimeout(overviewTimer);
+    overviewTimer = setTimeout(function () {
+      overviewTimer = null;
+      loadOverview();
+    }, REFRESH_DEBOUNCE_MS);
+  }
+
+  /* Consult resolve delegation */
+  $("consults-list").addEventListener("click", async function (ev) {
+    const btn = ev.target.closest(".btn-resolve-thread");
+    if (!btn) return;
+    const threadId = btn.getAttribute("data-thread-id");
+    const box = btn.closest(".resolve-box");
+    const ta = box ? box.querySelector(".resolve-decision") : null;
+    const decision = ta ? ta.value.trim() : "";
+    if (!decision) {
+      toast(t("noDecision"), "err");
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await apiFetch("/api/studio/consult/resolve", {
+        method: "POST",
+        body: JSON.stringify({ thread_id: threadId, decision: decision })
+      });
+      toast(t("resolvedOk"), "ok");
+      loadOverview();
+    } catch (err) {
+      toast("Resolve failed: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* Run Control actions */
+  $("c-run-select").addEventListener("change", function () {
+    $("c-run-id").value = $("c-run-select").value;
+  });
+
+  async function dispatchRunAction(action, extra) {
+    const runId = $("c-run-id").value.trim() || "default";
+    const payload = Object.assign({ action: action }, extra || {});
+    const gate = $("c-gate").value.trim();
+    const reason = (extra && extra.reason !== undefined) ? extra.reason : $("c-reason").value.trim();
+    if (gate && payload.gate === undefined) payload.gate = gate;
+    if (reason) payload.reason = reason;
+    try {
+      await apiFetch("/api/coord/runs/" + encodeURIComponent(runId) + "/action", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      toast(t("actionOk") + " (" + action + ")", "ok");
+      loadOverview();
+    } catch (err) {
+      toast("Action failed: " + err.message, "err");
+    }
+  }
+
+  document.querySelectorAll("[data-action]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const action = btn.getAttribute("data-action");
+      dispatchRunAction(action);
+    });
+  });
+
+  $("repair-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const blockId = $("r-block-id").value.trim();
+    const reason = $("r-reason").value.trim();
+    if (!blockId) {
+      toast(t("noBlockId"), "err");
+      return;
+    }
+    const btn = $("btn-dispatch-repair");
+    btn.disabled = true;
+    try {
+      await dispatchRunAction("repair_block", { block_id: blockId, reason: reason });
+      $("r-block-id").value = "";
+      $("r-reason").value = "";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* SSE Timeline */
+  function pushEvent(evType, raw) {
+    const now = new Date();
+    const ts = now.toTimeString().slice(0, 8);
+    let actor = "-";
+    let detail = "";
+    if (raw && typeof raw === "object") {
+      actor = raw.actor || raw.agent_id || raw.from || raw.run_id || raw.sender || "-";
+      detail = raw.summary || raw.letter || raw.reason || raw.message || raw.status ||
+        (raw.handoff_id ? "handoff=" + raw.handoff_id : "") ||
+        (raw.thread_id ? "thread=" + raw.thread_id : "") ||
+        (raw.block_id ? "block=" + raw.block_id : "") ||
+        JSON.stringify(raw);
+    } else if (raw != null) {
+      detail = String(raw);
+    }
+    eventLog.unshift({ ts: ts, type: evType, actor: actor, detail: detail });
+    if (eventLog.length > MAX_EVENTS) eventLog.length = MAX_EVENTS;
+    renderTimeline();
+  }
+
+  function renderTimeline() {
+    const box = $("sse-timeline");
+    if (!eventLog.length) {
+      box.innerHTML = '<div class="empty">' + esc(t("emptyText")) + "</div>";
+      return;
+    }
+    box.innerHTML = eventLog.map(function (e) {
+      return '<div class="ev-row">' +
+        '<span class="ev-time">' + esc(e.ts) + "</span>" +
+        '<span class="ev-type">' + esc(e.type) + "</span>" +
+        '<span class="ev-actor">' + esc(e.actor) + "</span>" +
+        '<span class="ev-detail">' + esc(e.detail) + "</span>" +
+      "</div>";
+    }).join("");
+  }
+
+  function handleSsePayload(fallbackType, dataStr) {
+    let parsed = dataStr;
+    try { parsed = dataStr ? JSON.parse(dataStr) : null; } catch (_) {}
+    const evType = (parsed && (parsed.event || parsed.type || parsed.kind)) || fallbackType || "message";
+    pushEvent(String(evType), parsed);
+
+    if (evType === "settings_updated") {
+      if (parsed && (parsed.settings || parsed.designMode !== undefined)) {
+        populateSettings(parsed);
+      } else {
+        loadSettings();
+      }
+      return;
+    }
+    if (
+      evType.indexOf("coord") !== -1 ||
+      evType.indexOf("handoff") !== -1 ||
+      evType.indexOf("receipt") !== -1 ||
+      evType.indexOf("consult") !== -1 ||
+      evType.indexOf("review") !== -1 ||
+      evType.indexOf("agent") !== -1 ||
+      evType.indexOf("run") !== -1 ||
+      evType.indexOf("repair") !== -1
+    ) {
+      scheduleOverviewRefresh();
+    }
+  }
+
+  function connectSse() {
+    if (eventSource) {
+      try { eventSource.close(); } catch (_) {}
+    }
+    updateSseBadge("reconnecting");
+    const url = "/api/events?stream=1&token=" + encodeURIComponent(STUDIO_TOKEN);
+    const es = new EventSource(url);
+    eventSource = es;
+
+    es.onopen = function () {
+      updateSseBadge("connected");
+    };
+    es.onerror = function () {
+      updateSseBadge("error");
+    };
+    es.onmessage = function (ev) {
+      handleSsePayload("message", ev.data);
+    };
+
+    [
+      "settings_updated",
+      "coord_event",
+      "agent_registered",
+      "handoff_created",
+      "receipt_submitted",
+      "consult_updated",
+      "consult_resolved",
+      "review_queued",
+      "run_action",
+      "repair_requested"
+    ].forEach(function (name) {
+      es.addEventListener(name, function (ev) {
+        handleSsePayload(name, ev.data);
+      });
+    });
+  }
+
+  /* Bind UI buttons */
+  $("btn-lang").addEventListener("click", function () {
+    lang = lang === "zh" ? "en" : "zh";
+    applyLang();
+  });
+  $("btn-refresh-all").addEventListener("click", function () {
+    loadSettings();
+    loadOverview();
+    loadDoctor();
+  });
+  $("btn-reload-settings").addEventListener("click", loadSettings);
+  $("settings-form").addEventListener("submit", saveSettings);
+  $("btn-doctor-refresh").addEventListener("click", loadDoctor);
+  $("btn-clear-events").addEventListener("click", function () {
+    eventLog = [];
+    renderTimeline();
+  });
+
+  /* Init */
+  applyLang();
+  loadSettings();
+  loadOverview();
+  loadDoctor();
+  connectSse();
+})();
+</script>
+</body>
+</html>

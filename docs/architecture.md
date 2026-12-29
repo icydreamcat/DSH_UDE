@@ -219,6 +219,21 @@ ude doctor：workspace/fonts/gpu/ffmpeg/vulkan 五项 JSON 自检，error 时退
 Node SDK 示例 examples/tool-mode-http.mjs（零依赖）
 ```
 
+内置控制平面（`ude serve`）：
+
+```text
+单个 Rust 二进制进程内收口以下路由，不引入额外常驻 daemon 运行时：
+  /health          健康检查
+  /manifest        能力清单
+  /rpc             JSON-RPC 调用入口
+  /api/doctor      环境自检 JSON
+  /api/settings    设置 SSOT（ude-settings.json schema v2）
+  /api/coord/*     多智能体协同协议（handoff / receipt / consult）
+  /api/studio/*    Web Studio 数据与控制接口
+  /api/events      SSE 事件流
+  /studio          内置跨宿主 Web Studio 页面
+```
+
 图层 Fill 与角度（S2-C）：
 
 ```text

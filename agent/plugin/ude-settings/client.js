@@ -41,6 +41,36 @@ window.__ModuleLoader__.load({
       strategySingle: 'A · 2号单会话（默认，小任务）',
       strategyNote: '小任务用 A；大任务切 B，B 的 worker 会常驻加载设计 skill，逐块清任务上下文。',
       strategyPool: 'B · 常驻 Block 池（大任务）',
+      strategySplit: 'C · 拆分模式（Designer → Executor）',
+      supervisionMode: '监督模式',
+      'help.supervisionMode': '控制自动化推进还是在 Lead / 终稿阶段暂停确认。',
+      'sup.auto': '自动推进',
+      'sup.confirmLead': 'Lead 方案后确认',
+      'sup.confirmFinal': '终稿导出前确认',
+      maxLayersPerBlock: '单块最大图层数',
+      'help.maxLayersPerBlock': '单个隔离 Block 允许创建的最大图层数上限（10–200，默认 65）。',
+      controlPlane: 'Control Plane 同步',
+      controlPlaneUrl: 'Control Plane 地址',
+      'help.controlPlaneUrl': 'ude serve 暴露的 Control Plane 地址（默认 http://127.0.0.1:43120）。',
+      cpSyncHint: '在本地 Profile 与 ude serve Control Plane 之间双向同步配置。',
+      cpCheck: '检查状态',
+      cpPull: '从 Control Plane 拉取',
+      cpPush: '推送到 Control Plane',
+      cpOpenStudio: '打开 UDE Studio',
+      cpOnline: '在线',
+      cpOffline: '离线',
+      cpChecking: '正在检查…',
+      cpPulled: '已拉取配置到当前草稿，请点击保存生效。',
+      cpPushed: '已推送当前草稿到 Control Plane。',
+      cpFailed: 'Control Plane 操作失败。',
+      roleRoutes: '角色 → Harness 路由',
+      roleRoutesHint: '为各个设计角色指定默认执行的 Harness 路由名称（默认 dsh）。',
+      routeLead: 'Design Lead 路由',
+      routeBlockDesigner: 'Block Designer 路由',
+      routeBlockExecutor: 'Block Executor 路由',
+      routeReviewer: 'Visual Reviewer 路由',
+      routePm: 'PM 路由',
+      'help.route': '该角色默认分派的 Harness / 执行器标识，例如 dsh。',
       cpu: 'CPU 核心数',
       gpu: 'GPU 选择',
       gpuMemory: 'GPU 内存预算 (MB)',
@@ -157,7 +187,37 @@ window.__ModuleLoader__.load({
       blockMaxWidth: 'Maximum blocks per level',
       strategySingle: 'A · Lead single session (default, small tasks)',
       strategyPool: 'B · Persistent block pool (large tasks)',
+      strategySplit: 'C · Split pipeline (Designer → Executor)',
       strategyNote: 'Use A for small tasks; B keeps design workers warm and clears task context between blocks.',
+      supervisionMode: 'Supervision mode',
+      'help.supervisionMode': 'Choose full automation or pause for confirmation at Lead plan or final export.',
+      'sup.auto': 'Automatic',
+      'sup.confirmLead': 'Confirm after Lead plan',
+      'sup.confirmFinal': 'Confirm before final export',
+      maxLayersPerBlock: 'Max layers per block',
+      'help.maxLayersPerBlock': 'Maximum layers allowed inside a single isolated block (10–200, default 65).',
+      controlPlane: 'Control Plane sync',
+      controlPlaneUrl: 'Control Plane URL',
+      'help.controlPlaneUrl': 'Base URL of the ude serve Control Plane (default http://127.0.0.1:43120).',
+      cpSyncHint: 'Bidirectionally sync settings between this profile and the ude serve Control Plane.',
+      cpCheck: 'Check status',
+      cpPull: 'Pull from Control Plane',
+      cpPush: 'Push to Control Plane',
+      cpOpenStudio: 'Open UDE Studio',
+      cpOnline: 'Online',
+      cpOffline: 'Offline',
+      cpChecking: 'Checking…',
+      cpPulled: 'Pulled into draft. Click Save to persist.',
+      cpPushed: 'Pushed current draft to Control Plane.',
+      cpFailed: 'Control Plane request failed.',
+      roleRoutes: 'Role → Harness routing',
+      roleRoutesHint: 'Target Harness route for each design role (default: dsh).',
+      routeLead: 'Design Lead route',
+      routeBlockDesigner: 'Block Designer route',
+      routeBlockExecutor: 'Block Executor route',
+      routeReviewer: 'Visual Reviewer route',
+      routePm: 'PM route',
+      'help.route': 'Harness or runner identifier assigned to this role, e.g. dsh.',
       cpu: 'CPU cores',
       gpu: 'GPU selection',
       gpuMemory: 'GPU memory budget (MB)',
@@ -335,9 +395,128 @@ window.__ModuleLoader__.load({
       const [recording, setRecording] = React.useState(null)
       const [recordingError, setRecordingError] = React.useState('')
       const [fontStatus, setFontStatus] = React.useState(null)
+      const [cpStatus, setCpStatus] = React.useState(null)
+      const [cpMessage, setCpMessage] = React.useState('')
       const revision = snapshot?.revision
 
       React.useEffect(() => { setDraft(value) }, [revision])
+
+      const checkControlPlane = React.useCallback(async () => {
+        setCpMessage(t('cpChecking'))
+        try {
+          const response = await fetch('http://127.0.0.1:43117/control-plane/status', { cache: 'no-store' })
+          const payload = await response.json()
+          setCpStatus(payload)
+          setCpMessage(payload.online ? '' : (payload.error || t('cpOffline')))
+        } catch (error) {
+          setCpStatus({ ok: false, online: false, error: String(error?.message || error) })
+          setCpMessage(t('cpOffline'))
+        }
+      }, [t])
+      React.useEffect(() => { checkControlPlane() }, [checkControlPlane])
+
+      const applyRemoteSettings = (remote) => {
+        if (!remote || typeof remote !== 'object') return
+        setDraft((current) => {
+          const next = { ...current }
+          const directKeys = [
+            'designMode', 'planLock', 'blockStrategy', 'blockWorkers', 'blockMaxDepth', 'blockMaxWidth',
+            'supervisionMode', 'maxLayersPerBlock', 'canvasPreset', 'cpuCores', 'gpuMode', 'gpuMemoryMb',
+            'rtMode', 'rtIntensity', 'spp', 'assetRoots', 'imageProvider', 'videoProvider',
+          ]
+          for (const key of directKeys) {
+            if (remote[key] !== undefined) next[key] = remote[key]
+          }
+          if (remote.roleRoutes && typeof remote.roleRoutes === 'object') {
+            if (remote.roleRoutes.lead !== undefined) next.routeLead = remote.roleRoutes.lead
+            if (remote.roleRoutes.blockDesigner !== undefined) next.routeBlockDesigner = remote.roleRoutes.blockDesigner
+            if (remote.roleRoutes.blockExecutor !== undefined) next.routeBlockExecutor = remote.roleRoutes.blockExecutor
+            if (remote.roleRoutes.reviewer !== undefined) next.routeReviewer = remote.roleRoutes.reviewer
+            if (remote.roleRoutes.pm !== undefined) next.routePm = remote.roleRoutes.pm
+          }
+          if (remote.recording && typeof remote.recording === 'object') {
+            if (remote.recording.source !== undefined) next.recordingSource = remote.recording.source
+            if (remote.recording.audio !== undefined) next.recordingAudio = remote.recording.audio
+            if (remote.recording.codec !== undefined) next.recordingCodec = remote.recording.codec
+            if (remote.recording.bitrateKbps !== undefined) next.recordingBitrate = remote.recording.bitrateKbps
+            if (remote.recording.output !== undefined) next.recordingOutput = remote.recording.output
+            if (remote.recording.aiAllowed !== undefined) next.aiAllowed = remote.recording.aiAllowed
+          }
+          return next
+        })
+      }
+
+      const pullControlPlane = async () => {
+        setCpMessage('')
+        try {
+          const response = await fetch('http://127.0.0.1:43117/control-plane/pull', { method: 'POST' })
+          const payload = await response.json()
+          setCpStatus(payload)
+          if (!payload.ok) {
+            setCpMessage(`${t('cpFailed')} ${payload.error || ''}`.trim())
+            return
+          }
+          applyRemoteSettings(payload.settings)
+          setCpMessage(t('cpPulled'))
+        } catch (error) {
+          setCpMessage(`${t('cpFailed')} ${error?.message || error}`.trim())
+        }
+      }
+
+      const pushControlPlane = async () => {
+        setCpMessage('')
+        try {
+          const body = {
+            designMode: draft.designMode || 'rules',
+            planLock: draft.planLock !== false,
+            blockStrategy: draft.blockStrategy || 'single',
+            blockWorkers: draft.blockWorkers ?? 3,
+            blockMaxDepth: draft.blockMaxDepth ?? 3,
+            blockMaxWidth: draft.blockMaxWidth ?? 5,
+            supervisionMode: draft.supervisionMode || 'auto',
+            maxLayersPerBlock: draft.maxLayersPerBlock ?? 65,
+            roleRoutes: {
+              lead: draft.routeLead || 'dsh',
+              blockDesigner: draft.routeBlockDesigner || 'dsh',
+              blockExecutor: draft.routeBlockExecutor || 'dsh',
+              reviewer: draft.routeReviewer || 'dsh',
+              pm: draft.routePm || 'dsh',
+            },
+            canvasPreset: draft.canvasPreset || '1080p',
+            cpuCores: draft.cpuCores ?? 8,
+            gpuMode: draft.gpuMode || 'auto',
+            gpuMemoryMb: draft.gpuMemoryMb ?? 4096,
+            rtMode: draft.rtMode || 'off',
+            rtIntensity: draft.rtIntensity ?? 0.5,
+            spp: draft.spp ?? 16,
+            recording: {
+              source: draft.recordingSource || 'desktop',
+              audio: draft.recordingAudio || 'none',
+              codec: draft.recordingCodec || 'h264',
+              bitrateKbps: draft.recordingBitrate ?? 12000,
+              output: draft.recordingOutput || 'output/recordings',
+              aiAllowed: draft.aiAllowed === true,
+            },
+            assetRoots: Array.isArray(draft.assetRoots) ? draft.assetRoots : [],
+            imageProvider: draft.imageProvider || '',
+            videoProvider: draft.videoProvider || '',
+          }
+          const response = await fetch('http://127.0.0.1:43117/control-plane/push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+          const payload = await response.json()
+          setCpStatus(payload)
+          if (!payload.ok) {
+            setCpMessage(`${t('cpFailed')} ${payload.error || ''}`.trim())
+            return
+          }
+          setCpMessage(t('cpPushed'))
+        } catch (error) {
+          setCpMessage(`${t('cpFailed')} ${error?.message || error}`.trim())
+        }
+      }
 
       const loadSources = React.useCallback(async () => {
         setSourceStatus(t('scanning'))
@@ -532,6 +711,7 @@ window.__ModuleLoader__.load({
       }, options.map(([id, label]) => h('option', { key: id, value: id }, label)))
 
       const toolMode = (draft.designMode || 'rules') === 'tool'
+      const studioUrl = `${String(draft.controlPlaneUrl || 'http://127.0.0.1:43120').trim().replace(/\/+$/, '') || 'http://127.0.0.1:43120'}/studio`
       return h('div', { style: { padding: '4px 4px 32px', color: 'var(--dsw-alias-label-primary)' } },
         h('div', { style: { fontSize: 20, lineHeight: '28px', marginBottom: 4 } }, t('title')),
         h('div', { style: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)', marginBottom: 16 } }, t('intro')),
@@ -557,7 +737,71 @@ window.__ModuleLoader__.load({
                 disabled: toolMode,
                 onChange: (event) => set('planLock', event.target.checked),
               }),
-              toolMode ? t('toolLockDisabled') : (draft.planLock ? t('mode.on') : t('mode.off'))))),
+              toolMode ? t('toolLockDisabled') : (draft.planLock ? t('mode.on') : t('mode.off')))),
+          h(Row, { label: t('blockStrategy'), help: t('help.blockStrategy'), hint: t('strategyNote') },
+            select('blockStrategy', [
+              ['single', t('strategySingle')],
+              ['pool', t('strategyPool')],
+              ['split', t('strategySplit')],
+            ])),
+          h(Row, { label: t('supervisionMode'), help: t('help.supervisionMode') },
+            select('supervisionMode', [
+              ['auto', t('sup.auto')],
+              ['confirm_lead', t('sup.confirmLead')],
+              ['confirm_final', t('sup.confirmFinal')],
+            ])),
+          h(Row, { label: t('maxLayersPerBlock'), help: t('help.maxLayersPerBlock') },
+            number('maxLayersPerBlock', 10, 200, 1))),
+
+        h(Section, { title: t('controlPlane') },
+          h(Row, { label: t('controlPlaneUrl'), help: t('help.controlPlaneUrl'), hint: t('cpSyncHint') },
+            text('controlPlaneUrl', 'http://127.0.0.1:43120')),
+          h(Row, { label: t('controlPlane'), hint: cpMessage || undefined },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('span', {
+                style: {
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  border: '1px solid var(--dsw-alias-border-secondary)',
+                  color: cpStatus?.online ? '#10B981' : 'var(--dsw-alias-label-secondary)',
+                },
+              },
+                h('span', {
+                  style: {
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    background: cpStatus?.online ? '#10B981' : '#9CA3AF',
+                    display: 'inline-block',
+                  },
+                }),
+                cpStatus?.online ? t('cpOnline') : t('cpOffline')),
+              h('button', { type: 'button', style: buttonStyle, onClick: checkControlPlane }, t('cpCheck')),
+              h('button', { type: 'button', style: buttonStyle, onClick: pullControlPlane }, t('cpPull')),
+              h('button', { type: 'button', style: primaryStyle, onClick: pushControlPlane }, t('cpPush')),
+              h('a', {
+                href: studioUrl,
+                target: '_blank',
+                rel: 'noreferrer',
+                style: {
+                  ...buttonStyle,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  textDecoration: 'none',
+                  boxSizing: 'border-box',
+                },
+              }, t('cpOpenStudio'))))),
+
+        h(Section, { title: t('roleRoutes') },
+          h(Row, { label: t('routeLead'), help: t('help.route'), hint: t('roleRoutesHint') }, text('routeLead', 'dsh')),
+          h(Row, { label: t('routeBlockDesigner'), help: t('help.route') }, text('routeBlockDesigner', 'dsh')),
+          h(Row, { label: t('routeBlockExecutor'), help: t('help.route') }, text('routeBlockExecutor', 'dsh')),
+          h(Row, { label: t('routeReviewer'), help: t('help.route') }, text('routeReviewer', 'dsh')),
+          h(Row, { label: t('routePm'), help: t('help.route') }, text('routePm', 'dsh'))),
 
         h(Section, { title: t('performance') },
           h(Row, { label: t('cpu'), help: t('help.cpu') }, number('cpuCores', 1, 64, 1)),

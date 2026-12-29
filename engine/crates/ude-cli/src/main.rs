@@ -1,8 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod coord_protocol;
+mod coord_state;
 mod http_server;
 mod recorder_server;
+mod settings_store;
 
 use clap::{Parser, Subcommand};
 
@@ -81,6 +84,8 @@ enum Command {
         port: u16,
         #[arg(long)]
         workspace: Option<PathBuf>,
+        #[arg(long)]
+        admin_token: Option<String>,
     },
     /// Run environment self-checks and print JSON.
     Doctor {
@@ -195,13 +200,15 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Serve { port, workspace } => {
+        Command::Serve { port, workspace, admin_token } => {
             let workspace = workspace.unwrap_or_else(|| {
                 std::env::var("UDE_WORKSPACE").ok().filter(|value| !value.trim().is_empty())
                     .map(PathBuf::from)
                     .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join("output"))
             });
-            match http_server::serve(port, workspace) {
+            let admin_token = admin_token
+                .or_else(|| std::env::var("UDE_ADMIN_TOKEN").ok().filter(|v| !v.trim().is_empty()));
+            match http_server::serve_with_options(port, workspace, admin_token) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => { eprintln!("ude serve: {error}"); ExitCode::FAILURE }
             }

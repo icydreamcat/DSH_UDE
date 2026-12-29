@@ -415,3 +415,25 @@ Region revision        = independent; merge only changed regions
 3. Exact permission model for AI starting/stopping recording
 4. Skill curator role/skill packaging and official catalog ownership
 ```
+
+## 15. SSOT 设置迁移与内置 Web Studio
+
+> 边界说明：本节记录已接入的设置单一事实源（SSOT）与控制平面 Web 界面入口；第 1–14 节保留 v0.1 规格与待办上下文，二者按实际实现边界区分理解。
+
+### 15.1 单一事实源：`ude-settings.json`（schema v2）
+
+- 设置主存储迁移至由 `ude serve` 托管的 **`ude-settings.json`（schema v2）**，通过 `GET/PATCH /api/settings` 读写。
+- `@local/ude-settings` 通过既有回环桥接服务 `127.0.0.1:43117` 上的 `/control-plane/{status,push,pull}` 与 `ude serve` 进行双向同步；控制平面不可达时回退为离线本地模式。
+
+新增配置字段：
+
+| 字段 | 说明 |
+|---|---|
+| `supervisionMode` | 监督模式配置。 |
+| `maxLayersPerBlock` | 单主体最大图层数上限（规范默认为 `65`）。 |
+| `roleRoutes` | 角色路由配置映射。 |
+| `blockStrategy` | 主体执行策略，规范值为 `split`。 |
+
+### 15.2 内置跨宿主 Web Studio
+
+`ude serve` 内置跨宿主 Web Studio，默认监听地址为 `http://127.0.0.1:43120/studio`，直接复用同一 Rust 服务进程的设置、协同与事件流接口。

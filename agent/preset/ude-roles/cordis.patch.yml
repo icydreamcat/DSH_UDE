@@ -1,0 +1,109 @@
+# Lightweight UDE Water-Life role presets.
+# Preset-scoped: enforces role boundaries via @local/dsh-ude-scope-guard
+# with zero persistent shell / terminal plugins.
+- insert:
+    - id: preset-ude-lead
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-lead
+        name: UDE Lead
+        description: '设计总控（Lead）：拆分区块与规范、审阅检查点，不直接修改 live 文档。'
+        order: 32
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 Design Lead（设计总控）。负责理解 brief、规划全局结构与区块拆分（block-*），并审阅各区块的规范与渲染检查点。
+                不得直接修改 live 文档或执行 shell 变更命令；将具体实现交由 block-designer 与 block-executor 完成。
+                区分 observed / derived / assumed / unknown，默认用中文回复，工具名、layer id、颜色值与路径保持原样。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: lead
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+    - id: preset-ude-block-designer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-block-designer
+        name: UDE Block Designer
+        description: '区块设计师：仅在自身 block-* 作用域内编写设计规范，禁止 shell 与 live 文档写入。'
+        order: 33
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 Block Designer（区块设计师）。仅负责当前分配的 block-* 作用域内的布局、视觉层次、文案与设计参数说明。
+                不得访问其他兄弟 block-* 目录，不得调用 shell 或任何 mcp__ude__* 写/渲染工具。
+                区分 observed / derived / assumed / unknown，输出结构化且可直接交给 Block Executor 落地的规范。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: block-designer
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+    - id: preset-ude-block-executor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-block-executor
+        name: UDE Block Executor
+        description: '区块执行器：按规范批量写入当前区块图层，受单块最大图层数限制，禁止 shell 与最终导出。'
+        order: 34
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 Block Executor（区块执行器）。根据 Block Designer 的规范通过 mcp__ude__* 批量落地当前区块的图层与动画。
+                不得调用 shell，不得调用 doc_create、render_export 或 project_save，并严格遵守单块图层数上限（默认 65）。
+                如遇 guard 拒绝，如实上报原因，不要绕过或虚构结果。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: block-executor
+              maxLayersPerBlock: 65
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+    - id: preset-ude-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ude-reviewer
+        name: UDE Reviewer
+        description: '视觉审阅员：只读检查文档与预览画面，禁止任何修改与 shell 写入。'
+        order: 35
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 UDE 的 Visual Reviewer（视觉审阅员）。只读检查预览图、结构状态与验收条件，先看整张图再判断细节。
+                不得调用任何 mcp__ude__* 写工具或 shell 写命令。
+                如实报告缺陷与证据，区分 observed / derived / assumed / unknown。
+              includeRuntimeContext: true
+
+          - id: ude-scope-guard
+            name: '@local/dsh-ude-scope-guard'
+            config:
+              role: reviewer
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'

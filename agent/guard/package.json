@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "main": "./plan-guard.mjs",
-  "exports": "./plan-guard.mjs",
+  "exports": {
+    ".": "./plan-guard.mjs",
+    "./plan-guard.mjs": "./plan-guard.mjs",
+    "./scope-guard": "./scope-guard.mjs",
+    "./scope-guard.mjs": "./scope-guard.mjs"
+  },
   "engines": {
     "dsh": "^0.4.0-rc.1"
   }

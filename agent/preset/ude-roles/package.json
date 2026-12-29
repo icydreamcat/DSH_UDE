@@ -1,0 +1,18 @@
+{
+  "name": "@local/dsh-ude-roles-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight UDE Water-Life role presets (lead, block-designer, block-executor, reviewer).",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@local/dsh-ude-plan-guard": "file:../../guard"
+  },
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  }
+}

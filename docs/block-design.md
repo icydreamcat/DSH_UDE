@@ -233,3 +233,14 @@ review = summary first, detail on flag
 
 The user can switch to B for a large or conflict-heavy task. Settings are
 profile-level; save and restart to apply.
+
+## 10. Canonical Split Strategy & DSH Role Enforcement
+
+The canonical block workflow uses the **Split** strategy (`Block Designer → Block Executor`) with a `maxLayersPerBlock = 65` cap per block.
+
+Role-scoped execution in DSH is enforced by two companion components:
+
+- Lightweight native role presets under `agent/preset/ude-roles/`
+- `@local/dsh-ude-scope-guard` (`agent/guard/scope-guard.mjs`)
+
+> **Specification vs. empirical status:** Split was selected to preserve creative separation between design decisions and execution wiring, not because of a settled latency or token advantage. Reducing `Executor` tool/preset overhead remains ongoing engineering work rather than a settled benchmark win.

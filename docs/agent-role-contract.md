@@ -152,3 +152,38 @@ python tools/factory/waterlife_check.py plate-summary "$env:UDE_WORKSPACE/frame-
 4. 归档前审计原始工具和子智能体调用记录。发现越界读取或引用其他组结果时，将该组标为无效并报告原因。
 
 评估方案应预先声明自变量、评价指标、重复次数和无效样本处理方法。未满足隔离条件的结果不用于推断分波构图或上下文分配产生的因果效应。
+
+## 8. 内置控制平面协同协议（`/api/coord/*`）
+
+> 边界说明：本节定义 `ude serve` 内置协同协议的接口语义与已验证的单场景实验记录。协议校验属于运行时状态机与 Schema 约束，不能据此推断该多智能体编排已在任意题材上优于单会话执行。
+
+### 8.1 双轨交接（`waterlife-handoff/v1`）
+
+跨角色交接同时携带两部分内容：自然语言 `letter` 与固定版本的工程 `card`。`card` 内每个字段标注正交的两个维度：
+
+| 维度 | 取值 | 约束 |
+|---|---|---|
+| `authority` | `open_question < design_promise < hard_bound` | 仅授权角色可提升权限等级，禁止未经授权的升权。 |
+| `evidence` | `unverified \| derived \| measured \| observed` | `observed` 与 `measured` 必须附带 `evidence_ref`；缺乏新引用时禁止将 `unverified` 升级为 `observed`。 |
+
+### 8.2 三态工作回执（`waterlife-receipt/v1`）
+
+| 回执状态 | 处理语义 |
+|---|---|
+| `done_my_part` | 当前角色已完成本职范围并提交产物。 |
+| `needs_decision` | 自动开启 `ConsultThread(max_rounds=2)`，保留原话引用（verbatim quote）与当前 `project_rev` 对应的固定 `card`。 |
+| `unverified_handoff` | 接口返回 `200 OK` 接收入队至 `review_queue`，供后续审阅确认，不阻断当轮投递。 |
+
+### 8.3 PM 居中磋商线程（`waterlife-consult/v1`）
+
+磋商经由 `PM` 路由，原话引用原样透传。支持两种动作：`say`（发言并消耗一轮额度）与 `pass`（放弃本轮发言，**不**消耗轮次）。磋商期间不阻塞无依赖的同级并行任务执行。
+
+### 8.4 实验证据与适用边界（Exp 4–7）
+
+以下数据均来自单场景测试，仅支持对应测试范围内的陈述，不作为跨题材通用性能结论。
+
+| 实验 | 运行标识 | 关键观测（原值） | 证据范围 |
+|---|---|---|---|
+| Exp 4 | `exp4-4arm-final` | 4/4 组（`agy`/`dsh` × `blind`/`visual`）均正常完成。 | 验证四臂运行链路可完成，不单独判定视觉优劣。 |
+| Exp 6-v2 | `exp6-block-ab-v2` / `exp6-block-ab-v2-fixed` | `Split`（`Arm A`）中 `Designer` 占 `18.7%`（`1.19M` tokens），`Executor` 占 `81.3%`（`5.17M` tokens）。`Combined`（`Arm B`）快 `4.84×`（`140.4s` vs `679.0s`，`0.87M` tokens）。修复 `ude-gpu` 预乘 alpha / `source_alpha` 缺陷并重渲后，两臂成对显著性相关 `saliency_cc = 0.9744`（`centroid_dist = 0.0142`）。 | 单场景 A/B 对比；表明当前 `Split` 成本主要集中在 `Executor` 侧，而非创作端本身。 |
+| Exp 7 | `exp7-coord-smoke` | `ok: true`、`clean_isolation: true`、`45.24s`、`180,019` tokens、`23` steps。 | 基础冒烟测试，确认非阻塞并行、原话引用保留及 `unverified_handoff` 入队行为。 |

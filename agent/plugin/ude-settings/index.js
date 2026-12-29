@@ -23,10 +23,18 @@ export const Config = z.object({
   vulkanDll: z.string().default('').description('Vulkan backend DLL path').volatile(),
   designMode: z.string().default('rules').description('Default mode: rules, free or tool').volatile(),
   planLock: z.boolean().default(true).description('Require an accepted manifest before live-document writes').volatile(),
-  blockStrategy: z.string().default('single').description('single (A) or pool (B) block design strategy').volatile(),
+  blockStrategy: z.string().default('single').description('single (A), pool (B) or split (Designer→Executor) block design strategy').volatile(),
   blockWorkers: z.number().min(2).max(6).default(3).description('Persistent design workers for pool mode').volatile(),
   blockMaxDepth: z.number().min(1).max(5).default(3).description('Maximum block nesting depth').volatile(),
   blockMaxWidth: z.number().min(2).max(8).default(5).description('Maximum blocks per level').volatile(),
+  controlPlaneUrl: z.string().default('http://127.0.0.1:43120').description('UDE Control Plane URL (ude serve)').volatile(),
+  supervisionMode: z.string().default('auto').description('auto, confirm_lead or confirm_final').volatile(),
+  maxLayersPerBlock: z.number().min(10).max(200).default(65).description('Maximum layers per isolated block').volatile(),
+  routeLead: z.string().default('dsh').description('Harness route for Design Lead').volatile(),
+  routeBlockDesigner: z.string().default('dsh').description('Harness route for Block Designer').volatile(),
+  routeBlockExecutor: z.string().default('dsh').description('Harness route for Block Executor').volatile(),
+  routeReviewer: z.string().default('dsh').description('Harness route for Visual Reviewer').volatile(),
+  routePm: z.string().default('dsh').description('Harness route for PM').volatile(),
   cpuCores: z.number().min(1).max(64).default(8).description('CPU worker pool size').volatile(),
   gpuMode: z.string().default('auto').description('auto, discrete or integrated').volatile(),
   gpuMemoryMb: z.number().min(64).max(65536).default(4096).description('GPU texture memory budget in MB').volatile(),
@@ -220,40 +228,163 @@ async function proxyRecorder(config, path, method, body) {
 }
 
 
+const CONTROL_PLANE_TIMEOUT_MS = 2500
+
+function controlPlaneBaseUrl(config) {
+  const raw = String(readConfig(config, 'controlPlaneUrl') || '').trim()
+  return (raw || 'http://127.0.0.1:43120').replace(/\/+$/, '')
+}
+
+function buildSettingsSnapshot(config) {
+  const assetRoots = readConfig(config, 'assetRoots')
+  return {
+    schemaVersion: 2,
+    source: 'profile',
+    designMode: readConfig(config, 'designMode') || 'rules',
+    planLock: readConfig(config, 'planLock') !== false,
+    blockStrategy: readConfig(config, 'blockStrategy') || 'single',
+    blockWorkers: readConfig(config, 'blockWorkers') ?? 3,
+    blockMaxDepth: readConfig(config, 'blockMaxDepth') ?? 3,
+    blockMaxWidth: readConfig(config, 'blockMaxWidth') ?? 5,
+    supervisionMode: readConfig(config, 'supervisionMode') || 'auto',
+    maxLayersPerBlock: readConfig(config, 'maxLayersPerBlock') ?? 65,
+    roleRoutes: {
+      lead: readConfig(config, 'routeLead') || 'dsh',
+      blockDesigner: readConfig(config, 'routeBlockDesigner') || 'dsh',
+      blockExecutor: readConfig(config, 'routeBlockExecutor') || 'dsh',
+      reviewer: readConfig(config, 'routeReviewer') || 'dsh',
+      pm: readConfig(config, 'routePm') || 'dsh',
+    },
+    controlPlane: {
+      url: controlPlaneBaseUrl(config),
+    },
+    canvasPreset: readConfig(config, 'canvasPreset') || '1080p',
+    cpuCores: readConfig(config, 'cpuCores') ?? 8,
+    gpuMode: readConfig(config, 'gpuMode') || 'auto',
+    gpuMemoryMb: readConfig(config, 'gpuMemoryMb') ?? 4096,
+    rtMode: readConfig(config, 'rtMode') || 'off',
+    rtIntensity: readConfig(config, 'rtIntensity') ?? 0.5,
+    spp: readConfig(config, 'spp') ?? 16,
+    recording: {
+      source: readConfig(config, 'recordingSource') || 'desktop',
+      audio: readConfig(config, 'recordingAudio') || 'none',
+      codec: readConfig(config, 'recordingCodec') || 'h264',
+      bitrateKbps: readConfig(config, 'recordingBitrate') ?? 12000,
+      output: readConfig(config, 'recordingOutput') || 'output/recordings',
+      aiAllowed: readConfig(config, 'aiAllowed') === true,
+    },
+    assetRoots: Array.isArray(assetRoots) ? assetRoots : [],
+    imageProvider: readConfig(config, 'imageProvider') || '',
+    videoProvider: readConfig(config, 'videoProvider') || '',
+    updatedAt: Date.now(),
+  }
+}
+
+function stripPatchMeta(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
+  const { schemaVersion, revision, source, updatedAt, controlPlane, ...rest } = payload
+  return rest
+}
+
+async function fetchControlPlaneJson(url, options = {}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), CONTROL_PLANE_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal })
+    const text = await response.text()
+    let data = null
+    if (text) {
+      try {
+        data = JSON.parse(text)
+      } catch {
+        data = { raw: text }
+      }
+    }
+    if (!response.ok) {
+      return { ok: false, online: true, status: response.status, error: data?.error || `HTTP ${response.status}`, data }
+    }
+    return { ok: true, online: true, status: response.status, data }
+  } catch (error) {
+    return { ok: false, online: false, error: String(error?.message || error) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchControlPlaneStatus(config) {
+  const base = controlPlaneBaseUrl(config)
+  const [health, settings] = await Promise.all([
+    fetchControlPlaneJson(`${base}/health`),
+    fetchControlPlaneJson(`${base}/api/settings`),
+  ])
+  if (!health.online && !settings.online) {
+    return {
+      ok: false,
+      online: false,
+      url: base,
+      error: health.error || settings.error || 'control plane unreachable',
+    }
+  }
+  return {
+    ok: health.ok && settings.ok,
+    online: health.online || settings.online,
+    url: base,
+    health: health.data || null,
+    settings: settings.data?.settings || settings.data || null,
+    error: !health.ok ? health.error : (!settings.ok ? settings.error : ''),
+  }
+}
+
+async function pushSettingsToControlPlane(config, bodyOverride) {
+  const base = controlPlaneBaseUrl(config)
+  let payload = buildSettingsSnapshot(config)
+  if (typeof bodyOverride === 'string' && bodyOverride.trim()) {
+    try {
+      payload = JSON.parse(bodyOverride)
+    } catch (error) {
+      return { ok: false, online: false, url: base, error: `invalid JSON body: ${error?.message || error}` }
+    }
+  } else if (bodyOverride && typeof bodyOverride === 'object') {
+    payload = bodyOverride
+  }
+  const patch = stripPatchMeta(payload)
+  const result = await fetchControlPlaneJson(`${base}/api/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  if (!result.ok) {
+    return { ok: false, online: result.online, url: base, error: result.error }
+  }
+  return {
+    ok: true,
+    online: true,
+    url: base,
+    settings: result.data?.settings || result.data || null,
+  }
+}
+
+async function pullSettingsFromControlPlane(config) {
+  const base = controlPlaneBaseUrl(config)
+  const result = await fetchControlPlaneJson(`${base}/api/settings`)
+  if (!result.ok) {
+    return { ok: false, online: result.online, url: base, error: result.error }
+  }
+  return {
+    ok: true,
+    online: true,
+    url: base,
+    settings: result.data?.settings || result.data || null,
+  }
+}
+
 function writeSettingsSnapshot(config) {
   const root = workspacePath(config)
   if (!root) return
   const cache = `${root}\\cache`
   try {
     mkdirSync(cache, { recursive: true })
-    const snapshot = {
-      schemaVersion: 1,
-      source: 'profile',
-      designMode: readConfig(config, 'designMode') || 'rules',
-      planLock: readConfig(config, 'planLock') !== false,
-      blockStrategy: readConfig(config, 'blockStrategy') || 'single',
-      blockWorkers: readConfig(config, 'blockWorkers') ?? 3,
-      blockMaxDepth: readConfig(config, 'blockMaxDepth') ?? 3,
-      blockMaxWidth: readConfig(config, 'blockMaxWidth') ?? 5,
-      canvasPreset: readConfig(config, 'canvasPreset') || '1080p',
-      cpuCores: readConfig(config, 'cpuCores') ?? 8,
-      gpuMode: readConfig(config, 'gpuMode') || 'auto',
-      gpuMemoryMb: readConfig(config, 'gpuMemoryMb') ?? 4096,
-      rtMode: readConfig(config, 'rtMode') || 'off',
-      rtIntensity: readConfig(config, 'rtIntensity') ?? 0.5,
-      spp: readConfig(config, 'spp') ?? 16,
-      recording: {
-        source: readConfig(config, 'recordingSource') || 'desktop',
-        audio: readConfig(config, 'recordingAudio') || 'none',
-        codec: readConfig(config, 'recordingCodec') || 'h264',
-        bitrateKbps: readConfig(config, 'recordingBitrate') ?? 12000,
-        output: readConfig(config, 'recordingOutput') || 'output/recordings',
-        aiAllowed: readConfig(config, 'aiAllowed') === true,
-      },
-      imageProvider: readConfig(config, 'imageProvider') || '',
-      videoProvider: readConfig(config, 'videoProvider') || '',
-      updatedAt: Date.now(),
-    }
+    const snapshot = buildSettingsSnapshot(config)
     writeFileSync(`${cache}\\ude-settings.json`, JSON.stringify(snapshot, null, 2), 'utf8')
     writeFileSync(
       `${cache}\\recording-policy.json`,
@@ -362,6 +493,21 @@ function startSourceBridge(ctx, config) {
     try {
       if (request.method === 'GET' && request.url === '/sources') {
         response.end(JSON.stringify(await sourceSnapshot(config)))
+        return
+      }
+      if (request.method === 'GET' && request.url === '/control-plane/status') {
+        response.end(JSON.stringify(await fetchControlPlaneStatus(config)))
+        return
+      }
+      if (request.method === 'POST' && request.url === '/control-plane/push') {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        const body = Buffer.concat(chunks).toString('utf8')
+        response.end(JSON.stringify(await pushSettingsToControlPlane(config, body)))
+        return
+      }
+      if (request.method === 'POST' && request.url === '/control-plane/pull') {
+        response.end(JSON.stringify(await pullSettingsFromControlPlane(config)))
         return
       }
       if (request.method === 'GET' && request.url === '/fonts/status') {
