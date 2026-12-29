@@ -737,7 +737,7 @@ mod tests {
         let (_, r0) = req_json(port, "POST", "/api/coord/consult/reply", &[("X-Agent-Token", &sp)], &json!({"thread_id":tid,"action":"pass"}).to_string());
         assert_eq!(r0["rounds_used"], 0);
         assert_eq!(req_json(port, "POST", "/api/coord/consult/reply", &[("X-Agent-Token", &sp)], &json!({"thread_id":tid,"action":"say","text":"r1","evidence":"derived"}).to_string()).0, 200);
-        assert_eq!(req_json(port, "POST", "/api/coord/consult/reply", &[("X-Agent-Token", &sp)], &json!({"thread_id":tid,"action":"say","text":"r2","evidence":"measured","evidence_ref":"m://2"}).to_string()).0, 200);
+        assert_eq!(req_json(port, "POST", "/api/coord/consult/reply", &[("X-Agent-Token", &sp)], &json!({"thread_id":tid,"action":"say","text":"r2","evidence":"measured","evidence_ref":"meas://2"}).to_string()).0, 200);
         let (st, r3) = req_json(port, "POST", "/api/coord/consult/reply", &[("X-Agent-Token", &sp)], &json!({"thread_id":tid,"action":"say","text":"r3","evidence":"derived"}).to_string());
         assert_eq!(st, 400);
         assert_eq!(r3["error"], "ERR_MAX_ROUNDS_EXCEEDED");
