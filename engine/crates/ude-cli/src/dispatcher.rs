@@ -203,12 +203,127 @@ fn finalize_models(default_model: Option<String>, raw_models: Vec<String>) -> (V
     (out, default_model)
 }
 
-fn discover_dsh_models() -> (Vec<String>, Option<String>, &'static str) {
-    let dsh_home = std::env::var_os("DSH_HOME")
+fn dsh_home_dir() -> Option<PathBuf> {
+    std::env::var_os("DSH_HOME")
         .map(PathBuf::from)
         .filter(|p| !p.as_os_str().is_empty())
-        .or_else(|| user_home_dir().map(|h| h.join(".dsh")));
-    let Some(home) = dsh_home else {
+        .or_else(|| user_home_dir().map(|h| h.join(".dsh")))
+}
+
+fn parse_dsh_yaml(
+    content: &str,
+    default_model: &mut Option<String>,
+    found_models: &mut Vec<String>,
+    providers: &mut HashMap<String, String>,
+) {
+    let mut in_default_model = false;
+    let mut default_indent: usize = 0;
+    let mut in_providers = false;
+    let mut providers_indent: usize = 0;
+    let mut current_provider: Option<String> = None;
+    let mut provider_indent: usize = 0;
+    let mut in_models_list = false;
+    let mut models_indent: usize = 0;
+
+    for line in content.lines() {
+        if is_sensitive_line(line) {
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+
+        if in_default_model && indent <= default_indent && !trimmed.contains("agent-default-model") {
+            in_default_model = false;
+        }
+        if in_providers && indent <= providers_indent {
+            in_providers = false;
+            current_provider = None;
+            in_models_list = false;
+        }
+        if in_models_list && indent <= models_indent && !trimmed.starts_with('-') {
+            in_models_list = false;
+        }
+        if in_providers && current_provider.is_some() && indent <= provider_indent {
+            current_provider = None;
+            in_models_list = false;
+        }
+
+        if trimmed.contains("agent-default-model") || trimmed.contains("dsh-agent-default-model") {
+            if !in_default_model {
+                in_default_model = true;
+                default_indent = indent;
+            }
+            continue;
+        }
+        if in_default_model && default_model.is_none() {
+            if let Some(rest) = trimmed.strip_prefix("model:") {
+                if let Some(val) = clean_yaml_scalar(rest) {
+                    *default_model = Some(val);
+                }
+            }
+        }
+
+        if trimmed == "providers:" {
+            in_providers = true;
+            providers_indent = indent;
+            current_provider = None;
+            in_models_list = false;
+            continue;
+        }
+        if in_providers && current_provider.is_none() && indent > providers_indent {
+            if let Some(name) = trimmed.strip_suffix(':').filter(|_| !trimmed.starts_with('-')) {
+                if let Some(prov) = clean_yaml_scalar(name) {
+                    current_provider = Some(prov);
+                    provider_indent = indent;
+                }
+            }
+            continue;
+        }
+
+        if let Some(after) = trimmed.strip_prefix("models:") {
+            if after.trim().is_empty() {
+                in_models_list = true;
+                models_indent = indent;
+            }
+            continue;
+        }
+        if in_models_list && indent > models_indent {
+            if let Some(rest) = trimmed.strip_prefix("- id:") {
+                if let Some(val) = clean_yaml_scalar(rest) {
+                    if let Some(ref prov) = current_provider {
+                        providers.entry(val.clone()).or_insert_with(|| prov.clone());
+                    }
+                    push_unique(found_models, val);
+                }
+            }
+        }
+    }
+}
+
+fn resolve_dsh_provider(model: &str) -> String {
+    if model == "deepseek-flash" {
+        return "deepseek-account".to_string();
+    }
+    if let Some(home) = dsh_home_dir() {
+        let patch_path = home.join("profiles").join("desktop").join("cordis.patch.yml");
+        if let Ok(content) = std::fs::read_to_string(&patch_path) {
+            let mut def = None;
+            let mut models = Vec::new();
+            let mut providers = HashMap::new();
+            parse_dsh_yaml(&content, &mut def, &mut models, &mut providers);
+            if let Some(prov) = providers.get(model) {
+                return prov.clone();
+            }
+        }
+    }
+    "deepseek-account".to_string()
+}
+
+fn discover_dsh_models() -> (Vec<String>, Option<String>, &'static str) {
+    let Some(home) = dsh_home_dir() else {
         return (Vec::new(), None, "none");
     };
     let candidates = [
@@ -219,61 +334,12 @@ fn discover_dsh_models() -> (Vec<String>, Option<String>, &'static str) {
 
     let mut default_model: Option<String> = None;
     let mut found_models: Vec<String> = Vec::new();
+    let mut providers: HashMap<String, String> = HashMap::new();
     for path in candidates {
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let mut in_default_model = false;
-        let mut default_indent: usize = 0;
-        let mut in_models_list = false;
-        let mut models_indent: usize = 0;
-
-        for line in content.lines() {
-            if is_sensitive_line(line) {
-                continue;
-            }
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            let indent = line.len() - line.trim_start().len();
-
-            if in_default_model && indent <= default_indent && !trimmed.contains("agent-default-model") {
-                in_default_model = false;
-            }
-            if in_models_list && indent <= models_indent && !trimmed.starts_with('-') {
-                in_models_list = false;
-            }
-
-            if trimmed.contains("agent-default-model") || trimmed.contains("dsh-agent-default-model") {
-                in_default_model = true;
-                default_indent = indent;
-                continue;
-            }
-            if in_default_model && default_model.is_none() {
-                if let Some(rest) = trimmed.strip_prefix("model:") {
-                    if let Some(val) = clean_yaml_scalar(rest) {
-                        default_model = Some(val);
-                    }
-                }
-            }
-
-            if trimmed == "models:" || trimmed.starts_with("models:") {
-                let after = trimmed.strip_prefix("models:").unwrap_or("").trim();
-                if after.is_empty() {
-                    in_models_list = true;
-                    models_indent = indent;
-                }
-                continue;
-            }
-            if in_models_list && indent > models_indent {
-                if let Some(rest) = trimmed.strip_prefix("- id:") {
-                    if let Some(val) = clean_yaml_scalar(rest) {
-                        push_unique(&mut found_models, val);
-                    }
-                }
-            }
-        }
+        parse_dsh_yaml(&content, &mut default_model, &mut found_models, &mut providers);
     }
 
     let (models, def) = finalize_models(default_model, found_models);
@@ -883,7 +949,20 @@ fn append_common_args(cmd: &mut Command, req: &WorkerLaunchRequest, include_mode
     }
 }
 
-fn build_command(workspace: &Path, req: &WorkerLaunchRequest, log_path: &Path) -> Result<Command, String> {
+fn write_dsh_job_patch(workspace: &Path, job_id: &str, model: &str) -> Result<PathBuf, String> {
+    let dir = workspace.join("cache").join("workers");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create worker patch dir: {e}"))?;
+    let patch_path = dir.join(format!("{job_id}.patch.yml"));
+    let resolved_model = if model.trim().is_empty() { "deepseek-flash" } else { model.trim() };
+    let resolved_provider = resolve_dsh_provider(resolved_model);
+    let content = format!(
+        "- id: authorization\n  name: \"@deepseek-ai/dsh-authorization\"\n  disabled: false\n- id: deepseek-account\n  name: \"@deepseek-ai/dsh-deepseek-account\"\n  disabled: false\n- id: credentials\n  name: \"@deepseek-ai/dsh-credentials-local\"\n  disabled: false\n- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n  config:\n    provider: {resolved_provider}\n    model: {resolved_model}\n    reasoningEffort: low\n"
+    );
+    std::fs::write(&patch_path, content).map_err(|e| format!("write dsh job patch: {e}"))?;
+    Ok(patch_path)
+}
+
+fn build_command(workspace: &Path, job_id: &str, req: &WorkerLaunchRequest, log_path: &Path) -> Result<Command, String> {
     let settings_view = json!({ "harnessBinaries": req.harness_binaries });
     let mut cmd = match req.harness.as_str() {
         "dsh" => {
@@ -895,22 +974,21 @@ fn build_command(workspace: &Path, req: &WorkerLaunchRequest, log_path: &Path) -
                 .pointer("/dsh/profile")
                 .and_then(Value::as_str)
                 .unwrap_or("headless");
-            let patch_file = req
+            let user_patch_file = req
                 .harness_binaries
                 .pointer("/dsh/patchFile")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .trim();
+            let job_patch_path = write_dsh_job_patch(workspace, job_id, &req.model)?;
             let mut c = Command::new(bin);
             c.args(["--profile", profile]);
-            if !patch_file.is_empty() {
-                c.args(["--patch", patch_file]);
-            }
-            if !req.preset.is_empty() {
-                c.args(["--preset", &req.preset]);
+            c.args(["--patch", &job_patch_path.display().to_string()]);
+            if !user_patch_file.is_empty() && Path::new(user_patch_file).is_file() {
+                c.args(["--patch", user_patch_file]);
             }
             c.args(["--json", "--permission-mode", "workspace-write", "--approval-policy", "never"]);
-            append_common_args(&mut c, req, true, true);
+            append_common_args(&mut c, req, false, true);
             c
         }
         "codex" => {
@@ -921,7 +999,8 @@ fn build_command(workspace: &Path, req: &WorkerLaunchRequest, log_path: &Path) -
                 .harness_binaries
                 .pointer("/codex/sandbox")
                 .and_then(Value::as_str)
-                .unwrap_or("workspace-write");
+                .map(str::trim)
+                .unwrap_or("");
             let msg_file = log_path.with_extension("last.txt");
             let mut c = Command::new(bin);
             c.args([
@@ -931,8 +1010,13 @@ fn build_command(workspace: &Path, req: &WorkerLaunchRequest, log_path: &Path) -
                 "--ephemeral",
                 "--no-read-memories",
                 "--skip-git-repo-check",
-                "--sandbox",
-                sandbox,
+            ]);
+            if sandbox.is_empty() || sandbox == "workspace-write" {
+                c.arg("--approve-for-me");
+            } else {
+                c.args(["--sandbox", sandbox]);
+            }
+            c.args([
                 "--json",
                 "--output-last-message",
                 &msg_file.display().to_string(),
@@ -1017,7 +1101,7 @@ fn run_subprocess(
     log_path: &Path,
     kill_flag: &AtomicBool,
 ) -> Result<i32, String> {
-    let mut cmd = build_command(&dispatcher.workspace, req, log_path)?;
+    let mut cmd = build_command(&dispatcher.workspace, job_id, req, log_path)?;
     let mut child = spawn_with_log(&mut cmd, log_path)?;
     dispatcher.set_pid(job_id, Some(child.id()));
 
@@ -1137,5 +1221,129 @@ fn run_agy_conv(req: &WorkerLaunchRequest, log_path: &Path, kill_flag: &AtomicBo
             return Ok(0);
         }
         std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_workspace(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "ude_dispatcher_test_{label}_{}",
+            JOB_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp workspace");
+        dir
+    }
+
+    fn base_req(harness: &str, model: &str, preset: &str, harness_binaries: Value) -> WorkerLaunchRequest {
+        WorkerLaunchRequest {
+            harness: harness.to_string(),
+            model: model.to_string(),
+            preset: preset.to_string(),
+            extra_args: Vec::new(),
+            agent_id: "w1".to_string(),
+            role: "worker".to_string(),
+            scope_id: "global".to_string(),
+            dispatch_id: "d1".to_string(),
+            run_id: "r1".to_string(),
+            control_plane_url: "http://127.0.0.1:12345".to_string(),
+            agent_token: "tok".to_string(),
+            wakeup_prompt: "hi".to_string(),
+            timeout_sec: 60,
+            max_parallel: 2,
+            harness_binaries,
+        }
+    }
+
+    #[test]
+    fn dsh_command_uses_job_patch_without_model_or_preset_flags() {
+        let ws = temp_workspace("dsh");
+        let log_path = ws.join("cache").join("workers").join("job_test_1.log");
+        let req = base_req(
+            "dsh",
+            "deepseek-flash",
+            "coder",
+            json!({ "dsh": { "cmd": "dsh-stub", "profile": "headless" } }),
+        );
+        let cmd = build_command(&ws, "job_test_1", &req, &log_path).expect("build dsh cmd");
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(!args.iter().any(|a| a == "--model"), "unexpected --model in {args:?}");
+        assert!(!args.iter().any(|a| a == "--preset"), "unexpected --preset in {args:?}");
+        let patch_idx = args.iter().position(|a| a == "--patch").expect("missing --patch flag");
+        let patch_path = PathBuf::from(&args[patch_idx + 1]);
+        assert!(patch_path.ends_with(Path::new("cache").join("workers").join("job_test_1.patch.yml")));
+        let patch_text = std::fs::read_to_string(&patch_path).expect("read generated patch");
+        assert!(patch_text.contains("id: authorization"));
+        assert!(patch_text.contains("id: deepseek-account"));
+        assert!(patch_text.contains("id: credentials"));
+        assert!(patch_text.contains("id: agent-default-model"));
+        assert!(patch_text.contains("provider: deepseek-account"));
+        assert!(patch_text.contains("model: deepseek-flash"));
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn codex_command_never_combines_sandbox_and_approve_for_me() {
+        let ws = temp_workspace("codex");
+        let log_path = ws.join("cache").join("workers").join("job_test_2.log");
+
+        let default_req = base_req(
+            "codex",
+            "gpt-5",
+            "",
+            json!({ "codex": { "cmd": "codex-stub" } }),
+        );
+        let default_cmd = build_command(&ws, "job_test_2", &default_req, &log_path).expect("build default codex cmd");
+        let default_args: Vec<String> = default_cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(default_args.iter().any(|a| a == "--approve-for-me"), "expected --approve-for-me in {default_args:?}");
+        assert!(!default_args.iter().any(|a| a == "--sandbox"), "must not combine --sandbox in {default_args:?}");
+
+        let ro_req = base_req(
+            "codex",
+            "gpt-5",
+            "",
+            json!({ "codex": { "cmd": "codex-stub", "sandbox": "read-only" } }),
+        );
+        let ro_cmd = build_command(&ws, "job_test_3", &ro_req, &log_path).expect("build read-only codex cmd");
+        let ro_args: Vec<String> = ro_cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(ro_args.iter().any(|a| a == "--sandbox"), "expected --sandbox in {ro_args:?}");
+        assert!(!ro_args.iter().any(|a| a == "--approve-for-me"), "must not combine --approve-for-me in {ro_args:?}");
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn dsh_yaml_parsers_extract_default_model_and_provider_mapping_safely() {
+        let sample = r#"
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      scnet:
+        baseUrl: https://example.invalid/v1
+        apiKey: sk-must-be-ignored
+        models:
+          - id: DeepSeek-V4.1-Flash
+            name: V4.1 Flash
+"#;
+        let mut default_model = None;
+        let mut found_models = Vec::new();
+        let mut providers = HashMap::new();
+        parse_dsh_yaml(sample, &mut default_model, &mut found_models, &mut providers);
+        let (models, def) = finalize_models(default_model, found_models);
+        assert_eq!(def.as_deref(), Some("deepseek-flash"));
+        assert_eq!(models.first().map(String::as_str), Some("deepseek-flash"));
+        assert!(models.iter().any(|m| m == "DeepSeek-V4.1-Flash"));
+
+        assert_eq!(providers.get("DeepSeek-V4.1-Flash").map(String::as_str), Some("scnet"));
+        assert!(!providers.values().any(|v| v.contains("sk-")));
     }
 }
