@@ -1,6 +1,7 @@
 //! Tool families, one file per domain.
 
 pub(crate) mod audio;
+pub(crate) mod coord;
 pub(crate) mod design;
 pub(crate) mod effect;
 pub(crate) mod font;

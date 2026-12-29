@@ -336,17 +336,19 @@ pub struct AssignResult {
 }
 
 fn role_allows(role: &str, entry: &SkillIndexEntry, block_type: Option<&str>) -> bool {
-    match role {
+    match role.trim().to_ascii_lowercase().as_str() {
         "pm" => entry.layer == "logic",
-        "design-lead" => matches!(entry.layer.as_str(), "style" | "profile" | "logic"),
-        "block-designer" => {
+        "design-lead" | "lead" => matches!(entry.layer.as_str(), "style" | "profile" | "logic"),
+        "specialist" => entry.layer == "specialty",
+        "block-designer" | "designer" => {
             if !matches!(entry.layer.as_str(), "technique" | "style") { return false; }
             match block_type {
                 Some(block) => entry.block_types.is_empty() || entry.block_types.iter().any(|value| value == block),
                 None => true,
             }
         }
-        "executor" => entry.executable || entry.tags.iter().any(|tag| matches!(tag.as_str(), "tool" | "process" | "automation")),
+        "block-executor" | "executor" => entry.executable || entry.tags.iter().any(|tag| matches!(tag.as_str(), "tool" | "process" | "automation")),
+        "reviewer" => matches!(entry.layer.as_str(), "logic" | "profile"),
         _ => true,
     }
 }
@@ -660,5 +662,41 @@ mod tests {
         assert!(result.changes.iter().any(|change| change.action == "removed" && change.id == "d"));
         assert!(result.changes.iter().any(|change| change.action == "added" && change.id == "b"));
         assert!(!result.needs_reassign);
+    }
+
+    #[test]
+    fn role_allows_isolates_specialist_and_design_lead() {
+        let logic = entry("s-logic", "logic");
+        let style = entry("s-style", "style");
+        let profile = entry("s-profile", "profile");
+        let technique = entry("s-tech", "technique");
+        let specialty = entry("s-spec", "specialty");
+        let mut exec = entry("s-exec", "technique");
+        exec.tags.push("automation".into());
+
+        // specialist gets ONLY specialty layer
+        assert!(role_allows("specialist", &specialty, None));
+        assert!(!role_allows("specialist", &logic, None));
+        assert!(!role_allows("specialist", &style, None));
+        assert!(!role_allows("specialist", &profile, None));
+        assert!(!role_allows("specialist", &technique, None));
+
+        // design-lead / lead never get technique or specialty
+        for r in ["design-lead", "lead"] {
+            assert!(role_allows(r, &style, None));
+            assert!(role_allows(r, &profile, None));
+            assert!(role_allows(r, &logic, None));
+            assert!(!role_allows(r, &technique, None));
+            assert!(!role_allows(r, &specialty, None));
+        }
+
+        // aliases
+        assert!(role_allows("designer", &technique, Some("hero-title")));
+        assert!(!role_allows("designer", &logic, None));
+        assert!(role_allows("block-executor", &exec, None));
+        assert!(!role_allows("block-executor", &logic, None));
+        assert!(role_allows("reviewer", &logic, None));
+        assert!(role_allows("reviewer", &profile, None));
+        assert!(!role_allows("reviewer", &technique, None));
     }
 }

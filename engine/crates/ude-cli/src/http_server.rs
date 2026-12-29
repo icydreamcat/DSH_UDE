@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use ude_service::EngineService;
 
 use crate::coord_state::{CoordState, EventBus};
+use crate::dispatcher::{Dispatcher, WorkerLaunchRequest, probe_harnesses};
 use crate::settings_store::SettingsStore;
 
 const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -24,30 +25,32 @@ enum EngineCmd {
     Rpc { session_id: String, message: Value, reply: mpsc::Sender<Value> },
 }
 
-fn spawn_engine_actor(workspace: PathBuf) -> mpsc::Sender<EngineCmd> {
+fn spawn_engine_actor(workspace: PathBuf, port: u16) -> mpsc::Sender<EngineCmd> {
     let (tx, rx) = mpsc::channel::<EngineCmd>();
     std::thread::spawn(move || {
         let mut sessions: HashMap<String, EngineService> = HashMap::new();
         fn get_session<'a>(
             map: &'a mut HashMap<String, EngineService>,
             workspace: &PathBuf,
+            port: u16,
             id: &str,
         ) -> &'a mut EngineService {
             map.entry(id.to_string()).or_insert_with(|| {
                 let mut service = EngineService::with_workspace(workspace);
-                service.set_design_mode("tool".to_string());
+                service.set_design_mode("pro".to_string());
                 service.set_plan_lock(false);
+                service.set_control_plane_url(format!("http://127.0.0.1:{port}"));
                 service
             })
         }
         while let Ok(cmd) = rx.recv() {
             match cmd {
                 EngineCmd::Manifest { reply } => {
-                    let svc = get_session(&mut sessions, &workspace, "default");
+                    let svc = get_session(&mut sessions, &workspace, port, "default");
                     let _ = reply.send(ude_mcp::tool_manifest(svc));
                 }
                 EngineCmd::Rpc { session_id, message, reply } => {
-                    let svc = get_session(&mut sessions, &workspace, &session_id);
+                    let svc = get_session(&mut sessions, &workspace, port, &session_id);
                     let _ = reply.send(ude_mcp::handle_jsonrpc(svc, message).unwrap_or(Value::Null));
                 }
             }
@@ -60,8 +63,11 @@ struct ControlPlane {
     engine_tx: mpsc::Sender<EngineCmd>,
     active_sessions: Mutex<Vec<String>>,
     settings: Mutex<SettingsStore>,
-    coord: Mutex<CoordState>,
+    coord: Arc<Mutex<CoordState>>,
+    dispatcher: Arc<Dispatcher>,
     event_bus: Arc<EventBus>,
+    recorder: Mutex<ude_service::recorder::RecorderService>,
+    font_job: Arc<Mutex<Value>>,
     workspace: PathBuf,
     port: u16,
     studio_token: String,
@@ -73,15 +79,25 @@ impl ControlPlane {
             .map_err(|e| format!("workspace {}: {e}", workspace.display()))?;
         let event_bus = Arc::new(EventBus::new());
         let settings = SettingsStore::load_or_init(&workspace, port)?;
-        let coord = CoordState::init(&workspace, Arc::clone(&event_bus), admin_token)?;
-        let studio_token = coord.studio_token().to_string();
-        let engine_tx = spawn_engine_actor(workspace.clone());
+        let coord_raw = CoordState::init(&workspace, Arc::clone(&event_bus), admin_token)?;
+        let studio_token = coord_raw.studio_token().to_string();
+        let coord = Arc::new(Mutex::new(coord_raw));
+        let dispatcher = Dispatcher::new(workspace.clone(), Arc::clone(&event_bus), Arc::clone(&coord));
+        let engine_tx = spawn_engine_actor(workspace.clone(), port);
         Ok(Self {
             engine_tx,
             active_sessions: Mutex::new(Vec::new()),
             settings: Mutex::new(settings),
-            coord: Mutex::new(coord),
+            coord,
+            dispatcher,
             event_bus,
+            recorder: Mutex::new(ude_service::recorder::RecorderService::new()),
+            font_job: Arc::new(Mutex::new(json!({
+                "status": "idle",
+                "startedAt": 0,
+                "finishedAt": 0,
+                "error": ""
+            }))),
             workspace,
             port,
             studio_token,
@@ -120,6 +136,93 @@ impl ControlPlane {
 
     fn settings_json(&self) -> Value {
         self.settings.lock().unwrap_or_else(|e| e.into_inner()).get()
+    }
+
+    fn fonts_status_json(&self) -> Value {
+        let dir = self.workspace.join("cache").join("fonts");
+        let inv = std::fs::read(dir.join("inventory.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+        let pipe = std::fs::read(dir.join("pipeline.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+        let job = self.font_job.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let family_count = inv.as_ref().and_then(|v| v.get("families")).and_then(Value::as_u64).unwrap_or(0);
+        let page_count = inv.as_ref().and_then(|v| v.get("pages")).and_then(Value::as_u64).unwrap_or(0);
+        let phase = pipe.as_ref().and_then(|v| v.get("phase")).and_then(Value::as_str).unwrap_or("missing");
+        let reviewed = pipe.as_ref().and_then(|v| v.get("reviewed")).and_then(Value::as_u64).unwrap_or(0);
+        let total = pipe.as_ref().and_then(|v| v.get("total")).and_then(Value::as_u64).unwrap_or(family_count);
+        let failure = pipe.as_ref().and_then(|v| v.get("failure")).cloned().unwrap_or(Value::Null);
+        json!({
+            "ok": true,
+            "job": job,
+            "directory": dir.display().to_string(),
+            "familyCount": family_count,
+            "pageCount": page_count,
+            "phase": phase,
+            "reviewed": reviewed,
+            "total": total,
+            "failure": failure,
+        })
+    }
+
+    fn start_fonts_build(&self) -> Value {
+        let should_spawn = {
+            let mut job = self.font_job.lock().unwrap_or_else(|e| e.into_inner());
+            if job.get("status").and_then(Value::as_str) == Some("running") {
+                false
+            } else {
+                *job = json!({
+                    "status": "running",
+                    "startedAt": now_ms(),
+                    "finishedAt": 0,
+                    "error": ""
+                });
+                true
+            }
+        };
+        if should_spawn {
+            let out_dir = self.workspace.join("cache").join("fonts");
+            let job_arc = Arc::clone(&self.font_job);
+            let bus = Arc::clone(&self.event_bus);
+            std::thread::spawn(move || {
+                let res = ude_service::font_catalog::build(
+                    ude_service::font_catalog::FontCatalogOptions { output: out_dir, limit: None },
+                );
+                let finished = now_ms();
+                let mut job = job_arc.lock().unwrap_or_else(|e| e.into_inner());
+                let started = job.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
+                match res {
+                    Ok(build) => {
+                        *job = json!({
+                            "status": "done",
+                            "startedAt": started,
+                            "finishedAt": finished,
+                            "error": ""
+                        });
+                        bus.publish("fonts_updated", json!({
+                            "status": "done",
+                            "familyCount": build.families,
+                            "pageCount": build.pages,
+                        }));
+                    }
+                    Err(e) => {
+                        let msg = e.to_string();
+                        *job = json!({
+                            "status": "failed",
+                            "startedAt": started,
+                            "finishedAt": finished,
+                            "error": msg,
+                        });
+                        bus.publish("fonts_updated", json!({
+                            "status": "failed",
+                            "error": msg,
+                        }));
+                    }
+                }
+            });
+        }
+        self.fonts_status_json()
     }
 }
 
@@ -263,8 +366,34 @@ fn now_ts() -> f64 {
         .unwrap_or(0.0)
 }
 
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 fn forbidden(msg: &str) -> (u16, Value) {
     (403, json!({ "ok": false, "error": "ERR_FORBIDDEN", "message": msg }))
+}
+
+fn require_pm_or_studio(cp: &ControlPlane, studio_tok: &str, agent_tok: &str) -> Result<(), (u16, Value)> {
+    let coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+    if coord.is_studio_or_admin(studio_tok, agent_tok)
+        || coord.authenticate(agent_tok).is_some_and(|a| a.role == "pm")
+    {
+        Ok(())
+    } else {
+        Err(forbidden("admin X-Agent-Token, pm X-Agent-Token, or X-Studio-Token required"))
+    }
+}
+
+fn require_studio_or_admin(cp: &ControlPlane, studio_tok: &str, agent_tok: &str) -> Result<(), (u16, Value)> {
+    if cp.coord.lock().unwrap_or_else(|e| e.into_inner()).is_studio_or_admin(studio_tok, agent_tok) {
+        Ok(())
+    } else {
+        Err(forbidden("admin X-Agent-Token or X-Studio-Token required"))
+    }
 }
 
 fn handle_connection(mut stream: TcpStream, cp: Arc<ControlPlane>) -> std::io::Result<()> {
@@ -367,7 +496,7 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             let agents = cp.coord.lock().unwrap_or_else(|e| e.into_inner()).agent_count();
             (200, json!({
                 "ok": true,
-                "mode": "tool",
+                "mode": "pro",
                 "version": env!("CARGO_PKG_VERSION"),
                 "sessions": sessions,
                 "controlPlane": {
@@ -395,6 +524,29 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             (200, cp.rpc(&session_id, message))
         }
         ("GET", "/api/doctor") => (200, cp.doctor_json()),
+        ("GET", "/api/recording/sources") => {
+            let mut rec = cp.recorder.lock().unwrap_or_else(|e| e.into_inner());
+            (200, crate::recorder_server::handle_recorder_request(&mut rec, &cp.workspace, "GET", "/sources", &[]))
+        }
+        ("GET", "/api/recording/status") => {
+            let mut rec = cp.recorder.lock().unwrap_or_else(|e| e.into_inner());
+            (200, crate::recorder_server::handle_recorder_request(&mut rec, &cp.workspace, "GET", "/status", &[]))
+        }
+        ("POST", "/api/recording/start") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            let mut rec = cp.recorder.lock().unwrap_or_else(|e| e.into_inner());
+            (200, crate::recorder_server::handle_recorder_request(&mut rec, &cp.workspace, "POST", "/start", &req.body))
+        }
+        ("POST", "/api/recording/stop") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            let mut rec = cp.recorder.lock().unwrap_or_else(|e| e.into_inner());
+            (200, crate::recorder_server::handle_recorder_request(&mut rec, &cp.workspace, "POST", "/stop", &[]))
+        }
+        ("GET", "/api/fonts/status") => (200, cp.fonts_status_json()),
+        ("POST", "/api/fonts/build") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            (200, cp.start_fonts_build())
+        }
         ("GET", "/api/settings") => (200, cp.settings_json()),
         ("PATCH", "/api/settings") => {
             let body = match parse_json_body(&req.body) {
@@ -415,14 +567,9 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
         }
         ("GET", "/api/coord/health") => (200, json!({ "ok": true, "service": "ude-coordinator", "ts": now_ts() })),
         ("POST", "/api/coord/agents") => {
-            let body = match parse_json_body(&req.body) {
-                Ok(v) => v,
-                Err(e) => return e,
-            };
+            let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
             let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
-            if !coord.is_studio_or_admin(studio_tok, agent_tok) {
-                return forbidden("admin X-Agent-Token or X-Studio-Token required");
-            }
             let aid = body.get("agent_id").and_then(Value::as_str).unwrap_or("");
             let role = body.get("role").and_then(Value::as_str).unwrap_or("");
             let scope = body.get("scope_id").and_then(Value::as_str).unwrap_or("default");
@@ -439,11 +586,24 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             cp.coord.lock().unwrap_or_else(|e| e.into_inner()).handle_get_inbox(agent_tok, req_id)
         }
         ("GET", "/api/studio/overview") => {
-            let coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
-            if !coord.is_studio_or_admin(studio_tok, agent_tok) {
-                return forbidden("valid X-Studio-Token or admin X-Agent-Token required");
+            let settings_snap = cp.settings_json();
+            let doctor_snap = cp.doctor_json();
+            let mut overview = {
+                let coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+                if !coord.is_studio_or_admin(studio_tok, agent_tok) {
+                    return forbidden("valid X-Studio-Token or admin X-Agent-Token required");
+                }
+                coord.studio_overview(settings_snap.clone(), doctor_snap)
+            };
+            let dispatcher_info = json!({
+                "harnesses": probe_harnesses(&settings_snap),
+                "jobs": cp.dispatcher.list_jobs(),
+                "concurrency": settings_snap.get("concurrency").cloned().unwrap_or_else(|| json!({})),
+            });
+            if let Some(obj) = overview.as_object_mut() {
+                obj.insert("dispatcher".to_string(), dispatcher_info);
             }
-            (200, coord.studio_overview(cp.settings_json(), cp.doctor_json()))
+            (200, overview)
         }
         ("POST", "/api/studio/consult/resolve") => {
             let body = match parse_json_body(&req.body) {
@@ -456,18 +616,83 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
             }
             coord.studio_resolve_consult(&body)
         }
-        ("POST", "/api/coord/query") => handle_coord_query(cp, agent_tok, &req.body),
-        ("POST", p) if p.starts_with("/api/coord/runs/") && p.ends_with("/action") => {
-            let run_id = &p["/api/coord/runs/".len()..p.len() - "/action".len()];
+        ("POST", "/api/studio/project/start") | ("POST", "/api/studio/project/reply") => {
+            let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            if path == "/api/studio/project/start" {
+                handle_studio_project_start(cp, &body)
+            } else {
+                handle_studio_project_reply(cp, &body)
+            }
+        }
+        ("POST", "/api/coord/dispatch") => {
             let body = match parse_json_body(&req.body) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
-            let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
-            if !coord.is_studio_or_admin(studio_tok, agent_tok) {
-                return forbidden("admin X-Agent-Token or X-Studio-Token required");
+            let settings_snapshot = cp.settings_json();
+            let (st, mut resp) = {
+                let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+                let authorized = coord.is_studio_or_admin(studio_tok, agent_tok)
+                    || coord.authenticate(agent_tok).is_some_and(|a| a.role == "pm");
+                if !authorized {
+                    return forbidden("admin X-Agent-Token, pm X-Agent-Token, or X-Studio-Token required");
+                }
+                crate::dispatch::handle_dispatch(&cp.workspace, cp.port, &settings_snapshot, &mut coord, &body)
+            };
+            if st == 200
+                && resp.get("confirmed").and_then(Value::as_bool) == Some(true)
+                && crate::dispatch::should_auto_spawn(&body, &settings_snapshot)
+            {
+                let run_id = body.get("run_id").and_then(Value::as_str).unwrap_or("");
+                attach_worker_job(cp, &mut resp, &settings_snapshot, run_id);
             }
-            coord.handle_post_run_action(run_id, &body)
+            (st, resp)
+        }
+        ("POST", "/api/coord/dispatch/batch") => {
+            let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
+            if let Err(e) = require_pm_or_studio(cp, studio_tok, agent_tok) { return e; }
+            let settings_snapshot = cp.settings_json();
+            crate::dispatch::handle_dispatch_batch(
+                &cp.workspace, cp.port, &settings_snapshot, &cp.coord, &cp.dispatcher, &body,
+            )
+        }
+        ("GET", "/api/dispatcher/harnesses") => {
+            let settings_snapshot = cp.settings_json();
+            (200, json!({ "ok": true, "harnesses": probe_harnesses(&settings_snapshot) }))
+        }
+        ("GET", "/api/dispatcher/jobs") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            (200, json!({ "ok": true, "jobs": cp.dispatcher.list_jobs() }))
+        }
+        ("GET", p) if p.starts_with("/api/dispatcher/jobs/") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            let job_id = &p["/api/dispatcher/jobs/".len()..];
+            match cp.dispatcher.job_detail(job_id) {
+                Some(job) => (200, json!({ "ok": true, "job": job })),
+                None => (404, json!({ "ok": false, "error": "ERR_JOB_NOT_FOUND", "message": format!("job {job_id:?} not found") })),
+            }
+        }
+        ("POST", "/api/dispatcher/launch") => {
+            let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
+            if let Err(e) = require_pm_or_studio(cp, studio_tok, agent_tok) { return e; }
+            let settings_snapshot = cp.settings_json();
+            let wakeup = body.get("wakeup").unwrap_or(&body);
+            let run_id = body.get("run_id").and_then(Value::as_str).unwrap_or("");
+            let job = cp.dispatcher.enqueue(WorkerLaunchRequest::from_wakeup(wakeup, &settings_snapshot, run_id));
+            (200, json!({ "ok": true, "job": job }))
+        }
+        ("POST", p) if p.starts_with("/api/dispatcher/jobs/") && p.ends_with("/kill") => {
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            let job_id = &p["/api/dispatcher/jobs/".len()..p.len() - "/kill".len()];
+            cp.dispatcher.kill_job(job_id)
+        }
+        ("POST", "/api/coord/query") => handle_coord_query(cp, agent_tok, &req.body),
+        ("POST", p) if p.starts_with("/api/coord/runs/") && p.ends_with("/action") => {
+            let run_id = &p["/api/coord/runs/".len()..p.len() - "/action".len()];
+            let body = match parse_json_body(&req.body) { Ok(v) => v, Err(e) => return e };
+            if let Err(e) = require_studio_or_admin(cp, studio_tok, agent_tok) { return e; }
+            cp.coord.lock().unwrap_or_else(|e| e.into_inner()).handle_post_run_action(run_id, &body)
         }
         ("POST", "/api/coord/handoff")
         | ("POST", "/api/coord/receipt")
@@ -495,6 +720,141 @@ fn dispatch(req: &Request, cp: &ControlPlane) -> (u16, Value) {
         }
         _ => (404, json!({ "error": "not found" })),
     }
+}
+
+fn enqueue_from_dispatch_resp(
+    cp: &ControlPlane,
+    resp: &Value,
+    settings_snapshot: &Value,
+    run_id: &str,
+) -> Option<Value> {
+    let wakeup = resp.get("wakeup")?;
+    Some(cp.dispatcher.enqueue(WorkerLaunchRequest::from_wakeup(wakeup, settings_snapshot, run_id)))
+}
+
+fn attach_worker_job(cp: &ControlPlane, resp: &mut Value, settings_snapshot: &Value, run_id: &str) {
+    if let Some(job) = enqueue_from_dispatch_resp(cp, resp, settings_snapshot, run_id)
+        && let Some(obj) = resp.as_object_mut()
+    {
+        obj.insert("worker_job".to_string(), job);
+    }
+}
+
+fn invalid_args(msg: &str) -> (u16, Value) {
+    (400, json!({ "ok": false, "error": "ERR_INVALID_ARGS", "message": msg }))
+}
+
+fn non_empty_str<'a>(obj: &'a Value, key: &str) -> Option<&'a str> {
+    obj.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn handle_studio_project_start(cp: &ControlPlane, body: &Value) -> (u16, Value) {
+    let Some(brief) = non_empty_str(body, "brief") else { return invalid_args("brief is required"); };
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let run_id = non_empty_str(body, "project_id")
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("proj_{ms}"));
+    let canvas = body.get("canvas").cloned().unwrap_or(Value::Null);
+    let specialty = non_empty_str(body, "specialty").map(str::to_string);
+    let spawn = body.get("spawn").and_then(Value::as_bool).unwrap_or(true);
+
+    let mut roles: Vec<String> = body
+        .get("start_roles")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if roles.is_empty() {
+        roles.push("lead".to_string());
+    }
+    if specialty.is_some() && !roles.iter().any(|r| r == "specialist") {
+        roles.push("specialist".to_string());
+    }
+
+    let settings_snapshot = cp.settings_json();
+    let mut dispatches = Vec::new();
+    let mut worker_jobs = Vec::new();
+    {
+        let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+        coord.record_run_start(&run_id, "pro", brief, &canvas);
+        for role in &roles {
+            let mut disp_body = json!({
+                "role": role,
+                "run_id": run_id,
+                "message": brief,
+                "confirm": true,
+                "spawn": spawn,
+            });
+            if let Some(ref spec) = specialty {
+                if role == "specialist" {
+                    disp_body["specialty"] = Value::String(spec.clone());
+                }
+            }
+            let (st, resp) = crate::dispatch::handle_dispatch(
+                &cp.workspace, cp.port, &settings_snapshot, &mut coord, &disp_body,
+            );
+            if st != 200 {
+                return (st, resp);
+            }
+            if spawn {
+                if let Some(job) = enqueue_from_dispatch_resp(cp, &resp, &settings_snapshot, &run_id) {
+                    worker_jobs.push(job);
+                }
+            }
+            dispatches.push(resp);
+        }
+    }
+    (200, json!({
+        "ok": true,
+        "run_id": run_id,
+        "dispatches": dispatches,
+        "worker_jobs": worker_jobs,
+    }))
+}
+
+fn handle_studio_project_reply(cp: &ControlPlane, body: &Value) -> (u16, Value) {
+    let Some(message) = non_empty_str(body, "message") else { return invalid_args("message is required"); };
+    if let Some(thread_id) = non_empty_str(body, "thread_id") {
+        let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+        return coord.studio_resolve_consult(&json!({
+            "thread_id": thread_id,
+            "decision": message,
+        }));
+    }
+    let Some(to) = non_empty_str(body, "to") else { return invalid_args("thread_id or to is required"); };
+    let spawn = body.get("spawn").and_then(Value::as_bool).unwrap_or(false);
+    let settings_snapshot = cp.settings_json();
+    let (st, mut resp) = {
+        let mut coord = cp.coord.lock().unwrap_or_else(|e| e.into_inner());
+        let (role, scope_id) = coord
+            .agent_info(to)
+            .map(|a| (a.role, a.scope_id))
+            .unwrap_or_else(|| ("lead".to_string(), "global".to_string()));
+        let disp_body = json!({
+            "role": role,
+            "agent_id": to,
+            "scope_id": scope_id,
+            "message": message,
+            "confirm": true,
+            "spawn": spawn,
+        });
+        crate::dispatch::handle_dispatch(
+            &cp.workspace, cp.port, &settings_snapshot, &mut coord, &disp_body,
+        )
+    };
+    if st == 200 && spawn {
+        attach_worker_job(cp, &mut resp, &settings_snapshot, "");
+    }
+    (st, resp)
 }
 
 fn handle_coord_query(cp: &ControlPlane, agent_tok: &str, raw_body: &[u8]) -> (u16, Value) {
@@ -624,7 +984,7 @@ mod tests {
 
         let health = json_body(&request(port, "GET", "/health", None, ""));
         assert_eq!(health["ok"], true);
-        assert_eq!(health["mode"], "tool");
+        assert_eq!(health["mode"], "pro");
         let manifest = json_body(&request(port, "GET", "/manifest", None, ""));
         assert!(manifest["toolCount"].as_u64().unwrap_or(0) > 0);
 
@@ -653,7 +1013,7 @@ mod tests {
         assert_eq!(st, 200);
         assert_eq!(initial["schemaVersion"], 2);
         assert_eq!(initial["revision"], 1);
-        assert_eq!(initial["designMode"], "rules");
+        assert_eq!(initial["designMode"], "pro");
         assert_eq!(initial["recording"]["aiAllowed"], false);
 
         let (st, bad) = req_json(port, "PATCH", "/api/settings", &[], r#"{"blockWorkers":99}"#);
@@ -813,6 +1173,643 @@ mod tests {
             }
         }
         assert!(collected.contains("data:") && collected.contains("settings_updated"), "SSE got: {collected}");
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    fn rpc_tool(port: u16, name: &str, arguments: Value) -> (bool, Value) {
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": name,
+                "arguments": arguments,
+            }
+        });
+        let (st, resp) = req_json(port, "POST", "/rpc", &[], &req.to_string());
+        assert_eq!(st, 200, "rpc {name} http status");
+        let is_err = resp["result"]["isError"].as_bool().unwrap_or(false);
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap_or("{}");
+        let parsed: Value = serde_json::from_str(text).unwrap_or_else(|_| json!({ "raw": text }));
+        (is_err, parsed)
+    }
+
+    #[test]
+    fn agent_dispatch_and_coord_mcp_tools_end_to_end() {
+        let (port, ws) = start_server("dispatch");
+        let secret_brief = "SECRET_PM_BRIEF_XYZ_98765_DO_NOT_LEAK_INTO_WAKEUP";
+
+        // 1. Preview mode (confirm: false)
+        let (is_err, preview) = rpc_tool(
+            port,
+            "agent_dispatch",
+            json!({
+                "role": "design-lead",
+                "scope_id": "hero",
+                "message": secret_brief,
+                "confirm": false,
+            }),
+        );
+        assert!(!is_err, "preview failed: {preview}");
+        assert_eq!(preview["ok"], true);
+        assert_eq!(preview["mode"], "preview");
+        assert_eq!(preview["confirmed"], false);
+        assert_eq!(preview["role_doc"]["canonical_role"], "design-lead");
+        assert!(preview["skills"].is_object());
+        assert!(!ws.join("cache").join("dispatches").exists(), "preview must not write dispatches");
+
+        // 2. Confirmed dispatch mode (confirm: true)
+        let (is_err, dispatched) = rpc_tool(
+            port,
+            "agent_dispatch",
+            json!({
+                "role": "design-lead",
+                "agent_id": "lead-hero",
+                "scope_id": "hero",
+                "message": secret_brief,
+                "confirm": true,
+            }),
+        );
+        assert!(!is_err, "dispatch failed: {dispatched}");
+        assert_eq!(dispatched["ok"], true);
+        assert_eq!(dispatched["mode"], "dispatched");
+        assert_eq!(dispatched["confirmed"], true);
+        let dispatch_id = dispatched["dispatch_id"].as_str().expect("dispatch_id").to_string();
+        let target_tok = dispatched["wakeup"]["token"].as_str().expect("target token").to_string();
+        let wakeup_prompt = dispatched["wakeup"]["wakeup_prompt"].as_str().expect("wakeup_prompt");
+
+        // Zero-content wakeup assertion
+        assert!(
+            !wakeup_prompt.contains(secret_brief),
+            "wakeup_prompt leaked PM brief: {wakeup_prompt}"
+        );
+        assert!(wakeup_prompt.contains(&dispatch_id));
+        assert!(wakeup_prompt.contains(&target_tok));
+
+        // Dispatch bundle persisted on disk
+        let bundle_path = ws.join("cache").join("dispatches").join(format!("{dispatch_id}.json"));
+        assert!(bundle_path.exists(), "missing dispatch bundle at {bundle_path:?}");
+
+        // 3. coord_inbox as dispatched target agent
+        let (is_err, inbox) = rpc_tool(
+            port,
+            "coord_inbox",
+            json!({
+                "token": target_tok,
+            }),
+        );
+        assert!(!is_err, "coord_inbox failed: {inbox}");
+        assert_eq!(inbox["ok"], true);
+        let items = inbox["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["dispatch_id"], dispatch_id);
+        assert_eq!(items[0]["letter"], secret_brief);
+
+        // 4. coord_receipt (done_my_part)
+        let (is_err, rcpt) = rpc_tool(
+            port,
+            "coord_receipt",
+            json!({
+                "token": target_tok,
+                "status": "done_my_part",
+                "summary": "Hero architecture complete",
+                "artifact_ref": "artifact://hero-arch-v1",
+            }),
+        );
+        assert!(!is_err, "coord_receipt failed: {rcpt}");
+        assert_eq!(rcpt["ok"], true);
+        assert_eq!(rcpt["status"], "done_my_part");
+
+        // 5. coord_consult (open -> reply -> resolve)
+        let (is_err, opened) = rpc_tool(
+            port,
+            "coord_consult",
+            json!({
+                "token": target_tok,
+                "action": "open",
+                "project_rev": 1,
+                "draft_ref": "draft://hero-1",
+                "question": {
+                    "text": "Should hero use warm tint?",
+                    "target_hint": "hero.bg",
+                    "conflict_ref": "brief://tint"
+                },
+            }),
+        );
+        assert!(!is_err, "coord_consult open failed: {opened}");
+        assert_eq!(opened["ok"], true);
+        let tid = opened["thread_id"].as_str().expect("thread_id").to_string();
+
+        let (is_err, replied) = rpc_tool(
+            port,
+            "coord_consult",
+            json!({
+                "token": target_tok,
+                "action": "reply",
+                "thread_id": tid,
+                "reply_action": "say",
+                "text": "Warm tint fits sunset theme",
+                "evidence": "derived",
+            }),
+        );
+        assert!(!is_err, "coord_consult reply failed: {replied}");
+        assert_eq!(replied["ok"], true);
+
+        let (is_err, resolved) = rpc_tool(
+            port,
+            "coord_consult",
+            json!({
+                "token": target_tok,
+                "action": "resolve",
+                "thread_id": tid,
+                "decision": "use warm tint",
+            }),
+        );
+        assert!(!is_err, "coord_consult resolve failed: {resolved}");
+        assert_eq!(resolved["ok"], true);
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn coord_state_persists_across_restart() {
+        let ws = std::env::temp_dir().join(format!("ude-coord-persist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        let bus1 = Arc::new(EventBus::new());
+        let (pm_tok, worker_tok, tid) = {
+            let mut st = CoordState::init(&ws, bus1, Some("adm-one".to_string())).expect("init1");
+            let pm = st.register_agent("pm1", "pm", "proj", None).expect("reg pm");
+            let w = st.register_agent("ex1", "executor", "blk1", None).expect("reg ex");
+            let pm_info = st.authenticate(&pm).expect("auth pm");
+            let w_info = st.authenticate(&w).expect("auth w");
+            let ho = json!({
+                "to": "ex1",
+                "handoff": {
+                    "schema": "waterlife-handoff/v1",
+                    "letter": "persist me",
+                    "card": { "project_rev": 1, "scope_id": "blk1", "artifact_refs": [], "claims": [], "hard_bounds": [] }
+                }
+            });
+            assert_eq!(st.handle_post_handoff(&pm_info, &ho).0, 200);
+            let (code, opened) = st.handle_post_consult_open(&w_info, &json!({
+                "question": { "text": "persist consult?", "target_hint": "pm1", "conflict_ref": "c1" }
+            }));
+            assert_eq!(code, 200);
+            (pm, w, opened["thread_id"].as_str().unwrap().to_string())
+        };
+        assert!(ws.join("cache").join("coord-state.json").is_file());
+
+        let bus2 = Arc::new(EventBus::new());
+        let mut st2 = CoordState::init(&ws, bus2, Some("adm-two".to_string())).expect("init2");
+        assert!(st2.is_admin_token("adm-two"));
+        assert!(!st2.is_admin_token("adm-one"));
+        assert!(st2.authenticate(&pm_tok).is_some(), "pm token lost across restart");
+        assert!(st2.authenticate(&worker_tok).is_some(), "worker token lost across restart");
+
+        let (code, inbox) = st2.handle_get_inbox(&worker_tok, None);
+        assert_eq!(code, 200);
+        assert_eq!(inbox["items"].as_array().unwrap().len(), 1);
+        assert_eq!(inbox["items"][0]["letter"], "persist me");
+
+        let (code, state_json) = st2.handle_get_state("adm-two");
+        assert_eq!(code, 200);
+        assert!(state_json["consult_threads"].get(&tid).is_some(), "consult thread lost");
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn settings_agent_profiles_concurrency_and_sync() {
+        let (port, ws) = start_server("profiles");
+        let (st, initial) = req_json(port, "GET", "/api/settings", &[], "");
+        assert_eq!(st, 200);
+        assert_eq!(initial["concurrency"]["maxParallelWorkers"], 3);
+        assert_eq!(initial["agentProfiles"]["pm"]["harness"], "host");
+        assert_eq!(initial["agentProfiles"]["lead"]["preset"], "ude-lead");
+        assert_eq!(initial["agentProfiles"]["specialistCopy"]["preset"], "ude-specialist");
+
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], r#"{"concurrency":{"maxParallelWorkers":99}}"#).0, 400);
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], r#"{"concurrency":{"defaultTimeoutSec":5}}"#).0, 400);
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], r#"{"agentProfiles":{"lead":{"harness":"bogus"}}}"#).0, 400);
+
+        let (st, p1) = req_json(
+            port, "PATCH", "/api/settings", &[],
+            r#"{"concurrency":{"maxParallelWorkers":2,"defaultTimeoutSec":60,"autoSpawnOnDispatch":true},"agentProfiles":{"lead":{"harness":"codex","model":"o4-mini"}}}"#,
+        );
+        assert_eq!(st, 200);
+        assert_eq!(p1["roleRoutes"]["lead"], "codex");
+        assert_eq!(p1["agentProfiles"]["lead"]["harness"], "codex");
+        assert_eq!(p1["agentProfiles"]["lead"]["model"], "o4-mini");
+        assert_eq!(p1["agentProfiles"]["lead"]["preset"], "ude-lead");
+        assert_eq!(p1["concurrency"]["maxParallelWorkers"], 2);
+        assert_eq!(p1["concurrency"]["autoSpawnOnDispatch"], true);
+
+        let (st, p2) = req_json(port, "PATCH", "/api/settings", &[], r#"{"roleRoutes":{"reviewer":"claude"}}"#);
+        assert_eq!(st, 200);
+        assert_eq!(p2["agentProfiles"]["reviewer"]["harness"], "claude");
+        assert_eq!(p2["agentProfiles"]["reviewer"]["preset"], "ude-reviewer");
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn dispatcher_harnesses_host_custom_concurrent_and_batch_rpc() {
+        let (port, ws) = start_server("dispatcher");
+        let admin = read_admin_token(&ws);
+        let admin_h = [("X-Agent-Token", admin.as_str())];
+
+        let (st, harnesses) = req_json(port, "GET", "/api/dispatcher/harnesses", &[], "");
+        assert_eq!(st, 200);
+        assert_eq!(harnesses["harnesses"]["host"]["ready"], true);
+
+        // Configure custom harness via PowerShell on Windows or sh on Unix
+        #[cfg(windows)]
+        let (custom_cmd, custom_args) = (
+            "powershell".to_string(),
+            json!([
+                "-NoProfile",
+                "-Command",
+                "$b='{\"schema\":\"waterlife-receipt/v1\",\"status\":\"done_my_part\",\"summary\":\"ok\",\"artifact_ref\":\"art://worker\"}'; Start-Sleep -Milliseconds 120; Write-Output ('W_OK ' + $env:UDE_AGENT_ID); Invoke-RestMethod -Method Post -Uri ($env:UDE_CONTROL_PLANE_URL + '/api/coord/receipt') -Headers @{'X-Agent-Token'=$env:UDE_AGENT_TOKEN} -ContentType 'application/json' -Body $b | Out-Null"
+            ]),
+        );
+        #[cfg(not(windows))]
+        let (custom_cmd, custom_args) = (
+            "sh".to_string(),
+            json!([
+                "-c",
+                "sleep 0.12; echo \"W_OK $UDE_AGENT_ID\"; curl -sS -X POST \"$UDE_CONTROL_PLANE_URL/api/coord/receipt\" -H \"X-Agent-Token: $UDE_AGENT_TOKEN\" -H 'Content-Type: application/json' -d '{\"schema\":\"waterlife-receipt/v1\",\"status\":\"done_my_part\",\"summary\":\"ok\",\"artifact_ref\":\"art://worker\"}'"
+            ]),
+        );
+
+        let patch = json!({
+            "concurrency": { "maxParallelWorkers": 2, "defaultTimeoutSec": 60 },
+            "harnessBinaries": {
+                "custom": { "cmd": custom_cmd, "argsTemplate": custom_args }
+            }
+        });
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], &patch.to_string()).0, 200);
+
+        // Host job marks awaiting_host_wakeup immediately
+        let (st, host_disp) = req_json(
+            port, "POST", "/api/coord/dispatch", &admin_h,
+            &json!({
+                "role": "design-lead",
+                "agent_id": "lead-host",
+                "scope_id": "global",
+                "harness": "host",
+                "message": "host task",
+                "confirm": true,
+                "spawn": true
+            }).to_string(),
+        );
+        assert_eq!(st, 200);
+        assert_eq!(host_disp["worker_job"]["status"], "awaiting_host_wakeup");
+
+        // Dispatch 3 concurrent custom jobs via MCP agent_dispatch_batch over /rpc
+        let (is_err, batch) = rpc_tool(
+            port,
+            "agent_dispatch_batch",
+            json!({
+                "run_id": "run-1",
+                "wave": 1,
+                "confirm": true,
+                "spawn": true,
+                "items": [
+                    { "role": "block-executor", "agent_id": "w1", "scope_id": "b1", "harness": "custom", "message": "task 1" },
+                    { "role": "block-executor", "agent_id": "w2", "scope_id": "b2", "harness": "custom", "message": "task 2" },
+                    { "role": "block-executor", "agent_id": "w3", "scope_id": "b3", "harness": "custom", "message": "task 3" }
+                ]
+            }),
+        );
+        assert!(!is_err, "batch failed: {batch}");
+        assert_eq!(batch["ok"], true);
+        assert_eq!(batch["spawned"], 3);
+        let first_job_id = batch["jobs"][0]["job_id"].as_str().unwrap().to_string();
+        let worker_tok_1 = batch["results"][0]["wakeup"]["token"].as_str().unwrap().to_string();
+
+        // Wait for all 3 custom jobs to finish
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let (st, jobs_resp) = req_json(port, "GET", "/api/dispatcher/jobs", &admin_h, "");
+            assert_eq!(st, 200);
+            let done_count = jobs_resp["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|j| j["harness"] == "custom" && j["status"] == "finished")
+                .count();
+            if done_count == 3 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "jobs did not finish in time: {jobs_resp}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+
+        // Verify log_tail and redaction
+        let (st, detail) = req_json(port, "GET", &format!("/api/dispatcher/jobs/{first_job_id}"), &admin_h, "");
+        assert_eq!(st, 200);
+        assert!(detail["job"]["log_tail"].as_str().unwrap_or("").contains("W_OK"), "detail: {detail}");
+        let (st, ov_body) = req_hdrs(port, "GET", "/api/studio/overview", &admin_h, "");
+        assert_eq!(st, 200);
+        assert!(!ov_body.contains(&worker_tok_1));
+        assert!(!ov_body.contains(&admin));
+        assert!(ov_body.contains("\"dispatcher\""));
+
+        // Verify all 3 workers posted receipts using only their scoped UDE_AGENT_TOKEN
+        let (st, state_resp) = req_json(port, "GET", "/api/coord/state", &admin_h, "");
+        assert_eq!(st, 200);
+        assert_eq!(state_resp["receipts"].as_array().unwrap().len(), 3);
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn settings_migrates_legacy_modes_and_rejects_them_on_patch() {
+        let ws = std::env::temp_dir().join(format!("ude-settings-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(ws.join("cache")).expect("cache dir");
+
+        for (legacy, expected) in [("rules", "simple"), ("tool", "pro")] {
+            std::fs::write(
+                ws.join("cache/ude-settings.json"),
+                json!({ "designMode": legacy }).to_string(),
+            )
+            .expect("seed legacy");
+            let store = SettingsStore::load_or_init(&ws, 0).expect("load_or_init");
+            assert_eq!(store.get()["designMode"], expected, "expected {legacy} -> {expected}");
+            let disk: Value = serde_json::from_slice(
+                &std::fs::read(ws.join("cache/ude-settings.json")).expect("disk"),
+            )
+            .expect("json");
+            assert_eq!(disk["designMode"], expected, "normalized value must be persisted");
+        }
+        let _ = std::fs::remove_dir_all(&ws);
+
+        let (port, ws2) = start_server("reject-legacy");
+        for legacy in ["rules", "tool"] {
+            let (st, err) = req_json(
+                port,
+                "PATCH",
+                "/api/settings",
+                &[],
+                &json!({ "designMode": legacy }).to_string(),
+            );
+            assert_eq!(st, 400, "PATCH designMode={legacy} must be 400");
+            assert_eq!(err["error"], "ERR_INVALID_SETTINGS");
+        }
+        let _ = std::fs::remove_dir_all(&ws2);
+    }
+
+    #[test]
+    fn studio_project_start_and_reply_endpoints() {
+        let (port, ws) = start_server("studio-proj");
+        let admin = read_admin_token(&ws);
+        let admin_h = [("X-Agent-Token", admin.as_str())];
+
+        // Configure host harness so zero external CLI dependency
+        let patch = json!({
+            "roleRoutes": { "lead": "host", "specialist": "host" }
+        });
+        assert_eq!(req_json(port, "PATCH", "/api/settings", &[], &patch.to_string()).0, 200);
+
+        // Unauthorized rejected
+        assert_eq!(
+            req_json(port, "POST", "/api/studio/project/start", &[], r#"{"brief":"hi"}"#).0,
+            403
+        );
+        // Empty brief rejected
+        assert_eq!(
+            req_json(port, "POST", "/api/studio/project/start", &admin_h, r#"{"brief":"   "}"#).0,
+            400
+        );
+
+        // Start project with specialty (auto-adds specialist)
+        let (st, started) = req_json(
+            port,
+            "POST",
+            "/api/studio/project/start",
+            &admin_h,
+            &json!({
+                "project_id": "demo-proj",
+                "brief": "design a poster",
+                "canvas": { "width": 1080, "height": 1920 },
+                "specialty": "typography",
+                "spawn": true
+            })
+            .to_string(),
+        );
+        assert_eq!(st, 200, "start failed: {started}");
+        assert_eq!(started["ok"], true);
+        assert_eq!(started["run_id"], "demo-proj");
+        assert_eq!(started["dispatches"].as_array().unwrap().len(), 2);
+        assert_eq!(started["worker_jobs"].as_array().unwrap().len(), 2);
+
+        let lead_id = started["dispatches"][0]["wakeup"]["agent_id"]
+            .as_str()
+            .expect("lead id")
+            .to_string();
+
+        // Direct follow-up reply to lead
+        let (st, followup) = req_json(
+            port,
+            "POST",
+            "/api/studio/project/reply",
+            &admin_h,
+            &json!({ "to": lead_id, "message": "use warm palette", "spawn": false }).to_string(),
+        );
+        assert_eq!(st, 200, "direct reply failed: {followup}");
+        assert_eq!(followup["confirmed"], true);
+
+        // Open a consult thread and resolve via /api/studio/project/reply
+        let lead_tok = started["dispatches"][0]["wakeup"]["token"]
+            .as_str()
+            .expect("lead tok");
+        let (st, opened) = req_json(
+            port,
+            "POST",
+            "/api/coord/consult/open",
+            &[("X-Agent-Token", lead_tok)],
+            &json!({ "question": { "text": "keep serif?", "target_hint": "pm", "conflict_ref": "c1" } }).to_string(),
+        );
+        assert_eq!(st, 200, "open consult failed: {opened}");
+        let tid = opened["thread_id"].as_str().expect("thread_id");
+
+        let (st, resolved) = req_json(
+            port,
+            "POST",
+            "/api/studio/project/reply",
+            &admin_h,
+            &json!({ "thread_id": tid, "message": "yes keep serif" }).to_string(),
+        );
+        assert_eq!(st, 200, "consult reply failed: {resolved}");
+        assert_eq!(resolved["ok"], true);
+
+        // Missing thread_id and to -> 400
+        assert_eq!(
+            req_json(
+                port,
+                "POST",
+                "/api/studio/project/reply",
+                &admin_h,
+                r#"{"message":"hi"}"#,
+            )
+            .0,
+            400
+        );
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn canonical_11_agents_disabled_gate_and_model_probe() {
+        let (port, ws) = start_server("canonical11");
+        let admin = read_admin_token(&ws);
+        let admin_h = [("X-Agent-Token", admin.as_str())];
+
+        let (st, settings) = req_json(port, "GET", "/api/settings", &[], "");
+        assert_eq!(st, 200);
+        let profiles = settings["agentProfiles"].as_object().expect("agentProfiles object");
+        assert_eq!(profiles.len(), 11, "expected 11 canonical agents, got {:?}", profiles.keys().collect::<Vec<_>>());
+        let expected_enabled = [
+            ("facet", false),
+            ("pm", true),
+            ("specialistCopy", true),
+            ("specialistVideo", false),
+            ("specialistAudio", false),
+            ("specialistWeb", false),
+            ("lead", true),
+            ("blockDesigner", true),
+            ("blockExecutor", true),
+            ("reviewer", true),
+            ("fontReview", false),
+        ];
+        for (key, want) in expected_enabled {
+            assert_eq!(profiles[key]["enabled"], want, "agentProfiles.{key}.enabled");
+        }
+
+        // Disabled role preview succeeds with target.enabled == false
+        let (st, preview) = req_json(
+            port,
+            "POST",
+            "/api/coord/dispatch",
+            &admin_h,
+            &json!({ "role": "specialist-video", "message": "preview video", "confirm": false }).to_string(),
+        );
+        assert_eq!(st, 200, "preview failed: {preview}");
+        assert_eq!(preview["target"]["enabled"], false);
+        assert_eq!(preview["target"]["specialty"], "video");
+
+        // Disabled role confirmed dispatch returns 400 ERR_ROLE_DISABLED
+        for role in ["facet", "specialist-video"] {
+            let (st, blocked) = req_json(
+                port,
+                "POST",
+                "/api/coord/dispatch",
+                &admin_h,
+                &json!({ "role": role, "message": "blocked dispatch", "confirm": true }).to_string(),
+            );
+            assert_eq!(st, 400, "expected 400 for disabled role {role}: {blocked}");
+            assert_eq!(blocked["error"], "ERR_ROLE_DISABLED");
+        }
+
+        // Enable specialistVideo via PATCH /api/settings and verify confirmed dispatch succeeds
+        let (st, _) = req_json(
+            port,
+            "PATCH",
+            "/api/settings",
+            &[],
+            &json!({ "agentProfiles": { "specialistVideo": { "enabled": true, "harness": "host" } } }).to_string(),
+        );
+        assert_eq!(st, 200);
+        let (st, ok_disp) = req_json(
+            port,
+            "POST",
+            "/api/coord/dispatch",
+            &admin_h,
+            &json!({ "role": "specialist-video", "message": "now enabled", "confirm": true }).to_string(),
+        );
+        assert_eq!(st, 200, "dispatch after enable failed: {ok_disp}");
+        assert_eq!(ok_disp["confirmed"], true);
+        assert_eq!(ok_disp["target"]["enabled"], true);
+
+        // Model probe metadata present on every harness
+        let (st, probe) = req_json(port, "GET", "/api/dispatcher/harnesses", &[], "");
+        assert_eq!(st, 200);
+        let harnesses = probe["harnesses"].as_object().expect("harnesses object");
+        for (name, info) in harnesses {
+            assert!(info["models"].is_array(), "{name}.models must be an array");
+            assert!(info["modelsSource"].is_string(), "{name}.modelsSource must be a string");
+        }
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn settings_general_recording_and_fonts_parity() {
+        let (port, ws) = start_server("parity");
+
+        // General fields + assetRoots + AI providers persist on PATCH /api/settings
+        let (st, updated) = req_json(
+            port,
+            "PATCH",
+            "/api/settings",
+            &[],
+            &json!({
+                "workspace": "work",
+                "output": "out",
+                "cache": "tmp-cache",
+                "ffmpeg": "ffmpeg",
+                "vulkanDll": "vulkan-1.dll",
+                "assetRoots": ["assets/a", "assets/b"],
+                "imageProvider": "openai",
+                "videoProvider": "runway",
+                "recording": { "codec": "vp9" }
+            })
+            .to_string(),
+        );
+        assert_eq!(st, 200, "patch failed: {updated}");
+        assert_eq!(updated["workspace"], "work");
+        assert_eq!(updated["output"], "out");
+        assert_eq!(updated["cache"], "tmp-cache");
+        assert_eq!(updated["ffmpeg"], "ffmpeg");
+        assert_eq!(updated["vulkanDll"], "vulkan-1.dll");
+        assert_eq!(updated["assetRoots"], json!(["assets/a", "assets/b"]));
+        assert_eq!(updated["imageProvider"], "openai");
+        assert_eq!(updated["videoProvider"], "runway");
+        assert_eq!(updated["recording"]["codec"], "vp9");
+
+        // Invalid recording.codec returns 400
+        let (st, bad) = req_json(
+            port,
+            "PATCH",
+            "/api/settings",
+            &[],
+            r#"{"recording":{"codec":"divx"}}"#,
+        );
+        assert_eq!(st, 400, "expected 400 for invalid codec: {bad}");
+
+        // Invalid assetRoots (non-string entry) returns 400
+        let (st, bad_roots) = req_json(
+            port,
+            "PATCH",
+            "/api/settings",
+            &[],
+            r#"{"assetRoots":["ok",123]}"#,
+        );
+        assert_eq!(st, 400, "expected 400 for invalid assetRoots: {bad_roots}");
+
+        // GET /api/recording/status returns 200 OK JSON
+        let (st, rec_status) = req_json(port, "GET", "/api/recording/status", &[], "");
+        assert_eq!(st, 200, "recording status failed: {rec_status}");
+        assert!(rec_status.is_object());
+
+        // GET /api/fonts/status returns 200 OK JSON with required keys
+        let (st, fonts_status) = req_json(port, "GET", "/api/fonts/status", &[], "");
+        assert_eq!(st, 200, "fonts status failed: {fonts_status}");
+        assert_eq!(fonts_status["ok"], true);
+        assert!(fonts_status["job"].is_object());
+        assert!(fonts_status["directory"].is_string());
+        assert!(fonts_status["familyCount"].is_number());
+        assert!(fonts_status["pageCount"].is_number());
+
         let _ = std::fs::remove_dir_all(&ws);
     }
 }

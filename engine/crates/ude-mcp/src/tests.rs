@@ -92,7 +92,7 @@ fn engine_service() -> EngineService {
         let response =
             handle_message(&mut session, request(2, "tools/list", json!({}))).expect("response");
         let tools = response["result"]["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 125);
+        assert_eq!(tools.len(), 132);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -2210,7 +2210,7 @@ fn engine_service() -> EngineService {
     fn tool_manifest_resource_describes_direct_mode() {
         let mut session = EngineService::new();
         let manifest = read_resource_json(&mut session, "ude://tool-manifest");
-        assert_eq!(manifest["mode"], "tool");
+        assert_eq!(manifest["mode"], "pro");
         assert_eq!(manifest["modelDecisions"], false);
         assert_eq!(manifest["writePolicy"]["planLock"], false);
         assert_eq!(manifest["writePolicy"]["manifestRequired"], false);
@@ -2269,7 +2269,7 @@ fn engine_service() -> EngineService {
             "doc_create",
             json!({ "width": 320, "height": 180, "background": "#111" }),
         );
-        let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "rules" }));
+        let mode = call_json(&mut session, 2, "design_mode", json!({ "mode": "simple" }));
         assert_eq!(mode["planLock"], true);
 
         let blocked = handle_message(
@@ -2481,7 +2481,7 @@ fn engine_service() -> EngineService {
         assert!(path.exists(), "artifact file missing: {}", path.display());
 
         let mut main = EngineService::with_workspace(workspace);
-        call_json(&mut main, 4, "design_mode", json!({ "mode": "rules" }));
+        call_json(&mut main, 4, "design_mode", json!({ "mode": "simple" }));
         let loaded = call_json(
             &mut main,
             5,
@@ -2664,7 +2664,7 @@ fn engine_service() -> EngineService {
         let workspace = temp_workspace("execution-recipe");
         let mut main = EngineService::with_workspace(workspace.clone());
         call_json(&mut main, 1, "doc_create", json!({ "width": 100, "height": 100, "background": "#111" }));
-        call_json(&mut main, 2, "design_mode", json!({ "mode": "rules" }));
+        call_json(&mut main, 2, "design_mode", json!({ "mode": "simple" }));
         call_json(&mut main, 3, "design_manifest", json!({
             "action": "set_global",
             "global": { "id": "global", "regions": [{ "id": "hero" }] }
@@ -2796,10 +2796,10 @@ fn engine_service() -> EngineService {
 
 
     #[test]
-    fn tool_mode_is_direct_call_without_manifest() {
+    fn pro_mode_supports_direct_call_and_rejects_legacy_modes() {
         let mut session = EngineService::new();
-        let mode = call_json(&mut session, 1, "design_mode", json!({ "mode": "tool" }));
-        assert_eq!(mode["designMode"], "tool");
+        let mode = call_json(&mut session, 1, "design_mode", json!({ "mode": "pro", "planLock": false }));
+        assert_eq!(mode["designMode"], "pro");
         assert_eq!(mode["planLock"], false);
         assert_eq!(mode["architectureRequired"], false);
 
@@ -2819,8 +2819,23 @@ fn engine_service() -> EngineService {
         assert_eq!(layer["ok"], true, "{layer}");
 
         let report = call_json(&mut session, 4, "design_mode", json!({}));
-        assert_eq!(report["designMode"], "tool");
+        assert_eq!(report["designMode"], "pro");
         assert_eq!(report["planLock"], false);
+
+        // Switching to pro or simple defaults planLock to true.
+        let pro_default = call_json(&mut session, 5, "design_mode", json!({ "mode": "pro" }));
+        assert_eq!(pro_default["designMode"], "pro");
+        assert_eq!(pro_default["planLock"], true);
+
+        // Legacy names must be rejected.
+        for legacy in ["rules", "tool"] {
+            let resp = handle_message(
+                &mut session,
+                request(6, "tools/call", json!({ "name": "design_mode", "arguments": { "mode": legacy } })),
+            )
+            .expect("legacy rejection response");
+            assert_eq!(resp["result"]["isError"], true, "expected error for legacy mode {legacy}: {resp}");
+        }
     }
 
     #[test]
@@ -2915,8 +2930,8 @@ mod engine_service_session_tests {
                 rest = &after[close + 1..];
             }
         }
-        assert_eq!(schema_names.len(), 125, "schema count");
-        assert_eq!(dispatch.len(), 125, "dispatch count");
+        assert_eq!(schema_names.len(), 132, "schema count");
+        assert_eq!(dispatch.len(), 132, "dispatch count");
         assert_eq!(schema_names, dispatch, "schema/dispatch mismatch");
     }
 
@@ -2966,9 +2981,9 @@ mod engine_service_session_tests {
     fn tools_index_and_schema_are_derived_from_registry() {
         let mut session = engine_service();
         let index = call_json(&mut session, 1, "tools_index", json!({}));
-        assert_eq!(index["totalCount"], 125);
+        assert_eq!(index["totalCount"], 132);
         let tools = index["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 125);
+        assert_eq!(tools.len(), 132);
         assert!(tools.iter().all(|tool| tool["brief"].as_str().is_some_and(|brief| brief.chars().count() <= 61)));
         let filtered = call_json(&mut session, 2, "tools_index", json!({ "query": "doc_get" }));
         assert_eq!(filtered["returnedCount"], 1);

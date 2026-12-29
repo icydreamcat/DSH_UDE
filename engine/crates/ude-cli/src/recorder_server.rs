@@ -49,7 +49,7 @@ pub fn serve_recorder(port: u16, workspace: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
-fn handle_recorder_request(
+pub(crate) fn handle_recorder_request(
     recorder: &mut ude_service::recorder::RecorderService,
     workspace: &Path,
     method: &str,

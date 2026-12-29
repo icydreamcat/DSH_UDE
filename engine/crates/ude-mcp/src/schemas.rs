@@ -890,7 +890,7 @@ pub(crate) fn all_tools() -> Value {
                 "design_mode",
                 "Get or set the hard design orchestration mode and write policy.",
                 json!({
-                    "mode": { "type": "string", "enum": ["rules", "free", "tool"] },
+                    "mode": { "type": "string", "enum": ["simple", "pro", "free"] },
                     "planLock": { "type": "boolean" }
                 }),
                 vec![]
@@ -1603,6 +1603,121 @@ pub(crate) fn all_tools() -> Value {
                 "Resume a persisted video job by id, reusing its rendered frame cache.",
                 json!({ "id": { "type": "string" } }),
                 vec!["id"]
+            ),
+            tool(
+                "agent_dispatch",
+                "Mechanically assemble role_doc + skills for a sub-agent role. Preview by default (confirm=false); confirm=true writes the dispatch bundle, delivers waterlife-handoff/v1 to inbox, and returns a zero-content wakeup.",
+                json!({
+                    "role": { "type": "string", "enum": ["design-lead", "lead", "specialist", "block-designer", "designer", "block-executor", "executor", "reviewer"] },
+                    "agent_id": { "type": "string" },
+                    "scope_id": { "type": "string" },
+                    "specialty": { "type": "string" },
+                    "block_type": { "type": "string" },
+                    "message": { "type": "string" },
+                    "confirm": { "type": "boolean", "default": false },
+                    "project_rev": {},
+                    "wave": {},
+                    "required_tags": { "type": "array", "items": { "type": "string" } },
+                    "required_ids": { "type": "array", "items": { "type": "string" } },
+                    "enhance_tags": { "type": "array", "items": { "type": "string" } },
+                    "excluded_tags": { "type": "array", "items": { "type": "string" } },
+                    "artifact_refs": { "type": "array" },
+                    "hard_bounds": { "type": "array" },
+                    "claims": { "type": "array" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec!["role", "message"]
+            ),
+            tool(
+                "coord_inbox",
+                "Fetch coordination inbox items for the authenticated agent (or specified agent_id for admin).",
+                json!({
+                    "agent_id": { "type": "string" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec![]
+            ),
+            tool(
+                "coord_receipt",
+                "Submit a waterlife-receipt/v1 receipt to the loopback control plane.",
+                json!({
+                    "schema": { "type": "string", "default": "waterlife-receipt/v1" },
+                    "status": { "type": "string", "enum": ["done_my_part", "needs_decision", "unverified_handoff"] },
+                    "summary": { "type": "string" },
+                    "artifact_ref": { "type": "string" },
+                    "draft_ref": { "type": "string" },
+                    "question": { "type": "object" },
+                    "unverified_items": { "type": "array" },
+                    "project_rev": {},
+                    "card": { "type": "object" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec!["status", "summary"]
+            ),
+            tool(
+                "coord_consult",
+                "Open, route, reply to, or resolve a coordination consult thread on the loopback control plane.",
+                json!({
+                    "action": { "type": "string", "enum": ["open", "route", "reply", "resolve"] },
+                    "thread_id": { "type": "string" },
+                    "to": { "type": "string" },
+                    "reply_action": { "type": "string", "enum": ["say", "pass"] },
+                    "text": { "type": "string" },
+                    "evidence": { "type": "string" },
+                    "evidence_ref": { "type": "string" },
+                    "decision": { "type": "string" },
+                    "question": { "type": "object" },
+                    "project_rev": {},
+                    "draft_ref": { "type": "string" },
+                    "card": { "type": "object" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec!["action"]
+            ),
+            tool(
+                "coord_handoff",
+                "Submit a waterlife-handoff/v1 handoff with relay integrity verification to the loopback control plane.",
+                json!({
+                    "to": { "type": "string" },
+                    "recipient": { "type": "string" },
+                    "handoff": { "type": "object" },
+                    "letter": { "type": "string" },
+                    "card": { "type": "object" },
+                    "orig_claims": { "type": "array" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec![]
+            ),
+            tool(
+                "coord_query",
+                "Execute a safe read-only coordination query (settings_summary, run_status, doctor, doc_summary) on the loopback control plane.",
+                json!({
+                    "kind": { "type": "string", "enum": ["settings_summary", "run_status", "doctor", "doc_summary"] },
+                    "args": { "type": "object" },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec!["kind"]
+            ),
+            tool(
+                "agent_dispatch_batch",
+                "Dispatch multiple sub-agent roles in one wave and optionally spawn concurrent worker jobs via the built-in dispatcher.",
+                json!({
+                    "run_id": { "type": "string" },
+                    "wave": {},
+                    "project_rev": {},
+                    "confirm": { "type": "boolean", "default": false },
+                    "spawn": { "type": "boolean" },
+                    "items": { "type": "array", "items": { "type": "object" } },
+                    "control_plane_url": { "type": "string" },
+                    "token": { "type": "string" }
+                }),
+                vec!["items"]
             )
         ]
     })

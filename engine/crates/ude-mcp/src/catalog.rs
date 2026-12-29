@@ -70,6 +70,13 @@ pub(crate) fn tool_in_toolset(name: &str, toolset: &str) -> bool {
             | "skill_read"
             | "skill_assign"
             | "skill_validate"
+            | "agent_dispatch"
+            | "agent_dispatch_batch"
+            | "coord_inbox"
+            | "coord_handoff"
+            | "coord_query"
+            | "coord_receipt"
+            | "coord_consult"
             | "tools_index"
             | "tools_schema"
             | "brand_kit"
@@ -175,7 +182,7 @@ pub fn tool_manifest(session: &EngineService) -> Value {
         "schemaVersion": 1,
         "name": "ude",
         "version": env!("CARGO_PKG_VERSION"),
-        "mode": "tool",
+        "mode": "pro",
         "modelDecisions": false,
         "transport": {
             "kind": "stdio",

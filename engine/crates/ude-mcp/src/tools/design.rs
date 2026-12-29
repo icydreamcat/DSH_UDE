@@ -109,29 +109,22 @@ pub(crate) fn tool_design_qa(session: &EngineService) -> Result<Value> {
 
 pub(crate) fn tool_design_mode(session: &mut EngineService, args: &Value) -> Result<Value> {
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
-        if !matches!(mode, "rules" | "free" | "tool") {
+        if !matches!(mode, "simple" | "pro" | "free") {
             return Err(UdeError::InvalidDocument(
-                "mode must be rules, free or tool".to_string(),
+                "mode must be simple, pro or free".to_string(),
             ));
         }
         if session.design_mode() != mode || mode != "free" {
             session.clear_manifest_acceptance();
         }
         session.set_design_mode(mode.to_string());
-        session.set_plan_lock(if mode == "tool" {
-            false
-        } else {
+        session.set_plan_lock(
             args.get("planLock")
                 .and_then(Value::as_bool)
-                .unwrap_or(true)
-        });
+                .unwrap_or(true),
+        );
     }
     if let Some(lock) = args.get("planLock").and_then(Value::as_bool) {
-        if session.design_mode() == "tool" && lock {
-            return Err(UdeError::InvalidDocument(
-                "tool mode is direct-call; planLock must be false".to_string(),
-            ));
-        }
         if lock {
             session.clear_manifest_acceptance();
         }

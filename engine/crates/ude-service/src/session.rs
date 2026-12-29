@@ -244,6 +244,7 @@ pub struct Session {
     pub(crate) recipe_active: bool,
     pub(crate) block_scope: Option<String>,
     pub(crate) protocol_version: String,
+    pub(crate) control_plane_url: Option<String>,
     pub(crate) observations: crate::perception::ObservationStore,
     pub(crate) perception_backend: Option<std::sync::Arc<dyn jiangtun::PerceptionPort>>,
 }
@@ -317,6 +318,8 @@ impl Session {
     pub fn set_block_scope(&mut self, scope: Option<String>) { self.block_scope = scope; }
     pub fn protocol_version(&self) -> &str { &self.protocol_version }
     pub fn set_protocol_version(&mut self, version: String) { self.protocol_version = version; }
+    pub fn control_plane_url(&self) -> Option<&str> { self.control_plane_url.as_deref() }
+    pub fn set_control_plane_url(&mut self, url: String) { self.control_plane_url = Some(url); }
     pub(crate) fn perception_backend(&mut self) -> std::sync::Arc<dyn jiangtun::PerceptionPort> {
         if let Some(backend) = &self.perception_backend {
             return backend.clone();
@@ -367,6 +370,7 @@ impl Session {
             recipe_active: false,
             block_scope: std::env::var("UDE_BLOCK_ID").ok(),
             protocol_version: "legacy".to_string(),
+            control_plane_url: None,
             observations: crate::perception::ObservationStore::new(),
             perception_backend: None,
         };
@@ -398,19 +402,18 @@ impl Session {
         };
         self.workspace_settings = Some(value.clone());
         if let Some(mode) = value.get("designMode").and_then(Value::as_str) {
-            if matches!(mode, "rules" | "free" | "tool") {
-                self.design_mode = mode.to_string();
-                if mode == "tool" {
-                    self.plan_lock = false;
-                    self.architecture_required = false;
-                }
+            let normalized = match mode {
+                "rules" => Some("simple"),
+                "tool" => Some("pro"),
+                "simple" | "pro" | "free" => Some(mode),
+                _ => None,
+            };
+            if let Some(m) = normalized {
+                self.design_mode = m.to_string();
             }
         }
         if let Some(lock) = value.get("planLock").and_then(Value::as_bool) {
             self.plan_lock = lock;
-        }
-        if self.design_mode == "tool" {
-            self.plan_lock = false;
         }
         self.architecture_required = self.plan_lock;
         if let Some(preset) = value.get("canvasPreset").and_then(Value::as_str) {

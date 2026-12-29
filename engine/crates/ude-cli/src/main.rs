@@ -1,8 +1,13 @@
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 mod coord_protocol;
 mod coord_state;
+mod dispatch;
+mod dispatcher;
 mod http_server;
 mod recorder_server;
 mod settings_store;
@@ -13,7 +18,7 @@ use clap::{Parser, Subcommand};
 #[command(name = "ude", version, about = "UDE — Universal Design Engine (M1)")]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -78,7 +83,18 @@ enum Command {
         #[arg(long)] y: u32,
         #[arg(long, default_value_t = 20.0)] tolerance: f32,
     },
-    /// Run the loopback HTTP JSON-RPC server (tool mode).
+    /// Start (or attach to) UDE Control Plane and open Web Studio in the browser.
+    Studio {
+        #[arg(long, default_value_t = 43120)]
+        port: u16,
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        #[arg(long)]
+        admin_token: Option<String>,
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Run the loopback HTTP JSON-RPC server (pro mode).
     Serve {
         #[arg(long, default_value_t = 43120)]
         port: u16,
@@ -86,6 +102,8 @@ enum Command {
         workspace: Option<PathBuf>,
         #[arg(long)]
         admin_token: Option<String>,
+        #[arg(long)]
+        open: bool,
     },
     /// Run environment self-checks and print JSON.
     Doctor {
@@ -109,9 +127,97 @@ enum RecorderCommand {
     },
 }
 
+fn resolve_workspace(workspace: Option<PathBuf>) -> PathBuf {
+    workspace.unwrap_or_else(|| {
+        std::env::var("UDE_WORKSPACE").ok().filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join("output"))
+    })
+}
+
+fn should_open_browser(no_open: bool) -> bool {
+    !no_open
+        && !std::env::var("UDE_NO_OPEN").is_ok_and(|v| v == "1")
+        && std::env::var("CI").is_err()
+}
+
+fn probe_health(port: u16, timeout: Duration) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let req = format!("GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    let Ok(n) = stream.read(&mut buf) else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&buf[..n]);
+    head.lines().next().is_some_and(|line| line.contains(" 200"))
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let res = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let res = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let res = std::process::Command::new("xdg-open").arg(url).spawn();
+    if let Err(err) = res {
+        eprintln!("ude studio: failed to open browser for {url}: {err}");
+    }
+}
+
+fn spawn_open_when_ready(port: u16, studio_url: String) {
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if probe_health(port, Duration::from_millis(200)) {
+                open_browser(&studio_url);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+}
+
+fn env_admin_token(explicit: Option<String>) -> Option<String> {
+    explicit.or_else(|| std::env::var("UDE_ADMIN_TOKEN").ok().filter(|v| !v.trim().is_empty()))
+}
+
+fn run_studio(port: u16, workspace: Option<PathBuf>, admin_token: Option<String>, no_open: bool) -> ExitCode {
+    let studio_url = format!("http://127.0.0.1:{port}/studio");
+    let open = should_open_browser(no_open);
+    if probe_health(port, Duration::from_millis(300)) {
+        eprintln!("ude studio: control plane already running at http://127.0.0.1:{port}");
+        if open {
+            open_browser(&studio_url);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let workspace = resolve_workspace(workspace);
+    let admin_token = env_admin_token(admin_token);
+    if open {
+        spawn_open_when_ready(port, studio_url);
+    }
+    match http_server::serve_with_options(port, workspace, admin_token) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => { eprintln!("ude studio: {error}"); ExitCode::FAILURE }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match cli.command {
+    let Some(command) = cli.command else {
+        return run_studio(43120, None, None, false);
+    };
+    match command {
         Command::Paths => {
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let output = std::env::var("UDE_WORKSPACE")
@@ -200,14 +306,15 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Serve { port, workspace, admin_token } => {
-            let workspace = workspace.unwrap_or_else(|| {
-                std::env::var("UDE_WORKSPACE").ok().filter(|value| !value.trim().is_empty())
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join("output"))
-            });
-            let admin_token = admin_token
-                .or_else(|| std::env::var("UDE_ADMIN_TOKEN").ok().filter(|v| !v.trim().is_empty()));
+        Command::Studio { port, workspace, admin_token, no_open } => {
+            run_studio(port, workspace, admin_token, no_open)
+        }
+        Command::Serve { port, workspace, admin_token, open } => {
+            let workspace = resolve_workspace(workspace);
+            let admin_token = env_admin_token(admin_token);
+            if open && should_open_browser(false) {
+                spawn_open_when_ready(port, format!("http://127.0.0.1:{port}/studio"));
+            }
             match http_server::serve_with_options(port, workspace, admin_token) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => { eprintln!("ude serve: {error}"); ExitCode::FAILURE }

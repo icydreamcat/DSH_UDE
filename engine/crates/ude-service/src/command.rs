@@ -667,6 +667,8 @@ impl EngineService {
     pub fn set_block_scope(&mut self, scope: Option<String>) { self.session.set_block_scope(scope); }
     pub fn protocol_version(&self) -> &str { self.session.protocol_version() }
     pub fn set_protocol_version(&mut self, version: String) { self.session.set_protocol_version(version); }
+    pub fn control_plane_url(&self) -> Option<&str> { self.session.control_plane_url() }
+    pub fn set_control_plane_url(&mut self, url: String) { self.session.set_control_plane_url(url); }
     pub fn plan_lock(&self) -> bool { self.session.plan_lock() }
     pub fn architecture_required(&self) -> bool { self.session.architecture_required() }
     pub fn set_plan_lock(&mut self, lock: bool) { self.session.set_plan_lock(lock); }

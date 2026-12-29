@@ -152,10 +152,55 @@ impl AgentInfo {
             "scope_id": self.scope_id,
         })
     }
+
+    fn from_json(v: &Value) -> Option<Self> {
+        let obj = v.as_object()?;
+        Some(Self {
+            agent_id: obj.get("agent_id")?.as_str()?.to_string(),
+            role: obj.get("role")?.as_str()?.to_string(),
+            scope_id: obj.get("scope_id").and_then(Value::as_str).unwrap_or("default").to_string(),
+        })
+    }
+}
+
+fn load_map<T>(root: &Map<String, Value>, key: &str, f: impl Fn(&Value) -> Option<T>) -> HashMap<String, T> {
+    root.get(key)
+        .and_then(Value::as_object)
+        .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), f(v)?))).collect())
+        .unwrap_or_default()
+}
+
+fn load_vec(root: &Map<String, Value>, key: &str) -> Vec<Value> {
+    root.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+fn map_to_value(map: &HashMap<String, Value>) -> Value {
+    let mut out = Map::new();
+    for (k, v) in map {
+        out.insert(k.clone(), v.clone());
+    }
+    Value::Object(out)
+}
+
+fn agent_map_to_value(map: &HashMap<String, AgentInfo>) -> Value {
+    let mut out = Map::new();
+    for (k, v) in map {
+        out.insert(k.clone(), v.to_json());
+    }
+    Value::Object(out)
+}
+
+fn inboxes_to_value(map: &HashMap<String, Vec<Value>>) -> Value {
+    let mut out = Map::new();
+    for (k, v) in map {
+        out.insert(k.clone(), Value::Array(v.clone()));
+    }
+    Value::Object(out)
 }
 
 pub struct CoordState {
     audit_path: PathBuf,
+    state_path: PathBuf,
     event_bus: Arc<EventBus>,
     admin_token: String,
     studio_token: String,
@@ -181,6 +226,7 @@ impl CoordState {
         std::fs::create_dir_all(&cache)
             .map_err(|e| format!("create cache dir {}: {e}", cache.display()))?;
         let audit_path = cache.join("coord-audit-events.jsonl");
+        let state_path = cache.join("coord-state.json");
 
         let admin_token = admin_token_override
             .map(|t| t.trim().to_string())
@@ -195,6 +241,7 @@ impl CoordState {
 
         let mut state = Self {
             audit_path,
+            state_path,
             event_bus,
             admin_token: admin_token.clone(),
             studio_token,
@@ -213,8 +260,93 @@ impl CoordState {
             events: Vec::new(),
             seq: 0,
         };
-        let _ = state.register_agent("__admin__", "admin", "control-plane", Some(admin_token));
+        state.restore_snapshot();
+        // Re-register __admin__ with the active admin token (never persisted).
+        state.tokens.retain(|_, info| info.agent_id != "__admin__");
+        let admin_info = AgentInfo {
+            agent_id: "__admin__".to_string(),
+            role: "admin".to_string(),
+            scope_id: "control-plane".to_string(),
+        };
+        state.agents.insert("__admin__".to_string(), admin_info.clone());
+        state.tokens.insert(admin_token, admin_info);
+        state.inboxes.entry("__admin__".to_string()).or_default();
+        state.receipts_by_agent.entry("__admin__".to_string()).or_default();
         Ok(state)
+    }
+
+    fn restore_snapshot(&mut self) {
+        let Ok(raw) = std::fs::read(&self.state_path) else {
+            return;
+        };
+        let Ok(Value::Object(root)) = serde_json::from_slice::<Value>(&raw) else {
+            return;
+        };
+        self.default_pm_id = root.get("default_pm_id").and_then(Value::as_str).map(str::to_string);
+        self.agents = load_map(&root, "agents", AgentInfo::from_json);
+        self.tokens = load_map(&root, "tokens", AgentInfo::from_json);
+        self.inboxes = load_map(&root, "inboxes", |v| v.as_array().cloned());
+        self.handoffs = load_vec(&root, "handoffs");
+        self.latest_handoff_by_agent = load_map(&root, "latest_handoff_by_agent", |v| Some(v.clone()));
+        self.claims_registry = load_map(&root, "claims_registry", |v| Some(v.clone()));
+        self.receipts = load_vec(&root, "receipts");
+        self.receipts_by_agent = load_map(&root, "receipts_by_agent", |v| v.as_array().cloned());
+        self.consult_threads = load_map(&root, "consult_threads", |v| Some(v.clone()));
+        self.review_queue = load_vec(&root, "review_queue");
+        self.run_controls = load_map(&root, "run_controls", |v| Some(v.clone()));
+        self.seq = root.get("seq").and_then(Value::as_u64).unwrap_or(0);
+    }
+
+    fn persist_snapshot(&self) {
+        let mut tokens_filtered = Map::new();
+        for (tok, info) in &self.tokens {
+            if info.agent_id != "__admin__" && !ct_eq(tok, &self.admin_token) {
+                tokens_filtered.insert(tok.clone(), info.to_json());
+            }
+        }
+        let snap = json!({
+            "default_pm_id": self.default_pm_id,
+            "agents": agent_map_to_value(&self.agents),
+            "tokens": Value::Object(tokens_filtered),
+            "inboxes": inboxes_to_value(&self.inboxes),
+            "handoffs": self.handoffs,
+            "latest_handoff_by_agent": map_to_value(&self.latest_handoff_by_agent),
+            "claims_registry": map_to_value(&self.claims_registry),
+            "receipts": self.receipts,
+            "receipts_by_agent": inboxes_to_value(&self.receipts_by_agent),
+            "consult_threads": map_to_value(&self.consult_threads),
+            "review_queue": self.review_queue,
+            "run_controls": map_to_value(&self.run_controls),
+            "seq": self.seq,
+        });
+        let Ok(bytes) = serde_json::to_vec_pretty(&snap) else {
+            return;
+        };
+        if let Some(parent) = self.state_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let tmp_path = self.state_path.with_extension("json.tmp");
+        if std::fs::write(&tmp_path, &bytes).is_ok() {
+            if std::fs::rename(&tmp_path, &self.state_path).is_err() {
+                let _ = std::fs::write(&self.state_path, &bytes);
+                let _ = std::fs::remove_file(&tmp_path);
+            }
+        } else {
+            let _ = std::fs::write(&self.state_path, &bytes);
+        }
+    }
+
+    pub fn is_run_paused_or_aborted(&self, run_id: &str) -> (bool, bool) {
+        if run_id.trim().is_empty() {
+            return (false, false);
+        }
+        let state = self
+            .run_controls
+            .get(run_id)
+            .and_then(|v| v.get("state"))
+            .and_then(Value::as_str)
+            .unwrap_or("running");
+        (state == "paused", state == "aborted")
     }
 
     pub fn studio_token(&self) -> &str {
@@ -328,7 +460,85 @@ impl CoordState {
             "role": role,
             "scope_id": scope_id,
         }));
+        self.persist_snapshot();
         Ok(tok)
+    }
+
+    /// Idempotently ensure `agent_id` is registered and return its token.
+    /// Never returns the admin token.
+    pub fn ensure_agent_token(
+        &mut self,
+        agent_id: &str,
+        role: &str,
+        scope_id: &str,
+    ) -> Result<String, (u16, Value)> {
+        if agent_id.trim().is_empty() || agent_id == "__admin__" {
+            return Err(err_resp(400, "ERR_INVALID_ARGS", "invalid agent_id for dispatch"));
+        }
+        if let Some((existing_tok, _)) = self
+            .tokens
+            .iter()
+            .find(|(tok, info)| info.agent_id == agent_id && !ct_eq(tok, &self.admin_token))
+        {
+            return Ok(existing_tok.clone());
+        }
+        self.register_agent(agent_id, role, scope_id, None)
+    }
+
+    /// Validate and deliver a mechanical PM handoff into `target_id`'s inbox
+    /// and publish `agent_dispatched` on the EventBus/audit log.
+    pub fn dispatch_handoff_from_pm(
+        &mut self,
+        pm_id: &str,
+        target_id: &str,
+        handoff: &Value,
+        dispatch_id: &str,
+        route: &str,
+    ) -> Result<String, (u16, Value)> {
+        if let Err(errs) = validate_handoff(handoff) {
+            return Err((400, json!({ "ok": false, "error": "ERR_INVALID_HANDOFF", "errors": errs })));
+        }
+        let hid = self.next_id("handoff");
+        let ts = now_ts();
+        let record = json!({
+            "handoff_id": hid,
+            "from": pm_id,
+            "to": target_id,
+            "dispatch_id": dispatch_id,
+            "handoff": handoff,
+            "ts": ts,
+        });
+        self.handoffs.push(record.clone());
+        self.latest_handoff_by_agent.insert(pm_id.to_string(), record.clone());
+        self.latest_handoff_by_agent.insert(target_id.to_string(), record);
+        let item_id = self.next_id("msg");
+        self.deliver(target_id, json!({
+            "item_id": item_id,
+            "kind": "handoff",
+            "handoff_id": hid,
+            "dispatch_id": dispatch_id,
+            "from": pm_id,
+            "to": target_id,
+            "letter": handoff["letter"],
+            "card": handoff["card"],
+            "ts": ts,
+        }));
+        let claims = handoff["card"]["claims"].as_array().cloned().unwrap_or_default();
+        for claim in &claims {
+            if let Some(cid) = claim.get("claim_id").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                self.claims_registry.insert(cid.to_string(), claim.clone());
+            }
+        }
+        self.record_simple("agent_dispatched", json!({
+            "actor": pm_id,
+            "dispatch_id": dispatch_id,
+            "handoff_id": hid,
+            "target": target_id,
+            "scope_id": handoff["card"]["scope_id"],
+            "route": route,
+        }));
+        self.persist_snapshot();
+        Ok(hid)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -533,6 +743,7 @@ impl CoordState {
             "project_rev": handoff["card"]["project_rev"],
             "claim_count": claims.len(),
         }));
+        self.persist_snapshot();
         (200, json!({ "ok": true, "handoff_id": hid }))
     }
 
@@ -605,6 +816,7 @@ impl CoordState {
             "status": status,
             "thread_id": opened_tid,
         }));
+        self.persist_snapshot();
         (200, resp)
     }
 
@@ -644,6 +856,7 @@ impl CoordState {
             "project_rev": project_rev,
             "max_rounds": thread["max_rounds"],
         }));
+        self.persist_snapshot();
         (200, json!({ "ok": true, "thread_id": tid, "thread": thread }))
     }
 
@@ -734,6 +947,7 @@ impl CoordState {
             "source": source,
             "verbatim_preserved": true,
         }));
+        self.persist_snapshot();
         (200, json!({
             "ok": true,
             "thread_id": tid,
@@ -826,6 +1040,7 @@ impl CoordState {
             "evidence": if action == "say" { Value::String(evidence) } else { Value::Null },
             "evidence_ref": if action == "say" { evidence_ref.unwrap_or(Value::Null) } else { Value::Null },
         }));
+        self.persist_snapshot();
         (200, json!({
             "ok": true,
             "thread_id": tid,
@@ -916,6 +1131,7 @@ impl CoordState {
             "requester": requester,
             "quote_count": quote_count,
         }));
+        self.persist_snapshot();
         (200, json!({
             "ok": true,
             "thread_id": tid,
@@ -932,6 +1148,29 @@ impl CoordState {
             scope_id: "studio".to_string(),
         };
         self.handle_post_consult_resolve(&human, body)
+    }
+
+    pub fn agent_info(&self, agent_id: &str) -> Option<AgentInfo> {
+        self.agents.get(agent_id).cloned()
+    }
+
+    pub fn record_run_start(&mut self, run_id: &str, mode: &str, brief: &str, canvas: &Value) {
+        let ts = now_ts();
+        self.run_controls.insert(run_id.to_string(), json!({
+            "run_id": run_id,
+            "state": "running",
+            "mode": mode,
+            "brief": brief,
+            "canvas": canvas,
+            "gate": Value::Null,
+            "repairs": [],
+            "updated_at": ts,
+        }));
+        self.record_simple("project_started", json!({
+            "run_id": run_id,
+            "mode": mode,
+        }));
+        self.persist_snapshot();
     }
 
     pub fn handle_post_run_action(&mut self, run_id: &str, body: &Value) -> (u16, Value) {
@@ -980,6 +1219,7 @@ impl CoordState {
             "action": action,
             "state": new_state,
         }));
+        self.persist_snapshot();
         (200, json!({ "ok": true, "run_id": run_id, "action": action, "control": snapshot }))
     }
 

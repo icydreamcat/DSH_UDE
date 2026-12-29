@@ -126,6 +126,45 @@
   .pill.err .dot { background: var(--red); }
   .pill.info { border-color: rgba(56, 189, 248, 0.35); background: var(--accent-dim); color: var(--accent); }
   .pill.purple { border-color: rgba(192, 132, 252, 0.35); background: var(--purple-dim); color: var(--purple); }
+  .control-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+    margin-top: 8px;
+  }
+  .control-status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mono-path {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    word-break: break-all;
+  }
+  @keyframes ude-rec-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .pill.err .dot.rec-pulse {
+    box-shadow: 0 0 6px var(--red);
+    animation: ude-rec-pulse 1.1s ease-in-out infinite;
+  }
+  .select-with-btn {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .select-with-btn select { flex: 1; min-width: 0; }
 
   /* Tabs */
   .tabs-bar {
@@ -549,6 +588,243 @@
   }
   .stat-label { font-size: 11px; color: var(--text-muted); }
   .stat-num { font-size: 18px; font-weight: 600; font-family: var(--mono); color: var(--text); }
+
+  /* Matrix, collapsible details, probe bar, log viewer */
+  .matrix-table th, .matrix-table td { padding: 7px 8px; vertical-align: middle; }
+  .matrix-role-cell { min-width: 150px; }
+  .matrix-role-name { font-weight: 600; font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .matrix-table input[type="text"], .matrix-table select { padding: 5px 7px; font-size: 12px; }
+  .matrix-enable { display: flex; align-items: center; justify-content: center; }
+
+  details.details-panel {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    margin-top: 12px;
+  }
+  details.details-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--text);
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  details.details-panel summary::-webkit-details-marker { display: none; }
+  details.details-panel summary::after {
+    content: "▸";
+    color: var(--text-muted);
+    font-size: 11px;
+    transition: transform 0.15s;
+  }
+  details.details-panel[open] summary::after { transform: rotate(90deg); }
+  .details-body { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+
+  .probe-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .log-drawer {
+    margin-top: 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .log-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .log-pre {
+    background: #070a0e;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 280px;
+    overflow-y: auto;
+    margin: 0;
+  }
+  .preview-box {
+    margin-top: 10px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .hidden { display: none !important; }
+  .bin-group {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 10px;
+    background: rgba(255,255,255,0.015);
+  }
+  .bin-group-title {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 7px;
+  }
+  .info-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: var(--accent-dim);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .info-banner-icon {
+    color: var(--accent);
+    font-weight: 700;
+    font-family: var(--mono);
+    flex-shrink: 0;
+  }
+  .matrix-stage-row td {
+    background: rgba(56, 189, 248, 0.06);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 11.5px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border);
+  }
+  .matrix-row-disabled {
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .matrix-row-disabled .matrix-role-title {
+    color: var(--text-dim);
+  }
+  .model-select-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 195px;
+  }
+  .model-custom-input {
+    margin-top: 2px;
+  }
+  .harness-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .harness-summary-card {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .harness-summary-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .harness-summary-meta {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    word-break: break-all;
+  }
+  .ps-roles-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ps-roles-grid .checkbox-row {
+    height: auto;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  /* Global Live Context Bar */
+  .context-bar {
+    position: sticky;
+    top: 47px;
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 20px;
+    background: rgba(17, 24, 34, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    font-size: 11.5px;
+  }
+  .context-bar-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ctx-pill-btn {
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, transform 0.08s;
+  }
+  .ctx-pill-btn:hover {
+    border-color: var(--accent);
+    filter: brightness(1.08);
+  }
+  .ctx-run-select {
+    width: auto;
+    min-width: 110px;
+    max-width: 190px;
+    padding: 2px 7px;
+    font-size: 11.5px;
+    font-family: var(--mono);
+    height: 24px;
+  }
+  .ctx-label {
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .btn-xs {
+    padding: 2px 8px;
+    font-size: 11px;
+    height: 24px;
+  }
+  .inline-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .flash-highlight {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius);
+  }
+  .matrix-dispatch-cell {
+    white-space: nowrap;
+    text-align: right;
+  }
 </style>
 </head>
 <body>
@@ -557,12 +833,12 @@
   <div class="brand">
     <span class="brand-mark">U</span>
     <div>
-      <div class="brand-title" data-i18n="appTitle">UDE Cross-Harness Web Studio</div>
-      <div class="brand-sub" id="server-version">schema v2</div>
+      <div class="brand-title" data-i18n="appTitle">UDE 跨 Harness Web Studio</div>
+      <div class="brand-sub" id="server-version" data-i18n="schemaSubtitle">协议 v2</div>
     </div>
   </div>
   <div class="topbar-right">
-    <span class="pill warn" id="sse-badge"><span class="dot"></span><span id="sse-text">Connecting...</span></span>
+    <span class="pill warn" id="sse-badge"><span class="dot"></span><span id="sse-text">连接中...</span></span>
     <span class="pill info" id="rev-pill">rev: -</span>
     <button class="btn btn-sm" id="btn-lang" type="button">EN / 中文</button>
     <button class="btn btn-sm" id="btn-refresh-all" type="button" data-i18n="refresh">刷新</button>
@@ -573,7 +849,25 @@
   <button class="tab-btn active" type="button" role="tab" data-tab="settings" data-i18n="tabSettings">设置与路由</button>
   <button class="tab-btn" type="button" role="tab" data-tab="monitor" data-i18n="tabMonitor">实时协同监控</button>
   <button class="tab-btn" type="button" role="tab" data-tab="controls" data-i18n="tabControls">人工干预控制台</button>
+  <button class="tab-btn" type="button" role="tab" data-tab="dispatcher" data-i18n="tabDispatcher">并发调度器</button>
 </nav>
+
+<div class="context-bar" id="global-context-bar">
+  <div class="context-bar-group">
+    <button class="pill info ctx-pill-btn" type="button" id="ctx-mode-pill" data-i18n-title="ctxModeTip" title="点击跳转到设置与路由">-</button>
+    <span class="ctx-label" data-i18n="ctxRunLabel">当前运行:</span>
+    <select class="ctx-run-select" id="ctx-run-select" aria-label="activeRunId">
+      <option value="default">default</option>
+    </select>
+    <span class="pill" id="ctx-run-state">-</span>
+    <button class="btn btn-xs btn-warn" type="button" id="ctx-run-toggle" data-i18n="ctxPause">暂停</button>
+  </div>
+  <div class="context-bar-group">
+    <button class="pill info ctx-pill-btn" type="button" id="ctx-conc-pill">运行中 0 / 3 · 排队 0</button>
+    <button class="pill warn ctx-pill-btn" type="button" id="ctx-pending-pill">待裁决 0 · 待审阅 0</button>
+    <button class="pill err ctx-pill-btn hidden" type="button" id="ctx-unsaved-btn" data-i18n="ctxUnsaved">设置未保存 · 立即保存</button>
+  </div>
+</div>
 
 <main class="container">
 
@@ -592,6 +886,33 @@
       </div>
 
       <form id="settings-form">
+        <!-- General -->
+        <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secGeneral">通用 (General)</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="f-workspace"><span data-i18n="genWorkspace">工作区目录</span><span class="field-hint">workspace</span></label>
+            <input type="text" id="f-workspace" data-i18n-placeholder="phWorkspace" placeholder="留空则使用 UDE_WORKSPACE">
+          </div>
+          <div class="field">
+            <label for="f-output"><span data-i18n="genOutput">输出目录</span><span class="field-hint">output</span></label>
+            <input type="text" id="f-output" placeholder="output">
+          </div>
+          <div class="field">
+            <label for="f-cache"><span data-i18n="genCache">缓存目录</span><span class="field-hint">cache</span></label>
+            <input type="text" id="f-cache" placeholder="output/cache">
+          </div>
+          <div class="field">
+            <label for="f-ffmpeg"><span data-i18n="genFfmpeg">FFmpeg 路径</span><span class="field-hint">ffmpeg</span></label>
+            <input type="text" id="f-ffmpeg" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+          </div>
+          <div class="field">
+            <label for="f-vulkanDll"><span data-i18n="genVulkanDll">Vulkan 动态库</span><span class="field-hint">vulkanDll</span></label>
+            <input type="text" id="f-vulkanDll" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
         <div class="grid-2">
           <!-- Design & Block Strategy -->
           <div>
@@ -600,9 +921,9 @@
               <div class="field">
                 <label for="f-designMode"><span data-i18n="designMode">设计模式</span><span class="field-hint">designMode</span></label>
                 <select id="f-designMode">
-                  <option value="rules">rules</option>
-                  <option value="free">free</option>
-                  <option value="tool">tool</option>
+                  <option value="simple" data-i18n="modeSimple">DSH 简单模式</option>
+                  <option value="pro" data-i18n="modePro">UDE 专业模式</option>
+                  <option value="free" data-i18n="modeFree">自由模式</option>
                 </select>
               </div>
               <div class="field">
@@ -618,17 +939,17 @@
               <div class="field">
                 <label for="f-blockStrategy"><span data-i18n="blockStrategy">分块策略</span><span class="field-hint">blockStrategy</span></label>
                 <select id="f-blockStrategy">
-                  <option value="single">single</option>
-                  <option value="pool">pool</option>
-                  <option value="split">split</option>
+                  <option value="single" data-i18n="bsSingle">single — 单会话隔离</option>
+                  <option value="pool" data-i18n="bsPool">pool — 常驻池</option>
+                  <option value="split" data-i18n="bsSplit">split — 设计与执行分离</option>
                 </select>
               </div>
               <div class="field">
                 <label for="f-supervisionMode"><span data-i18n="supervisionMode">监督模式</span><span class="field-hint">supervisionMode</span></label>
                 <select id="f-supervisionMode">
-                  <option value="auto">auto</option>
-                  <option value="confirm_lead">confirm_lead</option>
-                  <option value="confirm_final">confirm_final</option>
+                  <option value="auto" data-i18n="supAuto">auto — 全自动</option>
+                  <option value="confirm_lead" data-i18n="supConfirmLead">confirm_lead — Lead 方案确认</option>
+                  <option value="confirm_final" data-i18n="supConfirmFinal">confirm_final — 终稿确认</option>
                 </select>
               </div>
             </div>
@@ -656,39 +977,121 @@
             </div>
           </div>
 
-          <!-- Role Routes -->
+          <!-- Concurrency Controls -->
           <div>
-            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secRoutes">跨 Harness 角色路由 (roleRoutes)</h3>
-            <datalist id="harness-options">
-              <option value="dsh"></option>
-              <option value="agy"></option>
-              <option value="codex"></option>
-              <option value="custom"></option>
-            </datalist>
+            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secConcurrency">并发器控制 (Concurrency)</h3>
             <div class="grid-2">
               <div class="field">
-                <label for="f-route-lead"><span>Lead</span><span class="field-hint">roleRoutes.lead</span></label>
-                <input type="text" id="f-route-lead" list="harness-options" placeholder="dsh / agy / codex / custom">
+                <label for="f-maxParallelWorkers"><span data-i18n="maxParallelWorkers">最大并行 Worker</span><span class="field-hint">1..12</span></label>
+                <input type="number" id="f-maxParallelWorkers" min="1" max="12" step="1">
               </div>
               <div class="field">
-                <label for="f-route-blockDesigner"><span>Block Designer</span><span class="field-hint">roleRoutes.blockDesigner</span></label>
-                <input type="text" id="f-route-blockDesigner" list="harness-options" placeholder="dsh / agy / codex / custom">
+                <label for="f-defaultTimeoutSec"><span data-i18n="defaultTimeoutSec">默认超时 (秒)</span><span class="field-hint">15..3600</span></label>
+                <input type="number" id="f-defaultTimeoutSec" min="15" max="3600" step="15">
               </div>
-              <div class="field">
-                <label for="f-route-blockExecutor"><span>Block Executor</span><span class="field-hint">roleRoutes.blockExecutor</span></label>
-                <input type="text" id="f-route-blockExecutor" list="harness-options" placeholder="dsh / agy / codex / custom">
+            </div>
+            <div class="field">
+              <label><span data-i18n="autoSpawnOnDispatch">派发时自动拉起</span><span class="field-hint">concurrency.autoSpawnOnDispatch</span></label>
+              <label class="checkbox-row" for="f-autoSpawnOnDispatch">
+                <input type="checkbox" id="f-autoSpawnOnDispatch">
+                <span data-i18n="autoSpawnLabel">POST /api/coord/dispatch 确认后自动入队并发 Worker</span>
+              </label>
+            </div>
+            <div class="card-sub" style="margin-top:6px;" data-i18n="concurrencyHint">调整后保存立即生效；Worker 池状态可在「并发调度器」标签页实时查看与管理。</div>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+        <!-- 11-Agent Canonical Water-Life Roster Matrix -->
+        <div class="card-header" style="margin-bottom:8px;">
+          <div>
+            <h3 class="card-title" data-i18n="secRoutes">11 代理全量角色矩阵 (agentProfiles &amp; roleRoutes)</h3>
+            <div class="card-sub" data-i18n="matrixSub">保存时自动同步 roleRoutes；模型下拉严格来自实时探测的 Harness 可用模型</div>
+          </div>
+          <button class="btn btn-sm" type="button" id="btn-matrix-probe" data-i18n="probeHarnesses">重新探测 Harness 与模型</button>
+        </div>
+        <div class="info-banner" role="note">
+          <span class="info-banner-icon">i</span>
+          <div data-i18n="solverBanner">规则路由求解器（ude-service::skills::assign_skills）是确定性 Rust 代码，并非 LLM 代理，因此不占用模型配置。未启用的角色在此保留透明可见；在启用前，POST /api/coord/dispatch 会拒绝拉起它们（ERR_ROLE_DISABLED）。</div>
+        </div>
+        <div class="table-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th data-i18n="colRole">角色 / 状态 / 可用性</th>
+                <th data-i18n="colHarness">Harness</th>
+                <th data-i18n="colModel">模型 (实时探测)</th>
+                <th data-i18n="colPreset">预设 (Preset)</th>
+                <th style="text-align:center;" data-i18n="colEnabled">启用</th>
+                <th style="text-align:right;" data-i18n="colJobActions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="role-matrix-tbody">
+              <tr><td colspan="6" class="empty" data-i18n="loading">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="harness-summary-grid" id="harness-probe-summary"></div>
+
+        <!-- Collapsible Harness Binaries Override -->
+        <details class="details-panel" id="details-harness-binaries">
+          <summary data-i18n="secBinaries">Harness 可执行文件覆写 (harnessBinaries)</summary>
+          <div class="details-body">
+            <div class="grid-3">
+              <div class="bin-group">
+                <div class="bin-group-title">dsh</div>
+                <div class="field">
+                  <label for="f-bin-dsh-cmd"><span>cmd</span></label>
+                  <input type="text" id="f-bin-dsh-cmd" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+                </div>
+                <div class="field">
+                  <label for="f-bin-dsh-profile"><span>profile</span></label>
+                  <input type="text" id="f-bin-dsh-profile" placeholder="headless">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="f-bin-dsh-patchFile"><span>patchFile</span></label>
+                  <input type="text" id="f-bin-dsh-patchFile" data-i18n-placeholder="phOptional" placeholder="可选">
+                </div>
               </div>
-              <div class="field">
-                <label for="f-route-reviewer"><span>Reviewer</span><span class="field-hint">roleRoutes.reviewer</span></label>
-                <input type="text" id="f-route-reviewer" list="harness-options" placeholder="dsh / agy / codex / custom">
+              <div class="bin-group">
+                <div class="bin-group-title">codex</div>
+                <div class="field">
+                  <label for="f-bin-codex-cmd"><span>cmd</span></label>
+                  <input type="text" id="f-bin-codex-cmd" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="f-bin-codex-sandbox"><span>sandbox</span></label>
+                  <input type="text" id="f-bin-codex-sandbox" placeholder="workspace-write">
+                </div>
               </div>
-              <div class="field">
-                <label for="f-route-pm"><span>PM</span><span class="field-hint">roleRoutes.pm</span></label>
-                <input type="text" id="f-route-pm" list="harness-options" placeholder="dsh / agy / codex / custom">
+              <div class="bin-group">
+                <div class="bin-group-title">agy / claude</div>
+                <div class="field">
+                  <label for="f-bin-agy-cmd"><span>agy.cmd</span></label>
+                  <input type="text" id="f-bin-agy-cmd" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="f-bin-claude-cmd"><span>claude.cmd</span></label>
+                  <input type="text" id="f-bin-claude-cmd" data-i18n-placeholder="phAutoDetect" placeholder="自动探测">
+                </div>
+              </div>
+            </div>
+            <div class="bin-group" style="margin-top:10px;">
+              <div class="bin-group-title">custom</div>
+              <div class="grid-2">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="f-bin-custom-cmd"><span>cmd</span></label>
+                  <input type="text" id="f-bin-custom-cmd" placeholder="my-harness-cli">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="f-bin-custom-argsTemplate"><span>argsTemplate</span><span class="field-hint" data-i18n="argsTemplateHint">逗号分隔或 JSON 数组</span></label>
+                  <input type="text" id="f-bin-custom-argsTemplate" placeholder="--model, {model}, --prompt, {prompt}">
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </details>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
 
@@ -702,9 +1105,9 @@
           <div class="field">
             <label for="f-gpuMode"><span data-i18n="gpuMode">GPU 模式</span><span class="field-hint">gpuMode</span></label>
             <select id="f-gpuMode">
-              <option value="auto">auto</option>
-              <option value="discrete">discrete</option>
-              <option value="integrated">integrated</option>
+              <option value="auto" data-i18n="gpuAuto">auto — 自动</option>
+              <option value="discrete" data-i18n="gpuDiscrete">discrete — 独立显卡</option>
+              <option value="integrated" data-i18n="gpuIntegrated">integrated — 集成显卡</option>
             </select>
           </div>
           <div class="field">
@@ -714,9 +1117,9 @@
           <div class="field">
             <label for="f-rtMode"><span data-i18n="rtMode">光追模式</span><span class="field-hint">rtMode</span></label>
             <select id="f-rtMode">
-              <option value="off">off</option>
-              <option value="engine">engine</option>
-              <option value="vulkan">vulkan</option>
+              <option value="off" data-i18n="rtOff">off — 关闭</option>
+              <option value="engine" data-i18n="rtEngine">engine — 引擎光追</option>
+              <option value="vulkan" data-i18n="rtVulkan">vulkan — Vulkan 光追</option>
             </select>
           </div>
           <div class="field">
@@ -733,9 +1136,112 @@
           <div class="field">
             <label for="f-canvasPreset"><span data-i18n="canvasPreset">画布预设</span><span class="field-hint">canvasPreset</span></label>
             <select id="f-canvasPreset">
-              <option value="1080p">1080p</option>
-              <option value="4k">4k</option>
+              <option value="1080p" data-i18n="canvas1080p">1080p (1920×1080)</option>
+              <option value="4k" data-i18n="canvas4k">4K (3840×2160)</option>
             </select>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+        <!-- Recording & Recording Control -->
+        <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secRecording">录制 (Recording)</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="f-rec-source"><span data-i18n="recSource">视频源</span><span class="field-hint">recording.source</span></label>
+            <div class="select-with-btn">
+              <select id="f-rec-source">
+                <option value="desktop" data-i18n="recSourceDesktop">整个桌面</option>
+              </select>
+              <button class="btn btn-sm" type="button" id="btn-rec-refresh-sources" data-i18n="recRefreshSources">刷新源</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-rec-audio"><span data-i18n="recAudio">音频设备</span><span class="field-hint">recording.audio</span></label>
+            <select id="f-rec-audio">
+              <option value="none" data-i18n="recAudioNone">无音频</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-rec-codec"><span data-i18n="recCodec">编码格式</span><span class="field-hint">recording.codec</span></label>
+            <select id="f-rec-codec">
+              <option value="h264">h264</option>
+              <option value="h265">h265</option>
+              <option value="vp9">vp9</option>
+              <option value="prores">prores</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-rec-bitrateKbps"><span data-i18n="recBitrateKbps">码率 (kbps)</span><span class="field-hint">100..100000</span></label>
+            <input type="number" id="f-rec-bitrateKbps" min="100" max="100000" step="100" value="12000">
+          </div>
+          <div class="field">
+            <label for="f-rec-output"><span data-i18n="recOutput">录制输出目录</span><span class="field-hint">recording.output</span></label>
+            <input type="text" id="f-rec-output" placeholder="output/recordings">
+          </div>
+          <div class="field">
+            <label><span data-i18n="recAiAllowed">AI 录制权限</span><span class="field-hint">recording.aiAllowed</span></label>
+            <label class="checkbox-row" for="f-rec-aiAllowed">
+              <input type="checkbox" id="f-rec-aiAllowed">
+              <span data-i18n="recAiAllowedLabel">允许 AI 启动录制</span>
+            </label>
+          </div>
+        </div>
+        <div class="control-bar" id="rec-control-bar">
+          <div class="control-status">
+            <strong style="font-size:12px;" data-i18n="recControlTitle">录制控制</strong>
+            <span class="pill" id="rec-status-pill">
+              <span class="dot" id="rec-status-dot"></span>
+              <span id="rec-status-text" data-i18n="recIdle">未录制</span>
+            </span>
+            <span class="mono-path" id="rec-status-detail"></span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-primary" type="button" id="btn-rec-start" data-i18n="recStart">开始录制</button>
+            <button class="btn btn-sm btn-danger" type="button" id="btn-rec-stop" data-i18n="recStop" disabled>停止录制</button>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+        <!-- Fonts -->
+        <h3 class="card-title" style="margin-bottom:4px;" data-i18n="secFonts">字体 (Fonts)</h3>
+        <div class="card-sub" style="margin-bottom:6px;" data-i18n="fontsConfigureSub">主动配置字体：扫描本地字体并生成标注图页供视觉审阅使用</div>
+        <div class="control-bar" id="fonts-control-bar">
+          <div class="control-status">
+            <span class="pill" id="fonts-status-pill">
+              <span class="dot" id="fonts-status-dot"></span>
+              <span id="fonts-status-text" data-i18n="fontsMissing">未生成</span>
+            </span>
+            <span class="mono-path" id="fonts-dir-path"></span>
+            <span class="card-sub" id="fonts-error-detail" style="color:var(--red);"></span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" type="button" id="btn-fonts-build" data-i18n="fontsBuild">生成字体标注页</button>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+        <!-- Assets & AI Generation -->
+        <div class="grid-2">
+          <div>
+            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secAssets">素材 (Assets)</h3>
+            <div class="field" style="margin-bottom:0;">
+              <label for="f-assetRoots"><span data-i18n="assetRootsLabel">额外素材根目录（每行一个）</span><span class="field-hint">assetRoots</span></label>
+              <textarea id="f-assetRoots" rows="3" data-i18n-placeholder="phAssetRoots" placeholder="每行填写一个目录路径..."></textarea>
+            </div>
+          </div>
+          <div>
+            <h3 class="card-title" style="margin-bottom:10px;" data-i18n="secAiGen">AI 生成 (AI Generation)</h3>
+            <div class="field">
+              <label for="f-imageProvider"><span data-i18n="imageProvider">生图 provider</span><span class="field-hint">imageProvider</span></label>
+              <input type="text" id="f-imageProvider" data-i18n-placeholder="phImageProvider" placeholder="例如 openai / flux / local">
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="f-videoProvider"><span data-i18n="videoProvider">生视频 provider</span><span class="field-hint">videoProvider</span></label>
+              <input type="text" id="f-videoProvider" data-i18n-placeholder="phVideoProvider" placeholder="例如 runway / veo / local">
+            </div>
           </div>
         </div>
 
@@ -765,32 +1271,112 @@
 
   <!-- Tab 2: Live Coordination Monitor -->
   <section class="tab-panel" id="panel-monitor">
+    <!-- Pro Mode: Project Launch & Centralized Reply -->
+    <div class="card" id="pro-project-panel">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="proPanelTitle">专业模式：项目启动与集中回复</h2>
+          <div class="card-sub" data-i18n="proPanelSub">直接拉起 Lead / Specialist 启动项目，或统一回复开放会商线程与 Agent</div>
+        </div>
+        <span class="pill info" data-i18n="modePro">UDE 专业模式</span>
+      </div>
+      <div class="grid-2">
+        <!-- Start Project Form -->
+        <form id="project-start-form" class="item-box">
+          <div class="item-head" style="margin-bottom:8px;">
+            <span class="item-id" data-i18n="psTitle">启动项目 (Start Project)</span>
+          </div>
+          <div class="field">
+            <label for="ps-project-id"><span data-i18n="psProjectId">项目 ID</span><span class="field-hint" data-i18n="optional">可选</span></label>
+            <input type="text" id="ps-project-id" data-i18n-placeholder="phProjectId" placeholder="例如 demo-campaign">
+          </div>
+          <div class="field">
+            <label for="ps-brief"><span data-i18n="psBrief">项目简报 (brief)</span><span class="field-hint" data-i18n="required">必填</span></label>
+            <textarea id="ps-brief" rows="3" data-i18n-placeholder="phBrief" placeholder="描述项目目标、受众与交付要求..."></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label data-i18n="psInitialRoles">初始角色</label>
+              <div class="ps-roles-grid" id="ps-roles-container"></div>
+            </div>
+            <div class="field">
+              <label for="ps-specialty"><span data-i18n="psSpecialty">专项类型</span><span class="field-hint">specialty</span></label>
+              <select id="ps-specialty">
+                <option value="copy" data-i18n="specCopy">copy — 文案</option>
+                <option value="video" data-i18n="specVideo">video — 视频分镜</option>
+                <option value="audio" data-i18n="specAudio">audio — 音频声场</option>
+                <option value="web" data-i18n="specWeb">web — Web 交互</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
+            <label class="checkbox-row" style="height:auto;padding:5px 8px;" for="ps-spawn">
+              <input type="checkbox" id="ps-spawn" checked>
+              <span data-i18n="psSpawn">自动拉起 Worker (spawn)</span>
+            </label>
+            <button class="btn btn-primary btn-sm" type="submit" id="btn-project-start" data-i18n="psSubmit">启动项目</button>
+          </div>
+          <pre class="pre-box" id="project-start-result" style="margin-top:8px;max-height:110px;">-</pre>
+          <div class="inline-actions hidden" id="project-start-actions">
+            <button class="btn btn-sm" type="button" id="btn-ps-goto-dispatcher" data-i18n="btnViewWorkerJobs">查看并发任务 →</button>
+            <button class="btn btn-sm" type="button" id="btn-ps-goto-controls" data-i18n="btnControlRun">控制该运行 →</button>
+          </div>
+        </form>
+
+        <!-- Centralized Reply Form -->
+        <form id="project-reply-form" class="item-box">
+          <div class="item-head" style="margin-bottom:8px;">
+            <span class="item-id" data-i18n="prTitle">集中回复 / 裁决 (Centralized Reply)</span>
+          </div>
+          <div class="field">
+            <label for="pr-target"><span data-i18n="prTarget">回复目标</span><span class="field-hint">thread:* / agent:*</span></label>
+            <select id="pr-target">
+              <option value="">-</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pr-message"><span data-i18n="prMessage">回复 / 裁决内容 (message)</span><span class="field-hint" data-i18n="required">必填</span></label>
+            <textarea id="pr-message" rows="4" data-i18n-placeholder="phReplyMessage" placeholder="输入给会商线程或代理的回复/裁决..."></textarea>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
+            <label class="checkbox-row" style="height:auto;padding:5px 8px;" for="pr-spawn">
+              <input type="checkbox" id="pr-spawn">
+              <span data-i18n="prSpawn">直发 Agent 时自动拉起 (spawn)</span>
+            </label>
+            <button class="btn btn-primary btn-sm" type="submit" id="btn-project-reply" data-i18n="prSubmit">发送回复</button>
+          </div>
+          <div class="card-sub" id="project-reply-status" style="margin-top:8px;"></div>
+        </form>
+      </div>
+    </div>
+
     <div class="stat-row" id="monitor-stats">
-      <div class="stat-chip"><div class="stat-label">Agents</div><div class="stat-num" id="st-agents">0</div></div>
-      <div class="stat-chip"><div class="stat-label">Handoffs</div><div class="stat-num" id="st-handoffs">0</div></div>
-      <div class="stat-chip"><div class="stat-label">Receipts</div><div class="stat-num" id="st-receipts">0</div></div>
-      <div class="stat-chip"><div class="stat-label">Consults</div><div class="stat-num" id="st-consults">0</div></div>
-      <div class="stat-chip"><div class="stat-label">Review Queue</div><div class="stat-num" id="st-reviews">0</div></div>
+      <div class="stat-chip"><div class="stat-label" data-i18n="statAgents">代理数</div><div class="stat-num" id="st-agents">0</div></div>
+      <div class="stat-chip"><div class="stat-label" data-i18n="statHandoffs">交接单</div><div class="stat-num" id="st-handoffs">0</div></div>
+      <div class="stat-chip"><div class="stat-label" data-i18n="statReceipts">回执</div><div class="stat-num" id="st-receipts">0</div></div>
+      <div class="stat-chip"><div class="stat-label" data-i18n="statConsults">会商线程</div><div class="stat-num" id="st-consults">0</div></div>
+      <div class="stat-chip"><div class="stat-label" data-i18n="statReviews">审查队列</div><div class="stat-num" id="st-reviews">0</div></div>
     </div>
 
     <div class="grid-2">
       <!-- Agents -->
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title" data-i18n="agentsTitle">Agents</h2>
+          <h2 class="card-title" data-i18n="agentsTitle">代理列表</h2>
           <span class="card-sub" data-i18n="redactedNote">已脱敏视图 (无 token)</span>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>agent_id</th>
-                <th>role</th>
-                <th>scope_id</th>
+                <th data-i18n="colAgentId">代理 ID</th>
+                <th data-i18n="colAgentRole">角色</th>
+                <th data-i18n="colScopeId">作用域</th>
+                <th style="text-align:right;" data-i18n="colJobActions">操作</th>
               </tr>
             </thead>
             <tbody id="agents-tbody">
-              <tr><td colspan="3" class="empty">-</td></tr>
+              <tr><td colspan="4" class="empty">-</td></tr>
             </tbody>
           </table>
         </div>
@@ -799,7 +1385,7 @@
       <!-- Receipts -->
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title" data-i18n="receiptsTitle">Receipts (回执)</h2>
+          <h2 class="card-title" data-i18n="receiptsTitle">回执 (Receipts)</h2>
         </div>
         <div class="item-list" id="receipts-list">
           <div class="empty">-</div>
@@ -810,11 +1396,11 @@
     <!-- Handoffs -->
     <div class="card">
       <div class="card-header">
-        <h2 class="card-title" data-i18n="handoffsTitle">Handoffs (交接单与声明)</h2>
+        <h2 class="card-title" data-i18n="handoffsTitle">交接单与声明 (Handoffs)</h2>
         <div class="item-meta">
-          <span class="pill warn">open_question</span>
-          <span class="pill purple">design_promise</span>
-          <span class="pill err">hard_bound</span>
+          <span class="pill warn" data-i18n="authOpenQuestion">待定问题 (open_question)</span>
+          <span class="pill purple" data-i18n="authDesignPromise">设计承诺 (design_promise)</span>
+          <span class="pill err" data-i18n="authHardBound">硬约束 (hard_bound)</span>
         </div>
       </div>
       <div class="item-list" id="handoffs-list">
@@ -822,8 +1408,7 @@
       </div>
     </div>
 
-    <div class="grid-2">
-      <!-- Consult Threads -->
+    <div class="grid-2" id="consults-reviews-grid">
       <div class="card">
         <div class="card-header">
           <h2 class="card-title" data-i18n="consultsTitle">Consult Threads (会商线程)</h2>
@@ -881,12 +1466,12 @@
         </div>
         <div class="grid-2">
           <div class="field">
-            <label for="c-gate"><span data-i18n="gateOptional">Gate (可选)</span><span class="field-hint">approve_gate</span></label>
-            <input type="text" id="c-gate" placeholder="lead / final / ...">
+            <label for="c-gate"><span data-i18n="gateOptional">关口 (可选)</span><span class="field-hint">approve_gate</span></label>
+            <input type="text" id="c-gate" data-i18n-placeholder="phGate" placeholder="lead / final / ...">
           </div>
           <div class="field">
             <label for="c-reason"><span data-i18n="reasonOptional">原因 / 备注 (可选)</span><span class="field-hint">reason</span></label>
-            <input type="text" id="c-reason" placeholder="operator note">
+            <input type="text" id="c-reason" data-i18n-placeholder="phReason" placeholder="操作员备注">
           </div>
         </div>
         <div class="btn-row" style="margin-top:6px;">
@@ -912,7 +1497,7 @@
           </div>
           <div class="field">
             <label for="r-reason"><span data-i18n="repairReason">修复原因</span><span class="field-hint">reason</span></label>
-            <textarea id="r-reason" placeholder="Describe the issue to repair..."></textarea>
+            <textarea id="r-reason" data-i18n-placeholder="phRepairReason" placeholder="描述需要定向修复的问题..."></textarea>
           </div>
           <div class="btn-row">
             <button class="btn btn-primary" type="submit" id="btn-dispatch-repair" data-i18n="dispatchRepair">派发修复 (Dispatch Repair)</button>
@@ -930,10 +1515,10 @@
         <table>
           <thead>
             <tr>
-              <th>run_id</th>
-              <th>state</th>
-              <th>gate</th>
-              <th>reason / updated</th>
+              <th data-i18n="colRunId">运行 ID</th>
+              <th data-i18n="colRunState">状态</th>
+              <th data-i18n="colRunGate">关口</th>
+              <th data-i18n="colRunDetail">原因 / 更新时间</th>
             </tr>
           </thead>
           <tbody id="run-controls-tbody">
@@ -954,6 +1539,139 @@
     </div>
   </section>
 
+  <!-- Tab 4: Concurrent Dispatcher -->
+  <section class="tab-panel" id="panel-dispatcher">
+    <!-- Live Harness Probe Bar -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="probeBarTitle">实时 Harness 可用性探测 (Live Harness Probe)</h2>
+          <div class="card-sub">GET /api/dispatcher/harnesses</div>
+        </div>
+        <button class="btn btn-sm" type="button" id="btn-probe-harnesses" data-i18n="probeHarnesses">重新探测 Harness 与模型</button>
+      </div>
+      <div class="probe-bar" id="harness-probe-bar"></div>
+    </div>
+
+    <!-- Interactive Dispatch & Wake Launcher -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="launcherTitle">交互式派发与唤醒</h2>
+          <div class="card-sub">POST /api/coord/dispatch (X-Studio-Token)</div>
+        </div>
+      </div>
+      <form id="dispatch-form">
+        <div class="grid-3">
+          <div class="field">
+            <label for="d-role"><span data-i18n="dispRole">角色 (role)</span></label>
+            <select id="d-role"></select>
+          </div>
+          <div class="field">
+            <label for="d-harness"><span data-i18n="dispHarness">Harness 覆写</span></label>
+            <select id="d-harness"></select>
+          </div>
+          <div class="field">
+            <label for="d-model"><span data-i18n="dispModel">模型覆写 (实时探测)</span></label>
+            <div class="model-select-wrap">
+              <select id="d-model"></select>
+              <input type="text" id="d-model-custom" class="model-custom-input hidden" data-i18n-placeholder="customModelPlaceholder" placeholder="输入自定义模型 ID...">
+            </div>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="d-agent-id"><span data-i18n="dispAgentId">代理 ID (agent_id)</span><span class="field-hint" data-i18n="optional">可选</span></label>
+            <input type="text" id="d-agent-id" data-i18n-placeholder="phAgentId" placeholder="留空自动生成">
+          </div>
+          <div class="field">
+            <label for="d-scope-id"><span data-i18n="dispScopeId">作用域 (scope_id)</span><span class="field-hint" data-i18n="optional">可选</span></label>
+            <input type="text" id="d-scope-id" data-i18n-placeholder="phScopeId" placeholder="main / block-01">
+          </div>
+          <div class="field">
+            <label for="d-specialty"><span data-i18n="dispSpecBlock">专长 / 区块类型</span><span class="field-hint" data-i18n="optional">可选</span></label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="d-specialty" data-i18n-placeholder="phSpecialty" placeholder="专长">
+              <input type="text" id="d-block-type" data-i18n-placeholder="phBlockType" placeholder="区块类型">
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="d-message"><span data-i18n="dispMessage">PM 任务简报 (message)</span></label>
+          <textarea id="d-message" data-i18n-placeholder="phDispMessage" placeholder="给被派发代理的简明任务说明..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="btn-dispatch-preview" data-i18n="btnPreviewSkills">预览技能分配 (confirm=false)</button>
+          <button class="btn btn-primary" type="submit" id="btn-dispatch-wake" data-i18n="btnDispatchWake">派发并唤醒 (confirm=true, spawn=true)</button>
+        </div>
+      </form>
+      <div class="preview-box hidden" id="dispatch-result-box">
+        <div class="log-drawer-head">
+          <span class="card-title" id="dispatch-result-title" data-i18n="dispatchResultTitle">派发结果</span>
+          <div class="btn-row">
+            <button class="btn btn-sm hidden" type="button" id="btn-dispatch-goto-monitor" data-i18n="btnViewInMonitor">去协同监控查看 →</button>
+            <button class="btn btn-sm" type="button" id="btn-close-dispatch-result" data-i18n="close">关闭</button>
+          </div>
+        </div>
+        <pre class="pre-box" id="dispatch-result-pre">-</pre>
+      </div>
+    </div>
+
+    <!-- Live Worker Pool Table -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" data-i18n="workerPoolTitle">实时 Worker 池</h2>
+          <div class="card-sub">GET /api/dispatcher/jobs</div>
+        </div>
+        <div class="btn-row">
+          <label class="checkbox-row" style="padding:3px 8px;height:26px;font-size:11.5px;" for="wp-filter-run">
+            <input type="checkbox" id="wp-filter-run">
+            <span data-i18n="wpFilterCurrentRun">仅看当前 Run</span>
+          </label>
+          <span class="pill info" id="wp-running">运行中: 0 / 3</span>
+          <span class="pill warn" id="wp-queued">排队中: 0</span>
+          <span class="pill ok" id="wp-finished">已完成: 0</span>
+          <span class="pill err" id="wp-failed">失败: 0</span>
+          <button class="btn btn-sm" type="button" id="btn-refresh-jobs" data-i18n="refresh">刷新</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="colJobId">任务 ID</th>
+              <th data-i18n="colAgentId">代理 ID</th>
+              <th data-i18n="colAgentRole">角色</th>
+              <th data-i18n="colHarness">Harness</th>
+              <th data-i18n="colJobModel">模型</th>
+              <th data-i18n="colJobStatus">状态</th>
+              <th data-i18n="colJobElapsed">耗时</th>
+              <th data-i18n="colJobActions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="worker-jobs-tbody">
+            <tr><td colspan="8" class="empty">-</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="log-drawer hidden" id="worker-log-drawer">
+        <div class="log-drawer-head">
+          <div class="card-title">
+            <span data-i18n="workerLogTitle">Worker 日志</span>
+            <span class="pill mono" id="worker-log-id">-</span>
+            <span class="pill" id="worker-log-status">-</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" type="button" id="btn-refresh-log" data-i18n="refresh">刷新</button>
+            <button class="btn btn-sm" type="button" id="btn-close-log" data-i18n="close">关闭</button>
+          </div>
+        </div>
+        <pre class="log-pre" id="worker-log-pre">-</pre>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <div class="toast-wrap" id="toast-wrap"></div>
@@ -965,20 +1683,239 @@
   const STUDIO_TOKEN = "__UDE_STUDIO_TOKEN__";
   const MAX_EVENTS = 80;
   const REFRESH_DEBOUNCE_MS = 350;
+  const CUSTOM_MODEL_VALUE = "__custom__";
+
+  const HARNESS_LIST = ["host", "dsh", "codex", "agy", "agy-conv", "claude", "custom"];
+
+  const STAGES = [
+    { id: "stage1", i18nKey: "stage1Title", roles: ["facet", "pm"] },
+    { id: "stage2", i18nKey: "stage2Title", roles: ["specialistCopy", "specialistVideo", "specialistAudio", "specialistWeb"] },
+    { id: "stage3", i18nKey: "stage3Title", roles: ["lead", "blockDesigner", "blockExecutor"] },
+    { id: "stage4", i18nKey: "stage4Title", roles: ["reviewer", "fontReview"] }
+  ];
+
+  const ROSTER = {
+    facet: {
+      key: "facet",
+      dispatchRole: "facet",
+      preset: "ude-facet",
+      defaultHarness: "host",
+      defaultEnabled: false,
+      zh: "特征提取器 (Facet)",
+      en: "Facet Extractor (Facet)"
+    },
+    pm: {
+      key: "pm",
+      dispatchRole: "pm",
+      preset: "ude-pm",
+      defaultHarness: "host",
+      defaultEnabled: true,
+      zh: "总控编排 (PM)",
+      en: "Orchestrator (PM)"
+    },
+    specialistCopy: {
+      key: "specialistCopy",
+      dispatchRole: "specialist-copy",
+      specialty: "copy",
+      preset: "ude-specialist",
+      defaultHarness: "dsh",
+      defaultEnabled: true,
+      zh: "文案专项 (Copy · X-CP01)",
+      en: "Copy Specialist (X-CP01)"
+    },
+    specialistVideo: {
+      key: "specialistVideo",
+      dispatchRole: "specialist-video",
+      specialty: "video",
+      preset: "ude-specialist",
+      defaultHarness: "dsh",
+      defaultEnabled: false,
+      zh: "视频专项 (Video-TA · X-VD01)",
+      en: "Video-TA Specialist (X-VD01)"
+    },
+    specialistAudio: {
+      key: "specialistAudio",
+      dispatchRole: "specialist-audio",
+      specialty: "audio",
+      preset: "ude-specialist",
+      defaultHarness: "dsh",
+      defaultEnabled: false,
+      zh: "音频专项 (Audio · X-AU01)",
+      en: "Audio Specialist (X-AU01)"
+    },
+    specialistWeb: {
+      key: "specialistWeb",
+      dispatchRole: "specialist-web",
+      specialty: "web",
+      preset: "ude-specialist",
+      defaultHarness: "dsh",
+      defaultEnabled: false,
+      zh: "Web 交互专项 (Web · X-WB01)",
+      en: "Web Specialist (X-WB01)"
+    },
+    lead: {
+      key: "lead",
+      dispatchRole: "design-lead",
+      preset: "ude-lead",
+      defaultHarness: "dsh",
+      defaultEnabled: true,
+      zh: "设计总控 (Design Lead)",
+      en: "Design Lead"
+    },
+    blockDesigner: {
+      key: "blockDesigner",
+      dispatchRole: "block-designer",
+      preset: "ude-block-designer",
+      defaultHarness: "dsh",
+      defaultEnabled: true,
+      zh: "区块设计师 (Block Designer)",
+      en: "Block Designer"
+    },
+    blockExecutor: {
+      key: "blockExecutor",
+      dispatchRole: "block-executor",
+      preset: "ude-block-executor",
+      defaultHarness: "dsh",
+      defaultEnabled: true,
+      zh: "区块执行器 (Block Executor)",
+      en: "Block Executor"
+    },
+    reviewer: {
+      key: "reviewer",
+      dispatchRole: "reviewer",
+      preset: "ude-reviewer",
+      defaultHarness: "dsh",
+      defaultEnabled: true,
+      zh: "视觉审阅员 (Visual Reviewer)",
+      en: "Visual Reviewer"
+    },
+    fontReview: {
+      key: "fontReview",
+      dispatchRole: "font-review",
+      preset: "font-review",
+      defaultHarness: "dsh",
+      defaultEnabled: false,
+      zh: "字体标注代理 (Font Review)",
+      en: "Font Review Agent"
+    }
+  };
+
+  const ROLE_KEYS = STAGES.reduce(function (acc, st) {
+    return acc.concat(st.roles);
+  }, []);
+
+  const START_ROLE_KEYS = ["lead", "specialistCopy", "specialistVideo", "specialistAudio", "specialistWeb", "facet"];
+
+  const DISPATCH_ROLE_TO_KEY = {
+    "facet": "facet",
+    "pm": "pm",
+    "specialist-copy": "specialistCopy",
+    "specialist_copy": "specialistCopy",
+    "copy": "specialistCopy",
+    "specialist": "specialistCopy",
+    "specialist-video": "specialistVideo",
+    "specialist_video": "specialistVideo",
+    "video": "specialistVideo",
+    "specialist-audio": "specialistAudio",
+    "specialist_audio": "specialistAudio",
+    "audio": "specialistAudio",
+    "specialist-web": "specialistWeb",
+    "specialist_web": "specialistWeb",
+    "web": "specialistWeb",
+    "design-lead": "lead",
+    "lead": "lead",
+    "block-designer": "blockDesigner",
+    "designer": "blockDesigner",
+    "block-executor": "blockExecutor",
+    "executor": "blockExecutor",
+    "reviewer": "reviewer",
+    "font-review": "fontReview",
+    "font_review": "fontReview",
+    "fontreview": "fontReview"
+  };
 
   const I18N = {
     zh: {
       appTitle: "UDE 跨 Harness Web Studio",
+      schemaSubtitle: "协议 v2",
       tabSettings: "设置与路由",
       tabMonitor: "实时协同监控",
       tabControls: "人工干预控制台",
+      tabDispatcher: "并发调度器",
       refresh: "刷新",
+      loading: "加载中...",
       sseConnected: "SSE 已连接",
       sseReconnecting: "SSE 重连中...",
       settingsHeader: "配置中心 (Settings & Harness Routing)",
       settingsSub: "保存后即时写入 /api/settings，并随 SSE settings_updated 自动同步",
       secDesign: "设计与分块策略",
       designMode: "设计模式",
+      modeSimple: "DSH 简单模式",
+      modePro: "UDE 专业模式",
+      modeFree: "自由模式",
+      bsSingle: "single — 单会话隔离",
+      bsPool: "pool — 常驻池",
+      bsSplit: "split — 设计与执行分离",
+      supAuto: "auto — 全自动",
+      supConfirmLead: "confirm_lead — Lead 方案确认",
+      supConfirmFinal: "confirm_final — 终稿确认",
+      gpuAuto: "auto — 自动",
+      gpuDiscrete: "discrete — 独立显卡",
+      gpuIntegrated: "integrated — 集成显卡",
+      rtOff: "off — 关闭",
+      rtEngine: "engine — 引擎光追",
+      rtVulkan: "vulkan — Vulkan 光追",
+      canvas1080p: "1080p (1920×1080)",
+      canvas4k: "4K (3840×2160)",
+      specCopy: "copy — 文案",
+      specVideo: "video — 视频分镜",
+      specAudio: "audio — 音频声场",
+      specWeb: "web — Web 交互",
+      harness_host: "当前宿主会话 (host)",
+      harness_dsh: "DeepSeek Harness (dsh)",
+      harness_codex: "OpenAI Codex (codex)",
+      harness_agy: "Antigravity CLI (agy)",
+      "harness_agy-conv": "Antigravity 会话 (agy-conv)",
+      harness_claude: "Claude CLI (claude)",
+      harness_custom: "自定义命令 (custom)",
+      stage1Title: "阶段 1 — 上游分析与编排总控",
+      stage2Title: "阶段 2 — 并行专项代理",
+      stage3Title: "阶段 3 — 分波设计与落地",
+      stage4Title: "阶段 4 — 终稿审阅与离线辅助",
+      solverBanner: "规则路由求解器（ude-service::skills::assign_skills）是确定性 Rust 代码，并非 LLM 代理，因此不占用模型配置。未启用的角色在此保留透明可见；在启用前，POST /api/coord/dispatch 会拒绝拉起它们（ERR_ROLE_DISABLED）。",
+      badgeEnabled: "已启用",
+      badgeDisabled: "未启用",
+      badgeDisabledDefault: "未上线 · 默认禁用",
+      badgeReady: "就绪",
+      badgeUnavail: "未安装或不可用",
+      badgeUnknown: "待探测",
+      modelFollowDefault: "跟随默认",
+      modelSavedCustom: "已保存自定义",
+      modelCustomOption: "手动输入…",
+      customModelPlaceholder: "输入自定义模型 ID...",
+      modelsSourceLabel: "来源",
+      noModelsProbed: "未探测到模型",
+      proPanelTitle: "专业模式：项目启动与集中回复",
+      proPanelSub: "直接拉起 Lead / 专项代理启动项目，或统一回复开放会商线程与代理",
+      psTitle: "启动项目",
+      psProjectId: "项目 ID",
+      psBrief: "项目简报 (brief)",
+      psInitialRoles: "初始角色",
+      psSpecialty: "专项类型",
+      psSpawn: "自动拉起 Worker (spawn)",
+      psSubmit: "启动项目",
+      psOk: "项目已启动",
+      psNoBrief: "请填写项目简报 brief",
+      psNoRoles: "请至少选择一个初始角色",
+      prTitle: "集中回复 / 裁决",
+      prTarget: "回复目标",
+      prMessage: "回复 / 裁决内容 (message)",
+      prSpawn: "直发代理时自动拉起 (spawn)",
+      prSubmit: "发送回复",
+      prOk: "回复已发送",
+      prNoTarget: "请选择回复目标",
+      prNoMessage: "请填写回复内容 message",
+      prNoTargets: "暂无开放会商或代理",
       planLock: "锁定方案",
       planLockLabel: "启用 Plan Lock",
       blockStrategy: "分块策略",
@@ -987,7 +1924,59 @@
       maxLayersPerBlock: "单块最大图层",
       blockMaxDepth: "最大拆分深度",
       blockMaxWidth: "最大拆分宽度",
-      secRoutes: "跨 Harness 角色路由 (roleRoutes)",
+      secRoutes: "11 代理全量角色矩阵 (agentProfiles & roleRoutes)",
+      secConcurrency: "并发器控制",
+      maxParallelWorkers: "最大并行 Worker",
+      defaultTimeoutSec: "默认超时 (秒)",
+      autoSpawnOnDispatch: "派发时自动拉起",
+      autoSpawnLabel: "POST /api/coord/dispatch 确认后自动入队并发 Worker",
+      concurrencyHint: "调整后保存立即生效；Worker 池状态可在「并发调度器」标签页实时查看与管理。",
+      matrixSub: "保存时自动同步 roleRoutes；模型下拉严格来自实时探测的 Harness 可用模型",
+      probeHarnesses: "重新探测 Harness 与模型",
+      probeDone: "已完成 Harness 与模型探测",
+      colRole: "角色 / 状态 / 可用性",
+      colHarness: "Harness",
+      colModel: "模型 (实时探测)",
+      colPreset: "预设 (Preset)",
+      colEnabled: "启用",
+      secBinaries: "Harness 可执行文件覆写 (harnessBinaries)",
+      argsTemplateHint: "逗号分隔或 JSON 数组",
+      probeBarTitle: "实时 Harness 可用性探测",
+      launcherTitle: "交互式派发与唤醒",
+      dispRole: "角色 (role)",
+      dispHarness: "Harness 覆写",
+      dispModel: "模型覆写 (实时探测)",
+      dispAgentId: "代理 ID (agent_id)",
+      dispScopeId: "作用域 (scope_id)",
+      dispSpecBlock: "专长 / 区块类型",
+      optional: "可选",
+      dispMessage: "PM 任务简报 (message)",
+      btnPreviewSkills: "预览技能分配 (confirm=false)",
+      btnDispatchWake: "派发并唤醒 (confirm=true, spawn=true)",
+      dispatchResultTitle: "派发结果",
+      dispatchPreviewTitle: "技能分配预览 (confirm=false)",
+      dispatchErrorTitle: "派发失败",
+      workerPoolTitle: "实时 Worker 池",
+      workerLogTitle: "Worker 日志",
+      wpRunning: "运行中",
+      wpQueued: "排队中",
+      wpFinished: "已完成",
+      wpFailed: "失败",
+      colJobId: "任务 ID",
+      colAgentId: "代理 ID",
+      colAgentRole: "角色",
+      colScopeId: "作用域",
+      colJobModel: "模型",
+      colJobStatus: "状态",
+      colJobElapsed: "耗时",
+      colJobActions: "操作",
+      colRunId: "运行 ID",
+      colRunState: "状态",
+      colRunGate: "关口",
+      colRunDetail: "原因 / 更新时间",
+      btnLog: "日志",
+      btnKill: "终止",
+      close: "关闭",
       secPerf: "性能与渲染参数",
       cpuCores: "CPU 核心数",
       gpuMode: "GPU 模式",
@@ -1001,52 +1990,247 @@
       doctorTitle: "环境诊断 (/api/doctor)",
       doctorSub: "检查引擎与运行时健康状态",
       refreshDoctor: "刷新诊断",
-      agentsTitle: "Agents",
+      statAgents: "代理数",
+      statHandoffs: "交接单",
+      statReceipts: "回执",
+      statConsults: "会商线程",
+      statReviews: "审查队列",
+      agentsTitle: "代理列表",
       redactedNote: "已脱敏视图 (无 token)",
-      receiptsTitle: "Receipts (回执)",
-      handoffsTitle: "Handoffs (交接单与声明)",
-      consultsTitle: "Consult Threads (会商线程)",
-      reviewsTitle: "Review Queue (审查队列)",
+      receiptsTitle: "回执 (Receipts)",
+      handoffsTitle: "交接单与声明 (Handoffs)",
+      consultsTitle: "会商线程 (Consult Threads)",
+      reviewsTitle: "审查队列 (Review Queue)",
       timelineTitle: "实时 SSE 事件时间线",
       clear: "清空",
-      runActionsTitle: "运行控制 (Run Actions)",
+      authOpenQuestion: "待定问题 (open_question)",
+      authDesignPromise: "设计承诺 (design_promise)",
+      authHardBound: "硬约束 (hard_bound)",
+      runActionsTitle: "运行控制",
       selectRun: "选择已有 Run ID",
       runIdInput: "目标 Run ID (可编辑)",
-      gateOptional: "Gate (可选)",
+      gateOptional: "关口 (可选)",
       reasonOptional: "原因 / 备注 (可选)",
-      actPause: "Pause 暂停",
-      actResume: "Resume 继续",
-      actAbort: "Abort 中止",
-      actApprove: "Approve Gate 放行",
-      repairTitle: "单块定向修复 (Single-Block Repair)",
+      actPause: "暂停 (Pause)",
+      actResume: "继续 (Resume)",
+      actAbort: "中止 (Abort)",
+      actApprove: "放行关口 (Approve Gate)",
+      repairTitle: "单块定向修复",
       repairSub: "针对指定 block_id 派发修复请求",
       required: "必填",
       repairReason: "修复原因",
-      dispatchRepair: "派发修复 (Dispatch Repair)",
+      dispatchRepair: "派发修复",
       runStateTitle: "当前 run_controls 状态",
-      repairsQueueTitle: "已排队修复请求 (Queued Repairs)",
+      repairsQueueTitle: "已排队修复请求",
       resolveBtn: "提交人工裁决",
       decisionPlaceholder: "输入裁决结论 (decision)...",
+      decisionLabel: "裁决结论",
       savedOk: "设置已保存",
       resolvedOk: "会商线程已裁决",
       actionOk: "操作已下发",
       repairOk: "修复请求已派发",
       emptyText: "暂无数据",
       noBlockId: "请填写 block_id",
-      noDecision: "请填写 decision"
+      noDecision: "请填写 decision",
+      noLogYet: "（暂无日志输出）",
+      killSent: "已发送终止指令",
+      dispatchedOk: "已派发",
+      phAutoDetect: "自动探测",
+      phOptional: "可选",
+      phProjectId: "例如 demo-campaign",
+      phBrief: "描述项目目标、受众与交付要求...",
+      phReplyMessage: "输入给会商线程或代理的回复/裁决...",
+      phGate: "lead / final / ...",
+      phReason: "操作员备注",
+      phRepairReason: "描述需要定向修复的问题...",
+      phAgentId: "留空自动生成",
+      phScopeId: "main / block-01",
+      phSpecialty: "专长",
+      phBlockType: "区块类型",
+      phDispMessage: "给被派发代理的简明任务说明...",
+      rec_done_my_part: "已完成本职",
+      rec_needs_decision: "待裁决",
+      rec_unverified_handoff: "待视觉核验",
+      auth_open_question: "待定问题",
+      auth_design_promise: "设计承诺",
+      auth_hard_bound: "硬约束",
+      ev_unverified: "未验证",
+      ev_derived: "推导",
+      ev_measured: "实测",
+      ev_observed: "实见",
+      ws_queued: "排队中",
+      ws_pending: "排队中",
+      ws_running: "运行中",
+      ws_started: "运行中",
+      ws_active: "运行中",
+      ws_completed: "已完成",
+      ws_finished: "已完成",
+      ws_succeeded: "已完成",
+      ws_done: "已完成",
+      ws_ok: "已完成",
+      ws_failed: "失败",
+      ws_error: "失败",
+      ws_killed: "已终止",
+      ws_timed_out: "已超时",
+      ws_timeout: "已超时",
+      ws_awaiting_host_wakeup: "等待宿主唤醒",
+      cs_open: "待处理",
+      cs_resolved: "已裁决",
+      cs_closed: "已关闭",
+      rs_running: "运行中",
+      rs_active: "运行中",
+      rs_paused: "已暂停",
+      rs_aborted: "已中止",
+      rs_approved: "已放行",
+      rs_waiting: "等待中",
+      rs_completed: "已完成",
+      ctxModeTip: "点击跳转到设置与路由",
+      ctxRunLabel: "当前运行:",
+      ctxPause: "暂停",
+      ctxResume: "恢复",
+      ctxUnsaved: "设置未保存 · 立即保存",
+      ctxConcFmt: "运行中 {r} / 上限 {m} · 排队 {q}",
+      ctxPendingFmt: "待裁决 {c} · 待审阅 {v}",
+      btnDispatchGo: "去派发 →",
+      btnViewWorkerJobs: "查看并发任务 →",
+      btnControlRun: "控制该运行 →",
+      btnViewInMonitor: "去协同监控查看 →",
+      btnReply: "发送回复",
+      btnViewLog: "查看日志 →",
+      btnFillReply: "填入集中回复",
+      wpFilterCurrentRun: "仅看当前 Run",
+      noJobForAgent: "该代理暂无 Worker 任务日志",
+      secGeneral: "通用 (General)",
+      genWorkspace: "工作区目录",
+      phWorkspace: "留空则使用 UDE_WORKSPACE",
+      genOutput: "输出目录",
+      genCache: "缓存目录",
+      genFfmpeg: "FFmpeg 路径",
+      genVulkanDll: "Vulkan 动态库",
+      secRecording: "录制 (Recording)",
+      recSource: "视频源",
+      recSourceDesktop: "整个桌面",
+      recRefreshSources: "刷新源",
+      recAudio: "音频设备",
+      recAudioNone: "无音频",
+      recCodec: "编码格式",
+      recBitrateKbps: "码率 (kbps)",
+      recOutput: "录制输出目录",
+      recAiAllowed: "AI 录制权限",
+      recAiAllowedLabel: "允许 AI 启动录制",
+      recControlTitle: "录制控制",
+      recIdle: "未录制",
+      recActiveFmt: "录制中 {t}",
+      recStart: "开始录制",
+      recStop: "停止录制",
+      recStartedToast: "录制已启动",
+      recStoppedToast: "录制已停止",
+      recStartFailed: "启动录制失败: {e}",
+      recStopFailed: "停止录制失败: {e}",
+      recSourcesRefreshed: "录制源已刷新",
+      recLastPathFmt: "上次文件: {p}",
+      recAudioKind: "音频",
+      recWindowKind: "窗口",
+      recDisplayKind: "显示器",
+      secFonts: "字体 (Fonts)",
+      fontsConfigureSub: "主动配置字体：扫描本地字体并生成标注图页供视觉审阅使用",
+      fontsBuild: "生成字体标注页",
+      fontsMissing: "未生成",
+      fontsRunning: "生成中…",
+      fontsReadyFmt: "已生成 · {f} families / {p} pages",
+      fontsFailed: "失败",
+      fontsBuildStarted: "已开始生成字体标注页",
+      fontsBuildFailed: "生成字体标注页失败: {e}",
+      secAssets: "素材 (Assets)",
+      assetRootsLabel: "额外素材根目录（每行一个）",
+      phAssetRoots: "每行填写一个目录路径...",
+      secAiGen: "AI 生成 (AI Generation)",
+      imageProvider: "生图 provider",
+      videoProvider: "生视频 provider",
+      phImageProvider: "例如 openai / flux / local",
+      phVideoProvider: "例如 runway / veo / local"
     },
     en: {
       appTitle: "UDE Cross-Harness Web Studio",
+      schemaSubtitle: "schema v2",
       tabSettings: "Settings & Routing",
       tabMonitor: "Live Monitor",
       tabControls: "Human Controls",
+      tabDispatcher: "Concurrent Dispatcher",
       refresh: "Refresh",
+      loading: "Loading...",
       sseConnected: "SSE Connected",
-      sseReconnecting: "Reconnecting",
+      sseReconnecting: "SSE Reconnecting...",
       settingsHeader: "Settings & Harness Routing",
       settingsSub: "Persisted via /api/settings and synced automatically on SSE settings_updated",
       secDesign: "Design & Block Strategy",
       designMode: "Design Mode",
+      modeSimple: "DSH Simple Mode",
+      modePro: "UDE Pro Mode",
+      modeFree: "Free Mode",
+      bsSingle: "single — Single-session isolated",
+      bsPool: "pool — Persistent pool",
+      bsSplit: "split — Split design & execute",
+      supAuto: "auto — Fully automatic",
+      supConfirmLead: "confirm_lead — Confirm lead plan",
+      supConfirmFinal: "confirm_final — Confirm final",
+      gpuAuto: "auto — Auto",
+      gpuDiscrete: "discrete — Discrete GPU",
+      gpuIntegrated: "integrated — Integrated GPU",
+      rtOff: "off — Off",
+      rtEngine: "engine — Engine RT",
+      rtVulkan: "vulkan — Vulkan RT",
+      canvas1080p: "1080p (1920×1080)",
+      canvas4k: "4K (3840×2160)",
+      specCopy: "copy — Copywriting",
+      specVideo: "video — Video storyboard",
+      specAudio: "audio — Audio soundscape",
+      specWeb: "web — Web interaction",
+      harness_host: "Current Host Session (host)",
+      harness_dsh: "DeepSeek Harness (dsh)",
+      harness_codex: "OpenAI Codex (codex)",
+      harness_agy: "Antigravity CLI (agy)",
+      "harness_agy-conv": "Antigravity Conversation (agy-conv)",
+      harness_claude: "Claude CLI (claude)",
+      harness_custom: "Custom Command (custom)",
+      stage1Title: "Stage 1 — Upstream & Orchestration",
+      stage2Title: "Stage 2 — Parallel Specialists",
+      stage3Title: "Stage 3 — Wave Design & Execution",
+      stage4Title: "Stage 4 — Review & Auxiliary",
+      solverBanner: "The rule-based routing solver (ude-service::skills::assign_skills) is deterministic Rust code, not an LLM agent, so it does not occupy a model slot. Disabled roles remain visible for architectural transparency; POST /api/coord/dispatch rejects launching them (ERR_ROLE_DISABLED) until enabled.",
+      badgeEnabled: "Enabled",
+      badgeDisabled: "Disabled",
+      badgeDisabledDefault: "Future · Default Off",
+      badgeReady: "Ready",
+      badgeUnavail: "Unavailable",
+      badgeUnknown: "Pending",
+      modelFollowDefault: "Follow default",
+      modelSavedCustom: "Saved custom",
+      modelCustomOption: "Custom…",
+      customModelPlaceholder: "Enter custom model ID...",
+      modelsSourceLabel: "source",
+      noModelsProbed: "No models probed",
+      proPanelTitle: "Pro Mode: Project Launch & Centralized Reply",
+      proPanelSub: "Start a project with Lead / specialists, or reply to open consult threads and agents in one place",
+      psTitle: "Start Project",
+      psProjectId: "Project ID",
+      psBrief: "Project Brief (brief)",
+      psInitialRoles: "Initial Roles",
+      psSpecialty: "Specialty",
+      psSpawn: "Auto-spawn Worker (spawn)",
+      psSubmit: "Start Project",
+      psOk: "Project started",
+      psNoBrief: "brief is required",
+      psNoRoles: "Select at least one initial role",
+      prTitle: "Centralized Reply / Decision",
+      prTarget: "Target",
+      prMessage: "Reply / Decision (message)",
+      prSpawn: "Spawn on direct agent follow-up",
+      prSubmit: "Send Reply",
+      prOk: "Reply sent",
+      prNoTarget: "Select a reply target",
+      prNoMessage: "message is required",
+      prNoTargets: "No open threads or agents",
       planLock: "Plan Lock",
       planLockLabel: "Enable Plan Lock",
       blockStrategy: "Block Strategy",
@@ -1055,7 +2239,59 @@
       maxLayersPerBlock: "Max Layers / Block",
       blockMaxDepth: "Block Max Depth",
       blockMaxWidth: "Block Max Width",
-      secRoutes: "Cross-Harness Role Routes",
+      secRoutes: "11-Agent Canonical Roster Matrix (agentProfiles & roleRoutes)",
+      secConcurrency: "Concurrency Controls",
+      maxParallelWorkers: "Max Parallel Workers",
+      defaultTimeoutSec: "Default Timeout (sec)",
+      autoSpawnOnDispatch: "Auto-Spawn on Dispatch",
+      autoSpawnLabel: "Auto-enqueue concurrent worker when POST /api/coord/dispatch confirms",
+      concurrencyHint: "Takes effect immediately on save; monitor workers in the Concurrent Dispatcher tab.",
+      matrixSub: "Syncs roleRoutes on save; model dropdowns are strictly populated from live probed harness models",
+      probeHarnesses: "Re-probe Harnesses & Models",
+      probeDone: "Harnesses and models re-probed",
+      colRole: "Role / Status / Availability",
+      colHarness: "Harness",
+      colModel: "Model (Probed)",
+      colPreset: "Preset",
+      colEnabled: "Enabled",
+      secBinaries: "Harness Binaries Override (harnessBinaries)",
+      argsTemplateHint: "Comma-separated or JSON array",
+      probeBarTitle: "Live Harness Probe",
+      launcherTitle: "Dispatch & Wake Launcher",
+      dispRole: "Role",
+      dispHarness: "Harness Override",
+      dispModel: "Model Override (Probed)",
+      dispAgentId: "Agent ID",
+      dispScopeId: "Scope ID",
+      dispSpecBlock: "Specialty / Block Type",
+      optional: "optional",
+      dispMessage: "PM Brief (message)",
+      btnPreviewSkills: "Preview Skills (confirm=false)",
+      btnDispatchWake: "Dispatch & Wake (confirm=true, spawn=true)",
+      dispatchResultTitle: "Dispatch Result",
+      dispatchPreviewTitle: "Preview Skills (confirm=false)",
+      dispatchErrorTitle: "Dispatch Error",
+      workerPoolTitle: "Live Worker Pool",
+      workerLogTitle: "Worker Log",
+      wpRunning: "Running",
+      wpQueued: "Queued",
+      wpFinished: "Finished",
+      wpFailed: "Failed",
+      colJobId: "Job ID",
+      colAgentId: "Agent ID",
+      colAgentRole: "Role",
+      colScopeId: "Scope",
+      colJobModel: "Model",
+      colJobStatus: "Status",
+      colJobElapsed: "Elapsed",
+      colJobActions: "Actions",
+      colRunId: "Run ID",
+      colRunState: "State",
+      colRunGate: "Gate",
+      colRunDetail: "Reason / Updated",
+      btnLog: "Log",
+      btnKill: "Kill",
+      close: "Close",
       secPerf: "Performance & Rendering",
       cpuCores: "CPU Cores",
       gpuMode: "GPU Mode",
@@ -1069,6 +2305,11 @@
       doctorTitle: "Diagnostics (/api/doctor)",
       doctorSub: "Engine and runtime health checks",
       refreshDoctor: "Refresh",
+      statAgents: "Agents",
+      statHandoffs: "Handoffs",
+      statReceipts: "Receipts",
+      statConsults: "Consults",
+      statReviews: "Review Queue",
       agentsTitle: "Agents",
       redactedNote: "Redacted view (no tokens)",
       receiptsTitle: "Receipts",
@@ -1077,6 +2318,9 @@
       reviewsTitle: "Review Queue",
       timelineTitle: "Live SSE Event Timeline",
       clear: "Clear",
+      authOpenQuestion: "Open Question",
+      authDesignPromise: "Design Promise",
+      authHardBound: "Hard Bound",
       runActionsTitle: "Run Actions",
       selectRun: "Existing Run ID",
       runIdInput: "Target Run ID (editable)",
@@ -1095,13 +2339,131 @@
       repairsQueueTitle: "Queued Repair Requests",
       resolveBtn: "Human Resolve",
       decisionPlaceholder: "Enter resolution decision...",
+      decisionLabel: "Decision",
       savedOk: "Settings saved",
       resolvedOk: "Consult thread resolved",
       actionOk: "Action dispatched",
       repairOk: "Repair request dispatched",
       emptyText: "No data",
       noBlockId: "block_id is required",
-      noDecision: "decision is required"
+      noDecision: "decision is required",
+      noLogYet: "(no log output yet)",
+      killSent: "Kill sent",
+      dispatchedOk: "Dispatched",
+      phAutoDetect: "(auto-detect)",
+      phOptional: "(optional)",
+      phProjectId: "e.g. demo-campaign",
+      phBrief: "Describe goals, audience, and deliverables...",
+      phReplyMessage: "Enter reply or decision for thread or agent...",
+      phGate: "lead / final / ...",
+      phReason: "operator note",
+      phRepairReason: "Describe the issue to repair...",
+      phAgentId: "auto-generated if empty",
+      phScopeId: "main / block-01",
+      phSpecialty: "specialty",
+      phBlockType: "block type",
+      phDispMessage: "Brief instructions for the dispatched agent...",
+      rec_done_my_part: "Done My Part",
+      rec_needs_decision: "Needs Decision",
+      rec_unverified_handoff: "Unverified Handoff",
+      auth_open_question: "Open Question",
+      auth_design_promise: "Design Promise",
+      auth_hard_bound: "Hard Bound",
+      ev_unverified: "Unverified",
+      ev_derived: "Derived",
+      ev_measured: "Measured",
+      ev_observed: "Observed",
+      ws_queued: "Queued",
+      ws_pending: "Queued",
+      ws_running: "Running",
+      ws_started: "Running",
+      ws_active: "Running",
+      ws_completed: "Completed",
+      ws_finished: "Finished",
+      ws_succeeded: "Succeeded",
+      ws_done: "Completed",
+      ws_ok: "Completed",
+      ws_failed: "Failed",
+      ws_error: "Failed",
+      ws_killed: "Killed",
+      ws_timed_out: "Timed Out",
+      ws_timeout: "Timed Out",
+      ws_awaiting_host_wakeup: "Awaiting Host Wakeup",
+      cs_open: "Open",
+      cs_resolved: "Resolved",
+      cs_closed: "Closed",
+      rs_running: "Running",
+      rs_active: "Active",
+      rs_paused: "Paused",
+      rs_aborted: "Aborted",
+      rs_approved: "Approved",
+      rs_waiting: "Waiting",
+      rs_completed: "Completed",
+      ctxModeTip: "Click to open Settings & Routing",
+      ctxRunLabel: "Active Run:",
+      ctxPause: "Pause",
+      ctxResume: "Resume",
+      ctxUnsaved: "Unsaved settings · Save now",
+      ctxConcFmt: "Running {r} / {m} · Queued {q}",
+      ctxPendingFmt: "Decisions {c} · Reviews {v}",
+      btnDispatchGo: "Dispatch →",
+      btnViewWorkerJobs: "View Worker Jobs →",
+      btnControlRun: "Control Run →",
+      btnViewInMonitor: "View in Monitor →",
+      btnReply: "Reply",
+      btnViewLog: "View Log →",
+      btnFillReply: "Fill Reply",
+      wpFilterCurrentRun: "Current Run Only",
+      noJobForAgent: "No worker job log found for this agent yet",
+      secGeneral: "General",
+      genWorkspace: "Workspace Directory",
+      phWorkspace: "blank uses UDE_WORKSPACE",
+      genOutput: "Output Directory",
+      genCache: "Cache Directory",
+      genFfmpeg: "FFmpeg Path",
+      genVulkanDll: "Vulkan DLL",
+      secRecording: "Recording",
+      recSource: "Video Source",
+      recSourceDesktop: "Entire desktop",
+      recRefreshSources: "Refresh Sources",
+      recAudio: "Audio Device",
+      recAudioNone: "No audio",
+      recCodec: "Codec",
+      recBitrateKbps: "Bitrate (kbps)",
+      recOutput: "Recording Output Directory",
+      recAiAllowed: "AI Recording Permission",
+      recAiAllowedLabel: "Allow AI to start recording",
+      recControlTitle: "Recording Control",
+      recIdle: "Not recording",
+      recActiveFmt: "Recording {t}",
+      recStart: "Start Recording",
+      recStop: "Stop Recording",
+      recStartedToast: "Recording started",
+      recStoppedToast: "Recording stopped",
+      recStartFailed: "Failed to start recording: {e}",
+      recStopFailed: "Failed to stop recording: {e}",
+      recSourcesRefreshed: "Recording sources refreshed",
+      recLastPathFmt: "Last file: {p}",
+      recAudioKind: "Audio",
+      recWindowKind: "Window",
+      recDisplayKind: "Display",
+      secFonts: "Fonts",
+      fontsConfigureSub: "Configure local fonts: scan system fonts and build annotated sheets for visual review",
+      fontsBuild: "Build Font Sheets",
+      fontsMissing: "Not built",
+      fontsRunning: "Building…",
+      fontsReadyFmt: "Ready · {f} families / {p} pages",
+      fontsFailed: "Failed",
+      fontsBuildStarted: "Font sheet build started",
+      fontsBuildFailed: "Failed to build font sheets: {e}",
+      secAssets: "Assets",
+      assetRootsLabel: "Extra Asset Roots (one per line)",
+      phAssetRoots: "Enter one directory path per line...",
+      secAiGen: "AI Generation",
+      imageProvider: "Image provider",
+      videoProvider: "Video provider",
+      phImageProvider: "e.g. openai / flux / local",
+      phVideoProvider: "e.g. runway / veo / local"
     }
   };
 
@@ -1110,7 +2472,23 @@
   let eventSource = null;
   let eventLog = [];
   let overviewTimer = null;
+  let jobsTimer = null;
   let lastOverview = {};
+  let lastSettings = {};
+  let lastHarnesses = {};
+  let lastJobs = [];
+  let activeLogJobId = "";
+  let matrixDraft = {};
+  let startRoleChecked = { lead: true };
+  let lastRecordingSources = null;
+  let lastRecordingStatus = { recording: false };
+  let recPollTimer = null;
+  let lastFontsStatus = null;
+  let pendingRecSource = "desktop";
+  let pendingRecAudio = "none";
+  let activeRunId = "default";
+  let settingsDirty = false;
+  let knownRunIds = ["default"];
 
   function t(key) {
     return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
@@ -1138,15 +2516,382 @@
     }, 3600);
   }
 
+  function roleLabel(keyOrSlug) {
+    const key = ROSTER[keyOrSlug] ? keyOrSlug : (DISPATCH_ROLE_TO_KEY[String(keyOrSlug || "").toLowerCase()] || "");
+    if (key && ROSTER[key]) {
+      return lang === "zh" ? ROSTER[key].zh : ROSTER[key].en;
+    }
+    return String(keyOrSlug || "-");
+  }
+
+  function harnessLabel(h) {
+    const k = "harness_" + String(h || "");
+    return (I18N[lang] && I18N[lang][k]) || String(h || "-");
+  }
+
+  function modelCountLabel(n) {
+    if (n <= 0) return t("noModelsProbed");
+    return lang === "zh" ? (n + " 个模型") : (n + (n === 1 ? " model" : " models"));
+  }
+
+  function receiptStatusLabel(st) {
+    const k = "rec_" + String(st || "").toLowerCase();
+    return (I18N[lang] && I18N[lang][k]) || String(st || "-");
+  }
+
+  function authorityLabel(auth) {
+    const k = "auth_" + String(auth || "").toLowerCase();
+    return (I18N[lang] && I18N[lang][k]) || String(auth || "-");
+  }
+
+  function evidenceLabel(ev) {
+    const k = "ev_" + String(ev || "").toLowerCase();
+    return (I18N[lang] && I18N[lang][k]) || String(ev || "-");
+  }
+
+  function workerStatusLabel(st) {
+    const k = "ws_" + String(st || "").toLowerCase();
+    return (I18N[lang] && I18N[lang][k]) || String(st || "-");
+  }
+
+  function consultStatusLabel(st) {
+    const k = "cs_" + String(st || "").toLowerCase();
+    return (I18N[lang] && I18N[lang][k]) || String(st || "-");
+  }
+
+  function runStateLabel(st) {
+    const s = String(st || "").toLowerCase();
+    const k = "rs_" + s;
+    if (I18N[lang] && I18N[lang][k]) return I18N[lang][k];
+    if (s.includes("pause")) return t("rs_paused");
+    if (s.includes("abort")) return t("rs_aborted");
+    if (s.includes("approv")) return t("rs_approved");
+    if (s.includes("wait")) return t("rs_waiting");
+    if (s.includes("done") || s.includes("complet")) return t("rs_completed");
+    if (s.includes("run") || s.includes("active")) return t("rs_running");
+    return String(st || "-");
+  }
+
+  function readyLabel(ready) {
+    if (ready === true) return t("badgeReady");
+    if (ready === false) return t("badgeUnavail");
+    return t("badgeUnknown");
+  }
+
+  function getProbedHarnessInfo(h) {
+    const info = lastHarnesses && lastHarnesses[h];
+    if (!info || typeof info !== "object") {
+      return { ready: null, models: [], defaultModel: null, modelsSource: "", detail: "" };
+    }
+    const ready = typeof info.ready === "boolean" ? info.ready : (typeof info.available === "boolean" ? info.available : null);
+    const seen = Object.create(null);
+    const models = [];
+    if (Array.isArray(info.models)) {
+      info.models.forEach(function (m) {
+        const s = String(m == null ? "" : m).trim();
+        if (s && !seen[s]) {
+          seen[s] = true;
+          models.push(s);
+        }
+      });
+    }
+    const defaultModel = info.defaultModel != null && String(info.defaultModel).trim()
+      ? String(info.defaultModel).trim()
+      : null;
+    const modelsSource = info.modelsSource != null ? String(info.modelsSource) : "";
+    const detail = [info.cmd || info.path || info.resolved_cmd, info.reason || info.error || info.note].filter(Boolean).join(" — ");
+    return { ready: ready, models: models, defaultModel: defaultModel, modelsSource: modelsSource, detail: detail };
+  }
+
+  function harnessIsReady(name) {
+    return getProbedHarnessInfo(name).ready;
+  }
+
+  function isRoleEnabled(rk) {
+    if (matrixDraft[rk] && typeof matrixDraft[rk].enabled === "boolean") {
+      return matrixDraft[rk].enabled;
+    }
+    const prof = lastSettings.agentProfiles && lastSettings.agentProfiles[rk];
+    if (prof && typeof prof.enabled === "boolean") return prof.enabled;
+    return ROSTER[rk] ? ROSTER[rk].defaultEnabled : true;
+  }
+
+  function readModelValue(sel, customInput) {
+    if (!sel) return "";
+    if (sel.value === CUSTOM_MODEL_VALUE) {
+      return customInput ? customInput.value.trim() : "";
+    }
+    return sel.value;
+  }
+
+  function populateModelSelect(sel, customInput, harnessName, currentValue) {
+    if (!sel) return;
+    const info = getProbedHarnessInfo(harnessName);
+    const cur = String(currentValue == null ? "" : currentValue).trim();
+    const opts = [];
+    const defaultLabel = info.defaultModel
+      ? (t("modelFollowDefault") + " (" + info.defaultModel + ")")
+      : t("modelFollowDefault");
+    opts.push({ value: "", label: defaultLabel });
+
+    let foundInProbed = (cur === "");
+    info.models.forEach(function (m) {
+      opts.push({ value: m, label: m });
+      if (m === cur) foundInProbed = true;
+    });
+
+    if (cur && !foundInProbed) {
+      opts.push({ value: cur, label: t("modelSavedCustom") + ": " + cur });
+    }
+    opts.push({ value: CUSTOM_MODEL_VALUE, label: t("modelCustomOption") });
+
+    sel.innerHTML = opts.map(function (o) {
+      return '<option value="' + esc(o.value) + '">' + esc(o.label) + "</option>";
+    }).join("");
+
+    sel.value = cur;
+    if (sel.value !== cur) {
+      sel.value = "";
+    }
+    if (customInput) {
+      customInput.placeholder = t("customModelPlaceholder");
+      if (sel.value === CUSTOM_MODEL_VALUE) {
+        customInput.classList.remove("hidden");
+      } else {
+        customInput.classList.add("hidden");
+        customInput.value = "";
+      }
+    }
+  }
+
+  function captureMatrixDraftFromDom() {
+    ROLE_KEYS.forEach(function (rk) {
+      const hEl = $("f-prof-" + rk + "-harness");
+      if (!hEl) return;
+      const mSel = $("f-prof-" + rk + "-model");
+      const mCust = $("f-prof-" + rk + "-model-custom");
+      const prEl = $("f-prof-" + rk + "-preset");
+      const enEl = $("f-prof-" + rk + "-enabled");
+      matrixDraft[rk] = {
+        harness: hEl.value,
+        model: readModelValue(mSel, mCust),
+        preset: prEl ? prEl.value : (ROSTER[rk].preset || ""),
+        enabled: enEl ? Boolean(enEl.checked) : ROSTER[rk].defaultEnabled
+      };
+    });
+  }
+
+  function ensureDraftInitialized() {
+    const rr = lastSettings.roleRoutes || {};
+    const profs = lastSettings.agentProfiles || {};
+    ROLE_KEYS.forEach(function (rk) {
+      if (matrixDraft[rk]) return;
+      const meta = ROSTER[rk];
+      const p = profs[rk] || {};
+      const h = p.harness || rr[rk] || meta.defaultHarness;
+      matrixDraft[rk] = {
+        harness: HARNESS_LIST.indexOf(h) !== -1 ? h : "custom",
+        model: p.model != null ? String(p.model) : "",
+        preset: p.preset != null ? String(p.preset) : meta.preset,
+        enabled: p.enabled !== undefined ? Boolean(p.enabled) : meta.defaultEnabled
+      };
+    });
+  }
+
+  function renderHarnessOptionsHtml(selected) {
+    return HARNESS_LIST.map(function (h) {
+      return '<option value="' + esc(h) + '"' + (h === selected ? " selected" : "") + ">" + esc(harnessLabel(h)) + "</option>";
+    }).join("");
+  }
+
+  function renderRoleMatrix() {
+    ensureDraftInitialized();
+    const tbody = $("role-matrix-tbody");
+    if (!tbody) return;
+    const rows = [];
+    STAGES.forEach(function (stage) {
+      rows.push('<tr class="matrix-stage-row"><td colspan="6">' + esc(t(stage.i18nKey)) + "</td></tr>");
+      stage.roles.forEach(function (rk) {
+        const meta = ROSTER[rk];
+        const d = matrixDraft[rk];
+        const info = getProbedHarnessInfo(d.harness);
+        const rCls = info.ready === true ? "ok" : (info.ready === false ? "err" : "");
+        const enCls = d.enabled ? "ok" : "warn";
+        const enText = d.enabled ? t("badgeEnabled") : (meta.defaultEnabled ? t("badgeDisabled") : t("badgeDisabledDefault"));
+        rows.push(
+          '<tr class="' + (d.enabled ? "" : "matrix-row-disabled") + '" data-matrix-role="' + esc(rk) + '">' +
+            '<td class="matrix-role-cell">' +
+              '<div class="matrix-role-name">' +
+                '<span class="matrix-role-title">' + esc(roleLabel(rk)) + "</span>" +
+                '<span class="pill ' + enCls + '" id="badge-en-' + esc(rk) + '">' + esc(enText) + "</span>" +
+                '<span class="pill ' + rCls + '" id="badge-role-' + esc(rk) + '" title="' + esc(info.detail) + '">' + esc(readyLabel(info.ready)) + "</span>" +
+              "</div>" +
+              '<div class="field-hint">agentProfiles.' + esc(rk) + "</div>" +
+            "</td>" +
+            "<td>" +
+              '<select id="f-prof-' + esc(rk) + '-harness" data-role-harness="' + esc(rk) + '">' +
+                renderHarnessOptionsHtml(d.harness) +
+              "</select>" +
+            "</td>" +
+            "<td>" +
+              '<div class="model-select-wrap">' +
+                '<select id="f-prof-' + esc(rk) + '-model" data-role-model="' + esc(rk) + '"></select>' +
+                '<input type="text" id="f-prof-' + esc(rk) + '-model-custom" class="model-custom-input hidden" data-role-model-custom="' + esc(rk) + '" placeholder="' + esc(t("customModelPlaceholder")) + '">' +
+              "</div>" +
+            "</td>" +
+            "<td>" +
+              '<input type="text" id="f-prof-' + esc(rk) + '-preset" value="' + esc(d.preset) + '" placeholder="' + esc(meta.preset || t("phOptional")) + '">' +
+            "</td>" +
+            "<td>" +
+              '<div class="matrix-enable">' +
+                '<input type="checkbox" id="f-prof-' + esc(rk) + '-enabled" data-role-enabled="' + esc(rk) + '"' + (d.enabled ? " checked" : "") + ">" +
+              "</div>" +
+            "</td>" +
+            '<td class="matrix-dispatch-cell">' +
+              (d.enabled
+                ? '<button class="btn btn-xs btn-matrix-dispatch" type="button" data-dispatch-role="' + esc(rk) + '">' + esc(t("btnDispatchGo")) + "</button>"
+                : '<span class="card-sub">-</span>') +
+            "</td>" +
+          "</tr>"
+        );
+      });
+    });
+    tbody.innerHTML = rows.join("");
+
+    ROLE_KEYS.forEach(function (rk) {
+      const d = matrixDraft[rk];
+      const mSel = $("f-prof-" + rk + "-model");
+      const mCust = $("f-prof-" + rk + "-model-custom");
+      populateModelSelect(mSel, mCust, d.harness, d.model);
+    });
+  }
+
+  function renderHarnessStatus() {
+    const summary = $("harness-probe-summary");
+    if (summary) {
+      summary.innerHTML = HARNESS_LIST.map(function (h) {
+        const info = getProbedHarnessInfo(h);
+        const cls = info.ready === true ? "ok" : (info.ready === false ? "err" : "warn");
+        const src = info.modelsSource || "-";
+        return '<div class="harness-summary-card" title="' + esc(info.detail) + '">' +
+          '<div class="harness-summary-top">' +
+            '<span class="mono" style="font-weight:600;font-size:11.5px;">' + esc(h) + "</span>" +
+            '<span class="pill ' + cls + '"><span class="dot"></span>' + esc(readyLabel(info.ready)) + "</span>" +
+          "</div>" +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+            '<span class="pill info">' + esc(modelCountLabel(info.models.length)) + "</span>" +
+            (info.defaultModel ? '<span class="harness-summary-meta">' + esc(info.defaultModel) + "</span>" : "") +
+          "</div>" +
+          '<div class="harness-summary-meta">' + esc(t("modelsSourceLabel") + ": " + src) + "</div>" +
+        "</div>";
+      }).join("");
+    }
+
+    const bar = $("harness-probe-bar");
+    if (bar) {
+      bar.innerHTML = HARNESS_LIST.map(function (h) {
+        const info = getProbedHarnessInfo(h);
+        const cls = info.ready === true ? "ok" : (info.ready === false ? "err" : "warn");
+        const parts = [readyLabel(info.ready), modelCountLabel(info.models.length)];
+        return '<span class="pill ' + cls + '" title="' + esc([info.modelsSource, info.detail].filter(Boolean).join(" — ")) + '">' +
+          '<span class="dot"></span>' + esc(h) + ": " + esc(parts.join(" · ")) + "</span>";
+      }).join("");
+    }
+
+    ROLE_KEYS.forEach(function (rk) {
+      const sel = $("f-prof-" + rk + "-harness");
+      const badge = $("badge-role-" + rk);
+      if (!sel || !badge) return;
+      const info = getProbedHarnessInfo(sel.value || "host");
+      badge.className = "pill " + (info.ready === true ? "ok" : (info.ready === false ? "err" : ""));
+      badge.textContent = readyLabel(info.ready);
+      badge.title = info.detail || "";
+    });
+  }
+
+  function renderStartRolesCheckboxes() {
+    const container = $("ps-roles-container");
+    if (!container) return;
+    container.innerHTML = START_ROLE_KEYS.map(function (rk) {
+      const enabled = isRoleEnabled(rk);
+      const checked = Boolean(startRoleChecked[rk]);
+      const suffix = enabled ? "" : (" (" + t("badgeDisabled") + ")");
+      return '<label class="checkbox-row' + (enabled ? "" : " disabled") + '" for="ps-role-' + esc(rk) + '">' +
+        '<input type="checkbox" id="ps-role-' + esc(rk) + '" data-start-role="' + esc(rk) + '"' + (checked ? " checked" : "") + ">" +
+        "<span>" + esc(roleLabel(rk) + suffix) + "</span>" +
+      "</label>";
+    }).join("");
+  }
+
+  function renderDispatchRoleAndHarnessSelects(preserveValues) {
+    const roleSel = $("d-role");
+    const harnessSel = $("d-harness");
+    if (!roleSel || !harnessSel) return;
+    const prevRole = preserveValues ? roleSel.value : "";
+    const prevHarness = preserveValues ? harnessSel.value : "";
+
+    roleSel.innerHTML = ROLE_KEYS.map(function (rk) {
+      const meta = ROSTER[rk];
+      const enabled = isRoleEnabled(rk);
+      const suffix = enabled ? "" : (" (" + t("badgeDisabled") + ")");
+      return '<option value="' + esc(meta.dispatchRole) + '">' + esc(roleLabel(rk) + suffix) + "</option>";
+    }).join("");
+
+    if (prevRole) roleSel.value = prevRole;
+    if (!roleSel.value) roleSel.value = "design-lead";
+
+    harnessSel.innerHTML = renderHarnessOptionsHtml(prevHarness || "dsh");
+    if (prevHarness) harnessSel.value = prevHarness;
+  }
+
+  function syncLauncherFromProfile() {
+    const roleSel = $("d-role");
+    const harnessSel = $("d-harness");
+    const modelSel = $("d-model");
+    const modelCustom = $("d-model-custom");
+    if (!roleSel || !harnessSel || !modelSel) return;
+
+    const key = DISPATCH_ROLE_TO_KEY[roleSel.value] || "lead";
+    const d = matrixDraft[key];
+    const prof = (lastSettings.agentProfiles && lastSettings.agentProfiles[key]) || {};
+    const h = (d && d.harness) || prof.harness || (lastSettings.roleRoutes && lastSettings.roleRoutes[key]) || (ROSTER[key] && ROSTER[key].defaultHarness) || "dsh";
+    const m = d ? d.model : (prof.model || "");
+    harnessSel.value = HARNESS_LIST.indexOf(h) !== -1 ? h : "dsh";
+    populateModelSelect(modelSel, modelCustom, harnessSel.value, m);
+  }
+
   function applyLang() {
+    captureMatrixDraftFromDom();
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
     document.querySelectorAll("[data-i18n]").forEach(function (el) {
       el.textContent = t(el.getAttribute("data-i18n"));
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(function (el) {
+      el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach(function (el) {
+      el.setAttribute("title", t(el.getAttribute("data-i18n-title")));
+    });
     updateSseBadge(sseState);
+
+    renderRoleMatrix();
+    renderHarnessStatus();
+    renderStartRolesCheckboxes();
+    renderRecordingSources();
+    renderRecordingStatus();
+    renderFontsStatus();
+
+    const prevDispatchModel = readModelValue($("d-model"), $("d-model-custom"));
+    const prevDispatchHarness = $("d-harness") ? $("d-harness").value : "dsh";
+    renderDispatchRoleAndHarnessSelects(true);
+    populateModelSelect($("d-model"), $("d-model-custom"), $("d-harness").value || prevDispatchHarness, prevDispatchModel);
+
     if (lastOverview && Object.keys(lastOverview).length) {
       renderOverview(lastOverview);
     }
+    renderWorkerJobs();
+    renderContextBar();
+    renderTimeline();
   }
 
   function updateSseBadge(state) {
@@ -1183,34 +2928,193 @@
     return data;
   }
 
-  /* Tabs */
-  document.querySelectorAll(".tab-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const target = btn.getAttribute("data-tab");
-      document.querySelectorAll(".tab-btn").forEach(function (b) {
-        b.classList.toggle("active", b === btn);
-      });
-      document.querySelectorAll(".tab-panel").forEach(function (p) {
-        p.classList.toggle("active", p.id === "panel-" + target);
-      });
+  /* Tabs & Cross-Tab Navigation */
+  function switchTab(target) {
+    document.querySelectorAll(".tab-btn").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-tab") === target);
     });
-  });
+    document.querySelectorAll(".tab-panel").forEach(function (p) {
+      p.classList.toggle("active", p.id === "panel-" + target);
+    });
+  }
 
-  /* Plan lock sync when designMode === "tool" */
-  function syncPlanLockState() {
-    const isTool = $("f-designMode").value === "tool";
-    const cb = $("f-planLock");
-    const wrap = $("wrap-planLock");
-    if (isTool) {
-      cb.checked = false;
-      cb.disabled = true;
-      wrap.classList.add("disabled");
-    } else {
-      cb.disabled = false;
-      wrap.classList.remove("disabled");
+  function flashEl(el) {
+    if (!el) return;
+    el.classList.remove("flash-highlight");
+    void el.offsetWidth;
+    el.classList.add("flash-highlight");
+    setTimeout(function () { el.classList.remove("flash-highlight"); }, 1100);
+  }
+
+  function setSettingsDirty(dirty) {
+    settingsDirty = Boolean(dirty);
+    const btn = $("ctx-unsaved-btn");
+    if (btn) btn.classList.toggle("hidden", !settingsDirty);
+  }
+
+  function getActiveRunInfo() {
+    const rc = lastOverview.run_controls || {};
+    if (Array.isArray(rc)) {
+      return rc.find(function (v) { return (v && v.run_id) === activeRunId; }) || null;
+    }
+    return rc[activeRunId] || null;
+  }
+
+  function setActiveRunId(runId) {
+    const rid = String(runId || "").trim() || "default";
+    activeRunId = rid;
+    if (knownRunIds.indexOf(rid) === -1) knownRunIds.push(rid);
+
+    const ctxSel = $("ctx-run-select");
+    const cSel = $("c-run-select");
+    const cInp = $("c-run-id");
+    const optsHtml = knownRunIds.map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(k) + "</option>";
+    }).join("");
+    if (ctxSel) { ctxSel.innerHTML = optsHtml; ctxSel.value = rid; }
+    if (cSel) { cSel.innerHTML = optsHtml; cSel.value = rid; }
+    if (cInp) { cInp.value = rid; }
+
+    renderContextBar();
+    renderWorkerJobs();
+  }
+
+  function renderContextBar() {
+    const modePill = $("ctx-mode-pill");
+    if (modePill) {
+      const dm = ($("f-designMode") && $("f-designMode").value) || lastSettings.designMode || "pro";
+      const modeKey = dm === "simple" ? "modeSimple" : (dm === "free" ? "modeFree" : "modePro");
+      modePill.textContent = t(modeKey);
+    }
+
+    const ctxSel = $("ctx-run-select");
+    if (ctxSel && ctxSel.value !== activeRunId) {
+      if (knownRunIds.indexOf(activeRunId) === -1) knownRunIds.push(activeRunId);
+      ctxSel.innerHTML = knownRunIds.map(function (k) {
+        return '<option value="' + esc(k) + '">' + esc(k) + "</option>";
+      }).join("");
+      ctxSel.value = activeRunId;
+    }
+
+    const info = getActiveRunInfo();
+    const rawState = info ? (info.state || info.status || (info.paused ? "paused" : (info.aborted ? "aborted" : "running"))) : "running";
+    const isPaused = String(rawState).toLowerCase().includes("pause");
+    const statePill = $("ctx-run-state");
+    if (statePill) {
+      statePill.className = "pill " + runStateClass(rawState);
+      statePill.textContent = runStateLabel(rawState);
+    }
+    const toggleBtn = $("ctx-run-toggle");
+    if (toggleBtn) {
+      toggleBtn.className = "btn btn-xs " + (isPaused ? "btn-ok" : "btn-warn");
+      toggleBtn.textContent = isPaused ? t("ctxResume") : t("ctxPause");
+      toggleBtn.setAttribute("data-quick-action", isPaused ? "resume" : "pause");
+    }
+
+    const jobs = Array.isArray(lastJobs) ? lastJobs : [];
+    const maxW = (lastSettings.concurrency && lastSettings.concurrency.maxParallelWorkers) ||
+      (lastOverview.dispatcher && lastOverview.dispatcher.concurrency && lastOverview.dispatcher.concurrency.maxParallelWorkers) || 3;
+    let running = 0, queued = 0;
+    jobs.forEach(function (j) {
+      const s = String(j.status || "").toLowerCase();
+      if (s === "running" || s === "started" || s === "active") running++;
+      else if (s === "queued" || s === "pending" || s === "awaiting_host_wakeup") queued++;
+    });
+    const concPill = $("ctx-conc-pill");
+    if (concPill) {
+      concPill.textContent = t("ctxConcFmt")
+        .replace("{r}", String(running))
+        .replace("{m}", String(maxW))
+        .replace("{q}", String(queued));
+    }
+
+    const consults = Array.isArray(lastOverview.consult_threads || lastOverview.consults)
+      ? (lastOverview.consult_threads || lastOverview.consults) : [];
+    const openConsults = consults.filter(function (th) {
+      const st = String(th.status || "open").toLowerCase();
+      return st !== "resolved" && st !== "closed";
+    }).length;
+    const reviews = Array.isArray(lastOverview.review_queue || lastOverview.reviews)
+      ? (lastOverview.review_queue || lastOverview.reviews).length : 0;
+    const pendingPill = $("ctx-pending-pill");
+    if (pendingPill) {
+      pendingPill.className = "pill ctx-pill-btn " + ((openConsults + reviews) > 0 ? "warn" : "ok");
+      pendingPill.textContent = t("ctxPendingFmt")
+        .replace("{c}", String(openConsults))
+        .replace("{v}", String(reviews));
+    }
+
+    const unsavedBtn = $("ctx-unsaved-btn");
+    if (unsavedBtn) unsavedBtn.classList.toggle("hidden", !settingsDirty);
+  }
+
+  function fillCentralizedReply(targetVal) {
+    switchTab("monitor");
+    const sel = $("pr-target");
+    if (sel) {
+      let found = false;
+      for (let i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === targetVal) { found = true; break; }
+      }
+      if (!found && targetVal) {
+        const opt = document.createElement("option");
+        opt.value = targetVal;
+        opt.textContent = targetVal;
+        sel.appendChild(opt);
+      }
+      sel.value = targetVal;
+    }
+    const form = $("project-reply-form");
+    if (form) {
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+      flashEl(form);
+    }
+    const msg = $("pr-message");
+    if (msg) setTimeout(function () { msg.focus(); }, 180);
+  }
+
+  function viewAgentLog(agentId) {
+    switchTab("dispatcher");
+    const jobs = Array.isArray(lastJobs) ? lastJobs : [];
+    const matches = jobs.filter(function (j) { return String(j.agent_id || "") === String(agentId || ""); });
+    if (!matches.length) {
+      toast(t("noJobForAgent") + " (" + agentId + ")", "warn");
+      return;
+    }
+    matches.sort(function (a, b) {
+      const ta = Number(a.started_at_ms || a.queued_at_ms || 0);
+      const tb = Number(b.started_at_ms || b.queued_at_ms || 0);
+      return tb - ta;
+    });
+    const jobId = String(matches[0].job_id || matches[0].id || "");
+    if (jobId) {
+      openJobLog(jobId);
+      const drawer = $("worker-log-drawer");
+      if (drawer) drawer.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }
-  $("f-designMode").addEventListener("change", syncPlanLockState);
+
+  function jumpToDispatchForRole(rk) {
+    captureMatrixDraftFromDom();
+    const meta = ROSTER[rk];
+    if (!meta) return;
+    const d = matrixDraft[rk] || {};
+    const h = d.harness || meta.defaultHarness;
+    const m = d.model || "";
+    switchTab("dispatcher");
+    renderDispatchRoleAndHarnessSelects(true);
+    $("d-role").value = meta.dispatchRole;
+    $("d-harness").value = HARNESS_LIST.indexOf(h) !== -1 ? h : "dsh";
+    populateModelSelect($("d-model"), $("d-model-custom"), $("d-harness").value, m);
+    const msg = $("d-message");
+    if (msg) setTimeout(function () { msg.focus(); }, 120);
+  }
+
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchTab(btn.getAttribute("data-tab"));
+    });
+  });
 
   $("f-rtIntensity").addEventListener("input", function () {
     $("val-rtIntensity").textContent = Number($("f-rtIntensity").value || 0).toFixed(2);
@@ -1221,11 +3125,49 @@
     return Number.isFinite(v) ? v : fallback;
   }
 
+  function parseArgsTemplate(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return [];
+    if (s.startsWith("[")) {
+      try {
+        const arr = JSON.parse(s);
+        if (Array.isArray(arr)) return arr.map(function (x) { return String(x); });
+      } catch (_) {}
+    }
+    return s.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  function redactSecrets(val) {
+    if (Array.isArray(val)) return val.map(redactSecrets);
+    if (val && typeof val === "object") {
+      const out = {};
+      Object.keys(val).forEach(function (k) {
+        const lk = k.toLowerCase();
+        if (lk === "token" || lk === "admin_token" || lk === "agent_token" || lk === "studio_token" || lk === "secret") {
+          out[k] = "[redacted]";
+        } else {
+          out[k] = redactSecrets(val[k]);
+        }
+      });
+      return out;
+    }
+    return val;
+  }
+
   function populateSettings(raw) {
     const s = (raw && raw.settings && typeof raw.settings === "object") ? raw.settings : (raw || {});
-    if (s.designMode != null) $("f-designMode").value = String(s.designMode);
+    lastSettings = s;
+    $("f-workspace").value = s.workspace != null ? String(s.workspace) : "";
+    $("f-output").value = s.output != null ? String(s.output) : "";
+    $("f-cache").value = s.cache != null ? String(s.cache) : "";
+    $("f-ffmpeg").value = s.ffmpeg != null ? String(s.ffmpeg) : "";
+    $("f-vulkanDll").value = s.vulkanDll != null ? String(s.vulkanDll) : "";
+    if (s.designMode != null) {
+      const dm = String(s.designMode);
+      const validMode = (dm === "simple" || dm === "pro" || dm === "free") ? dm : "pro";
+      $("f-designMode").value = validMode;
+    }
     $("f-planLock").checked = Boolean(s.planLock);
-    syncPlanLockState();
     if (s.blockStrategy != null) $("f-blockStrategy").value = String(s.blockStrategy);
     if (s.blockWorkers != null) $("f-blockWorkers").value = s.blockWorkers;
     if (s.blockMaxDepth != null) $("f-blockMaxDepth").value = s.blockMaxDepth;
@@ -1233,12 +3175,37 @@
     if (s.maxLayersPerBlock != null) $("f-maxLayersPerBlock").value = s.maxLayersPerBlock;
     if (s.supervisionMode != null) $("f-supervisionMode").value = String(s.supervisionMode);
 
+    const conc = s.concurrency || {};
+    $("f-maxParallelWorkers").value = conc.maxParallelWorkers != null ? conc.maxParallelWorkers : 3;
+    $("f-defaultTimeoutSec").value = conc.defaultTimeoutSec != null ? conc.defaultTimeoutSec : 300;
+    $("f-autoSpawnOnDispatch").checked = Boolean(conc.autoSpawnOnDispatch);
+
     const rr = s.roleRoutes || {};
-    $("f-route-lead").value = rr.lead || "";
-    $("f-route-blockDesigner").value = rr.blockDesigner || "";
-    $("f-route-blockExecutor").value = rr.blockExecutor || "";
-    $("f-route-reviewer").value = rr.reviewer || "";
-    $("f-route-pm").value = rr.pm || "";
+    const profs = s.agentProfiles || {};
+    matrixDraft = {};
+    ROLE_KEYS.forEach(function (rk) {
+      const meta = ROSTER[rk];
+      const p = profs[rk] || {};
+      const h = p.harness || rr[rk] || meta.defaultHarness;
+      matrixDraft[rk] = {
+        harness: HARNESS_LIST.indexOf(h) !== -1 ? h : "custom",
+        model: p.model != null ? String(p.model) : "",
+        preset: p.preset != null ? String(p.preset) : meta.preset,
+        enabled: p.enabled !== undefined ? Boolean(p.enabled) : meta.defaultEnabled
+      };
+    });
+
+    const bins = s.harnessBinaries || {};
+    $("f-bin-dsh-cmd").value = (bins.dsh && bins.dsh.cmd) || "";
+    $("f-bin-dsh-profile").value = (bins.dsh && bins.dsh.profile) || "";
+    $("f-bin-dsh-patchFile").value = (bins.dsh && bins.dsh.patchFile) || "";
+    $("f-bin-codex-cmd").value = (bins.codex && bins.codex.cmd) || "";
+    $("f-bin-codex-sandbox").value = (bins.codex && bins.codex.sandbox) || "";
+    $("f-bin-agy-cmd").value = (bins.agy && bins.agy.cmd) || "";
+    $("f-bin-claude-cmd").value = (bins.claude && bins.claude.cmd) || "";
+    $("f-bin-custom-cmd").value = (bins.custom && bins.custom.cmd) || "";
+    const argsTpl = bins.custom && Array.isArray(bins.custom.argsTemplate) ? bins.custom.argsTemplate.join(", ") : "";
+    $("f-bin-custom-argsTemplate").value = argsTpl;
 
     if (s.cpuCores != null) $("f-cpuCores").value = s.cpuCores;
     if (s.gpuMode != null) $("f-gpuMode").value = String(s.gpuMode);
@@ -1250,11 +3217,36 @@
     if (s.spp != null) $("f-spp").value = s.spp;
     if (s.canvasPreset != null) $("f-canvasPreset").value = String(s.canvasPreset);
 
+    const rec = s.recording || {};
+    pendingRecSource = (rec.source != null && String(rec.source).trim()) ? String(rec.source) : "desktop";
+    pendingRecAudio = (rec.audio != null && String(rec.audio).trim()) ? String(rec.audio) : "none";
+    const recCodec = rec.codec != null ? String(rec.codec) : "h264";
+    $("f-rec-codec").value = ["h264", "h265", "vp9", "prores"].indexOf(recCodec) !== -1 ? recCodec : "h264";
+    $("f-rec-bitrateKbps").value = rec.bitrateKbps != null ? rec.bitrateKbps : 12000;
+    $("f-rec-output").value = rec.output != null ? String(rec.output) : "output/recordings";
+    $("f-rec-aiAllowed").checked = Boolean(rec.aiAllowed);
+
+    $("f-assetRoots").value = Array.isArray(s.assetRoots) ? s.assetRoots.join("\n") : "";
+    $("f-imageProvider").value = s.imageProvider != null ? String(s.imageProvider) : "";
+    $("f-videoProvider").value = s.videoProvider != null ? String(s.videoProvider) : "";
+
     const rev = s.revision != null ? s.revision : (raw && raw.revision != null ? raw.revision : "-");
     const upd = s.updatedAt || (raw && raw.updatedAt) || "-";
     $("rev-pill").textContent = "rev: " + rev;
     $("settings-rev-pill").textContent = "revision: " + rev;
     $("settings-updated-pill").textContent = "updatedAt: " + upd;
+
+    renderRoleMatrix();
+    renderHarnessStatus();
+    renderStartRolesCheckboxes();
+    renderRecordingSources();
+    renderRecordingStatus();
+    renderFontsStatus();
+    renderDispatchRoleAndHarnessSelects(true);
+    syncLauncherFromProfile();
+    renderWorkerJobs();
+    setSettingsDirty(false);
+    renderContextBar();
   }
 
   async function loadSettings() {
@@ -1263,29 +3255,93 @@
       populateSettings(data);
       $("settings-status").textContent = "";
     } catch (err) {
-      $("settings-status").textContent = "Load failed: " + err.message;
+      $("settings-status").textContent = err.message;
       toast("Settings load failed: " + err.message, "err");
     }
   }
 
   async function saveSettings(ev) {
     ev.preventDefault();
-    const isTool = $("f-designMode").value === "tool";
+    captureMatrixDraftFromDom();
+    const existingProfs = (lastSettings && lastSettings.agentProfiles) || {};
+    const existingBins = (lastSettings && lastSettings.harnessBinaries) || {};
+    const agentProfiles = {};
+    const roleRoutes = {};
+    ROLE_KEYS.forEach(function (rk) {
+      const d = matrixDraft[rk] || {};
+      const prevExtra = (existingProfs[rk] && Array.isArray(existingProfs[rk].extraArgs)) ? existingProfs[rk].extraArgs : [];
+      agentProfiles[rk] = {
+        harness: d.harness || ROSTER[rk].defaultHarness,
+        model: String(d.model || "").trim(),
+        preset: String(d.preset || "").trim(),
+        extraArgs: prevExtra,
+        enabled: Boolean(d.enabled)
+      };
+      roleRoutes[rk] = agentProfiles[rk].harness;
+    });
+
+    const maxParallel = Math.min(12, Math.max(1, Math.round(num("f-maxParallelWorkers", 3))));
+    const defTimeout = Math.min(3600, Math.max(15, Math.round(num("f-defaultTimeoutSec", 300))));
+
+    const existingRec = (lastSettings && lastSettings.recording && typeof lastSettings.recording === "object")
+      ? Object.assign({}, lastSettings.recording)
+      : {};
+    const recBitrate = Math.min(100000, Math.max(100, Math.round(num("f-rec-bitrateKbps", 12000))));
+    const recPatch = Object.assign(existingRec, {
+      source: $("f-rec-source").value || "desktop",
+      audio: $("f-rec-audio").value || "none",
+      codec: $("f-rec-codec").value || "h264",
+      bitrateKbps: recBitrate,
+      output: $("f-rec-output").value.trim() || "output/recordings",
+      aiAllowed: Boolean($("f-rec-aiAllowed").checked)
+    });
+    const assetRoots = $("f-assetRoots").value
+      .split(/\r?\n/)
+      .map(function (line) { return line.trim(); })
+      .filter(function (line) { return line.length > 0; });
+
     const payload = {
+      workspace: $("f-workspace").value.trim(),
+      output: $("f-output").value.trim(),
+      cache: $("f-cache").value.trim(),
+      ffmpeg: $("f-ffmpeg").value.trim(),
+      vulkanDll: $("f-vulkanDll").value.trim(),
       designMode: $("f-designMode").value,
-      planLock: isTool ? false : Boolean($("f-planLock").checked),
+      planLock: Boolean($("f-planLock").checked),
       blockStrategy: $("f-blockStrategy").value,
       blockWorkers: Math.round(num("f-blockWorkers", 2)),
       blockMaxDepth: Math.round(num("f-blockMaxDepth", 2)),
       blockMaxWidth: Math.round(num("f-blockMaxWidth", 4)),
       maxLayersPerBlock: Math.round(num("f-maxLayersPerBlock", 60)),
       supervisionMode: $("f-supervisionMode").value,
-      roleRoutes: {
-        lead: $("f-route-lead").value.trim(),
-        blockDesigner: $("f-route-blockDesigner").value.trim(),
-        blockExecutor: $("f-route-blockExecutor").value.trim(),
-        reviewer: $("f-route-reviewer").value.trim(),
-        pm: $("f-route-pm").value.trim()
+      roleRoutes: roleRoutes,
+      agentProfiles: agentProfiles,
+      concurrency: {
+        maxParallelWorkers: maxParallel,
+        defaultTimeoutSec: defTimeout,
+        autoSpawnOnDispatch: Boolean($("f-autoSpawnOnDispatch").checked)
+      },
+      harnessBinaries: {
+        dsh: {
+          cmd: $("f-bin-dsh-cmd").value.trim(),
+          profile: $("f-bin-dsh-profile").value.trim() || "headless",
+          patchFile: $("f-bin-dsh-patchFile").value.trim()
+        },
+        codex: {
+          cmd: $("f-bin-codex-cmd").value.trim(),
+          sandbox: $("f-bin-codex-sandbox").value.trim() || "workspace-write"
+        },
+        agy: {
+          cmd: $("f-bin-agy-cmd").value.trim(),
+          mode: (existingBins.agy && existingBins.agy.mode) || "cli"
+        },
+        claude: {
+          cmd: $("f-bin-claude-cmd").value.trim()
+        },
+        custom: {
+          cmd: $("f-bin-custom-cmd").value.trim(),
+          argsTemplate: parseArgsTemplate($("f-bin-custom-argsTemplate").value)
+        }
       },
       cpuCores: Math.round(num("f-cpuCores", 4)),
       gpuMode: $("f-gpuMode").value,
@@ -1293,7 +3349,11 @@
       rtMode: $("f-rtMode").value,
       rtIntensity: num("f-rtIntensity", 0),
       spp: Math.round(num("f-spp", 16)),
-      canvasPreset: $("f-canvasPreset").value
+      canvasPreset: $("f-canvasPreset").value,
+      recording: recPatch,
+      assetRoots: assetRoots,
+      imageProvider: $("f-imageProvider").value.trim(),
+      videoProvider: $("f-videoProvider").value.trim()
     };
     const btn = $("btn-save-settings");
     btn.disabled = true;
@@ -1313,6 +3373,263 @@
     }
   }
 
+  function formatDurationMs(ms) {
+    const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    return hrs > 0 ? (pad(hrs) + ":" + pad(mins) + ":" + pad(secs)) : (pad(mins) + ":" + pad(secs));
+  }
+
+  function renderRecordingSources() {
+    const srcSel = $("f-rec-source");
+    const audSel = $("f-rec-audio");
+    if (!srcSel || !audSel) return;
+
+    const desiredSrc = pendingRecSource || srcSel.value || "desktop";
+    const desiredAud = pendingRecAudio || audSel.value || "none";
+    const data = lastRecordingSources || {};
+
+    const srcOpts = [];
+    const seenSrc = {};
+    const addSrc = function (id, label) {
+      if (!id || seenSrc[id]) return;
+      seenSrc[id] = true;
+      srcOpts.push({ id: id, label: label });
+    };
+    addSrc("desktop", t("recSourceDesktop") + " (desktop)");
+    if (Array.isArray(data.displays)) {
+      data.displays.forEach(function (d) {
+        if (!d || !d.id) return;
+        const name = d.name && d.name !== "Primary display" ? d.name : t("recSourceDesktop");
+        addSrc(String(d.id), name + " (" + String(d.id) + ")");
+      });
+    }
+    if (Array.isArray(data.windows)) {
+      data.windows.forEach(function (w) {
+        if (!w || !w.id) return;
+        const label = "[" + t("recWindowKind") + "] " + (w.name || w.id);
+        addSrc(String(w.id), label);
+      });
+    }
+    if (desiredSrc && !seenSrc[desiredSrc]) {
+      addSrc(desiredSrc, desiredSrc);
+    }
+    srcSel.innerHTML = srcOpts.map(function (o) {
+      return '<option value="' + esc(o.id) + '">' + esc(o.label) + "</option>";
+    }).join("");
+    srcSel.value = seenSrc[desiredSrc] ? desiredSrc : "desktop";
+
+    const audOpts = [];
+    const seenAud = {};
+    const addAud = function (id, label) {
+      if (!id || seenAud[id]) return;
+      seenAud[id] = true;
+      audOpts.push({ id: id, label: label });
+    };
+    addAud("none", t("recAudioNone"));
+    if (Array.isArray(data.audio)) {
+      data.audio.forEach(function (a) {
+        if (!a || !a.id) return;
+        addAud(String(a.id), String(a.name || a.id));
+      });
+    }
+    if (desiredAud && !seenAud[desiredAud]) {
+      addAud(desiredAud, desiredAud);
+    }
+    audSel.innerHTML = audOpts.map(function (o) {
+      return '<option value="' + esc(o.id) + '">' + esc(o.label) + "</option>";
+    }).join("");
+    audSel.value = seenAud[desiredAud] ? desiredAud : "none";
+  }
+
+  function renderRecordingStatus() {
+    const pill = $("rec-status-pill");
+    const dot = $("rec-status-dot");
+    const txt = $("rec-status-text");
+    const detail = $("rec-status-detail");
+    const startBtn = $("btn-rec-start");
+    const stopBtn = $("btn-rec-stop");
+    if (!pill || !dot || !txt || !detail || !startBtn || !stopBtn) return;
+
+    const st = lastRecordingStatus || {};
+    const active = Boolean(st.recording);
+    if (active) {
+      pill.className = "pill err";
+      dot.className = "dot rec-pulse";
+      txt.textContent = t("recActiveFmt").replace("{t}", formatDurationMs(st.elapsedMs));
+      detail.textContent = st.path ? String(st.path) : "";
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+    } else {
+      pill.className = "pill";
+      dot.className = "dot";
+      txt.textContent = t("recIdle");
+      detail.textContent = st.lastPath ? t("recLastPathFmt").replace("{p}", String(st.lastPath)) : "";
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+  }
+
+  function syncRecordingPolling(isRecording) {
+    if (isRecording) {
+      if (!recPollTimer) {
+        recPollTimer = setInterval(function () {
+          loadRecordingStatus();
+        }, 1500);
+      }
+    } else if (recPollTimer) {
+      clearInterval(recPollTimer);
+      recPollTimer = null;
+    }
+  }
+
+  async function loadRecordingSources(showToast) {
+    try {
+      const data = await apiFetch("/api/recording/sources");
+      if (data && typeof data === "object") {
+        lastRecordingSources = data;
+        renderRecordingSources();
+      }
+      if (showToast) toast(t("recSourcesRefreshed"), "ok");
+    } catch (_) {
+      // Graceful: keep default desktop/none options when recorder probe is unavailable.
+      renderRecordingSources();
+    }
+  }
+
+  async function loadRecordingStatus() {
+    try {
+      const data = await apiFetch("/api/recording/status");
+      if (data && typeof data === "object") {
+        lastRecordingStatus = data;
+        renderRecordingStatus();
+        syncRecordingPolling(Boolean(data.recording));
+      }
+    } catch (_) {
+      // Graceful: never block page load on optional recorder status probe.
+    }
+  }
+
+  async function startRecording() {
+    const startBtn = $("btn-rec-start");
+    const audVal = $("f-rec-audio").value;
+    const body = {
+      source: $("f-rec-source").value || "desktop",
+      audio: (audVal && audVal !== "none") ? audVal : null,
+      codec: $("f-rec-codec").value || "h264",
+      bitrateKbps: Math.min(100000, Math.max(100, Math.round(num("f-rec-bitrateKbps", 12000)))),
+      outputDir: $("f-rec-output").value.trim() || "output/recordings"
+    };
+    startBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/recording/start", {
+        method: "POST",
+        body: JSON.stringify(body)
+      });
+      if (res && res.ok === false) {
+        const msg = res.error || "unknown error";
+        toast(t("recStartFailed").replace("{e}", String(msg)), "err");
+      } else {
+        toast(t("recStartedToast"), "ok");
+      }
+    } catch (err) {
+      toast(t("recStartFailed").replace("{e}", String(err.message)), "err");
+    } finally {
+      await loadRecordingStatus();
+      renderRecordingStatus();
+    }
+  }
+
+  async function stopRecording() {
+    const stopBtn = $("btn-rec-stop");
+    stopBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/recording/stop", {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (res && res.ok === false) {
+        const msg = res.error || "unknown error";
+        toast(t("recStopFailed").replace("{e}", String(msg)), "err");
+      } else {
+        toast(t("recStoppedToast"), "ok");
+      }
+    } catch (err) {
+      toast(t("recStopFailed").replace("{e}", String(err.message)), "err");
+    } finally {
+      await loadRecordingStatus();
+      renderRecordingStatus();
+    }
+  }
+
+  function renderFontsStatus() {
+    const pill = $("fonts-status-pill");
+    const txt = $("fonts-status-text");
+    const dirEl = $("fonts-dir-path");
+    const errEl = $("fonts-error-detail");
+    const btn = $("btn-fonts-build");
+    if (!pill || !txt || !dirEl || !errEl || !btn) return;
+
+    const st = lastFontsStatus || {};
+    const job = st.job || {};
+    const jobStatus = String(job.status || "");
+    const fam = Number(st.familyCount) || 0;
+    const pages = Number(st.pageCount) || 0;
+    const phase = String(st.phase || "missing");
+
+    dirEl.textContent = st.directory ? String(st.directory) : "";
+    errEl.textContent = "";
+    btn.disabled = (jobStatus === "running");
+
+    if (jobStatus === "running") {
+      pill.className = "pill warn";
+      txt.textContent = t("fontsRunning");
+    } else if (jobStatus === "failed") {
+      pill.className = "pill err";
+      txt.textContent = t("fontsFailed");
+      errEl.textContent = job.error ? String(job.error) : (st.failure ? JSON.stringify(st.failure) : "");
+    } else if (fam > 0 || pages > 0 || jobStatus === "done" || (phase && phase !== "missing")) {
+      pill.className = "pill ok";
+      txt.textContent = t("fontsReadyFmt").replace("{f}", String(fam)).replace("{p}", String(pages));
+    } else {
+      pill.className = "pill";
+      txt.textContent = t("fontsMissing");
+    }
+  }
+
+  async function loadFontsStatus() {
+    try {
+      const data = await apiFetch("/api/fonts/status");
+      if (data && typeof data === "object") {
+        lastFontsStatus = data;
+        renderFontsStatus();
+      }
+    } catch (_) {
+      // Graceful: keep default not-built state if fonts status probe is unavailable.
+    }
+  }
+
+  async function buildFontSheets() {
+    const btn = $("btn-fonts-build");
+    btn.disabled = true;
+    try {
+      const data = await apiFetch("/api/fonts/build", {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (data && typeof data === "object") {
+        lastFontsStatus = data;
+        renderFontsStatus();
+      }
+      toast(t("fontsBuildStarted"), "ok");
+    } catch (err) {
+      btn.disabled = false;
+      toast(t("fontsBuildFailed").replace("{e}", String(err.message)), "err");
+    }
+  }
+
   async function loadDoctor() {
     try {
       const data = await apiFetch("/api/doctor");
@@ -1320,12 +3637,12 @@
       badges.innerHTML = "";
       if (data && typeof data === "object") {
         if (data.version) {
-          $("server-version").textContent = "v" + String(data.version) + " · schema v2";
+          $("server-version").textContent = "v" + String(data.version) + " · " + t("schemaSubtitle");
         }
         const okFlag = data.ok !== undefined ? data.ok : (data.status === "ok" || data.status === "healthy");
         const p = document.createElement("span");
         p.className = "pill " + (okFlag ? "ok" : "warn");
-        p.textContent = okFlag ? "OK" : String(data.status || "WARN");
+        p.textContent = okFlag ? (lang === "zh" ? "正常" : "OK") : String(data.status || "WARN");
         badges.appendChild(p);
         if (Array.isArray(data.checks)) {
           data.checks.forEach(function (c) {
@@ -1384,8 +3701,23 @@
     const queuedRepairs = Array.isArray(lastOverview.queued_repairs || lastOverview.repair_requests || lastOverview.repairs)
       ? (lastOverview.queued_repairs || lastOverview.repair_requests || lastOverview.repairs) : [];
 
+    if (lastOverview.dispatcher && typeof lastOverview.dispatcher === "object") {
+      if (lastOverview.dispatcher.harnesses && typeof lastOverview.dispatcher.harnesses === "object") {
+        lastHarnesses = lastOverview.dispatcher.harnesses;
+        renderHarnessStatus();
+        captureMatrixDraftFromDom();
+        ROLE_KEYS.forEach(function (rk) {
+          populateModelSelect($("f-prof-" + rk + "-model"), $("f-prof-" + rk + "-model-custom"), matrixDraft[rk].harness, matrixDraft[rk].model);
+        });
+      }
+      if (Array.isArray(lastOverview.dispatcher.jobs)) {
+        lastJobs = lastOverview.dispatcher.jobs;
+        renderWorkerJobs();
+      }
+    }
+
     if (lastOverview.version) {
-      $("server-version").textContent = "v" + String(lastOverview.version) + " · schema v2";
+      $("server-version").textContent = "v" + String(lastOverview.version) + " · " + t("schemaSubtitle");
     }
     if (lastOverview.revision != null) {
       $("rev-pill").textContent = "rev: " + lastOverview.revision;
@@ -1400,13 +3732,20 @@
     /* Agents */
     const atb = $("agents-tbody");
     if (!agents.length) {
-      atb.innerHTML = '<tr><td colspan="3" class="empty">' + esc(t("emptyText")) + "</td></tr>";
+      atb.innerHTML = '<tr><td colspan="4" class="empty">' + esc(t("emptyText")) + "</td></tr>";
     } else {
       atb.innerHTML = agents.map(function (a) {
+        const aid = String(a.agent_id || a.id || "");
         return "<tr>" +
-          '<td class="mono">' + esc(a.agent_id || a.id || "-") + "</td>" +
-          '<td><span class="pill info">' + esc(a.role || "-") + "</span></td>" +
+          '<td class="mono">' + esc(aid || "-") + "</td>" +
+          '<td><span class="pill info">' + esc(roleLabel(a.role || "-")) + "</span></td>" +
           '<td class="mono">' + esc(a.scope_id || "-") + "</td>" +
+          '<td style="text-align:right;white-space:nowrap;">' +
+            (aid ? '<div class="btn-row" style="justify-content:flex-end;gap:4px;">' +
+              '<button class="btn btn-xs btn-agent-reply" type="button" data-agent-id="' + esc(aid) + '">' + esc(t("btnReply")) + "</button>" +
+              '<button class="btn btn-xs btn-agent-log" type="button" data-agent-id="' + esc(aid) + '">' + esc(t("btnViewLog")) + "</button>" +
+            "</div>" : "-") +
+          "</td>" +
           "</tr>";
       }).join("");
     }
@@ -1421,7 +3760,7 @@
         return '<div class="item-box">' +
           '<div class="item-head">' +
             '<span class="item-id">' + esc(r.receipt_id || r.handoff_id || r.id || "receipt") + "</span>" +
-            '<span class="pill ' + receiptClass(st) + '">' + esc(st) + "</span>" +
+            '<span class="pill ' + receiptClass(st) + '">' + esc(receiptStatusLabel(st)) + "</span>" +
           "</div>" +
           '<div class="card-sub mono">' +
             esc([r.agent_id, r.scope_id, r.note || r.summary || r.reason].filter(Boolean).join(" · ") || "-") +
@@ -1447,8 +3786,8 @@
             const ref = c.evidence_ref ? ' <span class="pill mono">' + esc(c.evidence_ref) + "</span>" : "";
             const txt = c.statement || c.text || c.claim || JSON.stringify(c);
             return '<div class="claim-row">' +
-              '<span class="pill ' + authorityClass(auth) + '">' + esc(auth) + "</span>" +
-              '<span class="pill ' + evidenceClass(ev) + '">' + esc(ev) + "</span>" +
+              '<span class="pill ' + authorityClass(auth) + '">' + esc(authorityLabel(auth)) + "</span>" +
+              '<span class="pill ' + evidenceClass(ev) + '">' + esc(evidenceLabel(ev)) + "</span>" +
               ref +
               '<span class="claim-text">' + esc(txt) + "</span>" +
             "</div>";
@@ -1466,6 +3805,43 @@
           claimsHtml +
         "</div>";
       }).join("");
+    }
+
+    /* Centralized Reply target dropdown (open consult threads + known agents) */
+    const prTarget = $("pr-target");
+    if (prTarget) {
+      const prevTarget = prTarget.value;
+      const targetOpts = [];
+      consults.forEach(function (th) {
+        const st = String(th.status || "open").toLowerCase();
+        if (st === "resolved" || st === "closed") return;
+        const tid = th.thread_id || th.id || "";
+        if (!tid) return;
+        const q = String(th.verbatim_question || th.question || "").replace(/\s+/g, " ").trim();
+        const shortQ = q.length > 48 ? q.slice(0, 48) + "..." : q;
+        targetOpts.push({
+          value: "thread:" + tid,
+          label: (lang === "zh" ? "会商:" : "thread:") + tid + (shortQ ? " · " + shortQ : "")
+        });
+      });
+      agents.forEach(function (a) {
+        const aid = a.agent_id || a.id || "";
+        if (!aid) return;
+        const role = a.role || "";
+        targetOpts.push({
+          value: "agent:" + aid,
+          label: (lang === "zh" ? "代理:" : "agent:") + aid + (role ? " (" + roleLabel(role) + ")" : "")
+        });
+      });
+      if (!targetOpts.length) {
+        prTarget.innerHTML = '<option value="">' + esc(t("prNoTargets")) + "</option>";
+      } else {
+        prTarget.innerHTML = targetOpts.map(function (o) {
+          return '<option value="' + esc(o.value) + '">' + esc(o.label) + "</option>";
+        }).join("");
+        const exists = targetOpts.some(function (o) { return o.value === prevTarget; });
+        if (exists) prTarget.value = prevTarget;
+      }
     }
 
     /* Consult Threads */
@@ -1489,17 +3865,22 @@
         const resolveHtml = !isResolved ? (
           '<div class="resolve-box" data-thread-id="' + esc(tid) + '">' +
             '<textarea class="resolve-decision" placeholder="' + esc(t("decisionPlaceholder")) + '"></textarea>' +
-            '<div><button class="btn btn-primary btn-sm btn-resolve-thread" type="button" data-thread-id="' + esc(tid) + '">' +
-              esc(t("resolveBtn")) +
-            "</button></div>" +
+            '<div class="btn-row">' +
+              '<button class="btn btn-primary btn-sm btn-resolve-thread" type="button" data-thread-id="' + esc(tid) + '">' +
+                esc(t("resolveBtn")) +
+              "</button>" +
+              '<button class="btn btn-sm btn-fill-reply-thread" type="button" data-thread-id="' + esc(tid) + '">' +
+                esc(t("btnFillReply")) +
+              "</button>" +
+            "</div>" +
           "</div>"
-        ) : (th.decision ? '<div class="card-sub" style="margin-top:6px;">Decision: ' + esc(th.decision) + "</div>" : "");
+        ) : (th.decision ? '<div class="card-sub" style="margin-top:6px;">' + esc(t("decisionLabel")) + ": " + esc(th.decision) + "</div>" : "");
 
         return '<div class="item-box">' +
           '<div class="item-head">' +
             '<span class="item-id">' + esc(tid || "thread") + "</span>" +
             '<div class="item-meta">' +
-              '<span class="pill ' + (isResolved ? "ok" : "warn") + '">' + esc(st) + "</span>" +
+              '<span class="pill ' + (isResolved ? "ok" : "warn") + '">' + esc(consultStatusLabel(st)) + "</span>" +
               '<span class="pill mono">' + esc(rounds) + "</span>" +
               (th.requester ? '<span class="pill mono">' + esc(th.requester) + "</span>" : "") +
             "</div>" +
@@ -1547,10 +3928,18 @@
     const prevSel = sel.value;
     const keys = rcEntries.map(function (e) { return e[0]; });
     if (keys.indexOf("default") === -1) keys.unshift("default");
-    sel.innerHTML = keys.map(function (k) {
+    if (activeRunId && keys.indexOf(activeRunId) === -1) keys.push(activeRunId);
+    knownRunIds = keys.slice();
+    const runOptsHtml = keys.map(function (k) {
       return '<option value="' + esc(k) + '">' + esc(k) + "</option>";
     }).join("");
-    if (keys.indexOf(prevSel) !== -1) sel.value = prevSel;
+    sel.innerHTML = runOptsHtml;
+    sel.value = keys.indexOf(activeRunId) !== -1 ? activeRunId : (keys.indexOf(prevSel) !== -1 ? prevSel : "default");
+    const ctxSel = $("ctx-run-select");
+    if (ctxSel) {
+      ctxSel.innerHTML = runOptsHtml;
+      ctxSel.value = activeRunId;
+    }
 
     const rctb = $("run-controls-tbody");
     const derivedRepairs = [];
@@ -1570,7 +3959,7 @@
         }
         return "<tr>" +
           '<td class="mono">' + esc(rid) + "</td>" +
-          '<td><span class="pill ' + runStateClass(st) + '">' + esc(st) + "</span></td>" +
+          '<td><span class="pill ' + runStateClass(st) + '">' + esc(runStateLabel(st)) + "</span></td>" +
           '<td class="mono">' + esc(gate) + "</td>" +
           '<td class="mono">' + esc(detail) + "</td>" +
         "</tr>";
@@ -1588,13 +3977,14 @@
             '<span class="item-id">' + esc(rq.block_id || rq.id || "repair") + "</span>" +
             '<div class="item-meta">' +
               (rq.run_id ? '<span class="pill info">' + esc(rq.run_id) + "</span>" : "") +
-              (rq.status ? '<span class="pill warn">' + esc(rq.status) + "</span>" : "") +
+              (rq.status ? '<span class="pill warn">' + esc(workerStatusLabel(rq.status)) + "</span>" : "") +
             "</div>" +
           "</div>" +
           '<div class="item-body">' + esc(rq.reason || JSON.stringify(rq)) + "</div>" +
         "</div>";
       }).join("");
     }
+    renderContextBar();
   }
 
   async function loadOverview() {
@@ -1606,6 +3996,229 @@
     }
   }
 
+  /* Dispatcher: Harnesses, Launcher, Worker Pool */
+  function jobStatusClass(st) {
+    const s = String(st || "").toLowerCase();
+    if (s === "running" || s === "started" || s === "active") return "info";
+    if (s === "queued" || s === "pending" || s === "awaiting_host_wakeup") return "warn";
+    if (s === "finished" || s === "succeeded" || s === "done" || s === "completed" || s === "ok") return "ok";
+    if (s === "failed" || s === "error" || s === "killed" || s === "timeout" || s === "timed_out") return "err";
+    return "";
+  }
+
+  function fmtElapsed(j) {
+    if (j.elapsed_ms != null) return (Number(j.elapsed_ms) / 1000).toFixed(1) + "s";
+    if (j.duration_ms != null) return (Number(j.duration_ms) / 1000).toFixed(1) + "s";
+    const start = j.started_at_ms || j.started_at || j.queued_at_ms || 0;
+    const end = j.finished_at_ms || j.finished_at || 0;
+    if (start > 1e11) {
+      const diff = (end > start ? end : Date.now()) - start;
+      return (Math.max(0, diff) / 1000).toFixed(1) + "s";
+    }
+    return "-";
+  }
+
+  function renderWorkerJobs() {
+    const jobs = Array.isArray(lastJobs) ? lastJobs : [];
+    const maxW = (lastSettings.concurrency && lastSettings.concurrency.maxParallelWorkers) ||
+      (lastOverview.dispatcher && lastOverview.dispatcher.concurrency && lastOverview.dispatcher.concurrency.maxParallelWorkers) || 3;
+    let running = 0, queued = 0, finished = 0, failed = 0;
+    jobs.forEach(function (j) {
+      const s = String(j.status || "").toLowerCase();
+      if (s === "running" || s === "started" || s === "active") running++;
+      else if (s === "queued" || s === "pending" || s === "awaiting_host_wakeup") queued++;
+      else if (s === "finished" || s === "succeeded" || s === "done" || s === "completed" || s === "ok") finished++;
+      else if (s === "failed" || s === "error" || s === "killed" || s === "timeout" || s === "timed_out") failed++;
+    });
+
+    const elRun = $("wp-running");
+    if (elRun) elRun.textContent = t("wpRunning") + ": " + running + " / " + maxW;
+    const elQ = $("wp-queued");
+    if (elQ) elQ.textContent = t("wpQueued") + ": " + queued;
+    const elFin = $("wp-finished");
+    if (elFin) elFin.textContent = t("wpFinished") + ": " + finished;
+    const elFail = $("wp-failed");
+    if (elFail) elFail.textContent = t("wpFailed") + ": " + failed;
+
+    renderContextBar();
+
+    const filterCurrent = Boolean($("wp-filter-run") && $("wp-filter-run").checked);
+    const visibleJobs = filterCurrent
+      ? jobs.filter(function (j) {
+          const jRun = String(j.run_id || j.project_id || j.scope_id || "");
+          return jRun === activeRunId;
+        })
+      : jobs;
+
+    const tb = $("worker-jobs-tbody");
+    if (!tb) return;
+    if (!visibleJobs.length) {
+      tb.innerHTML = '<tr><td colspan="8" class="empty">' + esc(t("emptyText")) + "</td></tr>";
+      return;
+    }
+    tb.innerHTML = visibleJobs.map(function (j) {
+      const jid = String(j.job_id || j.id || "");
+      const st = String(j.status || "unknown");
+      const sl = st.toLowerCase();
+      const canKill = sl === "running" || sl === "started" || sl === "active" || sl === "queued" || sl === "pending";
+      return "<tr>" +
+        '<td class="mono">' + esc(jid || "-") + "</td>" +
+        '<td class="mono">' + esc(j.agent_id || "-") + "</td>" +
+        '<td><span class="pill info">' + esc(roleLabel(j.role || "-")) + "</span></td>" +
+        '<td class="mono">' + esc(j.harness || "-") + "</td>" +
+        '<td class="mono">' + esc(j.model || "-") + "</td>" +
+        '<td><span class="pill ' + jobStatusClass(st) + '">' + esc(workerStatusLabel(st)) + "</span></td>" +
+        '<td class="mono">' + esc(fmtElapsed(j)) + "</td>" +
+        '<td><div class="btn-row" style="gap:4px;">' +
+          '<button class="btn btn-sm btn-job-log" type="button" data-job-id="' + esc(jid) + '">' + esc(t("btnLog")) + "</button>" +
+          (canKill ? '<button class="btn btn-sm btn-danger btn-job-kill" type="button" data-job-id="' + esc(jid) + '">' + esc(t("btnKill")) + "</button>" : "") +
+        "</div></td>" +
+      "</tr>";
+    }).join("");
+  }
+
+  async function loadHarnesses(refresh) {
+    try {
+      const url = refresh ? "/api/dispatcher/harnesses?refresh=1" : "/api/dispatcher/harnesses";
+      const data = await apiFetch(url);
+      if (data && data.harnesses && typeof data.harnesses === "object") {
+        lastHarnesses = data.harnesses;
+        captureMatrixDraftFromDom();
+        renderHarnessStatus();
+        ROLE_KEYS.forEach(function (rk) {
+          const d = matrixDraft[rk];
+          if (!d) return;
+          populateModelSelect($("f-prof-" + rk + "-model"), $("f-prof-" + rk + "-model-custom"), d.harness, d.model);
+        });
+        const curDispModel = readModelValue($("d-model"), $("d-model-custom"));
+        populateModelSelect($("d-model"), $("d-model-custom"), $("d-harness").value, curDispModel);
+        if (refresh) toast(t("probeDone"), "ok");
+      }
+    } catch (err) {
+      toast("Harness probe failed: " + err.message, "err");
+    }
+  }
+
+  async function loadJobs() {
+    try {
+      const data = await apiFetch("/api/dispatcher/jobs");
+      lastJobs = Array.isArray(data && data.jobs) ? data.jobs : [];
+      renderWorkerJobs();
+    } catch (err) {
+      toast("Jobs load failed: " + err.message, "err");
+    }
+  }
+
+  function scheduleJobsRefresh() {
+    if (jobsTimer) clearTimeout(jobsTimer);
+    jobsTimer = setTimeout(function () {
+      jobsTimer = null;
+      loadJobs();
+      if (activeLogJobId) openJobLog(activeLogJobId, true);
+    }, REFRESH_DEBOUNCE_MS);
+  }
+
+  async function openJobLog(jobId, silent) {
+    if (!jobId) return;
+    activeLogJobId = jobId;
+    $("worker-log-drawer").classList.remove("hidden");
+    $("worker-log-id").textContent = jobId;
+    if (!silent) $("worker-log-pre").textContent = t("loading");
+    try {
+      const data = await apiFetch("/api/dispatcher/jobs/" + encodeURIComponent(jobId));
+      const job = (data && data.job) || data || {};
+      const st = String(job.status || "-");
+      const stEl = $("worker-log-status");
+      stEl.className = "pill " + jobStatusClass(st);
+      stEl.textContent = workerStatusLabel(st);
+      $("worker-log-pre").textContent = job.log_tail != null && String(job.log_tail).length
+        ? String(job.log_tail)
+        : (job.error ? String(job.error) : t("noLogYet"));
+    } catch (err) {
+      $("worker-log-pre").textContent = "Log load error: " + err.message;
+    }
+  }
+
+  async function killJob(jobId) {
+    if (!jobId) return;
+    try {
+      await apiFetch("/api/dispatcher/jobs/" + encodeURIComponent(jobId) + "/kill", {
+        method: "POST"
+      });
+      toast(t("killSent") + ": " + jobId, "ok");
+      loadJobs();
+    } catch (err) {
+      toast("Kill failed: " + err.message, "err");
+    }
+  }
+
+  async function submitDispatch(confirmFlag) {
+    const payload = {
+      role: $("d-role").value,
+      harness: $("d-harness").value,
+      confirm: Boolean(confirmFlag),
+      spawn: Boolean(confirmFlag)
+    };
+    const model = readModelValue($("d-model"), $("d-model-custom"));
+    const agentId = $("d-agent-id").value.trim();
+    const scopeId = $("d-scope-id").value.trim();
+    const specialty = $("d-specialty").value.trim();
+    const blockType = $("d-block-type").value.trim();
+    const message = $("d-message").value.trim();
+    if (model) payload.model = model;
+    if (agentId) payload.agent_id = agentId;
+    if (scopeId) payload.scope_id = scopeId;
+    if (specialty) payload.specialty = specialty;
+    if (blockType) payload.block_type = blockType;
+    if (message) payload.message = message;
+
+    const bPrev = $("btn-dispatch-preview");
+    const bWake = $("btn-dispatch-wake");
+    bPrev.disabled = true;
+    bWake.disabled = true;
+    try {
+      const data = await apiFetch("/api/coord/dispatch", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      const safe = redactSecrets(data);
+      const box = $("dispatch-result-box");
+      box.classList.remove("hidden");
+      const gotoMonBtn = $("btn-dispatch-goto-monitor");
+      if (!confirmFlag) {
+        if (gotoMonBtn) gotoMonBtn.classList.add("hidden");
+        $("dispatch-result-title").textContent = t("dispatchPreviewTitle");
+        const preview = {
+          role: safe.role || payload.role,
+          role_doc: safe.role_doc,
+          skills: safe.skills || safe.assigned_skills || safe.role_skills,
+          harness: safe.harness || payload.harness,
+          model: safe.model || payload.model
+        };
+        $("dispatch-result-pre").textContent = JSON.stringify(preview, null, 2) +
+          "\n\n--- " + t("dispatchResultTitle") + " ---\n" + JSON.stringify(safe, null, 2);
+      } else {
+        if (gotoMonBtn) gotoMonBtn.classList.remove("hidden");
+        const did = safe.dispatch_id || (safe.wakeup && safe.wakeup.dispatch_id) || "-";
+        const wj = safe.worker_job ? (safe.worker_job.job_id || safe.worker_job.status || "enqueued") : "none";
+        $("dispatch-result-title").textContent = t("dispatchedOk") + " (dispatch_id: " + did + " · worker: " + wj + ")";
+        $("dispatch-result-pre").textContent = JSON.stringify(safe, null, 2);
+        toast(t("dispatchedOk") + ": " + did, "ok");
+        loadJobs();
+        scheduleOverviewRefresh();
+      }
+    } catch (err) {
+      toast(t("dispatchErrorTitle") + ": " + err.message, "err");
+      const box = $("dispatch-result-box");
+      box.classList.remove("hidden");
+      $("dispatch-result-title").textContent = t("dispatchErrorTitle");
+      $("dispatch-result-pre").textContent = err.message;
+    } finally {
+      bPrev.disabled = false;
+      bWake.disabled = false;
+    }
+  }
+
   function scheduleOverviewRefresh() {
     if (overviewTimer) clearTimeout(overviewTimer);
     overviewTimer = setTimeout(function () {
@@ -1614,8 +4227,120 @@
     }, REFRESH_DEBOUNCE_MS);
   }
 
-  /* Consult resolve delegation */
+  /* Pro Mode: Start Project */
+  $("project-start-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const brief = $("ps-brief").value.trim();
+    if (!brief) {
+      toast(t("psNoBrief"), "err");
+      return;
+    }
+    const roles = [];
+    START_ROLE_KEYS.forEach(function (rk) {
+      const cb = $("ps-role-" + rk);
+      if (cb && cb.checked) roles.push(ROSTER[rk].dispatchRole);
+    });
+    if (!roles.length) {
+      toast(t("psNoRoles"), "err");
+      return;
+    }
+    const payload = {
+      brief: brief,
+      start_roles: roles,
+      spawn: Boolean($("ps-spawn").checked),
+      specialty: $("ps-specialty").value
+    };
+    const projectId = $("ps-project-id").value.trim();
+    if (projectId) payload.project_id = projectId;
+
+    const btn = $("btn-project-start");
+    const out = $("project-start-result");
+    btn.disabled = true;
+    try {
+      const data = await apiFetch("/api/studio/project/start", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      const res = data || {};
+      const runId = res.run_id || (res.project && res.project.run_id) || "-";
+      const dispatched = res.dispatched_roles || res.roles || res.dispatched || [];
+      const jobs = res.jobs || res.queued_jobs || res.worker_jobs || [];
+      const summary = {
+        run_id: runId,
+        dispatched_roles: dispatched,
+        queued_worker_jobs: Array.isArray(jobs) ? jobs.length : jobs
+      };
+      out.textContent = JSON.stringify(summary, null, 2);
+      if (runId && runId !== "-") setActiveRunId(runId);
+      const psActions = $("project-start-actions");
+      if (psActions) psActions.classList.remove("hidden");
+      toast(t("psOk") + " (" + runId + ")", "ok");
+      loadOverview();
+      loadJobs();
+    } catch (err) {
+      out.textContent = "Error: " + err.message;
+      toast("Start failed: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* Pro Mode: Centralized Reply */
+  $("project-reply-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const target = $("pr-target").value;
+    const message = $("pr-message").value.trim();
+    if (!target) {
+      toast(t("prNoTarget"), "err");
+      return;
+    }
+    if (!message) {
+      toast(t("prNoMessage"), "err");
+      return;
+    }
+    let payload;
+    if (target.indexOf("thread:") === 0) {
+      payload = { thread_id: target.slice(7), message: message };
+    } else if (target.indexOf("agent:") === 0) {
+      payload = {
+        to: target.slice(6),
+        message: message,
+        spawn: Boolean($("pr-spawn").checked)
+      };
+    } else {
+      toast(t("prNoTarget"), "err");
+      return;
+    }
+
+    const btn = $("btn-project-reply");
+    const statusEl = $("project-reply-status");
+    btn.disabled = true;
+    try {
+      await apiFetch("/api/studio/project/reply", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      $("pr-message").value = "";
+      statusEl.textContent = t("prOk") + " -> " + target;
+      toast(t("prOk"), "ok");
+      loadOverview();
+      loadJobs();
+    } catch (err) {
+      statusEl.textContent = "Error: " + err.message;
+      toast("Reply failed: " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* Consult resolve & fill-reply delegation */
   $("consults-list").addEventListener("click", async function (ev) {
+    const fillBtn = ev.target.closest(".btn-fill-reply-thread");
+    if (fillBtn) {
+      const tid = fillBtn.getAttribute("data-thread-id");
+      if (tid) fillCentralizedReply("thread:" + tid);
+      return;
+    }
     const btn = ev.target.closest(".btn-resolve-thread");
     if (!btn) return;
     const threadId = btn.getAttribute("data-thread-id");
@@ -1641,10 +4366,51 @@
     }
   });
 
+  /* Agents row 1-click actions */
+  $("agents-tbody").addEventListener("click", function (ev) {
+    const repBtn = ev.target.closest(".btn-agent-reply");
+    if (repBtn) {
+      const aid = repBtn.getAttribute("data-agent-id");
+      if (aid) fillCentralizedReply("agent:" + aid);
+      return;
+    }
+    const logBtn = ev.target.closest(".btn-agent-log");
+    if (logBtn) {
+      const aid = logBtn.getAttribute("data-agent-id");
+      if (aid) viewAgentLog(aid);
+    }
+  });
+
   /* Run Control actions */
   $("c-run-select").addEventListener("change", function () {
-    $("c-run-id").value = $("c-run-select").value;
+    setActiveRunId($("c-run-select").value);
   });
+  $("ctx-run-select").addEventListener("change", function () {
+    setActiveRunId($("ctx-run-select").value);
+  });
+  $("ctx-mode-pill").addEventListener("click", function () { switchTab("settings"); });
+  $("ctx-conc-pill").addEventListener("click", function () { switchTab("dispatcher"); });
+  $("ctx-pending-pill").addEventListener("click", function () {
+    switchTab("monitor");
+    const grid = $("consults-reviews-grid");
+    if (grid) {
+      grid.scrollIntoView({ behavior: "smooth", block: "start" });
+      flashEl(grid);
+    }
+  });
+  $("ctx-unsaved-btn").addEventListener("click", function () {
+    const form = $("settings-form");
+    if (form && form.requestSubmit) form.requestSubmit();
+    else saveSettings({ preventDefault: function () {} });
+  });
+  $("ctx-run-toggle").addEventListener("click", function () {
+    const act = $("ctx-run-toggle").getAttribute("data-quick-action") || "pause";
+    dispatchRunAction(act);
+  });
+  $("btn-ps-goto-dispatcher").addEventListener("click", function () { switchTab("dispatcher"); });
+  $("btn-ps-goto-controls").addEventListener("click", function () { switchTab("controls"); });
+  $("btn-dispatch-goto-monitor").addEventListener("click", function () { switchTab("monitor"); });
+  $("wp-filter-run").addEventListener("change", renderWorkerJobs);
 
   async function dispatchRunAction(action, extra) {
     const runId = $("c-run-id").value.trim() || "default";
@@ -1667,8 +4433,7 @@
 
   document.querySelectorAll("[data-action]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const action = btn.getAttribute("data-action");
-      dispatchRunAction(action);
+      dispatchRunAction(btn.getAttribute("data-action"));
     });
   });
 
@@ -1742,6 +4507,15 @@
       }
       return;
     }
+    if (evType === "fonts_updated") {
+      loadFontsStatus();
+      return;
+    }
+    if (evType.indexOf("worker_") === 0 || evType === "agent_dispatched") {
+      scheduleJobsRefresh();
+      scheduleOverviewRefresh();
+      return;
+    }
     if (
       evType.indexOf("coord") !== -1 ||
       evType.indexOf("handoff") !== -1 ||
@@ -1765,18 +4539,13 @@
     const es = new EventSource(url);
     eventSource = es;
 
-    es.onopen = function () {
-      updateSseBadge("connected");
-    };
-    es.onerror = function () {
-      updateSseBadge("error");
-    };
-    es.onmessage = function (ev) {
-      handleSsePayload("message", ev.data);
-    };
+    es.onopen = function () { updateSseBadge("connected"); };
+    es.onerror = function () { updateSseBadge("error"); };
+    es.onmessage = function (ev) { handleSsePayload("message", ev.data); };
 
     [
       "settings_updated",
+      "fonts_updated",
       "coord_event",
       "agent_registered",
       "handoff_created",
@@ -1785,13 +4554,119 @@
       "consult_resolved",
       "review_queued",
       "run_action",
-      "repair_requested"
+      "repair_requested",
+      "worker_queued",
+      "worker_started",
+      "worker_finished",
+      "worker_failed",
+      "worker_killed",
+      "agent_dispatched"
     ].forEach(function (name) {
-      es.addEventListener(name, function (ev) {
-        handleSsePayload(name, ev.data);
-      });
+      es.addEventListener(name, function (ev) { handleSsePayload(name, ev.data); });
     });
   }
+
+  /* Matrix delegation */
+  $("role-matrix-tbody").addEventListener("click", function (ev) {
+    const goBtn = ev.target.closest(".btn-matrix-dispatch");
+    if (goBtn) {
+      const rk = goBtn.getAttribute("data-dispatch-role");
+      if (rk) jumpToDispatchForRole(rk);
+    }
+  });
+  $("role-matrix-tbody").addEventListener("change", function (ev) {
+    const target = ev.target;
+    const hRole = target.getAttribute && target.getAttribute("data-role-harness");
+    if (hRole) {
+      captureMatrixDraftFromDom();
+      const newHarness = target.value;
+      matrixDraft[hRole].harness = newHarness;
+      const mSel = $("f-prof-" + hRole + "-model");
+      const mCust = $("f-prof-" + hRole + "-model-custom");
+      populateModelSelect(mSel, mCust, newHarness, "");
+      matrixDraft[hRole].model = "";
+      renderHarnessStatus();
+      setSettingsDirty(true);
+      return;
+    }
+    const mRole = target.getAttribute && target.getAttribute("data-role-model");
+    if (mRole) {
+      const mCust = $("f-prof-" + mRole + "-model-custom");
+      if (target.value === CUSTOM_MODEL_VALUE) {
+        if (mCust) {
+          mCust.classList.remove("hidden");
+          mCust.focus();
+        }
+      } else {
+        if (mCust) {
+          mCust.classList.add("hidden");
+          mCust.value = "";
+        }
+      }
+      captureMatrixDraftFromDom();
+      setSettingsDirty(true);
+      return;
+    }
+    const enRole = target.getAttribute && target.getAttribute("data-role-enabled");
+    if (enRole) {
+      captureMatrixDraftFromDom();
+      const row = target.closest("tr");
+      const en = Boolean(target.checked);
+      if (row) row.classList.toggle("matrix-row-disabled", !en);
+      const badge = $("badge-en-" + enRole);
+      if (badge) {
+        badge.className = "pill " + (en ? "ok" : "warn");
+        badge.textContent = en ? t("badgeEnabled") : (ROSTER[enRole].defaultEnabled ? t("badgeDisabled") : t("badgeDisabledDefault"));
+      }
+      const dispCell = row && row.querySelector(".matrix-dispatch-cell");
+      if (dispCell) {
+        dispCell.innerHTML = en
+          ? '<button class="btn btn-xs btn-matrix-dispatch" type="button" data-dispatch-role="' + esc(enRole) + '">' + esc(t("btnDispatchGo")) + "</button>"
+          : '<span class="card-sub">-</span>';
+      }
+      renderStartRolesCheckboxes();
+      renderDispatchRoleAndHarnessSelects(true);
+      setSettingsDirty(true);
+    }
+  });
+
+  $("settings-form").addEventListener("input", function () {
+    setSettingsDirty(true);
+    renderContextBar();
+  });
+  $("settings-form").addEventListener("change", function () {
+    setSettingsDirty(true);
+    renderContextBar();
+  });
+
+  $("role-matrix-tbody").addEventListener("input", function (ev) {
+    const target = ev.target;
+    if (target.getAttribute && target.getAttribute("data-role-model-custom")) {
+      captureMatrixDraftFromDom();
+    }
+  });
+
+  /* Start project roles delegation */
+  $("ps-roles-container").addEventListener("change", function (ev) {
+    const rk = ev.target && ev.target.getAttribute && ev.target.getAttribute("data-start-role");
+    if (rk) startRoleChecked[rk] = Boolean(ev.target.checked);
+  });
+
+  /* Dispatcher launcher listeners */
+  $("d-role").addEventListener("change", syncLauncherFromProfile);
+  $("d-harness").addEventListener("change", function () {
+    populateModelSelect($("d-model"), $("d-model-custom"), $("d-harness").value, "");
+  });
+  $("d-model").addEventListener("change", function () {
+    const cust = $("d-model-custom");
+    if ($("d-model").value === CUSTOM_MODEL_VALUE) {
+      cust.classList.remove("hidden");
+      cust.focus();
+    } else {
+      cust.classList.add("hidden");
+      cust.value = "";
+    }
+  });
 
   /* Bind UI buttons */
   $("btn-lang").addEventListener("click", function () {
@@ -1802,10 +4677,58 @@
     loadSettings();
     loadOverview();
     loadDoctor();
+    loadHarnesses(true);
+    loadJobs();
+    loadRecordingStatus();
+    loadRecordingSources(false);
+    loadFontsStatus();
   });
   $("btn-reload-settings").addEventListener("click", loadSettings);
   $("settings-form").addEventListener("submit", saveSettings);
+  $("f-rec-source").addEventListener("change", function () {
+    pendingRecSource = $("f-rec-source").value || "desktop";
+  });
+  $("f-rec-audio").addEventListener("change", function () {
+    pendingRecAudio = $("f-rec-audio").value || "none";
+  });
+  $("btn-rec-refresh-sources").addEventListener("click", function () {
+    loadRecordingSources(true);
+  });
+  $("btn-rec-start").addEventListener("click", startRecording);
+  $("btn-rec-stop").addEventListener("click", stopRecording);
+  $("btn-fonts-build").addEventListener("click", buildFontSheets);
   $("btn-doctor-refresh").addEventListener("click", loadDoctor);
+  $("btn-matrix-probe").addEventListener("click", function () { loadHarnesses(true); });
+  $("btn-probe-harnesses").addEventListener("click", function () { loadHarnesses(true); });
+  $("btn-refresh-jobs").addEventListener("click", loadJobs);
+  $("btn-close-log").addEventListener("click", function () {
+    activeLogJobId = "";
+    $("worker-log-drawer").classList.add("hidden");
+  });
+  $("btn-refresh-log").addEventListener("click", function () {
+    if (activeLogJobId) openJobLog(activeLogJobId);
+  });
+  $("btn-close-dispatch-result").addEventListener("click", function () {
+    $("dispatch-result-box").classList.add("hidden");
+  });
+  $("btn-dispatch-preview").addEventListener("click", function () {
+    submitDispatch(false);
+  });
+  $("dispatch-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    submitDispatch(true);
+  });
+  $("worker-jobs-tbody").addEventListener("click", function (ev) {
+    const logBtn = ev.target.closest(".btn-job-log");
+    if (logBtn) {
+      openJobLog(logBtn.getAttribute("data-job-id"));
+      return;
+    }
+    const killBtn = ev.target.closest(".btn-job-kill");
+    if (killBtn) {
+      killJob(killBtn.getAttribute("data-job-id"));
+    }
+  });
   $("btn-clear-events").addEventListener("click", function () {
     eventLog = [];
     renderTimeline();
@@ -1816,6 +4739,11 @@
   loadSettings();
   loadOverview();
   loadDoctor();
+  loadHarnesses(false);
+  loadJobs();
+  loadRecordingStatus();
+  loadRecordingSources(false);
+  loadFontsStatus();
   connectSse();
 })();
 </script>
