@@ -411,12 +411,27 @@ impl GpuRenderer {
             let ba = base_rgba[offset + 3] as f32 / 255.0;
             let ea = effected_rgba[offset + 3] as f32 / 255.0;
             if ba <= 0.004 {
-                // Outside original shape (e.g. dropShadow / outerGlow): keep full effect.
+                // Outside original shape (e.g. dropShadow / outerGlow): keep premultiplied effect as-is.
                 pixel.copy_from_slice(&effected_rgba[offset..offset + 4]);
                 continue;
             }
+            // GPU textures are premultiplied RGBA; unpremultiply before blending fill vs effect.
+            let b_straight = [
+                (base_rgba[offset] as f32 / ba).clamp(0.0, 255.0),
+                (base_rgba[offset + 1] as f32 / ba).clamp(0.0, 255.0),
+                (base_rgba[offset + 2] as f32 / ba).clamp(0.0, 255.0),
+            ];
+            let e_straight = if ea > 0.004 {
+                [
+                    (effected_rgba[offset] as f32 / ea).clamp(0.0, 255.0),
+                    (effected_rgba[offset + 1] as f32 / ea).clamp(0.0, 255.0),
+                    (effected_rgba[offset + 2] as f32 / ea).clamp(0.0, 255.0),
+                ]
+            } else {
+                [0.0; 3]
+            };
             let max_rgb_delta = (0..3)
-                .map(|c| (effected_rgba[offset + c] as f32 - base_rgba[offset + c] as f32).abs())
+                .map(|c| (e_straight[c] - b_straight[c]).abs())
                 .fold(0.0f32, f32::max) / 255.0;
             let alpha_delta = (ea - ba).abs();
             let effect_cov = max_rgb_delta.max(alpha_delta).clamp(0.0, 1.0);
@@ -425,16 +440,17 @@ impl GpuRenderer {
                 pixel.copy_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
+            let fill_w = ba * fill_opacity;
+            let eff_w = (out_a - fill_w).max(0.0);
             for c in 0..3 {
-                let b = base_rgba[offset + c] as f32;
-                let e = effected_rgba[offset + c] as f32;
+                let b = b_straight[c];
+                let e = e_straight[c];
                 let isolated = if max_rgb_delta > 0.004 && e >= b { 255.0_f32.min(b + (e - b) / max_rgb_delta) }
                     else if max_rgb_delta > 0.004 { 0.0_f32.max(b + (e - b) / max_rgb_delta) }
                     else { e };
-                let fill_w = ba * fill_opacity;
-                let eff_w = (out_a - fill_w).max(0.0);
-                let rgb = if fill_w + eff_w > 0.0001 { (b * fill_w + isolated * eff_w) / (fill_w + eff_w) } else { e };
-                pixel[c] = rgb.round().clamp(0.0, 255.0) as u8;
+                let rgb_straight = if fill_w + eff_w > 0.0001 { (b * fill_w + isolated * eff_w) / (fill_w + eff_w) } else { e };
+                // Re-premultiply before uploading back to WORKING_FORMAT GPU texture.
+                pixel[c] = (rgb_straight * out_a).round().clamp(0.0, 255.0) as u8;
             }
             pixel[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
         }

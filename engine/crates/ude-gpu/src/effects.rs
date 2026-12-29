@@ -397,10 +397,11 @@ pub(crate) fn apply_layer_effects(
             "effect input buffer does not match {width}x{height} RGBA"
         ))
     })?;
+    let source_alpha = alpha_plane(&image);
     for entry in effects {
         quality_check(entry.effect())?;
         let before = image.clone();
-        let effected = apply_one(image, entry.effect())?;
+        let effected = apply_one_with_alpha(image, entry.effect(), &source_alpha)?;
         image = if let Some(scope) = entry.scope() {
             blend_scope(&before, &effected, &mask_plane(width, height, scope))
         } else {
@@ -435,7 +436,17 @@ fn quality_check(effect: &LayerEffect) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
+    let source_alpha = alpha_plane(&image);
+    apply_one_with_alpha(image, effect, &source_alpha)
+}
+
+fn apply_one_with_alpha(
+    image: RgbaImage,
+    effect: &LayerEffect,
+    source_alpha: &[u8],
+) -> Result<RgbaImage> {
     let (width, height) = image.dimensions();
     match effect {
         LayerEffect::DropShadow {
@@ -447,7 +458,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             size,
             blend,
         } => {
-            let mut plane = alpha_plane(&image);
+            let mut plane = source_alpha.to_vec();
             if *spread > 0.0 {
                 plane = dilate_plane(&plane, width, height, spread.round() as u32);
             }
@@ -464,13 +475,13 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             size,
             blend,
         } => {
-            let mut plane = alpha_plane(&image);
+            let mut plane = source_alpha.to_vec();
             if *spread > 0.0 {
                 plane = dilate_plane(&plane, width, height, spread.round() as u32);
             }
             let glow = plane_to_image(&plane, width, height, color, *opacity)?;
             let glow = blur_image(&glow, *size);
-            Ok(over_image(&image, &glow, *blend))
+            Ok(over_image(&glow, &image, *blend))
         }
         LayerEffect::InnerShadow {
             color,
@@ -481,7 +492,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             size,
             blend,
         } => {
-            let alpha = alpha_plane(&image);
+            let alpha = source_alpha;
             let inverted: Vec<u8> = alpha.iter().map(|value| 255 - value).collect();
             let (dx, dy) = light_offset(*angle, *distance);
             let shifted = shift_plane(&inverted, width, height, dx, dy);
@@ -491,7 +502,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
                 shifted
             };
             let shadow = plane_to_image(&plane, width, height, color, *opacity)?;
-            let masked = mask_by_plane(&blur_image(&shadow, *size), &alpha);
+            let masked = mask_by_plane(&blur_image(&shadow, *size), alpha);
             Ok(over_image(&image, &masked, *blend))
         }
         LayerEffect::InnerGlow {
@@ -501,7 +512,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             size,
             blend,
         } => {
-            let alpha = alpha_plane(&image);
+            let alpha = source_alpha;
             let inverted: Vec<u8> = alpha.iter().map(|value| 255 - value).collect();
             let plane = if *choke > 0.0 {
                 dilate_plane(&inverted, width, height, choke.round() as u32)
@@ -509,7 +520,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
                 inverted
             };
             let glow = plane_to_image(&plane, width, height, color, *opacity)?;
-            let masked = mask_by_plane(&blur_image(&glow, *size), &alpha);
+            let masked = mask_by_plane(&blur_image(&glow, *size), alpha);
             Ok(over_image(&image, &masked, *blend))
         }
         LayerEffect::ColorOverlay {
@@ -517,8 +528,7 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             opacity,
             blend,
         } => {
-            let plane = alpha_plane(&image);
-            let overlay = plane_to_image(&plane, width, height, color, *opacity)?;
+            let overlay = plane_to_image(source_alpha, width, height, color, *opacity)?;
             Ok(over_image(&image, &overlay, *blend))
         }
         LayerEffect::Stroke {
@@ -528,9 +538,9 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             position,
             blend,
         } => {
-            let alpha = alpha_plane(&image);
+            let alpha = source_alpha;
             let r = (size.round() as u32).max(1);
-            let grown = dilate_plane(&alpha, width, height, r);
+            let grown = dilate_plane(alpha, width, height, r);
             let mut band = vec![0u8; alpha.len()];
             match position {
                 StrokePosition::Outside => {
@@ -539,14 +549,14 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
                     }
                 }
                 StrokePosition::Inside => {
-                    let eroded = erode_plane(&alpha, width, height, r);
+                    let eroded = erode_plane(alpha, width, height, r);
                     for (i, value) in band.iter_mut().enumerate() {
                         *value = (if alpha[i] > 127 { 255u8 } else { 0u8 })
                             .saturating_sub(if eroded[i] > 127 { 255u8 } else { 0u8 });
                     }
                 }
                 StrokePosition::Center => {
-                    let eroded = erode_plane(&alpha, width, height, r);
+                    let eroded = erode_plane(alpha, width, height, r);
                     for (i, value) in band.iter_mut().enumerate() {
                         *value = grown[i].saturating_sub(eroded[i]);
                     }
@@ -560,10 +570,9 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             opacity,
             blend,
         } => {
-            let plane = alpha_plane(&image);
             let mut overlay = gradient_image(width, height, gradient)?;
             scale_alpha(&mut overlay, *opacity);
-            let masked = mask_by_plane(&overlay, &plane);
+            let masked = mask_by_plane(&overlay, source_alpha);
             Ok(over_image(&image, &masked, *blend))
         }
         LayerEffect::PatternOverlay {
@@ -575,10 +584,9 @@ fn apply_one(image: RgbaImage, effect: &LayerEffect) -> Result<RgbaImage> {
             scale,
             blend,
         } => {
-            let plane = alpha_plane(&image);
             let mut overlay = pattern_image(width, height, *pattern, *size, ink, ground, *scale)?;
             scale_alpha(&mut overlay, *opacity);
-            let masked = mask_by_plane(&overlay, &plane);
+            let masked = mask_by_plane(&overlay, source_alpha);
             Ok(over_image(&image, &masked, *blend))
         }
         LayerEffect::Bevel {
@@ -1581,6 +1589,55 @@ mod outer_glow_alpha_tests {
         }).unwrap();
         let row: Vec<u8> = (0..64).map(|x| out.get_pixel(x, 16)[3]).collect();
         assert!(row.iter().any(|a| *a > 0 && *a < 255), "no glow gradient: {row:?}");
+    }
+
+    #[test]
+    fn outer_glow_composites_behind_layer() {
+        let mut img = RgbaImage::new(64, 32);
+        for y in 8..24 {
+            for x in 24..40 {
+                img.put_pixel(x, y, Rgba([220, 20, 20, 255]));
+            }
+        }
+        let out = apply_one(img, &LayerEffect::OuterGlow {
+            color: "#ffffff".into(), opacity: 1.0, spread: 0.0, size: 12.0,
+            blend: BlendMode::Normal,
+        }).unwrap();
+        let core = out.get_pixel(32, 16);
+        assert_eq!([core[0], core[1], core[2], core[3]], [220, 20, 20, 255]);
+        let outside = out.get_pixel(20, 16);
+        assert!(outside[3] > 0 && outside[3] < 255, "expected soft glow outside core: {outside:?}");
+    }
+
+    #[test]
+    fn drop_shadow_then_gradient_overlay_does_not_paint_shadow_halo() {
+        let mut img = RgbaImage::new(64, 64);
+        for y in 20..44 {
+            for x in 20..44 {
+                img.put_pixel(x, y, Rgba([100, 100, 100, 255]));
+            }
+        }
+        let effects = vec![
+            EffectEntry::Plain(LayerEffect::DropShadow {
+                color: "#000000".into(), opacity: 0.8, angle: 135.0, distance: 6.0,
+                spread: 0.0, size: 10.0, blend: BlendMode::Normal,
+            }),
+            EffectEntry::Plain(LayerEffect::GradientOverlay {
+                gradient: ude_core::GradientSpec {
+                    angle: 90.0,
+                    stops: vec!["#FFFFFF".into(), "#FFF0D0".into()],
+                    scale: 1.0,
+                    reverse: false,
+                },
+                opacity: 1.0,
+                blend: BlendMode::Normal,
+            }),
+        ];
+        let raw = apply_layer_effects(img.into_raw(), 64, 64, &effects).unwrap();
+        let out = RgbaImage::from_raw(64, 64, raw).unwrap();
+        let halo = out.get_pixel(14, 14);
+        assert!(halo[3] > 0, "expected drop shadow halo pixel");
+        assert!(halo[0] < 40 && halo[1] < 40 && halo[2] < 40, "shadow halo got painted by gradient: {halo:?}");
     }
 }
 

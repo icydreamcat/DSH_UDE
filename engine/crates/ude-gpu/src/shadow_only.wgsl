@@ -21,5 +21,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             a = max(a, s.a);
         }
     }
-    return vec4<f32>(uniforms.color.rgb, a * uniforms.color.a);
+    let out_a = a * uniforms.color.a;
+    return vec4<f32>(uniforms.color.rgb * out_a, out_a);
 }

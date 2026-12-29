@@ -20,12 +20,8 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let shadow = textureSample(backdrop, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
     let layer = textureSample(source_tex, samp, clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
-    let s = shadow.a;
-    let d = layer.a;
-    let ao = s + d - s * d;
-    if (ao <= 0.0001) { return vec4<f32>(0.0,0.0,0.0,0.0); }
-    let cs = shadow.rgb;
-    let cd = layer.rgb;
-    let out = d * cd + s * cs * (1.0 - d);
-    return vec4<f32>(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)), ao);
+    let ao = layer.a + shadow.a * (1.0 - layer.a);
+    if (ao <= 0.0001) { return vec4<f32>(0.0, 0.0, 0.0, 0.0); }
+    let out = layer.rgb + shadow.rgb * (1.0 - layer.a);
+    return vec4<f32>(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)), clamp(ao, 0.0, 1.0));
 }
